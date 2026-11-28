@@ -65,6 +65,7 @@ var steps = [
   ['elias-fano view', 'node', ['modules/elias-fano/test/view.js']],
   ['elias-fano layouts', 'node', ['modules/elias-fano/test/layouts.js']],
   ['elias-fano packed lists', 'node', ['modules/elias-fano/test/packed.js']],
+  ['elias-fano short-list nextGEQMany', 'node', ['modules/elias-fano/test/next-many-short.js']],
   ['gif-writer filters', 'node', ['modules/gif-writer/test/fx.js']],
   ['gif-writer filters, WebAssembly twin', 'node', ['modules/gif-writer/test/fx-wasm.js']],
   ['zip-open', 'node', ['modules/zip-open/test/run.js']],
