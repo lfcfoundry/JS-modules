@@ -4,6 +4,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 
 ## 2.27.0 · API 2 · 2026-11-28
 - Decimal columns that are mostly zeros or whole numbers pack smaller: held-out SBA loan amounts 27% smaller (now 20% under Pcodec), sparse FHIR decimals 13 to 18%, sorted FHIR values 19.5%.
+- A block that holds one repeated value is always stored as that one value: held-out SBA action date 6.7% smaller.
 - Packing such columns is up to 37% faster; files are the same format, so 2.26 opens them too.
 
 ## 2.26.0 · API 2 · 2026-11-28
