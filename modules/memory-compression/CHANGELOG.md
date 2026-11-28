@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.25.0 · API 2 · 2026-11-28
+- Number columns pack smaller: the tables that describe byte-coded parts are shorter (held-out customer ID 4.6% smaller, invoice date 3.9%, SBA amount 2.2%, tester columns up to 1.2%).
+- Files from 2.24 and older still open; files from 2.25.0 need 2.25.0 or newer.
+
 ## 2.24.0 · API 2 · 2026-11-28
 - Number columns pack smaller: timestamps and other columns that never go below 0 no longer pay a sign bit (up to 7% smaller on dates, 0.3 to 3.6% on the tester columns).
 - Columns that use the recent-values way unpack 2 to 2.5 times faster.

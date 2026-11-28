@@ -165,18 +165,35 @@ EXPORT u32 fsst_decode_col(const u8 *codes, const u32 *coff, u32 n, u8 *out, u32
  * Every function works on memory the caller filled; none keeps anything between calls except the two rANS tables (one stream at a time). */
 #define RS_RL (1u << 23)
 #define RI_MIN 2048u   /* streams of this many symbols or more use 4 states (12 bytes more, decodes about 2x faster) */
+#define R2_MIN 256u   /* since 2.25.0: streams of R2_MIN to RI_MIN - 1 symbols use 2 states (4 bytes more, short streams decode about 1.8x faster) */
+static int TBL2 = 1;            /* the column being read has the tables and 2-state streams of 2.25.0 (set by picker.js from its header) */
 static unsigned short rs_cum[257]; static u8 rs_slot[4096] __attribute__((aligned(8))); static u32 rs_f[256];
 /* Decodes n bytes from a rANS stream. freq: 256 frequencies that add up to 4096 (JavaScript checked). delta: 1 when the bytes are differences (running sum is applied). Returns 0, or -1 for a cut stream. */
 EXPORT int rans_dec(const u8 *src, u32 len, u32 n, const unsigned short *freq, u8 *out, int delta) {
   u32 i, s, c = 0, q, x, p = 4, m;
   if (len < 4) return -1;
-  for (s = 0; s < 256; s++) {             /* the slot table, filled 8 bytes at a time where a symbol's run allows it */
-    u32 f = freq[s], e; rs_f[s] = f; rs_cum[s] = (unsigned short)c; e = c + f > 4096 ? 4096 : c + f; q = c;
+  for (s = 0; s < 256; s++) {             /* the slot table, filled 8 bytes at a time where a symbol's run allows it (2.25.0: absent symbols skipped; the slots never name them) */
+    u32 f = freq[s], e; if (!f) continue; rs_f[s] = f; rs_cum[s] = (unsigned short)c; e = c + f > 4096 ? 4096 : c + f; q = c;
     if (e - q >= 16) { u64 rep = 0x0101010101010101ULL * s; for (; q & 7; q++) rs_slot[q] = (u8)s; for (; q + 8 <= e; q += 8) *(u64 *)(rs_slot + q) = rep; }
     for (; q < e; q++) rs_slot[q] = (u8)s;
     c += f;
   }
   rs_cum[256] = (unsigned short)c;
+  if (TBL2 && n >= R2_MIN && n < RI_MIN) {      /* 2 states taking turns (value i uses state i % 2) */
+    u32 xs[2]; if (len < 8) return -1;
+    xs[0] = (u32)src[0] | ((u32)src[1] << 8) | ((u32)src[2] << 16) | ((u32)src[3] << 24);
+    xs[1] = (u32)src[4] | ((u32)src[5] << 8) | ((u32)src[6] << 16) | ((u32)src[7] << 24); p = 8;
+#define R2_STEP(J, I) { u32 xx = xs[J], b; m = xx & 4095; s = rs_slot[m]; out[I] = (u8)s; xx = (u32)rs_f[s] * (xx >> 12) + m - rs_cum[s]; \
+      b = xx < RS_RL; xx = b ? (xx << 8) | src[p < len ? p : len - 1] : xx; p += b; \
+      b = xx < RS_RL; xx = b ? (xx << 8) | src[p < len ? p : len - 1] : xx; p += b; xs[J] = xx; }
+    if (xs[0] < RS_RL || xs[1] < RS_RL) return -1;      /* the encoder never ends under 2^23, and the steps above take at most 2 bytes only from there */
+    for (i = 0; i + 2 <= n; i += 2) { R2_STEP(0, i) R2_STEP(1, i + 1) }
+    if (i < n) R2_STEP(0, i)
+#undef R2_STEP
+    if (p > len) return -1;
+    if (delta) for (i = 1; i < n; i++) out[i] = (u8)(out[i - 1] + out[i]);
+    return 0;
+  }
   if (src[3] & 0x80) {                    /* since 2.22.0: 4 states take turns (value i uses state i % 4), so 4 values decode side by side; a 1-state stream never sets this bit */
     u32 xs[4], j; if (len < 16) return -1;
     for (j = 0; j < 4; j++) xs[j] = (u32)src[4 * j] | ((u32)src[4 * j + 1] << 8) | ((u32)src[4 * j + 2] << 16) | ((u32)src[4 * j + 3] << 24);
@@ -210,8 +227,9 @@ static void rs_syms(const unsigned short *freq, RSYM *t) {
   u32 s, c = 0;
   for (s = 0; s < 256; s++) {
     u32 f = freq[s];
+    if (!f) continue;      /* absent: never encoded (2.25.0) */
     if (f < 2) { t[s].rcp = 0xFFFFFFFFu; t[s].sh = 0; t[s].bias = c + 4096 - 1; }
-    else { u32 sh = 0; while (f > (1u << sh)) sh++; t[s].rcp = (u32)(((1ull << (sh + 31)) + f - 1) / f); t[s].sh = sh - 1; t[s].bias = c; }
+    else { u32 sh = 32 - (u32)__builtin_clz(f - 1); t[s].rcp = (u32)(((1ull << (sh + 31)) + f - 1) / f); t[s].sh = sh - 1; t[s].bias = c; }
     t[s].cmpl = 4096 - f; c += f;
   }
 }
@@ -228,6 +246,17 @@ EXPORT u32 rans_enc(const u8 *src, u32 n, const unsigned short *freq, u8 *out, u
       xs[j] = rs_put(xx, &t[s]);
     }
     for (j = 4; j-- > 0;) { u32 v = xs[j] | (j ? 0u : 0x80000000u); for (k = 4; k-- > 0;) out[--p] = (u8)(v >> (8 * k)); }
+    return cap - p;
+  }
+  if (n >= R2_MIN) {                      /* since 2.25.0: 2 states taking turns, written so the decoder reads them first */
+    u32 xs[2] = { RS_RL, RS_RL }, j;
+    for (i = n; i-- > 0;) {
+      u32 xm, xx; j = i & 1; xx = xs[j];
+      s = src[i]; xm = (2048u << 8) * freq[s];
+      while (xx >= xm) { out[--p] = (u8)xx; xx >>= 8; }
+      xs[j] = rs_put(xx, &t[s]);
+    }
+    for (j = 2; j-- > 0;) { u32 v = xs[j]; for (k = 4; k-- > 0;) out[--p] = (u8)(v >> (8 * k)); }
     return cap - p;
   }
   for (i = n; i-- > 0;) {
@@ -260,12 +289,16 @@ EXPORT void planes_join(const u8 *p, u32 n, int variant, double *out) {
 }
 /* Counts of the bytes of one plane (cnt) and of their differences (cd); d receives the differences (d[0] = p[0]). The count arrays are 256 u32 each and are set to zero first. */
 EXPORT void plane_stats(const u8 *p, u32 n, u32 *cnt, u32 *cd, u8 *d) {
-  u32 i; u8 prev;
-  for (i = 0; i < 256; i++) { cnt[i] = 0; cd[i] = 0; }
-  if (!n) return;
-  for (i = 0; i < n; i++) cnt[p[i]]++;
-  prev = p[0]; d[0] = prev; cd[prev]++;
-  for (i = 1; i < n; i++) { u8 v = p[i]; u8 e = (u8)(v - prev); d[i] = e; cd[e]++; prev = v; }
+  u32 c0[256], c1[256], e0[256], e1[256], i; u8 prev;      /* since 2.24.0: two counts for each, so a plane of one repeated byte does not wait on its own count */
+  for (i = 0; i < 256; i++) { c0[i] = 0; c1[i] = 0; e0[i] = 0; e1[i] = 0; }
+  if (!n) { for (i = 0; i < 256; i++) { cnt[i] = 0; cd[i] = 0; } return; }
+  prev = p[0]; d[0] = prev; c0[prev]++; e0[prev]++;
+  for (i = 1; i + 1 < n; i += 2) {
+    u8 v = p[i], w = p[i + 1], a = (u8)(v - prev), b = (u8)(w - v);
+    d[i] = a; d[i + 1] = b; c1[v]++; c0[w]++; e1[a]++; e0[b]++; prev = w;
+  }
+  if (i < n) { u8 v = p[i], a = (u8)(v - prev); d[i] = a; c1[v]++; e1[a]++; }
+  for (i = 0; i < 256; i++) { cnt[i] = c0[i] + c1[i]; cd[i] = e0[i] + e1[i]; }
 }
 /* n values of bw bits (1 to 32) read from src (padded with 8 zero bytes) into doubles, each plus base. */
 EXPORT void bp_unpack(const u8 *src, u32 n, u32 bw, double base, double *out) {
@@ -418,22 +451,42 @@ EXPORT void ent_split(const double *a, u32 n, double mn, u32 sh, u8 *syms, u32 *
 static u32 eg_uns(const double *a, u32 n) { u32 i; for (i = 0; i < n; i++) if (a[i] < 0) return 0; return 1; }
 static inline u64 eg_u(double v, u32 uns) { if (uns) return (u64)v; { long long x = (long long)v; return x >= 0 ? ((u64)x << 1) : (((u64)(-x)) << 1) - 1; } }
 static u32 eg_cls(const double *a, u32 n, u32 uns, u8 *syms, u32 *cnt) {
-  u32 i, base = uns ? 54 : 0; u64 bits = 0;      /* all 0 or more: no sign bit (symbols 54 to 107) */
-  for (i = 0; i < 256; i++) cnt[i] = 0;
-  for (i = 0; i < n; i++) { u64 u = eg_u(a[i], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0; syms[i] = (u8)(base + c); cnt[base + c]++; if (c > 1) bits += c - 1; }
+  u32 i, base = uns ? 54 : 0, c1[256]; u64 bits = 0;      /* all 0 or more: no sign bit (symbols 54 to 107); 2.25.0: two counts, so runs of one class do not wait on their count */
+  for (i = 0; i < 256; i++) { cnt[i] = 0; c1[i] = 0; }
+  for (i = 0; i + 2 <= n; i += 2) {
+    u64 u = eg_u(a[i], uns), v = eg_u(a[i + 1], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0, d = v ? 64 - (u32)__builtin_clzll(v) : 0;
+    syms[i] = (u8)(base + c); syms[i + 1] = (u8)(base + d); cnt[base + c]++; c1[base + d]++; bits += (c > 1 ? c - 1 : 0) + (d > 1 ? d - 1 : 0);
+  }
+  if (i < n) { u64 u = eg_u(a[i], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0; syms[i] = (u8)(base + c); cnt[base + c]++; if (c > 1) bits += c - 1; }
+  for (i = 0; i < 256; i++) cnt[i] += c1[i];
   return (u32)bits;
 }
 static void eg_low(const double *a, u32 n, u32 uns, const u8 *syms, u32 *o) {
-  u32 i, idx = 0, ab = 0, base = uns ? 54 : 0; u64 acc = 0;      /* bits gathered in a 64-bit word and stored 32 at a time (2.23.1) */
+  u32 i, idx = 0, ab = 0, base = uns ? 54 : 0; u64 acc = 0;      /* bits gathered in a 64-bit word and stored 32 at a time (2.23.1); 2.25.0: no branch for the common case */
   for (i = 0; i < n; i++) {
-    u32 c = syms[i] - base, nb; u64 low;
-    if (c < 2) continue;
-    nb = c - 1; low = eg_u(a[i], uns) - (1ULL << nb);
+    u32 c = syms[i] - base, nb, t; u64 low;
+    nb = c < 2 ? 0 : c - 1; low = c < 2 ? 0 : eg_u(a[i], uns) - (1ULL << nb);
     if (nb > 32) { acc |= (low & 0xFFFFFFFFull) << ab; o[idx++] = (u32)acc; acc >>= 32; low >>= 32; nb -= 32; }
     acc |= low << ab; ab += nb;
-    if (ab >= 32) { o[idx++] = (u32)acc; acc >>= 32; ab -= 32; }
+    o[idx] = (u32)acc; t = ab >= 32; idx += t; acc = t ? acc >> 32 : acc; ab -= t << 5;
   }
   o[idx] = (u32)acc; o[idx + 1] = 0;
+}
+/* eg_cls and eg_low in one pass, for replays, where no gate comes between them (2.25.0); the same symbols, counts and bits */
+static u32 eg_both(const double *a, u32 n, u32 uns, u8 *syms, u32 *cnt, u32 *o) {
+  u32 i, base = uns ? 54 : 0, c1[256], idx = 0, ab = 0; u64 bits = 0, acc = 0;
+  for (i = 0; i < 256; i++) { cnt[i] = 0; c1[i] = 0; }
+  for (i = 0; i < n; i++) {
+    u64 u = eg_u(a[i], uns), low; u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0, nb, t;
+    syms[i] = (u8)(base + c); if (i & 1) c1[base + c]++; else cnt[base + c]++;
+    nb = c < 2 ? 0 : c - 1; bits += nb; low = c < 2 ? 0 : u - (1ULL << nb);
+    if (nb > 32) { acc |= (low & 0xFFFFFFFFull) << ab; o[idx++] = (u32)acc; acc >>= 32; low >>= 32; nb -= 32; }
+    acc |= low << ab; ab += nb;
+    o[idx] = (u32)acc; t = ab >= 32; idx += t; acc = t ? acc >> 32 : acc; ab -= t << 5;
+  }
+  o[idx] = (u32)acc; o[idx + 1] = 0;
+  for (i = 0; i < 256; i++) cnt[i] += c1[i];
+  return (u32)bits;
 }
 EXPORT u32 eg_enc(const double *a, u32 n, u8 *syms, u32 *cnt, u32 *o) {
   u32 uns = eg_uns(a, n), bits = eg_cls(a, n, uns, syms, cnt);
@@ -523,14 +576,14 @@ static void tw_bits(TW *w, const u32 *v, u32 n, u32 nb) {
 }
 /* the frequency table of 4096 and the rANS bytes of syms, written the way picker.js writes them (bitmap, frequencies minus one, length, bytes) */
 static int tw_ans(TW *w, const u8 *syms, u32 n, const u32 *cnt) {
-  unsigned short f[256]; u32 tot = 0, big = 0, i, len; u8 bm[32]; u8 *tmp; u32 cap = n * 2 + 64;
-  for (i = 0; i < 256; i++) f[i] = 0;
-  for (i = 0; i < 32; i++) bm[i] = 0;
-  for (i = 0; i < 256; i++) if (cnt[i]) { u64 q = ((u64)cnt[i] * 4096u) / n; f[i] = (unsigned short)(q < 1 ? 1 : q); tot += f[i]; if (cnt[i] > cnt[big]) big = i; }
+  unsigned short f[256]; u32 tot = 0, big = 0, i, len, k = 0, cl = 2; u8 sl[256], bm[32]; u8 *tmp; u32 cap = n * 2 + 64;
+  for (i = 0; i < 256; i++) { f[i] = 0; if (cnt[i]) { u64 q = ((u64)cnt[i] * 4096u) / n; f[i] = (unsigned short)(q < 1 ? 1 : q); tot += f[i]; if (cnt[i] > cnt[big]) big = i; sl[k++] = (u8)i; } }
   { i32 fb = (i32)f[big] + 4096 - (i32)tot; if (fb < 1) return 0; f[big] = (unsigned short)fb; }
-  for (i = 0; i < 256; i++) if (f[i]) bm[i >> 3] |= (u8)(1u << (i & 7));
-  tw_cpy(w, bm, 32);
-  for (i = 0; i < 256; i++) if (f[i]) tw_vi(w, (u32)f[i] - 1);
+  /* since 2.24.0: k (the number of symbols), then the first symbol and the gaps minus one, when shorter than 0 and the bitmap (as writeTable in picker.js); 2.25.0: from the list of symbols */
+  for (i = 1; i < k; i++) cl += sl[i] - sl[i - 1] - 1u < 128 ? 1 : 2;
+  if (k < 256 && cl < 33) { tw_b(w, k); tw_b(w, sl[0]); for (i = 1; i < k; i++) tw_vi(w, sl[i] - sl[i - 1] - 1u); }
+  else { for (i = 0; i < 32; i++) bm[i] = 0; for (i = 0; i < k; i++) bm[sl[i] >> 3] |= (u8)(1u << (sl[i] & 7)); tw_b(w, 0); tw_cpy(w, bm, 32); }
+  for (i = 0; i < k; i++) tw_vi(w, (u32)f[sl[i]] - 1);
   tmp = tw_alloc(w, cap); if (!tmp) return 0;
   len = rans_enc(syms, n, f, tmp, cap);
   tw_vi(w, len); tw_cpy(w, tmp + cap - len, len);
@@ -752,7 +805,7 @@ static int tw_node(TW *w, const double *a, u32 n, const u8 **tp, int depth) {
     u8 *syms; u32 *o; u32 cnt[256], bitsK, k; double m1 = -mn > mx ? -mn : mx;
     if (n < 64 || !(m1 < 2251799813685248.0) || nk) return 0;
     syms = tw_alloc(w, n); o = tw_alloc(w, (n * 2 + 2) * 4); if (!syms || !o) return 0;
-    bitsK = eg_enc(a, n, syms, cnt, o);
+    bitsK = eg_both(a, n, mn >= 0, syms, cnt, o);      /* mn: the least value, so no pass for the sign; one pass for the classes and the low bits (2.25.0) */
     tw_b(w, 9);
     if (!tw_ans(w, syms, n, cnt)) return 0;
     k = (bitsK + 7) / 8; tw_cpy(w, (const u8 *)o, k);
@@ -820,13 +873,18 @@ static double lg2d(double v) {
   s = (v - 1) / (v + 1); s2 = s * s;
   return e + s * (2 + s2 * (0.6666666666666666 + s2 * (0.4 + s2 * (0.2857142857142857 + s2 * (0.2222222222222222 + s2 * (0.18181818181818182 + s2 * 0.15384615384615385)))))) * 1.4426950408889634;
 }
-/* since 2.23.1: a size tw_ans can never go under (bitmap, a byte for each symbol's frequency, the length, the entropy of the counts less 0.001 bit a symbol, which is
-   more than the rANS states can save: each step gains at least log2(4096 / f) - 0.0007 bits, the four starting states give back 8 bits each and cost 32 at the end). */
+/* since 2.23.1: a size tw_ans can never go under (the length, and the bits of the symbols less 0.001 bit a symbol, which is more than the rANS states can save: each
+   step gains at least log2(4096 / f) - 0.0007 bits, the four starting states give back 8 bits each and cost 32 at the end). Since 2.24.0 it uses the frequencies
+   tw_ans writes, so the table is its exact size and the bits are those of the 4096 table, not of the counts: the same choices, with fewer rANS tries. */
 static double ans_low(const u32 *cnt, u32 n) {
-  double h = 0, y = 0; u32 i;
-  for (i = 0; i < 256; i++) if (cnt[i]) { y++; h -= cnt[i] * lg2d((double)cnt[i] / n); }
+  unsigned short f[256]; u32 tot = 0, big = 0, i, k = 0, cl = 2, fl = 0; i32 prev = -1, fb; double h = 0;
+  for (i = 0; i < 256; i++) { f[i] = 0; if (cnt[i]) { u64 q = ((u64)cnt[i] * 4096u) / n; f[i] = (unsigned short)(q < 1 ? 1 : q); tot += f[i]; if (cnt[i] > cnt[big]) big = i; } }
+  fb = (i32)f[big] + 4096 - (i32)tot; if (fb < 1) return 1e300;      /* tw_ans cannot write it */
+  f[big] = (unsigned short)fb;
+  for (i = 0; i < 256; i++) if (f[i]) { if (k) cl += i - (u32)prev - 1 < 128 ? 1 : 2; prev = (i32)i; k++; fl += f[i] - 1u < 128 ? 1 : 2; h -= cnt[i] * lg2d((double)f[i] / 4096.0); }
+  if (!(k < 256 && cl < 33)) cl = 33;
   h = (h - 0.001 * n) / 8 - 2;
-  return 32 + y + 1 + (h > 0 ? h : 0);
+  return cl + fl + 1 + (h > 0 ? h : 0);
 }
 static u32 se_search(const double *a, u32 n, int depth, const SO *so, u8 **ob, u32 *ol, u8 **tb, u32 *tl);
 /* one part of a way: searched, then its bytes and tree appended; 1, or 0 when the part cannot be written, or -1 to give the level back to JavaScript */
@@ -1165,9 +1223,19 @@ static double tr_vi(TR *r) { double x = 0, m = 1; u32 c, k = 0; do { if (r->p >=
 static double tr_zi(TR *r) { double z = tr_vi(r); int odd = z < 9007199254740992.0 ? (int)((u64)z & 1) : 0; return odd ? -(z + 1) / 2 : z / 2; }
 static const u8 *tr_bytes(TR *r, double k) { const u8 *o; if (!(k >= 0) || (double)r->p + k > (double)r->len) { r->bad = 1; return 0; } o = r->b + r->p; r->p += (u32)k; return o; }
 static void *tr_alloc(TR *r, double bytes) { u8 *o = r->sp; u32 b; if (!(bytes >= 0) || bytes > 268435456.0) { r->bad = 1; return 0; } b = ((u32)bytes + 15) & ~15u; if (r->sp + b > r->send) { r->bad = 1; return 0; } r->sp += b; return o; }
+EXPORT void set_tbl(int v) { TBL2 = v; }
 static int tr_table(TR *r, unsigned short *freq) {
-  const u8 *bm = tr_bytes(r, 32); u32 i, tot = 0; if (!bm) return -1;
-  for (i = 0; i < 256; i++) { freq[i] = 0; if ((bm[i >> 3] >> (i & 7)) & 1) { double v = tr_vi(r) + 1; if (r->bad || v > 4096) return -1; tot += (u32)v; if (tot > 4096) return -1; freq[i] = (unsigned short)v; } }
+  u32 i, tot = 0, k = 0; u8 sl[256];
+  for (i = 0; i < 256; i++) freq[i] = 0;
+  if (TBL2) { const u8 *kb = tr_bytes(r, 1); if (!kb) return -1; k = kb[0]; }
+  if (k) {      /* the symbols, then their frequencies: k steps, not 256 */
+    const u8 *sb = tr_bytes(r, 1); double sx; if (!sb) return -1; sx = sb[0]; sl[0] = sb[0];
+    for (i = 1; i < k; i++) { sx += tr_vi(r) + 1; if (r->bad || sx > 255) return -1; sl[i] = (u8)sx; }
+    for (i = 0; i < k; i++) { double v = tr_vi(r) + 1; if (r->bad || v > 4096) return -1; tot += (u32)v; if (tot > 4096) return -1; freq[sl[i]] = (unsigned short)v; }
+  } else {
+    const u8 *bm = tr_bytes(r, 32); if (!bm) return -1;
+    for (i = 0; i < 256; i++) if ((bm[i >> 3] >> (i & 7)) & 1) { double v = tr_vi(r) + 1; if (r->bad || v > 4096) return -1; tot += (u32)v; if (tot > 4096) return -1; freq[i] = (unsigned short)v; }
+  }
   return tot == 4096 ? 0 : -1;
 }
 static u8 *tr_rans(TR *r, u32 n, const unsigned short *freq) {       /* the symbols of one rANS stream (length, then bytes) */
@@ -1175,6 +1243,34 @@ static u8 *tr_rans(TR *r, u32 n, const unsigned short *freq) {       /* the symb
   if (r->bad) return 0; s = tr_bytes(r, rl); o = (u8 *)tr_alloc(r, n + 16); if (!s || !o) return 0;
   if (rans_dec(s, (u32)rl, n, freq, o, 0) < 0) { r->bad = 1; return 0; }
   return o;
+}
+/* since 2.25.0: an EG stream of 2 rANS states (R2_MIN to RI_MIN - 1 values) decoded in one loop, the low bits read beside the two rANS steps. Same numbers and the same
+   refusals as tr_rans, eg_bits and eg_dec: answers the bytes of low bits used, or -1. low: the low bits, avail bytes of them, with 8 readable bytes after. */
+static double rans_eg2(const u8 *src, u32 len, u32 n, const unsigned short *freq, const u8 *low, u32 avail, double *out) {
+  u32 i, s, c, q, p = 8, m, base, bad = 0, xs0, xs1; u64 pos = 0;
+  if (len < 8) return -1;
+  xs0 = (u32)src[0] | ((u32)src[1] << 8) | ((u32)src[2] << 16) | ((u32)src[3] << 24);
+  xs1 = (u32)src[4] | ((u32)src[5] << 8) | ((u32)src[6] << 16) | ((u32)src[7] << 24);
+  if (xs0 < RS_RL || xs1 < RS_RL) return -1;
+  for (c = 0, s = 0; s < 256; s++) {
+    u32 f = freq[s], e; if (!f) continue; rs_f[s] = f; rs_cum[s] = (unsigned short)c; e = c + f > 4096 ? 4096 : c + f; q = c;
+    if (e - q >= 16) { u64 rep = 0x0101010101010101ULL * s; for (; q & 7; q++) rs_slot[q] = (u8)s; for (; q + 8 <= e; q += 8) *(u64 *)(rs_slot + q) = rep; }
+    for (; q < e; q++) rs_slot[q] = (u8)s;
+    c += f;
+  }
+  base = rs_slot[xs0 & 4095] >= 54 ? 54 : 0;
+#define RE_ST(X) { u32 b; m = X & 4095; s = rs_slot[m]; X = rs_f[s] * (X >> 12) + m - rs_cum[s]; \
+    b = X < RS_RL; X = b ? (X << 8) | src[p < len ? p : len - 1] : X; p += b; \
+    b = X < RS_RL; X = b ? (X << 8) | src[p < len ? p : len - 1] : X; p += b; }
+#define RE_LOW { c = s - base; bad |= c > 53; \
+    if (c < 2) u = c; else { u32 nb = c - 1, by = (u32)(pos >> 3); u64 w; by = by < avail ? by : avail; __builtin_memcpy(&w, low + by, 8); \
+      u = ((u64)1 << nb) + ((w >> (pos & 7)) & (((u64)1 << nb) - 1)); pos += nb; } }
+  if (base) for (i = 0; i < n; i++) { u64 u; if (i & 1) RE_ST(xs1) else RE_ST(xs0) RE_LOW out[i] = (double)u; }
+  else for (i = 0; i < n; i++) { u64 u; if (i & 1) RE_ST(xs1) else RE_ST(xs0) RE_LOW out[i] = (u & 1) == 0 ? (double)(u >> 1) : -(double)((u + 1) >> 1); }
+#undef RE_ST
+#undef RE_LOW
+  if (p > len || bad || pos > 0x7FFFFFFFull || (pos + 7) / 8 > avail) return -1;
+  return (double)((pos + 7) / 8);
 }
 static int dec_i(TR *r, u32 n, int depth, double *out) {
   u32 sch, i; double mn, m, c, b, g; double *d, *e;
@@ -1220,6 +1316,13 @@ static int dec_i(TR *r, u32 n, int depth, double *out) {
       unsigned short freq[256]; u32 sh = 0; const u8 *s; u8 *sy;
       if (sch == 8) { mn = tr_zi(r); sh = tr_u8(r); if (r->bad || sh > 32) return -1; } else if (n < 1) return -1;
       if (tr_table(r, freq)) return -1;
+      if (sch == 9 && TBL2 && n >= R2_MIN && n < RI_MIN) {      /* one loop for 2-state EG streams (2.25.0) */
+        double rl = tr_vi(r), k; const u8 *rs;
+        if (r->bad) return -1; rs = tr_bytes(r, rl); if (!rs) return -1;
+        k = rans_eg2(rs, (u32)rl, n, freq, r->b + r->p, r->len - r->p, out);
+        if (k < 0) return -1;
+        r->p += (u32)k; return 0;
+      }
       sy = tr_rans(r, n, freq); if (!sy) return -1;
       if (sch == 8) { s = sh ? tr_bytes(r, __builtin_ceil((double)n * sh / 8)) : r->b + r->p; if (!s) return -1; ent_dec(sy, n, sh, mn, s, out); return 0; }
       { int bits = eg_bits(sy, n); if (bits < 0) return -1; s = tr_bytes(r, __builtin_ceil((double)bits / 8)); if (!s) return -1; eg_dec(sy, n, s, out); return 0; }
