@@ -313,6 +313,20 @@ static void efFastCore(const u8 *low, const u8 *Hb, u32 n, u32 l, u32 *out, u32 
 }
 #endif
 static void runsDecodeFast(const u8 *b, u32 *out);
+/* nextGEQ for many queries on a short flat list (the caller picks it when the queries are at least 1/16 of the values): decode the list once into scr
+   (room for n + 16 values), then a branchless binary search per query, 4 queries side by side so their loads overlap. */
+void ef_decode_fast(const u8 *b, u32 *out);
+void ef_next_many_d(const u8 *b, const u32 *xs, u32 *out, u32 k, u32 *scr) {
+  u32 n = rd32(b, 4); if (n == 0) { for (u32 j = 0; j < k; j++) out[j] = 0; return; }
+  ef_decode_fast(b, scr);
+  u32 j = 0;
+  for (; j + 4 <= k; j += 4) {
+    u32 x0 = xs[j], x1 = xs[j + 1], x2 = xs[j + 2], x3 = xs[j + 3]; const u32 *b0 = scr, *b1 = scr, *b2 = scr, *b3 = scr; u32 len = n;
+    while (len > 1) { u32 h = len >> 1; b0 = b0[h] < x0 ? b0 + h : b0; b1 = b1[h] < x1 ? b1 + h : b1; b2 = b2[h] < x2 ? b2 + h : b2; b3 = b3[h] < x3 ? b3 + h : b3; len -= h; }
+    out[j] = (u32)(b0 - scr) + (*b0 < x0); out[j + 1] = (u32)(b1 - scr) + (*b1 < x1); out[j + 2] = (u32)(b2 - scr) + (*b2 < x2); out[j + 3] = (u32)(b3 - scr) + (*b3 < x3);
+  }
+  for (; j < k; j++) { u32 x = xs[j]; const u32 *p = scr; u32 len = n; while (len > 1) { u32 h = len >> 1; p = p[h] < x ? p + h : p; len -= h; } out[j] = (u32)(p - scr) + (*p < x); }
+}
 void ef_decode_fast(const u8 *b, u32 *out) {
 #ifdef __wasm_simd128__
   OPEN(b)

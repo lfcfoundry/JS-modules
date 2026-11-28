@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.1 · API 3 · 2026-11-28
+
+### Quick
+ef_next_many_d: flat lists n <= 4096 with k16 >= n decode once and run a branchless binary search per query, 4 side by side.
+
+### Deep
+ef_next_many_d: flat lists n <= 4096 with k*16 >= n decode once and run a branchless binary search per query, 4 side by side. Fixes mid-list (64-1,023) nextGEQMany losing to a plain array on the owner's phone (1.19-2.19x) and Firefox laptop (1.15-1.62x). Lookup diagnostic, new/2.4.1 vs plain array: Chromium 0.18-0.32 / 0.62-0.80, Firefox 0.24-0.49 / 0.86-1.67, WebKitGTK 0.23-0.57 / 0.80-1.80. next-many-short.js 597,350 checks.
+
 ## 3.1.0 · API 3 · 2026-11-28
 
 ### Quick
