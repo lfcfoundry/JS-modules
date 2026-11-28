@@ -1,8 +1,8 @@
 # memory-compression
 
-**Version 2.26.0 · API 2**
+**Version 2.27.0 · API 2**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
 ## What it is and how it works
 
