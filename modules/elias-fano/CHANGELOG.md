@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.2 · API 3 · 2026-11-28
+- Short lists (under 64 values) decode 10-25% faster into your own array; same answers.
+
 ## 3.1.1 · API 3 · 2026-11-28
 - nextGEQMany on lists of up to 4,096 values is 2.5-4x faster when you ask many queries at once; same answers.
 

@@ -1,6 +1,6 @@
 # elias-fano
 
-**Version 3.1.1 · API 3**
+**Version 3.1.2 · API 3**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
