@@ -60,22 +60,24 @@ svg text{font-family:var(--font)}
 details{margin:0 0 14px}
 summary{cursor:pointer;font-weight:600;padding:6px 0}
 pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:8px 0 0;max-height:60vh;overflow:auto}
+.stamp{font:12px var(--mono);opacity:.75;margin:6px 0 0}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
 .key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 </style></head><body>
 <header><div class="in"><div class="tag">LFC Foundry tester</div><h1>Elias-Fano against its fastest rivals</h1>
-<p>Races our elias-fano module against roaring, a BP128-style coder, a Stream VByte-style coder and a plain array on real lists, and draws the result as it goes. Measure only; nothing is sent anywhere.</p></div></header>
+<p>Races our elias-fano module against roaring, a BP128-style coder, a Stream VByte-style coder, interpolative coding, a plain array and its own older version 2.4.1 on real lists, and draws the result as it goes. Also races the packed storage form (3.1.0) against interpolative coding. Measure only; nothing is sent anywhere.</p><p class="stamp">Tester version 2026.11.28.1257</p></div></header>
 <main><div class="in">
-<div class="bar"><button id="quick" class="primary">Quick run<small>about 3 minutes</small></button><button id="go">Full run<small>about 8 minutes</small></button><button id="long">Long run<small>about 14 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
+<div class="bar"><button id="quick" class="primary">Quick run<small>about 4 minutes, fits a phone</small></button><button id="go">Full run<small>about 10 minutes</small></button><button id="long">Long run<small>about 17 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
 <div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run. The first tap downloads about 21 MB of lists.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
 <div class="score"><div><b id="s1">-</b><span>races where elias-fano was faster or smaller</span></div><div><b id="s2">-</b><span>its typical share of the rival's time or bytes</span></div><div><b id="s3">-</b><span>its closest loss or tie</span></div><div><b id="s4">-</b><span>its best race</span></div></div>
 <div class="card"><h2 id="head">Share of the rival's time or bytes, by list length</h2><p class="note">Shorter is better. The grey line is the rival. One dot per set of real lists; the solid bar is the middle set, the pale bar the worst.</p>
 <div class="key"><span><i style="background:var(--us)"></i>middle set</span><span><i style="background:var(--us-pale)"></i>worst set</span><span><i style="background:var(--dot);width:10px;border-radius:5px"></i>each set</span><span><i style="background:var(--rival);width:4px;height:14px"></i>the rival</span></div>
 <div class="panels" id="panels"></div></div>
-<details><summary>What is measured</summary><p class="note">Real lists (sorted row numbers: every value of a column of retail, federal-assistance, SEC or FHIR files is a list of the rows that hold it). FHIR is the generated-patient training set (100 patients). Short lists have 2 to 63 values, mid 64 to 1,023, long 1,024 or more; each set contributes up to 600 long, 1,500 mid and 1,500 short lists picked at random. Races: decode every list of a set into your own array; 50 lookups per list (first value at or above); 300 random pairs intersected; size of all lists. Ours is the tiny kind for short lists, block lists with arrays for mid-length lists (flat lists for lookups) and flat lists for long lists (decode and lookups; block lists intersect). Both sides do the same job, take turns with the order swapped every round, and answers are checked equal before each race. Rivals: roaring-wasm 1.1.0 (portable bitmap), a BP128-style and a Stream VByte-style coder (our own WebAssembly prototypes, measure only), binary interpolative coding (size only), varint gaps (FastIntegerCompression 0.1.0, size only) and a plain Uint32Array (4 bytes a value, binary search). The lists are random samples; they were made on a cloud machine and are used for testing only. Quick run uses four of the five sets and the closest rivals only.</p></details>
+<details><summary>What is measured</summary><p class="note">Older version: elias-fano 2.4.1 (the last version before the 3.0 layouts) loaded in the same page and built the same way. Packed form (mid and long lists only): buildPacked bytes read back into your own array with readPacked(bytes, out), against interpolative decoding into the same arrays. Real lists (sorted row numbers: every value of a column of retail, federal-assistance, SEC or FHIR files is a list of the rows that hold it). FHIR is the generated-patient training set (100 patients). Short lists have 2 to 63 values, mid 64 to 1,023, long 1,024 or more; each set contributes up to 600 long, 1,500 mid and 1,500 short lists picked at random. Races: decode every list of a set into your own array; 50 lookups per list (first value at or above); 300 random pairs intersected; size of all lists. Ours is the tiny kind for short lists, block lists with arrays for mid-length lists (flat lists for lookups) and flat lists for long lists (decode and lookups; block lists intersect). Both sides do the same job, take turns with the order swapped every round, and answers are checked equal before each race. Rivals: roaring-wasm 1.1.0 (portable bitmap), a BP128-style and a Stream VByte-style coder (our own WebAssembly prototypes, measure only), binary interpolative coding (size only), varint gaps (FastIntegerCompression 0.1.0, size only) and a plain Uint32Array (4 bytes a value, binary search). The lists are random samples; they were made on a cloud machine and are used for testing only. Quick run uses four of the five sets and the closest rivals only.</p></details>
 <details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
 </div></main>
 <script src="../modules/elias-fano/elias-fano.js"></script>
+<script src="ef-rivals/elias-fano-2.4.1.js"></script>
 <script src="ef-rivals/FastIntegerCompression.js"></script>
 <script type="module">
 import * as RO from './ef-rivals/roaring.mjs';
@@ -91,8 +93,10 @@ var BUCKETS=['short','mid','long'],BNAME={short:'Short lists (2 to 63 values)',m
 var ROWS=[['dec_bp','Decode vs BP128','dec','bp128'],['dec_svb','Decode vs Stream VByte','dec','svb'],['dec_ro','Decode vs roaring','dec','roaring'],
  ['lk_bp','Lookups vs BP128','lk','bp128'],['lk_pl','Lookups vs plain array','lk','plain'],['lk_ro','Lookups vs roaring','lk','roaring'],
  ['in_bp','Intersect vs BP128','in','bp128'],['in_ro','Intersect vs roaring','in','roaring'],
- ['sz_bic','Size vs interpolative','sz','bic'],['sz_ro','Size vs roaring','sz','roaring'],['sz_var','Size vs varint gaps','sz','varint'],['sz_bp','Size vs BP128','sz','bp128'],['sz_svb','Size vs Stream VByte','sz','svb'],['sz_pl','Size vs plain array','sz','plain']];
-var CLOSE={dec:['dec_bp','dec_svb'],lk:['lk_pl','lk_bp'],in:['in_bp','in_ro']};   /* the quick run races these rivals only */
+ ['dec_old','Decode vs 2.4.1','dec','old'],['lk_old','Lookups vs 2.4.1','lk','old'],['in_old','Intersect vs 2.4.1','in','old'],
+ ['pk_rd','Packed read vs interpolative','pr','bic'],['pk_sz','Packed size vs interpolative','sz','bic','packed'],
+ ['sz_old','Size vs 2.4.1','sz','old'],['sz_bic','Size vs interpolative','sz','bic'],['sz_ro','Size vs roaring','sz','roaring'],['sz_var','Size vs varint gaps','sz','varint'],['sz_bp','Size vs BP128','sz','bp128'],['sz_svb','Size vs Stream VByte','sz','svb'],['sz_pl','Size vs plain array','sz','plain']];
+var CLOSE={dec:['dec_bp','dec_svb','dec_old'],lk:['lk_pl','lk_bp','lk_old'],in:['in_bp','in_ro','in_old'],pr:['pk_rd']};   /* the quick run races these rivals only */
 var stopped=false,RES=[];   /* RES: one { set, b, key, ratio } per finished race (size rows are measured once, not raced) */
 var cache={};
 async function loadSet(name){
@@ -118,39 +122,48 @@ function prepare(L,bn,R){
  var bump=X.__heap_base.value+4096,alloc=function(bytes){var o=(bump+15)&~15;bump=o+bytes+64;return o;};
  var tbl=alloc(4096),lens=alloc(256);X.svb_init(tbl,lens);
  var cap=maxN*4+4096,tmpA=alloc(cap),tmpM=alloc(maxN/128*12+4096),tmpD=alloc(cap*2),tmpC=alloc(cap),tmpO=alloc(cap),sa=alloc(cap),sb=alloc(cap),pq=alloc(4096),pr=alloc(4096);
- var H={ours:[],ro:[],bp:[],svb:[]},bytes={ours:0,bp128:0,svb:0,roaring:0,bic:0,varint:0,plain:0},FIC=window.FastIntegerCompression;
+ var OLD=window.EliasFano241,H={ours:[],ro:[],bp:[],svb:[],old:[],pk:[],bic:[]},bytes={ours:0,packed:0,old:0,bp128:0,svb:0,roaring:0,bic:0,varint:0,plain:0},FIC=window.FastIntegerCompression;
  for(i=0;i<n;i++){a=L[i];N=a.length;bytes.plain+=N*4;
   var F,m,best;
-  if(bn==='short'){var tb=EF.buildTiny(a);H.ours.push({t:EF.openTiny(tb)});best=tb.length;}
+  if(bn==='short'){var tb=EF.buildTiny(a);H.ours.push({t:EF.openTiny(tb)});best=tb.length;var tbo=OLD.buildTiny(a);H.old.push({t:OLD.openTiny(tbo)});bytes.old+=tbo.length;}
   else{var e=EF.build(a),pbb=EF.buildPartitioned(a,{chunk:256}),b1=EF.buildBlocks(a),b2=EF.buildBlocks(a,{arrays:true});best=Math.min(e.length,pbb.length,b1.length,b2.length);
-   H.ours.push({f:EF.open(e),ba:EF.openBlocks(b2)});}
-  bytes.ours+=best;
+   H.ours.push({f:EF.open(e),ba:EF.openBlocks(b2)});
+   var eo2=OLD.build(a),po=OLD.buildPartitioned(a,{chunk:256}),c1=OLD.buildBlocks(a),c2=OLD.buildBlocks(a,{arrays:true});bytes.old+=Math.min(eo2.length,po.length,c1.length,c2.length);H.old.push({f:OLD.open(eo2),ba:OLD.openBlocks(c2)});
+   var pk=EF.buildPacked(a);H.pk.push(pk);bytes.packed+=pk.length;}
+  bytes.ours+=best;   /* both versions: the smallest of their kinds, the same rule */
   var r=new RB(a);r.runOptimize();bytes.roaring+=r.getSerializationSizeInBytes('portable');H.ro.push(r);
   u32(tmpA,N).set(a);var nb=(N+127)>>7,pb1=X.bp_enc(tmpA,N,tmpM,tmpD),meta=alloc(nb*12),dat=alloc(pb1+16);u32(meta,nb*3).set(u32(tmpM,nb*3));new Uint8Array(MEM.buffer,dat,pb1).set(new Uint8Array(MEM.buffer,tmpD,pb1));H.bp.push({meta:meta,dat:dat,N:N});bytes.bp128+=pb1+nb*9+8;
-  var bb=X.bic_enc(tmpA,N,tmpD);bytes.bic+=bb+8;
+  var bb=X.bic_enc(tmpA,N,tmpD);bytes.bic+=bb+8;if(bn!=='short'){var bd=alloc(bb+16);new Uint8Array(MEM.buffer,bd,bb).set(new Uint8Array(MEM.buffer,tmpD,bb));H.bic.push({d:bd,N:N,mx:a[N-1]});}
   var sv=X.svb_enc(tmpA,N,tmpC,tmpD),cl=(N+3)>>2,sd=alloc(sv+32),sc=alloc(cl+16);new Uint8Array(MEM.buffer,sd,sv).set(new Uint8Array(MEM.buffer,tmpD,sv));new Uint8Array(MEM.buffer,sc,cl).set(new Uint8Array(MEM.buffer,tmpC,cl));H.svb.push({sd:sd,sc:sc,N:N});bytes.svb+=sv+cl+8;
   var d=new Uint32Array(N),p=0;for(var j=0;j<N;j++){d[j]=a[j]-p;p=a[j];}bytes.varint+=FIC.compress(d).byteLength+8;}   /* +8: the list count, as every other rival stores it (varints alone do not say where a list ends) */
  var outs=L.map(function(x){return new Uint32Array(x.length);}),rnd=rng(9),Q=L.map(function(x){var q=new Uint32Array(50);for(var k=0;k<50;k++)q[k]=Math.floor(rnd()*x[x.length-1]);return q;}),rout=new Uint32Array(50),pairs=[];
  for(var k=0;k<300&&n>1;k++){var x=Math.floor(rnd()*n),y=Math.floor(rnd()*n);if(x===y)y=(y+1)%n;if(L[x].length>L[y].length){var t=x;x=y;y=t;}pairs.push([x,y]);}
- var ours=function(h){return bn==='short'?h.t:h.ba;},oursF=function(h){return bn==='short'?h.t:h.f;};
+ var ours=function(h){return bn==='short'?h.t:h.ba;},oursF=function(h){return bn==='short'?h.t:h.f;};   /* the same picks for 2.4.1 (H.old) */
  /* jobs: ours and each rival, one call does the whole bucket of a set */
  var J={dec:{ours:function(){for(var q=0;q<n;q++)(bn==='long'?H.ours[q].f:ours(H.ours[q])).toArray(outs[q]);},
    roaring:function(){for(var q=0;q<n;q++)H.ro[q].toUint32Array(outs[q]);},
+   old:function(){for(var q=0;q<n;q++)(bn==='long'?H.old[q].f:ours(H.old[q])).toArray(outs[q]);},
    bp128:function(){for(var q=0;q<n;q++){var h=H.bp[q];X.bp_dec(h.meta,h.N,h.dat,tmpO);outs[q].set(u32(tmpO,h.N));}},
    svb:function(){for(var q=0;q<n;q++){var s=H.svb[q];X.svb_dec(s.sc,s.N,s.sd,tbl,lens,tmpO);outs[q].set(u32(tmpO,s.N));}}},
   lk:{ours:function(){for(var q=0;q<n;q++)oursF(H.ours[q]).nextGEQMany(Q[q],rout);},
+   old:function(){for(var q=0;q<n;q++)oursF(H.old[q]).nextGEQMany(Q[q],rout);},
    bp128:function(){for(var q=0;q<n;q++){var h=H.bp[q];u32(pq,50).set(Q[q]);X.bp_next_many(h.meta,h.N,h.dat,pq,50,pr,sa);rout.set(u32(pr,50));}},
    plain:function(){var s=0;for(var q=0;q<n;q++){var arr=L[q],M=arr.length;for(var j=0;j<50;j++){var l=0,h=M,v=Q[q][j];while(l<h){var m2=(l+h)>>1;if(arr[m2]<v)l=m2+1;else h=m2;}s+=l;}}return s;},
    roaring:function(){var s=0;for(var q=0;q<n;q++)for(var j=0;j<50;j++)s+=H.ro[q].rank(Q[q][j]-1);return s;}},
   in:{ours:function(){for(var q=0;q<pairs.length;q++)EF.intersect([ours(H.ours[pairs[q][0]]),ours(H.ours[pairs[q][1]])]);},
+   old:function(){for(var q=0;q<pairs.length;q++)OLD.intersect([ours(H.old[pairs[q][0]]),ours(H.old[pairs[q][1]])]);},
    roaring:function(){for(var q=0;q<pairs.length;q++){var z=RB.and(H.ro[pairs[q][0]],H.ro[pairs[q][1]]);z.toUint32Array();z.dispose&&z.dispose();}},
-   bp128:function(){for(var q=0;q<pairs.length;q++){var hx=H.bp[pairs[q][0]],hy=H.bp[pairs[q][1]],c=X.bp_and(hx.meta,hx.N,hx.dat,hy.meta,hy.N,hy.dat,tmpO,sa,sb);u32(tmpO,c).slice();}}}};
+   bp128:function(){for(var q=0;q<pairs.length;q++){var hx=H.bp[pairs[q][0]],hy=H.bp[pairs[q][1]],c=X.bp_and(hx.meta,hx.N,hx.dat,hy.meta,hy.N,hy.dat,tmpO,sa,sb);u32(tmpO,c).slice();}}},
+  pr:{ours:function(){for(var q=0;q<H.pk.length;q++)EF.readPacked(H.pk[q],outs[q]);},   /* packed bytes back into your own array, against interpolative decoding into the same arrays */
+   bic:function(){for(var q=0;q<H.bic.length;q++){var h=H.bic[q];X.bic_dec(h.d,h.N,h.mx,tmpO);outs[q].set(u32(tmpO,h.N));}}}};
  /* answers: every decode, lookup and intersection must agree */
  var ok=true,why='';
  for(i=0;i<n&&ok;i++){a=L[i];N=a.length;var h=H.bp[i];X.bp_dec(h.meta,N,h.dat,tmpO);if(!eq(u32(tmpO,N),a)){ok=false;why='BP128 decode';}
   var s2=H.svb[i];X.svb_dec(s2.sc,N,s2.sd,tbl,lens,tmpO);if(!eq(u32(tmpO,N),a)){ok=false;why='Stream VByte decode';}
   if(!eq(H.ro[i].toUint32Array(),a)){ok=false;why='roaring decode';}
   if(!eq((bn==='long'?H.ours[i].f:ours(H.ours[i])).toArray(),a)){ok=false;why='elias-fano decode';}
+  if(!eq((bn==='long'?H.old[i].f:ours(H.old[i])).toArray(),a)){ok=false;why='elias-fano 2.4.1 decode';}
+  if(bn!=='short'){if(!eq(EF.readPacked(H.pk[i]),a)){ok=false;why='packed read';}X.bic_dec(H.bic[i].d,N,H.bic[i].mx,tmpO);if(!eq(u32(tmpO,N),a)){ok=false;why='interpolative decode';}}
   var eo=oursF(H.ours[i]).nextGEQMany(Q[i]);u32(pq,50).set(Q[i]);X.bp_next_many(h.meta,N,h.dat,pq,50,pr,sa);var g=u32(pr,50);for(var j2=0;j2<50;j2++)if(g[j2]!==eo[j2]){ok=false;why='lookups';break;}}
  for(var q2=0;q2<Math.min(40,pairs.length)&&ok;q2++){var px=pairs[q2][0],py=pairs[q2][1],ei=EF.intersect([ours(H.ours[px]),ours(H.ours[py])]),zz=RB.and(H.ro[px],H.ro[py]);if(zz.size!==ei.length){ok=false;why='intersect';}zz.dispose&&zz.dispose();}
  return{J:J,bytes:bytes,ok:ok,why:why,n:n,values:L.reduce(function(s,x){return s+x.length;},0),free:function(){H.ro.forEach(function(r){r.dispose&&r.dispose();});}};}
@@ -183,12 +196,12 @@ function wantRow(mode,row,bn){if(row[2]==='sz')return true;if(mode!=='quick')ret
 async function run(budget,label,mode,nominal){
  var btns=['quick','go','long'].map($),bs=$('stop');btns.forEach(function(b){b.disabled=true;});bs.disabled=false;$('copy').disabled=true;$('copy').firstChild.nodeValue='Copy results';stopped=false;report=[];RES=[];draw();var maxR=mode==='quick'?121:61;
  var ver='(version not read)';try{var vm=/Version (\d+\.\d+\.\d+)/.exec(await (await fetch('../modules/elias-fano/elias-fano.js')).text());if(vm)ver=vm[1];}catch(e){}
- report.push('ELIAS-FANO vs rivals ('+label+') | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | elias-fano '+ver+' | roaring-wasm 1.1.0 | FastIntegerCompression 0.1.0 | own BP128 and Stream VByte prototypes');
+ report.push('ELIAS-FANO vs rivals ('+label+') | tester 2026.11.28.1257 | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | elias-fano '+ver+' and 2.4.1 | roaring-wasm 1.1.0 | FastIntegerCompression 0.1.0 | own BP128 and Stream VByte prototypes');
  report.push('each line: set, bucket, race: rival median ms, elias-fano median ms, ratio (under 1.00 = elias-fano faster), rounds it was faster. Size lines: ours bytes, rival bytes, ratio');show();
  var cells=0,worst=0,worstAt='',best=9,bestAt='',ahead=0,T0=performance.now(),total=0,sets=setsFor(mode);
  try{
   if(!window.EliasFano)throw new Error('elias-fano did not load');await window.EliasFano.ready();
-  total=sets.length*BUCKETS.length*ROWS.filter(function(r){return wantRow(mode,r);}).length;
+  total=0;sets.forEach(function(){BUCKETS.forEach(function(bn){ROWS.forEach(function(r){if(wantRow(mode,r)&&!(bn==='short'&&(r[2]==='pr'||r[4]==='packed')))total++;});});});
   var eta=function(){var el=(performance.now()-T0)/1000;return cells<3?Math.max(0,nominal-el):el/cells*(total-cells);};
   var R=await rivals();
   for(var si=0;si<sets.length&&!stopped;si++){var name=sets[si];
@@ -200,7 +213,8 @@ async function run(budget,label,mode,nominal){
     var line=[];
     for(var ri=0;ri<ROWS.length&&!stopped;ri++){var row=ROWS[ri];if(!wantRow(mode,row))continue;
      var at=SETNAME[name]+' '+bn+' '+row[1];
-     if(row[2]==='sz'){var ob=P.bytes.ours,rb=P.bytes[row[3]],rt=rb>0?ob/rb:1;cells++;if(rt<1)ahead++;if(rt>worst){worst=rt;worstAt=at;}if(rt<best){best=rt;bestAt=at;}RES.push({set:name,b:bn,key:row[0],ratio:rt});line.push(row[1]+': '+ob+' B, '+rb+' B, '+rt.toFixed(2));draw();continue;}
+     if(row[2]==='pr'&&bn==='short')continue;if(row[4]==='packed'&&bn==='short')continue;
+     if(row[2]==='sz'){var ob=P.bytes[row[4]||'ours'],rb=P.bytes[row[3]],rt=rb>0?ob/rb:1;cells++;if(rt<1)ahead++;if(rt>worst){worst=rt;worstAt=at;}if(rt<best){best=rt;bestAt=at;}RES.push({set:name,b:bn,key:row[0],ratio:rt});line.push(row[1]+': '+ob+' B, '+rb+' B, '+rt.toFixed(2));draw();continue;}
      var fd=P.J[row[2]][row[3]],fo=P.J[row[2]].ours;
      st.textContent='Race '+(cells+1)+' of about '+total+': '+row[1]+', '+bn+' lists, '+SETNAME[name];sub.textContent='About '+clock(eta())+' left'+(cells?' · last race: '+RES[RES.length-1].ratio.toFixed(2):'');pb.style.width=(cells/total*100)+'%';await tick();
      var t0,t1,k,rr,a=[],b=[],wins=0;
@@ -222,9 +236,9 @@ async function run(budget,label,mode,nominal){
   pb.style.width=(stopped?cells/total*100:100)+'%';
  }catch(e){report.push('ERROR '+(e&&e.message||e)+(e&&e.stack?' | '+e.stack:''));st.textContent='';show();$('rawd').open=true;}
  st.textContent=(st.textContent===''?'Something went wrong (see Results as text). ':stopped?'Stopped after '+cells+' races. ':'Done in '+clock((performance.now()-T0)/1000)+'. ')+'Tap Copy results.';sub.textContent='';$('copy').disabled=false;btns.forEach(function(b){b.disabled=false;});bs.disabled=true;window.__res={done:true,text:report.join('\n')};}
-$('quick').onclick=function(){run(1500,'quick run','quick',180);};
-$('go').onclick=function(){run(1200,'full run','full',480);};
-$('long').onclick=function(){run(2600,'long run','long',840);};
+$('quick').onclick=function(){run(1100,'quick run','quick',240);};
+$('go').onclick=function(){run(1200,'full run','full',600);};
+$('long').onclick=function(){run(2600,'long run','long',1020);};
 $('stop').onclick=function(){stopped=true;st.textContent='Stopping after this round...';};
 $('copy').onclick=function(){var t=document.createElement('textarea');t.value=report.join('\n');document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(report.join('\n'));document.body.removeChild(t);this.firstChild.nodeValue='Copied';};
 draw();
