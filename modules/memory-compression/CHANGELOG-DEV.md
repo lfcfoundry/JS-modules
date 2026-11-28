@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.26.0 · API 2 · 2026-11-28
+
+### Quick
+DELTA writes its differences zigzagged (2d for d of 0 or more), so on a column that never goes down every difference is even and EG spent one bit on each change for a 0.
+
+### Deep
+DELTA writes its differences zigzagged (2d for d of 0 or more), so on a column that never goes down every difference is even and EG spent one bit on each change for a 0. EG now has a third kind of symbol: 108 to 161 are the size classes of the halves of numbers that are all even and 0 or more (2.25 and older refuse them: bad size class; old files open as before; checked: 116 old files open, 34 new files refused by 2.25.0, 24 identical, none misread; JS and WebAssembly write the same bytes and agree on 1,740 damaged files). The kind is found while the classes are counted (a first odd number asks again for kind 1), so packing does no extra pass; EG decodes each kind in its own loop. Sizes vs 2.25.0: held-out invoice date -8.0% (vs Pcodec +13% to +4.2%), county FIPS -1.4%, quantity -0.3%; time-sorted FHIR training proxies -3.4 to -5.9% (observation time now +2.7% vs Pcodec, procedure start +3.4%), day columns -10 to -20%; tester retail unit price -0.07%; every other column the same bytes. Browser medians vs 2.25.0 (same page, alternating; unpack timed 5 to 20 at a time; noisy cells run again 3 times), Chromium 156 / Firefox 158 / WebKitGTK 2.52.6: pack invoice date 1.01 / 0.87 / 1.00, county FIPS 0.97 / 1.00 / 1.00; unpack invoice date 0.95 / 0.97 / 0.95, county FIPS 1.01 / 1.01 / 0.89. First try (a separate pass for evenness) packed invoice date 10 to 15% slower and was dropped.
+
 ## 2.25.0 · API 2 · 2026-11-28
 
 ### Quick
