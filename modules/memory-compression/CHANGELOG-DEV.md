@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.24.0 · API 2 · 2026-11-28
+
+### Quick
+EG (size classes) zigzagged numbers that DELTA had already zigzagged, so DELTA then EG (most timestamp columns) paid one wasted bit per value.
+
+### Deep
+EG (size classes) zigzagged numbers that DELTA had already zigzagged, so DELTA then EG (most timestamp columns) paid one wasted bit per value. When every value is 0 or more, EG now writes symbols 54 to 107 (no sign bit); 2.23 and older refuse these (bad size class) instead of misreading them, and old files open as before (checked: 88 old files open, 36 new files refused by 2.23.1, none misread). LB decodes with a list of the different values, latest last, when the places are small on the whole (else Fenwick counts), and encodes the same way while the places stay small; LB must be 3% smaller than the best other way to win (it decodes far slower; 3% keeps every FHIR training gain). EG counts before it packs its low bits, so the search drops it earlier; EG and ENT read low bits with one 8-byte load; a re-search that saves under 1% is not repeated for that column. Sizes vs 2.23.1: FHIR training dates -0.2 to -2.8%, time-sorted FHIR timestamps about -5%, tester columns COVID deaths -3.6%, retail unit price -1.0%, COVID confirmed -0.7%, SBA -0.5%, SEC same; held-out invoice date -7.2% (vs Pcodec +27% to +18%), county FIPS -1.4%, action date +1 byte. Browser medians vs 2.23.1 (same page, alternating, 15 rounds), Chromium 156 / Firefox 158 / WebKitGTK 2.52.6: unpack retail unit price 0.47 / 0.41 / 0.43, held-out unit price 0.46 / 0.43 / 0.50, FHIR dates 0.50 to 1.00; pack retail unit price 0.89 / 0.90 / 1.00. Slower: pack COVID deaths 1.04 / 1.13 / 1.25 (unpack 1.08 / 1.07 / 1.50, WebKitGTK whole milliseconds), COVID confirmed 1.10 / 1.08 / 1.00, held-out invoice date 1.08 / 1.08 / 1.25. Tried and dropped: one more bit in the EG symbol (0.4 to 1.1% smaller, an extra pass), bigger blocks (no gain on sorted timestamps).
+
 ## 2.23.1 · API 2 · 2026-11-28
 
 ### Quick

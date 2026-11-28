@@ -414,42 +414,57 @@ EXPORT void ent_split(const double *a, u32 n, double mn, u32 sh, u8 *syms, u32 *
 }
 /* EG (picker): size class of each zigzag number in syms (0 to 53), the counts of each class in cnt (256 words), and the bits below the leading one packed into o (zeroed here;
  * the caller leaves n * 2 + 2 words). Returns the number of bits written. The same bytes as egEncode in picker.js. */
-EXPORT u32 eg_enc(const double *a, u32 n, u8 *syms, u32 *cnt, u32 *o) {
-  u32 i, idx = 0, ab = 0, pos = 0; u64 acc = 0;      /* since 2.23.1: bits gathered in a 64-bit word and stored 32 at a time (same bits; the words after the last one written are cleared up to two) */
+/* since 2.24.0 in two steps, so the search can drop EG after the first (eg_cls: symbols, counts and the number of low bits; eg_low: the low bits) */
+static u32 eg_uns(const double *a, u32 n) { u32 i; for (i = 0; i < n; i++) if (a[i] < 0) return 0; return 1; }
+static inline u64 eg_u(double v, u32 uns) { if (uns) return (u64)v; { long long x = (long long)v; return x >= 0 ? ((u64)x << 1) : (((u64)(-x)) << 1) - 1; } }
+static u32 eg_cls(const double *a, u32 n, u32 uns, u8 *syms, u32 *cnt) {
+  u32 i, base = uns ? 54 : 0; u64 bits = 0;      /* all 0 or more: no sign bit (symbols 54 to 107) */
   for (i = 0; i < 256; i++) cnt[i] = 0;
+  for (i = 0; i < n; i++) { u64 u = eg_u(a[i], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0; syms[i] = (u8)(base + c); cnt[base + c]++; if (c > 1) bits += c - 1; }
+  return (u32)bits;
+}
+static void eg_low(const double *a, u32 n, u32 uns, const u8 *syms, u32 *o) {
+  u32 i, idx = 0, ab = 0, base = uns ? 54 : 0; u64 acc = 0;      /* bits gathered in a 64-bit word and stored 32 at a time (2.23.1) */
   for (i = 0; i < n; i++) {
-    long long x = (long long)a[i]; u64 u = x >= 0 ? ((u64)x << 1) : (((u64)(-x)) << 1) - 1; u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0;
-    syms[i] = (u8)c; cnt[c]++;
-    if (c > 1) {
-      u64 low = u - (1ULL << (c - 1)); u32 nb = c - 1;
-      if (nb > 32) { acc |= (low & 0xFFFFFFFFull) << ab; ab += 32; o[idx++] = (u32)acc; acc >>= 32; ab -= 32; low >>= 32; nb -= 32; pos += 32; }
-      acc |= low << ab; ab += nb; pos += nb;
-      if (ab >= 32) { o[idx++] = (u32)acc; acc >>= 32; ab -= 32; }
-    }
+    u32 c = syms[i] - base, nb; u64 low;
+    if (c < 2) continue;
+    nb = c - 1; low = eg_u(a[i], uns) - (1ULL << nb);
+    if (nb > 32) { acc |= (low & 0xFFFFFFFFull) << ab; o[idx++] = (u32)acc; acc >>= 32; low >>= 32; nb -= 32; }
+    acc |= low << ab; ab += nb;
+    if (ab >= 32) { o[idx++] = (u32)acc; acc >>= 32; ab -= 32; }
   }
   o[idx] = (u32)acc; o[idx + 1] = 0;
-  return pos;
+}
+EXPORT u32 eg_enc(const double *a, u32 n, u8 *syms, u32 *cnt, u32 *o) {
+  u32 uns = eg_uns(a, n), bits = eg_cls(a, n, uns, syms, cnt);
+  eg_low(a, n, uns, syms, o);
+  return bits;
 }
 
 /* Reading the ways back (since 2.20.2). eg_bits: the number of bits the size classes in syms ask for, or -1 when a class is above 53 (the JavaScript fails the same way). */
+/* since 2.24.0 EG has two kinds of symbols, told apart by their range: 0 to 53 size classes of zigzag numbers (signed, as before), 54 to 107 size classes of
+   numbers that are all 0 or more (no sign bit). 108 and up are refused (kept for a later kind). */
+static u32 eg_mode(u32 s) { return s >= 108 ? 2 : s >= 54 ? 1 : 0; }
 EXPORT int eg_bits(const u8 *syms, u32 n) {
-  u64 bits = 0; u32 i;
-  for (i = 0; i < n; i++) { u32 c = syms[i]; if (c > 53) return -1; if (c > 1) bits += c - 1; }
+  u64 bits = 0; u32 i, md = n ? eg_mode(syms[0]) : 0;
+  if (md == 0) { for (i = 0; i < n; i++) { u32 c = syms[i]; if (c > 53) return -1; if (c > 1) bits += c - 1; } }
+  else if (md == 1) { for (i = 0; i < n; i++) { u32 c = (u32)syms[i] - 54; if (c > 53) return -1; if (c > 1) bits += c - 1; } }      /* a symbol under 54 wraps to a big c and is refused too */
+  else return -1;                /* 108 and up are kept for later */
   return bits > 0x7FFFFFFFull ? -1 : (int)bits;
 }
-/* eg_dec: out[i] = the number whose size class is syms[i] and whose low bits are the next c - 1 bits of src (src needs 8 spare bytes after its data). Same values as egDecode in picker.js. */
+/* eg_dec: out[i] = the number whose symbol is syms[i] and whose low bits are the next bits of src (src needs 8 spare bytes after its data). Same values as egDecode in picker.js. */
 EXPORT void eg_dec(const u8 *syms, u32 n, const u8 *src, double *out) {
-  u64 pos = 0; u32 i;
+  u64 pos = 0; u32 i, md = n ? eg_mode(syms[0]) : 0, base = md ? 54 : 0;
   for (i = 0; i < n; i++) {
-    u32 c = syms[i]; u64 u;
+    u32 c = syms[i] - base; u64 u;
     if (c < 2) u = c;
     else {
-      u32 nb = c - 1, by = (u32)(pos >> 3), sh = (u32)(pos & 7); u64 w = 0, lo; u32 k;
-      for (k = 0; k < 8; k++) w |= (u64)src[by + k] << (8 * k);
-      lo = (w >> sh) & (((u64)1 << nb) - 1);
-      u = ((u64)1 << nb) + lo; pos += nb;
+      u32 nb = c - 1, by = (u32)(pos >> 3), sh = (u32)(pos & 7); u64 w;
+      __builtin_memcpy(&w, src + by, 8);      /* one 8-byte load (wasm is little-endian; 2.24.0) */
+      u = ((u64)1 << nb) + ((w >> sh) & (((u64)1 << nb) - 1)); pos += nb;
     }
-    out[i] = (u & 1) == 0 ? (double)(u >> 1) : -(double)((u + 1) >> 1);
+    if (md) out[i] = (double)u;
+    else out[i] = (u & 1) == 0 ? (double)(u >> 1) : -(double)((u + 1) >> 1);
   }
 }
 /* ent_dec: out[i] = syms[i] * 2^sh + the next sh bits of src + mn (src needs 8 spare bytes; sh at most 32). */
@@ -459,7 +474,7 @@ EXPORT void ent_dec(const u8 *syms, u32 n, u32 sh, double mn, const u8 *src, dou
     u64 lo = 0;
     if (sh) {
       u32 by = (u32)(pos >> 3), sb = (u32)(pos & 7), k; u64 w = 0;
-      for (k = 0; k < 8; k++) w |= (u64)src[by + k] << (8 * k);
+      __builtin_memcpy(&w, src + by, 8);      /* one 8-byte load (wasm is little-endian; 2.24.0) */
       lo = (w >> sb) & mask; pos += sh;
     }
     out[i] = (double)syms[i] * d + (double)lo + mn;
@@ -569,7 +584,7 @@ static void tw_skip(const u8 **tp) { u32 k = (*tp)[1], i; *tp += 2; for (i = 0; 
 /* LB places (since 2.23.1 one helper for replay and search): pass 1 finds each value's latest earlier place by hash and applies the keep rule
    (a value coming back that differs from the one before it always has place 2 or more), pass 2 counts places with a Fenwick tree only for kept blocks. */
 static int lb_map(TW *w, const double *a, u32 n, int wide, double **dp, double **vp, u32 *nvp) {
-  u32 sh, sz, msk, q, i, nv = 0, r = 0, tt, lim2; i32 *last, *fw, *pv, yy; double *key, *d, *vals; u64 bits;
+  u32 sh, sz, msk, q, i, nv = 0, r = 0, tt, lim2, neg0 = 0; i32 *last, *fw, *pv, yy; double *key, *d, *vals; u64 bits;
   sh = 32 - (u32)__builtin_clz(n * 2 - 1); sz = 1u << sh; msk = sz - 1;
   last = tw_alloc(w, sz * 4); key = tw_alloc(w, sz * 8); pv = tw_alloc(w, n * 4);
   if (!last || !key || !pv) return 0;
@@ -578,12 +593,29 @@ static int lb_map(TW *w, const double *a, u32 n, int wide, double **dp, double *
     double x = a[i]; __builtin_memcpy(&bits, &x, 8); q = (u32)((bits * 0x9E3779B97F4A7C15ull) >> (64 - sh)) & msk;
     while ((yy = last[q]) >= 0 && key[q] != x) q = (q + 1) & msk;
     if (yy < 0) { key[q] = x; nv++; } else if (x != a[i - 1]) r++;
+    if (x == 0 && (bits >> 63)) neg0 = 1;
     pv[i] = yy; last[q] = (i32)i;
   }
   if (wide) { if ((u64)r * 20 < n) return 0; }
   else if ((u64)nv * 5 > (u64)n * 3) return 0;
   fw = tw_alloc(w, (n + 1) * 4); d = tw_alloc(w, n * 8); vals = tw_alloc(w, nv * 8 + 8);
   if (!fw || !d || !vals) return 0;
+  {      /* since 2.24.0: places from a list of the different values, latest last, while the places stay small (work under 24 steps a value); else the Fenwick counts below (same places) */
+    double *lst = (double *)fw, x; u32 k = 0, q, z; u64 work = 0, lim = (u64)n * 24;
+    if (!neg0 && (u64)(n + 1) * 4 >= (u64)nv * 8) {      /* the list fits where the counts go (and no -0, which the table keeps apart from 0) */
+      nv = 0;
+      for (i = 0; i < n; i++) {
+        x = a[i];
+        if (pv[i] < 0) { vals[nv++] = x; d[i] = 0; lst[k++] = x; continue; }
+        for (q = k; lst[q - 1] != x; q--) {}
+        z = k - q + 1; d[i] = (double)z; work += z;
+        if (work > lim) break;
+        for (q--; q + 1 < k; q++) lst[q] = lst[q + 1];
+        lst[k - 1] = x;
+      }
+      if (i == n) { *dp = d; *vp = vals; *nvp = nv; return 1; }
+    }
+  }
   for (i = 0; i <= n; i++) fw[i] = 0;
   nv = 0;
   for (i = 0; i < n; i++) {
@@ -868,8 +900,9 @@ static int se_way(TW *w, u8 *t, u32 *tn, u32 sch, const double *a, u32 n, int de
     u8 *syms; u32 *o, cnt[256], bitsK, k;
     if (n < 64 || !(m1 < 2251799813685248.0)) return 0;
     syms = tw_alloc(w, n); o = tw_alloc(w, (n * 2 + 2) * 4); if (!syms || !o) return 0;
-    bitsK = eg_enc(a, n, syms, cnt, o);
-    if (bound != 0 && ans_low(cnt, n) + 1 + (double)((bitsK + 7) / 8) >= bound) return 0;      /* cannot be smaller than the best (since 2.23.1, same choices) */
+    { u32 uns = mn >= 0; bitsK = eg_cls(a, n, uns, syms, cnt);
+      if (bound != 0 && ans_low(cnt, n) + 1 + (double)((bitsK + 7) / 8) >= bound) return 0;      /* cannot be smaller than the best (since 2.23.1, same choices; 2.24.0: before the low bits are packed) */
+      eg_low(a, n, uns, syms, o); }
     tw_b(w, 9);
     if (!tw_ans(w, syms, n, cnt)) return 0;
     k = (bitsK + 7) / 8; tw_cpy(w, (const u8 *)o, k);
@@ -997,9 +1030,11 @@ static int se_way(TW *w, u8 *t, u32 *tn, u32 sch, const double *a, u32 n, int de
   }
   return 0;
 }
+/* since 2.24.0: LB decodes about ten times slower than the other ways, so it must be 3% smaller to win (sizes compared in hundredths, as eff in picker.js) */
+#define LB_EFF(len, sch) ((double)(len) * ((sch) == 12 ? 103.0 : 100.0))
 /* the search of one level: every way of the order, the smallest bytes win (the first of equal ones), plain doubles only when nothing is smaller. Answers the length (0: none), or SE_BAIL. */
 static u32 se_search(const double *a, u32 n, int depth, const SO *so, u8 **ob, u32 *ol, u8 **tb, u32 *tl) {
-  u32 cap = n * 8 + 64, i, bl = 0, btl = 0, ctl, d2 = 0, have = 0; double mn, mx; u8 *bb, *cb, *bt, *ct, *x; TW w; int r;
+  u32 cap = n * 8 + 64, i, bl = 0, btl = 0, ctl, d2 = 0, have = 0; double mn, mx, be = 0; u8 *bb, *cb, *bt, *ct, *x; TW w; int r;
   if (n == 0) return 0;
   { u32 nf = so->nord; for (i = 0; i < so->nord; i++) if (so->ord[i] == 8 && so->noent) nf--;
   if (so->samp && n > 4096 && nf > 1) {      /* since 2.23.0 here (below the top level): the way is chosen on a sample, as sampleOf and encIntsFull in picker.js */
@@ -1012,13 +1047,13 @@ static u32 se_search(const double *a, u32 n, int depth, const SO *so, u8 **ob, u
     for (i = 0; i < so->nord; i++) {
       u32 sch = so->ord[i]; u8 *mk = GSP;
       if (sch == 0 || (sch == 3 && sd2) || ((sch == 5 || sch == 7 || sch == 12 || sch == 11) && depth < 2 && !so->has) || (sch == 8 && so->noent)) continue;
-      r = se_one(sch, s, ns, depth, &sub, bs < 1e18 ? bs : 0, &b, &bl2, &tt, &tl2);
+      r = se_one(sch, s, ns, depth, &sub, bs < 1e18 ? bs / 100 : 0, &b, &bl2, &tt, &tl2);
       GSP = mk;
       if (r == SE_BAIL) { SE_DW[0] = dw0; SE_DW[1] = dw1; SE_DT = dt; return SE_BAIL; }
       if (r && sch == 11) sd2 = 1;
-      if (r && (double)r < bs) { bs = r; pick = sch; }
+      if (r && LB_EFF(r, sch) < bs) { bs = LB_EFF(r, sch); pick = sch; }
       if (sd2 && sch == 11 && hasfs && bs < fs * 0.8) break;
-      if (sch == 2 && r) { fs = r; hasfs = 1; }
+      if (sch == 2 && r) { fs = LB_EFF(r, sch); hasfs = 1; }
     }
     SE_DW[0] = dw0; SE_DW[1] = dw1; SE_DT = dt; GSP = mk0;      /* what the sample's DEC streams wrote down is thrown away, as the sub options in picker.js are */
     if (pick != 255) {
@@ -1030,7 +1065,7 @@ static u32 se_search(const double *a, u32 n, int depth, const SO *so, u8 **ob, u
         if (pick != 12 && haslb) {
           u8 *b2, *t2; u32 bl3, tl3, r2 = se_one(12, a, n, depth, so, (double)r * 2, &b2, &bl3, &t2, &tl3);
           if (r2 == SE_BAIL) return SE_BAIL;
-          if (r2 && r2 < r) { b = b2; tt = t2; r = r2; tl2 = tl3; }
+          if (r2 && LB_EFF(r2, 12) < LB_EFF(r, pick)) { b = b2; tt = t2; r = r2; tl2 = tl3; }
         }
         *ob = b; *ol = r; *tb = tt; *tl = tl2;
         return r;
@@ -1049,13 +1084,13 @@ static u32 se_search(const double *a, u32 n, int depth, const SO *so, u8 **ob, u
       if (sch == 0 || (sch == 3 && d2) || ((sch == 5 || sch == 7 || sch == 12 || sch == 11) && depth < 2 && !so->has) || (sch == 8 && so->noent)) continue;
     }
     w.p = cb; w.end = cb + cap; w.sp = GSP; w.send = GEND; w.bad = 0;
-    r = se_way(&w, ct, &ctl, sch, a, n, depth, so, have ? (double)bl : 0, mn, mx);
+    r = se_way(&w, ct, &ctl, sch, a, n, depth, so, have ? be / 100 : 0, mn, mx);
     GSP = mk;
     if (r < 0) return SE_BAIL;
     if (r && !w.bad) {
       u32 len = (u32)(w.p - cb);
       if (sch == 11) d2 = 1;
-      if (!have || len < bl) { x = bb; bb = cb; cb = x; x = bt; bt = ct; ct = x; bl = len; btl = ctl; have = 1; }
+      if (!have || LB_EFF(len, sch) < be) { x = bb; bb = cb; cb = x; x = bt; bt = ct; ct = x; bl = len; be = LB_EFF(len, sch); btl = ctl; have = 1; }
     }
   }
   if (!have) return 0;
@@ -1198,6 +1233,25 @@ static int dec_i(TR *r, u32 n, int depth, double *out) {
       m = tr_vi(r); if (r->bad || !(m >= 1 && m <= n)) return -1;
       d = (double *)tr_alloc(r, (double)n * 8); e = (double *)tr_alloc(r, m * 8); seen = (i32 *)tr_alloc(r, ((double)n + 1) * 4);
       if (!d || !e || !seen || dec_i(r, n, depth + 1, d) || dec_i(r, (u32)m, depth + 1, e)) return -1;
+      {      /* since 2.24.0: when the places are small on the whole, a list of the different values, latest last, is faster than the Fenwick counts (same values) */
+        double sum = 0, *lst;
+        for (i = 0; i < n; i++) { z = d[i]; if (z > 0) sum += z; }
+        if (sum <= (double)n * 24 && (lst = (double *)tr_alloc(r, (double)m * 8 + 8))) {
+          for (i = 0; i < n; i++) {
+            z = d[i];
+            if (z == 0) { if (o >= (u32)m) return -1; x = e[o++]; lst[k++] = x; }
+            else {
+              u32 zz, q;
+              if (!(z >= 1 && z <= k) || z != __builtin_floor(z)) return -1;
+              zz = (u32)z; q = k - zz; x = lst[q];
+              for (; q + 1 < k; q++) lst[q] = lst[q + 1];
+              lst[k - 1] = x;
+            }
+            out[i] = x;
+          }
+          return o == (u32)m ? 0 : -1;
+        }
+      }
       for (t = 0; t <= n; t++) seen[t] = 0;
       while (lim1 * 2 <= n) lim1 *= 2;
       for (i = 0; i < n; i++) {

@@ -2,6 +2,11 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.24.0 · API 2 · 2026-11-28
+- Number columns pack smaller: timestamps and other columns that never go below 0 no longer pay a sign bit (up to 7% smaller on dates, 0.3 to 3.6% on the tester columns).
+- Columns that use the recent-values way unpack 2 to 2.5 times faster.
+- Files from 2.23 and older still open; files from 2.24.0 need 2.24.0 or newer.
+
 ## 2.23.1 · API 2 · 2026-11-28
 - Packing is faster with the same bytes: FHIR date columns up to 35% faster than 2.23.0 and other number columns up to 30% faster, none slower. Most FHIR date columns now pack faster than in 2.22.0 while staying 2 to 22% smaller.
 
