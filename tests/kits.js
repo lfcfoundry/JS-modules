@@ -63,6 +63,8 @@ var steps = [
   ['elias-fano stored lists', 'node', ['modules/elias-fano/test/stored.js']],
   ['elias-fano SIMD decode', 'node', ['modules/elias-fano/test/simd-decode.js']],
   ['elias-fano view', 'node', ['modules/elias-fano/test/view.js']],
+  ['elias-fano layouts', 'node', ['modules/elias-fano/test/layouts.js']],
+  ['elias-fano packed lists', 'node', ['modules/elias-fano/test/packed.js']],
   ['gif-writer filters', 'node', ['modules/gif-writer/test/fx.js']],
   ['gif-writer filters, WebAssembly twin', 'node', ['modules/gif-writer/test/fx-wasm.js']],
   ['zip-open', 'node', ['modules/zip-open/test/run.js']],

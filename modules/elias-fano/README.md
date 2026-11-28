@@ -1,8 +1,8 @@
 # elias-fano
 
-**Version 3.0.0 · API 3**
+**Version 3.1.0 · API 3**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry.
 
@@ -235,6 +235,33 @@ A list of 1,024 values or more now picks one of three layouts when it is built. 
 - **Intersect:** 0.73 to 0.89x of roaring on geographic, SEC subset and FHIR. Still behind roaring on retail and SEC filings (about 1.0 to 1.3x).
 
 **Compatibility:** 3.0.0 reads every older file. Copies older than 3.0.0 refuse the new long-list layouts, because those copies need header words 11 and up to be 0. To write a file that older copies must read, use `build(values, { classic: true })`, which writes the 2.4 layout. This is why the API number went from 2 to 3.
+
+## Packed storage (since 3.1.0)
+
+A packed list is the smallest form, for files and the network. It is not searchable: read it back into values, or open it into a normal list.
+
+```js
+const bytes = EliasFano.buildPacked(values);        // Uint8Array
+const out = new Uint32Array(values.length);
+EliasFano.readPacked(bytes, out);                   // values back, into a reused array
+const list = EliasFano.openPacked(bytes);           // the same as open(build(readPacked(bytes)))
+```
+
+Each list is stored as rANS-coded gaps or as binary interpolative coding, whichever is smaller. WebAssembly and the plain JavaScript fallback write the same bytes. For repeat reads, pass `out` so that no new array is made each time.
+
+**Measured** against binary interpolative coding (the smallest rival), on real lists of 64 values or more, as a ratio (lower is better). Read and build are Chromium / Firefox / WebKitGTK:
+
+| Set | Size | Read (into a reused array) | Build |
+|---|---|---|---|
+| Retail | 0.939 | 0.75 / 0.55 / 0.69 | 1.12 / 1.06 / 1.13 |
+| Geographic | 0.988 | 0.75 / 0.59 / 0.71 | 1.14 / 1.09 / 1.08 |
+| SEC filings | 0.824 | 0.61 / 0.45 / 0.56 | 1.05 / 0.96 / 0.96 |
+| SEC subset | 0.981 | 0.85 / 0.63 / 0.71 | 1.14 / 1.17 / 1.05 |
+| FHIR | 0.979 | 0.72 / 0.54 / 0.66 | 1.17 / 1.12 / 1.11 |
+
+**Still behind:** building is 1.05 to 1.17x slower than interpolative coding in 12 of 15 cells, because it runs a gap pass plus rANS (or interpolative coding plus an estimate).
+
+3.1.0 also decodes long run lists, bitmap lists and lists with 17 to 24 low bits faster. The format of `build()` is unchanged.
 
 ## Limits
 - Values are whole numbers from 0 to 4,294,967,295; at most 1,073,741,824 values per list or list set.

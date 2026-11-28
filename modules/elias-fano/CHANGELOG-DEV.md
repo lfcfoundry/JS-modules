@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.0 · API 3 · 2026-11-28
+
+### Quick
+Packed storage form (magic 0x70): per list, static rANS over gap bit lengths (2 interleaved states) or binary interpolative, whichever is smaller; C pk_enc/pk_dec and JS write identical bytes.
+
+### Deep
+Packed storage form (magic 0x70): per list, static rANS over gap bit lengths (2 interleaved states) or binary interpolative, whichever is smaller; C pk_enc/pk_dec and JS write identical bytes. Research race, real lists, 3 browsers: size 0.82-0.99x interpolative, read 0.45-0.85x, build 0.96-1.17x (behind in 12 of 15 cells). Decode: SIMD unpack of 17-24 low bits, run lists 16 at a time, bitmap via u32 table. andBits dedupes on input. packed.js 4,200 checks.
+
 ## 3.0.0 · API 3 · 2026-11-28
 
 ### Quick
