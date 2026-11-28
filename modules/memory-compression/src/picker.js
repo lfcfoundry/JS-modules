@@ -265,12 +265,30 @@
           return w0.out();
         }
       }
-      var syms = new Uint8Array(n), cnt = new Uint32Array(256), uu = new Float64Array(n), bits = 0, i, x, u, c, o, pos, idx, off, nb, low, lo, hi, freq, cum, rb, w;
-      for (i = 0; i < n; i++) { x = a[i]; u = x >= 0 ? 2 * x : -2 * x - 1; uu[i] = u; c = u < 1 ? 0 : u < P32 ? 32 - Math.clz32(u) : 64 - Math.clz32(Math.floor(u / P32)); syms[i] = c; cnt[c]++; if (c > 1) bits += c - 1; }
+      var syms = new Uint8Array(n), cnt = new Uint32Array(256), uu = new Float64Array(n), nbs = new Uint8Array(n), bits = 0, i, x, u, c, o, pos, idx, off, nb, low, lo, hi, freq, cum, rb, w, uns = true, k = 0, base = 0, c1, m, h0, h1, r0, r1, y0, y1, bt;
+      for (i = 0; i < n; i++) if (a[i] < 0) { uns = false; break; }
+      if (uns) {                   // since 2.24.0: all 0 or more, so no sign bit (symbols from 54); one more bit in the symbol (from 108) when the size estimate says it pays, as eg_enc in the helper
+        c1 = new Uint32Array(128); h0 = 0; h1 = 0; r0 = 0; r1 = 0; y0 = 0; y1 = 0;
+        for (i = 0; i < n; i++) { u = a[i]; c = u < 1 ? 0 : bl53(u); c1[c * 2 + (c > 1 ? Math.floor(u / POW2[c - 2]) % 2 : 0)]++; if (c > 1) { r0 += c - 1; r1 += c - 2; } }
+        for (c = 0; c < 64; c++) {
+          m = c1[2 * c] + c1[2 * c + 1];
+          if (m) { y0++; h0 -= m * lg2d(m / n); }
+          if (c1[2 * c]) { y1++; h1 -= c1[2 * c] * lg2d(c1[2 * c] / n); }
+          if (c1[2 * c + 1]) { y1++; h1 -= c1[2 * c + 1] * lg2d(c1[2 * c + 1] / n); }
+        }
+        if ((h1 + r1) / 8 + y1 < (h0 + r0) / 8 + y0) k = 1;
+        base = k ? 108 : 54;
+      }
+      for (i = 0; i < n; i++) {
+        x = a[i]; u = uns ? x : x >= 0 ? 2 * x : -2 * x - 1; c = u < 1 ? 0 : bl53(u);
+        if (k && c > 1) { bt = Math.floor(u / POW2[c - 2]) % 2; syms[i] = base + c * 2 + bt; nb = c - 2; uu[i] = u - POW2[c - 1] - bt * POW2[c - 2]; }
+        else { syms[i] = base + (k ? c * 2 : c); nb = c > 1 ? c - 1 : 0; uu[i] = c > 1 ? u - POW2[c - 1] : 0; }
+        nbs[i] = nb; cnt[syms[i]]++; bits += nb;
+      }
       o = new Uint32Array(Math.ceil(bits / 32) + 2); pos = 0;
       for (i = 0; i < n; i++) {
-        c = syms[i]; if (c < 2) continue;
-        u = uu[i]; low = u - POW2[c - 1]; nb = c - 1;
+        nb = nbs[i]; if (!nb) continue;
+        low = uu[i];
         lo = low % P32; idx = pos >>> 5; off = pos & 31;
         if (nb <= 32) { o[idx] |= lo << off; if (off + nb > 32) o[idx + 1] |= lo >>> (32 - off); pos += nb; }
         else { o[idx] |= lo << off; if (off) o[idx + 1] |= lo >>> (32 - off); pos += 32; hi = Math.floor(low / P32); idx = pos >>> 5; off = pos & 31; nb -= 32; o[idx] |= hi << off; if (off + nb > 32) o[idx + 1] |= hi >>> (32 - off); pos += nb; }
@@ -296,21 +314,26 @@
         bits = 0;
       }
       syms = ransDecode(rb, n, t);
-      for (i = 0; i < n; i++) { c = syms[i]; if (c > 53) pfail('bad size class'); if (c > 1) bits += c - 1; }
+      var md = n ? (syms[0] >= 108 ? 2 : syms[0] >= 54 ? 1 : 0) : 0, base = md === 2 ? 108 : md === 1 ? 54 : 0, v, s0;      // since 2.24.0: three kinds of symbols (see eg_bits in the helper)
+      for (i = 0; i < n; i++) {
+        s0 = syms[i]; if ((s0 >= 108 ? 2 : s0 >= 54 ? 1 : 0) !== md || s0 > 215) pfail('bad size class');
+        v = s0 - base; c = md === 2 ? v >> 1 : v; if (c > 53 || (md === 2 && c < 2 && (v & 1))) pfail('bad size class');
+        if (c > 1) bits += c - 1 - (md === 2 ? 1 : 0);
+      }
       bytes = Math.ceil(bits / 8); src = r.bytes(bytes); tmp = new Uint32Array(Math.ceil(bytes / 4) + 2); new Uint8Array(tmp.buffer).set(src);
       for (i = 0; i < n; i++) {
-        c = syms[i];
+        v = syms[i] - base; c = md === 2 ? v >> 1 : v;
         if (c < 2) u = c;
         else {
-          nb = c - 1; idx = pos >>> 5; off = pos & 31;
-          if (nb <= 32) { lo = tmp[idx] >>> off; if (off + nb > 32) lo |= tmp[idx + 1] << (32 - off); if (nb < 32) lo &= (1 << nb) - 1; lo >>>= 0; u = POW2[nb] + lo; pos += nb; }
+          nb = c - 1 - (md === 2 ? 1 : 0); idx = pos >>> 5; off = pos & 31; lo = 0; hi = 0;
+          if (nb <= 32) { if (nb) { lo = tmp[idx] >>> off; if (off + nb > 32) lo |= tmp[idx + 1] << (32 - off); if (nb < 32) lo &= (1 << nb) - 1; lo >>>= 0; } pos += nb; }
           else {
             lo = tmp[idx] >>> off; if (off) lo |= tmp[idx + 1] << (32 - off); lo >>>= 0; pos += 32; nb -= 32; idx = pos >>> 5; off = pos & 31;
             hi = tmp[idx] >>> off; if (off + nb > 32) hi |= tmp[idx + 1] << (32 - off); hi = (hi & ((1 << nb) - 1)) >>> 0; pos += nb;
-            u = POW2[c - 1] + hi * P32 + lo;
           }
+          u = POW2[c - 1] + (md === 2 ? (v & 1) * POW2[c - 2] : 0) + hi * P32 + lo;
         }
-        out[i] = u % 2 === 0 ? u / 2 : -(u + 1) / 2;
+        out[i] = md ? u : u % 2 === 0 ? u / 2 : -(u + 1) / 2;
       }
       return out;
     }
