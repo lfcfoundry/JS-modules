@@ -96,7 +96,7 @@
     }
 
     // ---------------------------------------------------------------- rANS entropy coding of bytes (static table, 12-bit frequencies)
-    var SB = 12, M = 1 << SB, RL = 1 << 23, RI_MIN = 2048;
+    var SB = 12, M = 1 << SB, RL = 1 << 23, RI_MIN = 2048, R2_MIN = 256;      // R2_MIN (2.25.0): streams of R2_MIN to RI_MIN - 1 symbols use 2 states (4 bytes more, short streams decode about 1.8x faster)
     function ransEncode(syms, freq, cum) {                     // the bytes (a view; use them before the next call); wasm helper for 1,024 symbols and up
       var kw = KWC, n = syms.length, sP, fP, oP, cap, len;
       if (kw && n >= 1024) {
@@ -112,7 +112,8 @@
     function ransEncodeJS(syms, freq, cum) {
       var out = new Uint8Array(syms.length * 2 + 64), p = out.length, x = RL, i, s, f, xm, q, k, xmax = new Float64Array(256), inv = new Float64Array(256);
       for (s = 0; s < 256; s++) if (freq[s]) { xmax[s] = ((RL >>> SB) << 8) * freq[s]; inv[s] = 1 / freq[s]; }
-      if (syms.length >= RI_MIN) return ransEncodeJS4(syms, freq, cum, out, xmax, inv);      // since 2.22.0: 4 states for long streams (its own function, so this one stays small for the JIT)
+      if (syms.length >= RI_MIN) return ransEncodeJS4(syms, freq, cum, out, xmax, inv, 4);      // since 2.22.0: 4 states for long streams (its own function, so this one stays small for the JIT)
+      if (syms.length >= R2_MIN) return ransEncodeJS4(syms, freq, cum, out, xmax, inv, 2);      // since 2.25.0: 2 states for shorter ones
       for (i = syms.length - 1; i >= 0; i--) {
         s = syms[i]; f = freq[s]; xm = xmax[s];
         while (x >= xm) { out[--p] = x & 255; x = x >>> 8; }
@@ -123,17 +124,17 @@
       for (k = 3; k >= 0; k--) out[--p] = (x >>> (8 * k)) & 255;
       return out.subarray(p);
     }
-    function ransEncodeJS4(syms, freq, cum, out, xmax, inv) {      // 4 states taking turns, the same bytes as the wasm helper's rans_enc
-      var p = out.length, x, i, s, f, xm, q, k;
+    function ransEncodeJS4(syms, freq, cum, out, xmax, inv, ns) {      // ns (4 or 2) states taking turns, the same bytes as the wasm helper's rans_enc
+      var p = out.length, x, i, s, f, xm, q, k, sm = ns - 1;
       var xs = [RL, RL, RL, RL], j;
       for (i = syms.length - 1; i >= 0; i--) {
-        j = i & 3; x = xs[j]; s = syms[i]; f = freq[s]; xm = xmax[s];
+        j = i & sm; x = xs[j]; s = syms[i]; f = freq[s]; xm = xmax[s];
         while (x >= xm) { out[--p] = x & 255; x = x >>> 8; }
         q = (x * inv[s]) | 0; k = x - q * f;
         if (k >= f) { q++; k -= f; } else if (k < 0) { q--; k += f; }
         xs[j] = (q << SB) + k + cum[s];
       }
-      for (j = 3; j >= 0; j--) { x = j ? xs[j] : (xs[0] | 0x80000000) >>> 0; for (k = 3; k >= 0; k--) out[--p] = (x >>> (8 * k)) & 255; }
+      for (j = sm; j >= 0; j--) { x = j || ns === 2 ? xs[j] : (xs[0] | 0x80000000) >>> 0; for (k = 3; k >= 0; k--) out[--p] = (x >>> (8 * k)) & 255; }      // only 4 states carry the mark
       return out.subarray(p);
     }
     function ransDecode(bytes, n, tb) {
@@ -143,6 +144,7 @@
         sP = kw.base; fP = kal(sP + len + 16); oP = kal(fP + 512);
         if (kwRoom(oP + n + 16 - kw.base + 64)) {
           new Uint8Array(kw.mem.buffer, sP, len).set(bytes); new Uint16Array(kw.mem.buffer, fP, 256).set(freq);
+          if (kw.x.set_tbl) kw.x.set_tbl(TBL2 ? 1 : 0);      // the 2-state streams of 2.25.0 are told by the file's header
           if (kw.x.rans_dec(sP, len, n, fP, oP, 0) < 0) pfail('bad entropy data');
           out = new Uint8Array(n); out.set(new Uint8Array(kw.mem.buffer, oP, n)); return out;
         }
@@ -152,6 +154,7 @@
     function ransDecodeJS(bytes, n, freq, cum, slot) {
       var out = new Uint8Array(n), len = bytes.length, p = 4, x, i, m, s;
       if (len < 4) pfail('bad entropy data');
+      if (TBL2 && n >= R2_MIN && n < RI_MIN) return ransDecodeJS2(bytes, n, freq, cum, slot, out);      // 2 states (2.25.0, known from n)
       if (bytes[3] & 128) return ransDecodeJS4(bytes, n, freq, cum, slot, out);      // 4 states taking turns; a 1-state stream never sets this bit
       x = (bytes[0] | bytes[1] << 8 | bytes[2] << 16 | bytes[3] << 24) >>> 0;
       for (i = 0; i < n; i++) {
@@ -176,6 +179,18 @@
       if (k < 256 && cl < 33) { w.u8(k); prev = -1; for (i = 0; i < 256; i++) if (freq[i]) { if (prev < 0) w.u8(i); else w.vi(i - prev - 1); prev = i; } }
       else { bm = new Uint8Array(32); for (i = 0; i < 256; i++) if (freq[i]) bm[i >> 3] |= 1 << (i & 7); w.u8(0); w.bytes(bm); }
       for (i = 0; i < 256; i++) if (freq[i]) w.vi(freq[i] - 1);
+    }
+    function ransDecodeJS2(bytes, n, freq, cum, slot, out) {      // value i uses state i % 2
+      var len = bytes.length, p = 8, x, i, m, s, xs = new Uint32Array(2), j;
+      if (len < 8) pfail('bad entropy data');
+      for (j = 0; j < 2; j++) xs[j] = (bytes[4 * j] | bytes[4 * j + 1] << 8 | bytes[4 * j + 2] << 16 | bytes[4 * j + 3] << 24) >>> 0;
+      if (xs[0] < RL || xs[1] < RL) pfail('bad entropy data');
+      for (i = 0; i < n; i++) {
+        j = i & 1; x = xs[j]; m = x & (M - 1); s = slot[m]; out[i] = s; x = freq[s] * (x >>> SB) + m - cum[s];
+        while (x < RL) { if (p >= len) pfail('bad entropy data'); x = ((x << 8) | bytes[p++]) >>> 0; }
+        xs[j] = x;
+      }
+      return out;
     }
     function ransDecodeJS4(bytes, n, freq, cum, slot, out) {      // value i uses state i % 4
       var len = bytes.length, p, x, i, m, s;
@@ -210,6 +225,7 @@
       var len = bytes.length, fP = kal(scP + len + 16);
       if (len < 4 || len > n * 2 + 64 || !kwRoom(fP + 512 - kw.base + 64)) return false;
       new Uint8Array(kw.mem.buffer, scP, len).set(bytes); new Uint16Array(kw.mem.buffer, fP, 256).set(tb.freq);
+      if (kw.x.set_tbl) kw.x.set_tbl(TBL2 ? 1 : 0);      // the 2-state streams of 2.25.0 are told by the file's header
       if (kw.x.rans_dec(scP, len, n, fP, dP, 0) < 0) pfail('bad entropy data');
       return true;
     }
@@ -975,6 +991,7 @@
           u8.set(v, dst); continue;
         }
         u8.set(sub, srcP);
+        if (kw.x.set_tbl) kw.x.set_tbl(TBL2 ? 1 : 0);      // the 2-state streams of 2.25.0 are told by the file's header
         if (kw.x.rans_dec(srcP, rl, n, freqP, dst, mode === 3 ? 1 : 0) < 0) pfail('bad entropy data');
       }
       kw.x.planes_join(planesP, n, variant, outP);
@@ -1075,7 +1092,8 @@
     // pack(values, opts): values is a Float64Array (or any array of numbers). opts.sample (default true): choose each block's top way on a quarter of it, which is much faster;
     // opts.noEntropy: leave out the byte-coded ways (used to give a general compressor something it can still shrink); opts.labels: an array that receives one label per block.
     function pack(values, opts) {
-      KWC = opts && opts.wasm === false ? null : kwGet(); STAT = null; ALPLAST = null;
+      KWC = opts && opts.wasm === false ? null : kwGet(); STAT = null; ALPLAST = null; TBL2 = true;      // packing writes the 2.25.0 forms
+      if (KWC && KWC.x.set_tbl) KWC.x.set_tbl(1);
       try { return packRun(values, opts); } finally { KWC = null; STAT = null; ALPLAST = null; }
     }
     function alpInner(part) { try { var r = new Rd(part.subarray(1)); r.u8(); r.u8(); r.vi(); return r.u8(); } catch (e) { return -1; } }
