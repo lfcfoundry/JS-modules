@@ -265,20 +265,9 @@
           return w0.out();
         }
       }
-      var syms = new Uint8Array(n), cnt = new Uint32Array(256), uu = new Float64Array(n), nbs = new Uint8Array(n), bits = 0, i, x, u, c, o, pos, idx, off, nb, low, lo, hi, freq, cum, rb, w, uns = true, k = 0, base = 0, c1, m, h0, h1, r0, r1, y0, y1, bt;
+      var syms = new Uint8Array(n), cnt = new Uint32Array(256), uu = new Float64Array(n), nbs = new Uint8Array(n), bits = 0, i, x, u, c, o, pos, idx, off, nb, low, lo, hi, freq, cum, rb, w, uns = true, k = 0, base = 0, bt;
       for (i = 0; i < n; i++) if (a[i] < 0) { uns = false; break; }
-      if (uns) {                   // since 2.24.0: all 0 or more, so no sign bit (symbols from 54); one more bit in the symbol (from 108) when the size estimate says it pays, as eg_enc in the helper
-        c1 = new Uint32Array(128); h0 = 0; h1 = 0; r0 = 0; r1 = 0; y0 = 0; y1 = 0;
-        for (i = 0; i < n; i++) { u = a[i]; c = u < 1 ? 0 : bl53(u); c1[c * 2 + (c > 1 ? Math.floor(u / POW2[c - 2]) % 2 : 0)]++; if (c > 1) { r0 += c - 1; r1 += c - 2; } }
-        for (c = 0; c < 64; c++) {
-          m = c1[2 * c] + c1[2 * c + 1];
-          if (m) { y0++; h0 -= m * lg2d(m / n); }
-          if (c1[2 * c]) { y1++; h1 -= c1[2 * c] * lg2d(c1[2 * c] / n); }
-          if (c1[2 * c + 1]) { y1++; h1 -= c1[2 * c + 1] * lg2d(c1[2 * c + 1] / n); }
-        }
-        if ((h1 + r1) / 8 + y1 < (h0 + r0) / 8 + y0) k = 1;
-        base = k ? 108 : 54;
-      }
+      if (uns) base = 54;          // since 2.24.0: all 0 or more, so no sign bit (symbols 54 to 107), as eg_enc in the helper
       for (i = 0; i < n; i++) {
         x = a[i]; u = uns ? x : x >= 0 ? 2 * x : -2 * x - 1; c = u < 1 ? 0 : bl53(u);
         if (k && c > 1) { bt = Math.floor(u / POW2[c - 2]) % 2; syms[i] = base + c * 2 + bt; nb = c - 2; uu[i] = u - POW2[c - 1] - bt * POW2[c - 2]; }
@@ -314,9 +303,9 @@
         bits = 0;
       }
       syms = ransDecode(rb, n, t);
-      var md = n ? (syms[0] >= 108 ? 2 : syms[0] >= 54 ? 1 : 0) : 0, base = md === 2 ? 108 : md === 1 ? 54 : 0, v, s0;      // since 2.24.0: three kinds of symbols (see eg_bits in the helper)
+      var md = n ? (syms[0] >= 108 ? 2 : syms[0] >= 54 ? 1 : 0) : 0, base = md === 2 ? 108 : md === 1 ? 54 : 0, v, s0;      // since 2.24.0: two kinds of symbols (see eg_bits in the helper)
       for (i = 0; i < n; i++) {
-        s0 = syms[i]; if ((s0 >= 108 ? 2 : s0 >= 54 ? 1 : 0) !== md || s0 > 215) pfail('bad size class');
+        s0 = syms[i]; if ((s0 >= 108 ? 2 : s0 >= 54 ? 1 : 0) !== md || s0 > 107) pfail('bad size class');      // 108 and up are kept for later (see eg_bits)
         v = s0 - base; c = md === 2 ? v >> 1 : v; if (c > 53 || (md === 2 && c < 2 && (v & 1))) pfail('bad size class');
         if (c > 1) bits += c - 1 - (md === 2 ? 1 : 0);
       }
@@ -573,6 +562,8 @@
       if (!len) return null;
       return { e: new Uint8Array(kw.mem.buffer, oP, len).slice(), node: treeOf(new Uint8Array(kw.mem.buffer, tP, dw[2]).slice(), { i: 0 }) };
     }
+    function eff(e) { return e.length * (e[0] === IS.LB ? 103 : 100); }      // since 2.24.0: LB decodes about ten times slower than the other ways, so it must be 3% smaller to win (as LB_EFF in the helper; 3% keeps every FHIR training gain of LB)
+    function effB(e) { return eff(e) / 100; }
     function runWay(way, a, depth, opt, mm, bound, rec) {     // tryInt, with the ways it uses for its parts written down when rec is on
       var sv = REC, kids = null, e, r;
       if (KWC && KWC.x.enc_search && a.length >= SE_MIN && (REC = rec ? [] : null, r = searchWasm(a, depth, opt, way, bound), REC = sv, r) !== BAIL) { runWay.kids = rec ? (r ? r.node.kids : null) : null; return r ? r.e : null; }
@@ -585,19 +576,19 @@
       if (opt.noEntropy) order = order.filter(function (x) { return x !== IS.ENT; });
       if (KWC && KWC.x.enc_search && n >= SE_MIN && !(opt.prefer && depth === opt.top) && !(opt.sample && n > 4096 && order.length > 1 && depth === opt.top) && (e = searchWasm(a, depth, opt, 255, 0)) !== BAIL) { if (e && rec) par.push(e.node); return e ? e.e : null; }      // since 2.23.0: the whole search below in one call
       if (opt.prefer && depth === opt.top) {          // most blocks of a column pick the way that won the blocks before; only that way is tried (every 8th block tries all)
-        for (i = 0, k = opt.leadInt >= 0 && opt.prefer.indexOf(opt.leadInt) >= 0 ? [opt.leadInt] : opt.prefer; i < k.length; i++) { e = runWay(k[i], a, depth, opt, mm, best ? best.length : 0, rec); if (e && (!best || e.length < best.length)) { best = e; bestKids = runWay.kids; } }
+        for (i = 0, k = opt.leadInt >= 0 && opt.prefer.indexOf(opt.leadInt) >= 0 ? [opt.leadInt] : opt.prefer; i < k.length; i++) { e = runWay(k[i], a, depth, opt, mm, best ? effB(best) : 0, rec); if (e && (!best || eff(e) < eff(best))) { best = e; bestKids = runWay.kids; } }
         if (best) { if (rec) par.push({ sch: best[0], kids: bestKids }); return best; }
       }
       if (opt.sample && n > 4096 && order.length > 1) {        // choose the top way on a sample, then encode only with it
         s = sampleOf(a); sub = { noEntropy: opt.noEntropy, sample: false }; e = range(s);
-        for (i = 0, d2 = false; i < order.length; i++) { if (order[i] === IS.RAW || (order[i] === IS.DELTA && d2) || ((order[i] === IS.DICT || order[i] === IS.DIV || order[i] === IS.LB || order[i] === IS.DELTA2) && depth < 2 && !opt.order)) continue; e = runWay(order[i], s, depth, sub, null, bs < 1e18 ? bs : 0, false); if (e && order[i] === IS.DELTA2) d2 = true; if (e && e.length < bs) { bs = e.length; pick = order[i]; } if (d2 && order[i] === IS.DELTA2 && bs < fs * D2_STOP) break; if (order[i] === IS.FOR && e) fs = e.length; }
+        for (i = 0, d2 = false; i < order.length; i++) { if (order[i] === IS.RAW || (order[i] === IS.DELTA && d2) || ((order[i] === IS.DICT || order[i] === IS.DIV || order[i] === IS.LB || order[i] === IS.DELTA2) && depth < 2 && !opt.order)) continue; e = runWay(order[i], s, depth, sub, null, bs < 1e18 ? bs / 100 : 0, false); if (e && order[i] === IS.DELTA2) d2 = true; if (e && eff(e) < bs) { bs = eff(e); pick = order[i]; } if (d2 && order[i] === IS.DELTA2 && bs < fs * D2_STOP) break; if (order[i] === IS.FOR && e) fs = eff(e); }
         if (pick >= 0) {
           e = runWay(pick, a, depth, opt, mm, 0, rec);
           if (e) {
             bestKids = runWay.kids;
             if (depth === opt.top) opt.leadInt = -1;
             if (pick !== IS.LB && order.indexOf(IS.LB) >= 0 && (best = runWay(IS.LB, a, depth, opt, mm, e.length * 2, rec))) {
-              if (best.length < e.length) { if (depth === opt.top && e.length >= best.length * 1.02) opt.leadInt = IS.LB; e = best; bestKids = runWay.kids; }
+              if (eff(best) < eff(e)) { if (depth === opt.top && e.length >= best.length * 1.02) opt.leadInt = IS.LB; e = best; bestKids = runWay.kids; }
               else if (depth === opt.top && best.length >= e.length * 1.02) opt.leadInt = pick;      // since 2.21.0: the one that wins by 2% or more is the only one the replaying blocks try
             }      // since 2.21.0: a sample sees too many new values to judge this way, so it is tried on the whole block too
             if (rec) par.push({ sch: e[0], kids: bestKids });
@@ -605,8 +596,8 @@
           }
         }
       }
-      for (i = 0, d2 = false; i < order.length; i++) { if (order[i] === IS.RAW || (order[i] === IS.DELTA && d2) || ((order[i] === IS.DICT || order[i] === IS.DIV || order[i] === IS.LB || order[i] === IS.DELTA2) && depth < 2 && !opt.order)) continue; e = runWay(order[i], a, depth, opt, mm, best ? best.length : 0, rec); if (e && order[i] === IS.DELTA2) d2 = true; if (e && (!best || e.length < best.length)) { best = e; bestKids = runWay.kids; } }
-      if (!best || best.length > n * 8) { e = runWay(IS.RAW, a, depth, opt, mm, 0, rec); if (e && (!best || e.length < best.length)) { best = e; bestKids = runWay.kids; } }      // plain doubles only when nothing else is smaller
+      for (i = 0, d2 = false; i < order.length; i++) { if (order[i] === IS.RAW || (order[i] === IS.DELTA && d2) || ((order[i] === IS.DICT || order[i] === IS.DIV || order[i] === IS.LB || order[i] === IS.DELTA2) && depth < 2 && !opt.order)) continue; e = runWay(order[i], a, depth, opt, mm, best ? effB(best) : 0, rec); if (e && order[i] === IS.DELTA2) d2 = true; if (e && (!best || eff(e) < eff(best))) { best = e; bestKids = runWay.kids; } }
+      if (!best || best.length > n * 8) { e = runWay(IS.RAW, a, depth, opt, mm, 0, rec); if (e && (!best || eff(e) < eff(best))) { best = e; bestKids = runWay.kids; } }      // plain doubles only when nothing else is smaller
       if (rec && best) par.push({ sch: best[0], kids: bestKids });
       return best;
     }
@@ -1083,7 +1074,7 @@
     var AUTO_MAX = 100000;
     function packRun(values, opts) {
       var a = values instanceof Float64Array ? values : Float64Array.from(values), n = a.length, o = { sample: !(opts && opts.sample === false), noEntropy: !!(opts && opts.noEntropy), quick: !!(opts && opts.quick) }, w = new Wr(), i, part, k = 0, won = [], wonInts = [], full, H = opts && opts.hint;
-      var autoQ = !!(opts && opts.auto), stable = false, stableD = false, prevBpn = 0, blk, qk, tplNode = null, tplCS = -1, tplMiss = 0, tplOff = false, tplK = 0;   // opts.auto (2.8.0, on by default from the JSO layer): a whole-number column of up to AUTO_MAX values tries every way on its first block only
+      var autoQ = !!(opts && opts.auto), stable = false, stableD = false, prevBpn = 0, blk, qk, tplNode = null, tplCS = -1, tplMiss = 0, tplOff = false, tplK = 0, tplUseless = false;      // tplUseless (2.24.0): a search again that saved under 1% is not done again for this column   // opts.auto (2.8.0, on by default from the JSO layer): a whole-number column of up to AUTO_MAX values tries every way on its first block only
       if (H) { k = H.k || 0; won = H.won || (H.won = []); wonInts = H.wonInts || (H.wonInts = []); }       // opts.hint: what won for this column in earlier packs; a pack then counts on as if its blocks came after those
       if (autoQ && opts.tplIn && opts.tplIn.node) { tplNode = opts.tplIn.node; tplCS = opts.tplIn.cs; won = opts.tplIn.won.slice(); wonInts = opts.tplIn.wonInts.slice(); k = 1; stable = opts.tplIn.stable; stableD = opts.tplIn.stableD; }      // since 2.19.2: the ways a first pack on this column's first 8,192 numbers found, so the first block is not searched again
       w.vi(n); w.vi(CHUNK);
@@ -1095,7 +1086,7 @@
         o.recTpl = autoQ && !tplOff && (full || !tplNode); o.tplNode = autoQ && !tplOff && !full ? tplNode : null; o.tplCS = tplCS;      // since 2.19.2: a full block writes down the way that won at each level, the others replay it
         part = encChunk(blk, 2, o, full ? null : won);
         if (autoQ && !tplOff && (full || !tplNode) && o.outTpl) { tplNode = o.outTpl; tplCS = o.outCS; tplK = k; }
-        else if (autoQ && !full && tplNode && tplK !== k - 1 && prevBpn > 0 && part.length / blk.length > prevBpn * 1.6) { o = Object.assign({}, o, { prefer: null, recTpl: true, tplNode: null }); part = encChunk(blk, 2, o, null); if (o.outTpl && ++tplMiss < 3) { tplNode = o.outTpl; tplCS = o.outCS; tplK = k; } else { tplNode = null; tplOff = true; } }      // a replayed block 25% bigger than the one before: try every way again   // a block tries every way for the first blocks and every 8th (every 32nd for a whole-number column under opts.auto); the rest try only the ways that have won before
+        else if (autoQ && !full && tplNode && !tplUseless && tplK !== k - 1 && prevBpn > 0 && part.length / blk.length > prevBpn * 1.6) { o = Object.assign({}, o, { prefer: null, recTpl: true, tplNode: null }); qk = part.length; part = encChunk(blk, 2, o, null); if (part.length * 100 >= qk * 99) tplUseless = true; if (o.outTpl && ++tplMiss < 3) { tplNode = o.outTpl; tplCS = o.outCS; tplK = k; } else { tplNode = null; tplOff = true; } }      // a replayed block 25% bigger than the one before: try every way again   // a block tries every way for the first blocks and every 8th (every 32nd for a whole-number column under opts.auto); the rest try only the ways that have won before
         if (autoQ && !full && stable && prevBpn > 0 && part.length / blk.length > prevBpn * 99) { part = encChunk(blk, 2, o = Object.assign({}, o, { prefer: null }), null); stable = false; }
         else if (autoQ && !full && stableD && prevBpn > 0 && part.length / blk.length > prevBpn * 1.5) { part = encChunk(blk, 2, o = Object.assign({}, o, { prefer: null }), null); stableD = false; }   // since 2.19.0: a decimal column trusts the first blocks too (every 32nd block tries all), until a block comes out 1.5 times bigger   // a block far worse than the one before: try every way again and stop skipping
         prevBpn = part.length / blk.length;
