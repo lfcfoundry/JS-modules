@@ -414,26 +414,31 @@ EXPORT void ent_split(const double *a, u32 n, double mn, u32 sh, u8 *syms, u32 *
 }
 /* EG (picker): size class of each zigzag number in syms (0 to 53), the counts of each class in cnt (256 words), and the bits below the leading one packed into o (zeroed here;
  * the caller leaves n * 2 + 2 words). Returns the number of bits written. The same bytes as egEncode in picker.js. */
-EXPORT u32 eg_enc(const double *a, u32 n, u8 *syms, u32 *cnt, u32 *o) {
-  u32 i, idx = 0, ab = 0, pos = 0, uns = 1, k = 0, base = 0; u64 acc = 0;      /* bits gathered in a 64-bit word and stored 32 at a time (2.23.1) */
-  for (i = 0; i < n; i++) if (a[i] < 0) { uns = 0; break; }
-  if (uns) base = 54;           /* since 2.24.0: all 0 or more, so no sign bit (symbols 54 to 107) */
+/* since 2.24.0 in two steps, so the search can drop EG after the first (eg_cls: symbols, counts and the number of low bits; eg_low: the low bits) */
+static u32 eg_uns(const double *a, u32 n) { u32 i; for (i = 0; i < n; i++) if (a[i] < 0) return 0; return 1; }
+static inline u64 eg_u(double v, u32 uns) { if (uns) return (u64)v; { long long x = (long long)v; return x >= 0 ? ((u64)x << 1) : (((u64)(-x)) << 1) - 1; } }
+static u32 eg_cls(const double *a, u32 n, u32 uns, u8 *syms, u32 *cnt) {
+  u32 i, base = uns ? 54 : 0; u64 bits = 0;      /* all 0 or more: no sign bit (symbols 54 to 107) */
   for (i = 0; i < 256; i++) cnt[i] = 0;
+  for (i = 0; i < n; i++) { u64 u = eg_u(a[i], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0; syms[i] = (u8)(base + c); cnt[base + c]++; if (c > 1) bits += c - 1; }
+  return (u32)bits;
+}
+static void eg_low(const double *a, u32 n, u32 uns, const u8 *syms, u32 *o) {
+  u32 i, idx = 0, ab = 0, base = uns ? 54 : 0; u64 acc = 0;      /* bits gathered in a 64-bit word and stored 32 at a time (2.23.1) */
   for (i = 0; i < n; i++) {
-    u64 u, low; u32 c, nb, sym;
-    if (uns) u = (u64)a[i]; else { long long x = (long long)a[i]; u = x >= 0 ? ((u64)x << 1) : (((u64)(-x)) << 1) - 1; }
-    c = u ? 64 - (u32)__builtin_clzll(u) : 0;
-    if (k && c > 1) { u32 b = (u32)(u >> (c - 2)) & 1; sym = base + ((c << 1) | b); nb = c - 2; low = u & ((((u64)1) << nb) - 1); }
-    else { sym = base + (k ? c << 1 : c); nb = c > 1 ? c - 1 : 0; low = c > 1 ? u - (1ULL << (c - 1)) : 0; }
-    syms[i] = (u8)sym; cnt[sym]++;
-    if (nb) {
-      if (nb > 32) { acc |= (low & 0xFFFFFFFFull) << ab; ab += 32; o[idx++] = (u32)acc; acc >>= 32; ab -= 32; low >>= 32; nb -= 32; pos += 32; }
-      acc |= low << ab; ab += nb; pos += nb;
-      if (ab >= 32) { o[idx++] = (u32)acc; acc >>= 32; ab -= 32; }
-    }
+    u32 c = syms[i] - base, nb; u64 low;
+    if (c < 2) continue;
+    nb = c - 1; low = eg_u(a[i], uns) - (1ULL << nb);
+    if (nb > 32) { acc |= (low & 0xFFFFFFFFull) << ab; o[idx++] = (u32)acc; acc >>= 32; low >>= 32; nb -= 32; }
+    acc |= low << ab; ab += nb;
+    if (ab >= 32) { o[idx++] = (u32)acc; acc >>= 32; ab -= 32; }
   }
   o[idx] = (u32)acc; o[idx + 1] = 0;
-  return pos;
+}
+EXPORT u32 eg_enc(const double *a, u32 n, u8 *syms, u32 *cnt, u32 *o) {
+  u32 uns = eg_uns(a, n), bits = eg_cls(a, n, uns, syms, cnt);
+  eg_low(a, n, uns, syms, o);
+  return bits;
 }
 
 /* Reading the ways back (since 2.20.2). eg_bits: the number of bits the size classes in syms ask for, or -1 when a class is above 53 (the JavaScript fails the same way). */
@@ -579,7 +584,7 @@ static void tw_skip(const u8 **tp) { u32 k = (*tp)[1], i; *tp += 2; for (i = 0; 
 /* LB places (since 2.23.1 one helper for replay and search): pass 1 finds each value's latest earlier place by hash and applies the keep rule
    (a value coming back that differs from the one before it always has place 2 or more), pass 2 counts places with a Fenwick tree only for kept blocks. */
 static int lb_map(TW *w, const double *a, u32 n, int wide, double **dp, double **vp, u32 *nvp) {
-  u32 sh, sz, msk, q, i, nv = 0, r = 0, tt, lim2; i32 *last, *fw, *pv, yy; double *key, *d, *vals; u64 bits;
+  u32 sh, sz, msk, q, i, nv = 0, r = 0, tt, lim2, neg0 = 0; i32 *last, *fw, *pv, yy; double *key, *d, *vals; u64 bits;
   sh = 32 - (u32)__builtin_clz(n * 2 - 1); sz = 1u << sh; msk = sz - 1;
   last = tw_alloc(w, sz * 4); key = tw_alloc(w, sz * 8); pv = tw_alloc(w, n * 4);
   if (!last || !key || !pv) return 0;
@@ -588,12 +593,29 @@ static int lb_map(TW *w, const double *a, u32 n, int wide, double **dp, double *
     double x = a[i]; __builtin_memcpy(&bits, &x, 8); q = (u32)((bits * 0x9E3779B97F4A7C15ull) >> (64 - sh)) & msk;
     while ((yy = last[q]) >= 0 && key[q] != x) q = (q + 1) & msk;
     if (yy < 0) { key[q] = x; nv++; } else if (x != a[i - 1]) r++;
+    if (x == 0 && (bits >> 63)) neg0 = 1;
     pv[i] = yy; last[q] = (i32)i;
   }
   if (wide) { if ((u64)r * 20 < n) return 0; }
   else if ((u64)nv * 5 > (u64)n * 3) return 0;
   fw = tw_alloc(w, (n + 1) * 4); d = tw_alloc(w, n * 8); vals = tw_alloc(w, nv * 8 + 8);
   if (!fw || !d || !vals) return 0;
+  {      /* since 2.24.0: places from a list of the different values, latest last, while the places stay small (work under 24 steps a value); else the Fenwick counts below (same places) */
+    double *lst = (double *)fw, x; u32 k = 0, q, z; u64 work = 0, lim = (u64)n * 24;
+    if (!neg0 && (u64)(n + 1) * 4 >= (u64)nv * 8) {      /* the list fits where the counts go (and no -0, which the table keeps apart from 0) */
+      nv = 0;
+      for (i = 0; i < n; i++) {
+        x = a[i];
+        if (pv[i] < 0) { vals[nv++] = x; d[i] = 0; lst[k++] = x; continue; }
+        for (q = k; lst[q - 1] != x; q--) {}
+        z = k - q + 1; d[i] = (double)z; work += z;
+        if (work > lim) break;
+        for (q--; q + 1 < k; q++) lst[q] = lst[q + 1];
+        lst[k - 1] = x;
+      }
+      if (i == n) { *dp = d; *vp = vals; *nvp = nv; return 1; }
+    }
+  }
   for (i = 0; i <= n; i++) fw[i] = 0;
   nv = 0;
   for (i = 0; i < n; i++) {
@@ -878,8 +900,9 @@ static int se_way(TW *w, u8 *t, u32 *tn, u32 sch, const double *a, u32 n, int de
     u8 *syms; u32 *o, cnt[256], bitsK, k;
     if (n < 64 || !(m1 < 2251799813685248.0)) return 0;
     syms = tw_alloc(w, n); o = tw_alloc(w, (n * 2 + 2) * 4); if (!syms || !o) return 0;
-    bitsK = eg_enc(a, n, syms, cnt, o);
-    if (bound != 0 && ans_low(cnt, n) + 1 + (double)((bitsK + 7) / 8) >= bound) return 0;      /* cannot be smaller than the best (since 2.23.1, same choices) */
+    { u32 uns = mn >= 0; bitsK = eg_cls(a, n, uns, syms, cnt);
+      if (bound != 0 && ans_low(cnt, n) + 1 + (double)((bitsK + 7) / 8) >= bound) return 0;      /* cannot be smaller than the best (since 2.23.1, same choices; 2.24.0: before the low bits are packed) */
+      eg_low(a, n, uns, syms, o); }
     tw_b(w, 9);
     if (!tw_ans(w, syms, n, cnt)) return 0;
     k = (bitsK + 7) / 8; tw_cpy(w, (const u8 *)o, k);
