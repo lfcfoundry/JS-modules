@@ -449,20 +449,27 @@ EXPORT void ent_split(const double *a, u32 n, double mn, u32 sh, u8 *syms, u32 *
  * the caller leaves n * 2 + 2 words). Returns the number of bits written. The same bytes as egEncode in picker.js. */
 /* since 2.24.0 in two steps, so the search can drop EG after the first (eg_cls: symbols, counts and the number of low bits; eg_low: the low bits) */
 static u32 eg_uns(const double *a, u32 n) { u32 i; for (i = 0; i < n; i++) if (a[i] < 0) return 0; return 1; }
-static inline u64 eg_u(double v, u32 uns) { if (uns) return (u64)v; { long long x = (long long)v; return x >= 0 ? ((u64)x << 1) : (((u64)(-x)) << 1) - 1; } }
+/* the kind of EG for numbers that are all 0 or more (uns): 2 when they are all even (since 2.26.0: halved, symbols 108 to 161; the zigzag of DELTA on a column that never goes down), else 1 */
+#define EG_ODD 0xFFFFFFFFu   /* eg_cls and eg_both, asked for kind 2 (halves): a number was odd, so ask again for kind 1. The kind of numbers that are all 0 or more is 2 when they are
+   all even (since 2.26.0: halved, symbols 108 to 161; the zigzag of DELTA on a column that never goes down), else 1; found while classing, so no pass of its own */
+static inline u64 eg_u(double v, u32 md) { if (md == 2) return (u64)((long long)v >> 1); if (md) return (u64)(long long)v; { long long x = (long long)v; return x >= 0 ? ((u64)x << 1) : (((u64)(-x)) << 1) - 1; } }
 static u32 eg_cls(const double *a, u32 n, u32 uns, u8 *syms, u32 *cnt) {
-  u32 i, base = uns ? 54 : 0, c1[256]; u64 bits = 0;      /* all 0 or more: no sign bit (symbols 54 to 107); 2.25.0: two counts, so runs of one class do not wait on their count */
+  u32 i, base = 54 * uns, c1[256]; u64 bits = 0;      /* uns: the kind (0, 1, or 2, see EG_ODD); all 0 or more: no sign bit (symbols 54 to 107); 2.25.0: two counts, so runs of one class do not wait on their count */
   for (i = 0; i < 256; i++) { cnt[i] = 0; c1[i] = 0; }
+  if (uns == 2 && n && ((long long)a[0] & 1)) return EG_ODD;      /* the first number answers most columns at once */
   for (i = 0; i + 2 <= n; i += 2) {
-    u64 u = eg_u(a[i], uns), v = eg_u(a[i + 1], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0, d = v ? 64 - (u32)__builtin_clzll(v) : 0;
-    syms[i] = (u8)(base + c); syms[i + 1] = (u8)(base + d); cnt[base + c]++; c1[base + d]++; bits += (c > 1 ? c - 1 : 0) + (d > 1 ? d - 1 : 0);
+    u64 u, v;
+    if (uns == 2) { long long x = (long long)a[i], y = (long long)a[i + 1]; if ((x | y) & 1) return EG_ODD; u = (u64)(x >> 1); v = (u64)(y >> 1); }
+    else { u = eg_u(a[i], uns); v = eg_u(a[i + 1], uns); }
+    { u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0, d = v ? 64 - (u32)__builtin_clzll(v) : 0;
+    syms[i] = (u8)(base + c); syms[i + 1] = (u8)(base + d); cnt[base + c]++; c1[base + d]++; bits += (c > 1 ? c - 1 : 0) + (d > 1 ? d - 1 : 0); }
   }
-  if (i < n) { u64 u = eg_u(a[i], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0; syms[i] = (u8)(base + c); cnt[base + c]++; if (c > 1) bits += c - 1; }
+  if (i < n) { u64 u; if (uns == 2 && ((long long)a[i] & 1)) return EG_ODD; u = eg_u(a[i], uns); u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0; syms[i] = (u8)(base + c); cnt[base + c]++; if (c > 1) bits += c - 1; }
   for (i = 0; i < 256; i++) cnt[i] += c1[i];
   return (u32)bits;
 }
 static void eg_low(const double *a, u32 n, u32 uns, const u8 *syms, u32 *o) {
-  u32 i, idx = 0, ab = 0, base = uns ? 54 : 0; u64 acc = 0;      /* bits gathered in a 64-bit word and stored 32 at a time (2.23.1); 2.25.0: no branch for the common case */
+  u32 i, idx = 0, ab = 0, base = 54 * uns; u64 acc = 0;      /* bits gathered in a 64-bit word and stored 32 at a time (2.23.1); 2.25.0: no branch for the common case */
   for (i = 0; i < n; i++) {
     u32 c = syms[i] - base, nb, t; u64 low;
     nb = c < 2 ? 0 : c - 1; low = c < 2 ? 0 : eg_u(a[i], uns) - (1ULL << nb);
@@ -474,10 +481,12 @@ static void eg_low(const double *a, u32 n, u32 uns, const u8 *syms, u32 *o) {
 }
 /* eg_cls and eg_low in one pass, for replays, where no gate comes between them (2.25.0); the same symbols, counts and bits */
 static u32 eg_both(const double *a, u32 n, u32 uns, u8 *syms, u32 *cnt, u32 *o) {
-  u32 i, base = uns ? 54 : 0, c1[256], idx = 0, ab = 0; u64 bits = 0, acc = 0;
+  u32 i, base = 54 * uns, c1[256], idx = 0, ab = 0; u64 bits = 0, acc = 0;
   for (i = 0; i < 256; i++) { cnt[i] = 0; c1[i] = 0; }
   for (i = 0; i < n; i++) {
-    u64 u = eg_u(a[i], uns), low; u32 c = u ? 64 - (u32)__builtin_clzll(u) : 0, nb, t;
+    u64 u, low; u32 c, nb, t;
+    if (uns == 2) { long long x = (long long)a[i]; if (x & 1) return EG_ODD; u = (u64)(x >> 1); } else u = eg_u(a[i], uns);
+    c = u ? 64 - (u32)__builtin_clzll(u) : 0;
     syms[i] = (u8)(base + c); if (i & 1) c1[base + c]++; else cnt[base + c]++;
     nb = c < 2 ? 0 : c - 1; bits += nb; low = c < 2 ? 0 : u - (1ULL << nb);
     if (nb > 32) { acc |= (low & 0xFFFFFFFFull) << ab; o[idx++] = (u32)acc; acc >>= 32; low >>= 32; nb -= 32; }
@@ -489,36 +498,32 @@ static u32 eg_both(const double *a, u32 n, u32 uns, u8 *syms, u32 *cnt, u32 *o) 
   return (u32)bits;
 }
 EXPORT u32 eg_enc(const double *a, u32 n, u8 *syms, u32 *cnt, u32 *o) {
-  u32 uns = eg_uns(a, n), bits = eg_cls(a, n, uns, syms, cnt);
+  u32 uns = eg_uns(a, n) ? 2 : 0, bits = eg_cls(a, n, uns, syms, cnt);
+  if (bits == EG_ODD) bits = eg_cls(a, n, uns = 1, syms, cnt);
   eg_low(a, n, uns, syms, o);
   return bits;
 }
 
 /* Reading the ways back (since 2.20.2). eg_bits: the number of bits the size classes in syms ask for, or -1 when a class is above 53 (the JavaScript fails the same way). */
 /* since 2.24.0 EG has two kinds of symbols, told apart by their range: 0 to 53 size classes of zigzag numbers (signed, as before), 54 to 107 size classes of
-   numbers that are all 0 or more (no sign bit). 108 and up are refused (kept for a later kind). */
-static u32 eg_mode(u32 s) { return s >= 108 ? 2 : s >= 54 ? 1 : 0; }
+   numbers that are all 0 or more (no sign bit). Since 2.26.0, 108 to 161 are size classes of halves of numbers that are all even and 0 or more. 162 and up are refused. */
+static u32 eg_mode(u32 s) { return s >= 162 ? 3 : s >= 108 ? 2 : s >= 54 ? 1 : 0; }
 EXPORT int eg_bits(const u8 *syms, u32 n) {
   u64 bits = 0; u32 i, md = n ? eg_mode(syms[0]) : 0;
   if (md == 0) { for (i = 0; i < n; i++) { u32 c = syms[i]; if (c > 53) return -1; if (c > 1) bits += c - 1; } }
-  else if (md == 1) { for (i = 0; i < n; i++) { u32 c = (u32)syms[i] - 54; if (c > 53) return -1; if (c > 1) bits += c - 1; } }      /* a symbol under 54 wraps to a big c and is refused too */
-  else return -1;                /* 108 and up are kept for later */
+  else if (md <= 2) { u32 base = 54 * md; for (i = 0; i < n; i++) { u32 c = (u32)syms[i] - base; if (c > 53) return -1; if (c > 1) bits += c - 1; } }      /* a symbol under base wraps to a big c and is refused too */
+  else return -1;                /* 162 and up are kept for later */
   return bits > 0x7FFFFFFFull ? -1 : (int)bits;
 }
 /* eg_dec: out[i] = the number whose symbol is syms[i] and whose low bits are the next bits of src (src needs 8 spare bytes after its data). Same values as egDecode in picker.js. */
 EXPORT void eg_dec(const u8 *syms, u32 n, const u8 *src, double *out) {
-  u64 pos = 0; u32 i, md = n ? eg_mode(syms[0]) : 0, base = md ? 54 : 0;
-  for (i = 0; i < n; i++) {
-    u32 c = syms[i] - base; u64 u;
-    if (c < 2) u = c;
-    else {
-      u32 nb = c - 1, by = (u32)(pos >> 3), sh = (u32)(pos & 7); u64 w;
-      __builtin_memcpy(&w, src + by, 8);      /* one 8-byte load (wasm is little-endian; 2.24.0) */
-      u = ((u64)1 << nb) + ((w >> sh) & (((u64)1 << nb) - 1)); pos += nb;
-    }
-    if (md) out[i] = (double)u;
-    else out[i] = (u & 1) == 0 ? (double)(u >> 1) : -(double)((u + 1) >> 1);
-  }
+  u64 pos = 0; u32 i, md = n ? eg_mode(syms[0]) : 0, base = 54 * md;
+#define EG_U { u32 c = syms[i] - base; if (c < 2) u = c; else { u32 nb = c - 1, by = (u32)(pos >> 3), sh = (u32)(pos & 7); u64 w; \
+    __builtin_memcpy(&w, src + by, 8); u = ((u64)1 << nb) + ((w >> sh) & (((u64)1 << nb) - 1)); pos += nb; } }      /* one 8-byte load (wasm is little-endian; 2.24.0) */
+  if (md == 2) for (i = 0; i < n; i++) { u64 u; EG_U out[i] = (double)(u << 1); }      /* a loop for each kind (2.26.0) */
+  else if (md) for (i = 0; i < n; i++) { u64 u; EG_U out[i] = (double)u; }
+  else for (i = 0; i < n; i++) { u64 u; EG_U out[i] = (u & 1) == 0 ? (double)(u >> 1) : -(double)((u + 1) >> 1); }
+#undef EG_U
 }
 /* ent_dec: out[i] = syms[i] * 2^sh + the next sh bits of src + mn (src needs 8 spare bytes; sh at most 32). */
 EXPORT void ent_dec(const u8 *syms, u32 n, u32 sh, double mn, const u8 *src, double *out) {
@@ -805,7 +810,8 @@ static int tw_node(TW *w, const double *a, u32 n, const u8 **tp, int depth) {
     u8 *syms; u32 *o; u32 cnt[256], bitsK, k; double m1 = -mn > mx ? -mn : mx;
     if (n < 64 || !(m1 < 2251799813685248.0) || nk) return 0;
     syms = tw_alloc(w, n); o = tw_alloc(w, (n * 2 + 2) * 4); if (!syms || !o) return 0;
-    bitsK = eg_both(a, n, mn >= 0, syms, cnt, o);      /* mn: the least value, so no pass for the sign; one pass for the classes and the low bits (2.25.0) */
+    bitsK = eg_both(a, n, mn >= 0 ? 2 : 0, syms, cnt, o);
+    if (bitsK == EG_ODD) bitsK = eg_both(a, n, 1, syms, cnt, o);      /* mn: the least value, so no pass for the sign; one pass for the classes and the low bits (2.25.0) */
     tw_b(w, 9);
     if (!tw_ans(w, syms, n, cnt)) return 0;
     k = (bitsK + 7) / 8; tw_cpy(w, (const u8 *)o, k);
@@ -958,7 +964,7 @@ static int se_way(TW *w, u8 *t, u32 *tn, u32 sch, const double *a, u32 n, int de
     u8 *syms; u32 *o, cnt[256], bitsK, k;
     if (n < 64 || !(m1 < 2251799813685248.0)) return 0;
     syms = tw_alloc(w, n); o = tw_alloc(w, (n * 2 + 2) * 4); if (!syms || !o) return 0;
-    { u32 uns = mn >= 0; bitsK = eg_cls(a, n, uns, syms, cnt);
+    { u32 uns = mn >= 0 ? 2 : 0; bitsK = eg_cls(a, n, uns, syms, cnt); if (bitsK == EG_ODD) bitsK = eg_cls(a, n, uns = 1, syms, cnt);
       if (bound != 0 && ans_low(cnt, n) + 1 + (double)((bitsK + 7) / 8) >= bound) return 0;      /* cannot be smaller than the best (since 2.23.1, same choices; 2.24.0: before the low bits are packed) */
       eg_low(a, n, uns, syms, o); }
     tw_b(w, 9);
@@ -1258,14 +1264,15 @@ static double rans_eg2(const u8 *src, u32 len, u32 n, const unsigned short *freq
     for (; q < e; q++) rs_slot[q] = (u8)s;
     c += f;
   }
-  base = rs_slot[xs0 & 4095] >= 54 ? 54 : 0;
+  { u32 s0 = rs_slot[xs0 & 4095]; base = s0 >= 108 ? 108 : s0 >= 54 ? 54 : 0; }      /* the kind of the first symbol (eg_mode); 162 and up are refused below */
 #define RE_ST(X) { u32 b; m = X & 4095; s = rs_slot[m]; X = rs_f[s] * (X >> 12) + m - rs_cum[s]; \
     b = X < RS_RL; X = b ? (X << 8) | src[p < len ? p : len - 1] : X; p += b; \
     b = X < RS_RL; X = b ? (X << 8) | src[p < len ? p : len - 1] : X; p += b; }
 #define RE_LOW { c = s - base; bad |= c > 53; \
     if (c < 2) u = c; else { u32 nb = c - 1, by = (u32)(pos >> 3); u64 w; by = by < avail ? by : avail; __builtin_memcpy(&w, low + by, 8); \
       u = ((u64)1 << nb) + ((w >> (pos & 7)) & (((u64)1 << nb) - 1)); pos += nb; } }
-  if (base) for (i = 0; i < n; i++) { u64 u; if (i & 1) RE_ST(xs1) else RE_ST(xs0) RE_LOW out[i] = (double)u; }
+  if (base == 108) for (i = 0; i < n; i++) { u64 u; if (i & 1) RE_ST(xs1) else RE_ST(xs0) RE_LOW out[i] = (double)(u << 1); }
+  else if (base) for (i = 0; i < n; i++) { u64 u; if (i & 1) RE_ST(xs1) else RE_ST(xs0) RE_LOW out[i] = (double)u; }
   else for (i = 0; i < n; i++) { u64 u; if (i & 1) RE_ST(xs1) else RE_ST(xs0) RE_LOW out[i] = (u & 1) == 0 ? (double)(u >> 1) : -(double)((u + 1) >> 1); }
 #undef RE_ST
 #undef RE_LOW

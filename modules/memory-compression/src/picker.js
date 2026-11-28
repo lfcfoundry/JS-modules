@@ -293,8 +293,9 @@
       var syms = new Uint8Array(n), cnt = new Uint32Array(256), uu = new Float64Array(n), nbs = new Uint8Array(n), bits = 0, i, x, u, c, o, pos, idx, off, nb, low, lo, hi, freq, cum, rb, w, uns = true, k = 0, base = 0, bt;
       for (i = 0; i < n; i++) if (a[i] < 0) { uns = false; break; }
       if (uns) base = 54;          // since 2.24.0: all 0 or more, so no sign bit (symbols 54 to 107), as eg_enc in the helper
+      if (uns) { for (i = 0; i < n && a[i] % 2 === 0; i++); if (i === n) base = 108; }      // since 2.26.0: all even too (DELTA's zigzag of a column that never goes down): halved, symbols 108 to 161
       for (i = 0; i < n; i++) {
-        x = a[i]; u = uns ? x : x >= 0 ? 2 * x : -2 * x - 1; c = u < 1 ? 0 : bl53(u);
+        x = a[i]; u = base === 108 ? x / 2 : uns ? x : x >= 0 ? 2 * x : -2 * x - 1; c = u < 1 ? 0 : bl53(u);
         if (k && c > 1) { bt = Math.floor(u / POW2[c - 2]) % 2; syms[i] = base + c * 2 + bt; nb = c - 2; uu[i] = u - POW2[c - 1] - bt * POW2[c - 2]; }
         else { syms[i] = base + (k ? c * 2 : c); nb = c > 1 ? c - 1 : 0; uu[i] = c > 1 ? u - POW2[c - 1] : 0; }
         nbs[i] = nb; cnt[syms[i]]++; bits += nb;
@@ -328,26 +329,25 @@
         bits = 0;
       }
       syms = ransDecode(rb, n, t);
-      var md = n ? (syms[0] >= 108 ? 2 : syms[0] >= 54 ? 1 : 0) : 0, base = md === 2 ? 108 : md === 1 ? 54 : 0, v, s0;      // since 2.24.0: two kinds of symbols (see eg_bits in the helper)
+      var md = n ? (syms[0] >= 162 ? 3 : syms[0] >= 108 ? 2 : syms[0] >= 54 ? 1 : 0) : 0, base = 54 * md, v, s0;      // since 2.24.0 the kinds of symbols of eg_bits in the helper (2.26.0: 108 to 161 halves)
       for (i = 0; i < n; i++) {
-        s0 = syms[i]; if ((s0 >= 108 ? 2 : s0 >= 54 ? 1 : 0) !== md || s0 > 107) pfail('bad size class');      // 108 and up are kept for later (see eg_bits)
-        v = s0 - base; c = md === 2 ? v >> 1 : v; if (c > 53 || (md === 2 && c < 2 && (v & 1))) pfail('bad size class');
-        if (c > 1) bits += c - 1 - (md === 2 ? 1 : 0);
+        s0 = syms[i]; c = s0 - base; if (md > 2 || c < 0 || c > 53) pfail('bad size class');      // 162 and up are kept for later (see eg_bits)
+        if (c > 1) bits += c - 1;
       }
       bytes = Math.ceil(bits / 8); src = r.bytes(bytes); tmp = new Uint32Array(Math.ceil(bytes / 4) + 2); new Uint8Array(tmp.buffer).set(src);
       for (i = 0; i < n; i++) {
-        v = syms[i] - base; c = md === 2 ? v >> 1 : v;
+        c = syms[i] - base;
         if (c < 2) u = c;
         else {
-          nb = c - 1 - (md === 2 ? 1 : 0); idx = pos >>> 5; off = pos & 31; lo = 0; hi = 0;
+          nb = c - 1; idx = pos >>> 5; off = pos & 31; lo = 0; hi = 0;
           if (nb <= 32) { if (nb) { lo = tmp[idx] >>> off; if (off + nb > 32) lo |= tmp[idx + 1] << (32 - off); if (nb < 32) lo &= (1 << nb) - 1; lo >>>= 0; } pos += nb; }
           else {
             lo = tmp[idx] >>> off; if (off) lo |= tmp[idx + 1] << (32 - off); lo >>>= 0; pos += 32; nb -= 32; idx = pos >>> 5; off = pos & 31;
             hi = tmp[idx] >>> off; if (off + nb > 32) hi |= tmp[idx + 1] << (32 - off); hi = (hi & ((1 << nb) - 1)) >>> 0; pos += nb;
           }
-          u = POW2[c - 1] + (md === 2 ? (v & 1) * POW2[c - 2] : 0) + hi * P32 + lo;
+          u = POW2[c - 1] + hi * P32 + lo;
         }
-        out[i] = md ? u : u % 2 === 0 ? u / 2 : -(u + 1) / 2;
+        out[i] = md === 2 ? 2 * u : md ? u : u % 2 === 0 ? u / 2 : -(u + 1) / 2;
       }
       return out;
     }
