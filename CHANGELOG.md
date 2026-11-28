@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 2.24.0 · API 2 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 2.25.0 · API 2 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.0 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 0.26.13 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-11-28 · **memory-compression** 2.25.0 · API 2: Number columns pack smaller: the tables that describe byte-coded parts are shorter (held-out customer ID 5.3% smaller, invoice date 3.9%, SBA amount 2.3%, tester columns up to 1.2%). Files from 2.24 and older still open; files from 2.25.0 need 2.25.0 or newer.
 - 2026-11-28 · **memory-compression** 2.24.0 · API 2: Number columns pack smaller: timestamps and other columns that never go below 0 no longer pay a sign bit (up to 7% smaller on dates, 0.3 to 3.6% on the tester columns). Columns that use the recent-values way unpack 2 to 2.5 times faster. Files from 2.23 and older still open; files from 2.24.0 need 2.24.0 or newer.
 - 2026-11-28 · **memory-compression** 2.23.1 · API 2: Packing is faster with the same bytes: FHIR date columns up to 35% faster than 2.23.0 and other number columns up to 30% faster, none slower. Most FHIR date columns now pack faster than in 2.22.0 while staying 2 to 22% smaller.
 - 2026-11-28 · **memory-compression** 2.23.0 · API 2: Packing number columns is 20 to 50% faster in all three test browsers (SBA loan amounts about twice as fast); no column packs slower than in 2.22.0. Files are the same size (SBA 13 bytes bigger) and open in 2.22.0 too. Date and time columns where values come back later (such as FHIR medication and condition dates) pack 2 to 22% smaller, now under Pcodec, for slower packing on those columns (1.5 to 2.4 times).

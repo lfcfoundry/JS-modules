@@ -260,12 +260,16 @@ EXPORT void planes_join(const u8 *p, u32 n, int variant, double *out) {
 }
 /* Counts of the bytes of one plane (cnt) and of their differences (cd); d receives the differences (d[0] = p[0]). The count arrays are 256 u32 each and are set to zero first. */
 EXPORT void plane_stats(const u8 *p, u32 n, u32 *cnt, u32 *cd, u8 *d) {
-  u32 i; u8 prev;
-  for (i = 0; i < 256; i++) { cnt[i] = 0; cd[i] = 0; }
-  if (!n) return;
-  for (i = 0; i < n; i++) cnt[p[i]]++;
-  prev = p[0]; d[0] = prev; cd[prev]++;
-  for (i = 1; i < n; i++) { u8 v = p[i]; u8 e = (u8)(v - prev); d[i] = e; cd[e]++; prev = v; }
+  u32 c0[256], c1[256], e0[256], e1[256], i; u8 prev;      /* since 2.24.0: two counts for each, so a plane of one repeated byte does not wait on its own count */
+  for (i = 0; i < 256; i++) { c0[i] = 0; c1[i] = 0; e0[i] = 0; e1[i] = 0; }
+  if (!n) { for (i = 0; i < 256; i++) { cnt[i] = 0; cd[i] = 0; } return; }
+  prev = p[0]; d[0] = prev; c0[prev]++; e0[prev]++;
+  for (i = 1; i + 1 < n; i += 2) {
+    u8 v = p[i], w = p[i + 1], a = (u8)(v - prev), b = (u8)(w - v);
+    d[i] = a; d[i + 1] = b; c1[v]++; c0[w]++; e1[a]++; e0[b]++; prev = w;
+  }
+  if (i < n) { u8 v = p[i], a = (u8)(v - prev); d[i] = a; c1[v]++; e1[a]++; }
+  for (i = 0; i < 256; i++) { cnt[i] = c0[i] + c1[i]; cd[i] = e0[i] + e1[i]; }
 }
 /* n values of bw bits (1 to 32) read from src (padded with 8 zero bytes) into doubles, each plus base. */
 EXPORT void bp_unpack(const u8 *src, u32 n, u32 bw, double base, double *out) {
@@ -528,8 +532,12 @@ static int tw_ans(TW *w, const u8 *syms, u32 n, const u32 *cnt) {
   for (i = 0; i < 32; i++) bm[i] = 0;
   for (i = 0; i < 256; i++) if (cnt[i]) { u64 q = ((u64)cnt[i] * 4096u) / n; f[i] = (unsigned short)(q < 1 ? 1 : q); tot += f[i]; if (cnt[i] > cnt[big]) big = i; }
   { i32 fb = (i32)f[big] + 4096 - (i32)tot; if (fb < 1) return 0; f[big] = (unsigned short)fb; }
-  for (i = 0; i < 256; i++) if (f[i]) bm[i >> 3] |= (u8)(1u << (i & 7));
-  tw_cpy(w, bm, 32);
+  {      /* since 2.24.0: k (the number of symbols), then the first symbol and the gaps minus one, when shorter than 0 and the bitmap (as writeTable in picker.js) */
+    u32 k = 0, cl = 2; i32 prev = -1;
+    for (i = 0; i < 256; i++) if (f[i]) { if (k) { u32 g = i - (u32)prev - 1; cl += g < 128 ? 1 : 2; } prev = (i32)i; k++; }
+    if (k < 256 && cl < 33) { tw_b(w, k); prev = -1; for (i = 0; i < 256; i++) if (f[i]) { if (prev < 0) tw_b(w, i); else tw_vi(w, i - (u32)prev - 1); prev = (i32)i; } }
+    else { for (i = 0; i < 256; i++) if (f[i]) bm[i >> 3] |= (u8)(1u << (i & 7)); tw_b(w, 0); tw_cpy(w, bm, 32); }
+  }
   for (i = 0; i < 256; i++) if (f[i]) tw_vi(w, (u32)f[i] - 1);
   tmp = tw_alloc(w, cap); if (!tmp) return 0;
   len = rans_enc(syms, n, f, tmp, cap);
@@ -820,13 +828,18 @@ static double lg2d(double v) {
   s = (v - 1) / (v + 1); s2 = s * s;
   return e + s * (2 + s2 * (0.6666666666666666 + s2 * (0.4 + s2 * (0.2857142857142857 + s2 * (0.2222222222222222 + s2 * (0.18181818181818182 + s2 * 0.15384615384615385)))))) * 1.4426950408889634;
 }
-/* since 2.23.1: a size tw_ans can never go under (bitmap, a byte for each symbol's frequency, the length, the entropy of the counts less 0.001 bit a symbol, which is
-   more than the rANS states can save: each step gains at least log2(4096 / f) - 0.0007 bits, the four starting states give back 8 bits each and cost 32 at the end). */
+/* since 2.23.1: a size tw_ans can never go under (the length, and the bits of the symbols less 0.001 bit a symbol, which is more than the rANS states can save: each
+   step gains at least log2(4096 / f) - 0.0007 bits, the four starting states give back 8 bits each and cost 32 at the end). Since 2.24.0 it uses the frequencies
+   tw_ans writes, so the table is its exact size and the bits are those of the 4096 table, not of the counts: the same choices, with fewer rANS tries. */
 static double ans_low(const u32 *cnt, u32 n) {
-  double h = 0, y = 0; u32 i;
-  for (i = 0; i < 256; i++) if (cnt[i]) { y++; h -= cnt[i] * lg2d((double)cnt[i] / n); }
+  unsigned short f[256]; u32 tot = 0, big = 0, i, k = 0, cl = 2, fl = 0; i32 prev = -1, fb; double h = 0;
+  for (i = 0; i < 256; i++) { f[i] = 0; if (cnt[i]) { u64 q = ((u64)cnt[i] * 4096u) / n; f[i] = (unsigned short)(q < 1 ? 1 : q); tot += f[i]; if (cnt[i] > cnt[big]) big = i; } }
+  fb = (i32)f[big] + 4096 - (i32)tot; if (fb < 1) return 1e300;      /* tw_ans cannot write it */
+  f[big] = (unsigned short)fb;
+  for (i = 0; i < 256; i++) if (f[i]) { if (k) cl += i - (u32)prev - 1 < 128 ? 1 : 2; prev = (i32)i; k++; fl += f[i] - 1u < 128 ? 1 : 2; h -= cnt[i] * lg2d((double)f[i] / 4096.0); }
+  if (!(k < 256 && cl < 33)) cl = 33;
   h = (h - 0.001 * n) / 8 - 2;
-  return 32 + y + 1 + (h > 0 ? h : 0);
+  return cl + fl + 1 + (h > 0 ? h : 0);
 }
 static u32 se_search(const double *a, u32 n, int depth, const SO *so, u8 **ob, u32 *ol, u8 **tb, u32 *tl);
 /* one part of a way: searched, then its bytes and tree appended; 1, or 0 when the part cannot be written, or -1 to give the level back to JavaScript */
@@ -1165,9 +1178,20 @@ static double tr_vi(TR *r) { double x = 0, m = 1; u32 c, k = 0; do { if (r->p >=
 static double tr_zi(TR *r) { double z = tr_vi(r); int odd = z < 9007199254740992.0 ? (int)((u64)z & 1) : 0; return odd ? -(z + 1) / 2 : z / 2; }
 static const u8 *tr_bytes(TR *r, double k) { const u8 *o; if (!(k >= 0) || (double)r->p + k > (double)r->len) { r->bad = 1; return 0; } o = r->b + r->p; r->p += (u32)k; return o; }
 static void *tr_alloc(TR *r, double bytes) { u8 *o = r->sp; u32 b; if (!(bytes >= 0) || bytes > 268435456.0) { r->bad = 1; return 0; } b = ((u32)bytes + 15) & ~15u; if (r->sp + b > r->send) { r->bad = 1; return 0; } r->sp += b; return o; }
+static int TBL2 = 1;            /* the column being read has the tables of 2.24.0 (set by picker.js from its header) */
+EXPORT void set_tbl(int v) { TBL2 = v; }
 static int tr_table(TR *r, unsigned short *freq) {
-  const u8 *bm = tr_bytes(r, 32); u32 i, tot = 0; if (!bm) return -1;
-  for (i = 0; i < 256; i++) { freq[i] = 0; if ((bm[i >> 3] >> (i & 7)) & 1) { double v = tr_vi(r) + 1; if (r->bad || v > 4096) return -1; tot += (u32)v; if (tot > 4096) return -1; freq[i] = (unsigned short)v; } }
+  u32 i, tot = 0, k = 0; u8 sl[256];
+  for (i = 0; i < 256; i++) freq[i] = 0;
+  if (TBL2) { const u8 *kb = tr_bytes(r, 1); if (!kb) return -1; k = kb[0]; }
+  if (k) {      /* the symbols, then their frequencies: k steps, not 256 */
+    const u8 *sb = tr_bytes(r, 1); double sx; if (!sb) return -1; sx = sb[0]; sl[0] = sb[0];
+    for (i = 1; i < k; i++) { sx += tr_vi(r) + 1; if (r->bad || sx > 255) return -1; sl[i] = (u8)sx; }
+    for (i = 0; i < k; i++) { double v = tr_vi(r) + 1; if (r->bad || v > 4096) return -1; tot += (u32)v; if (tot > 4096) return -1; freq[sl[i]] = (unsigned short)v; }
+  } else {
+    const u8 *bm = tr_bytes(r, 32); if (!bm) return -1;
+    for (i = 0; i < 256; i++) if ((bm[i >> 3] >> (i & 7)) & 1) { double v = tr_vi(r) + 1; if (r->bad || v > 4096) return -1; tot += (u32)v; if (tot > 4096) return -1; freq[i] = (unsigned short)v; }
+  }
   return tot == 4096 ? 0 : -1;
 }
 static u8 *tr_rans(TR *r, u32 n, const unsigned short *freq) {       /* the symbols of one rANS stream (length, then bytes) */

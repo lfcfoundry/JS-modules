@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.25.0 · API 2 · 2026-11-28
+
+### Quick
+rANS tables listed the symbols with a 32-byte bitmap.
+
+### Deep
+rANS tables listed the symbols with a 32-byte bitmap. A table now starts with k, the number of symbols: 1 to 255, then the first symbol and the gaps to the next ones minus one; or 0, then the bitmap. The shorter one is written. The column header marks the new tables (block size plus 2097152), so 2.24 and older refuse new files (the data does not match the column) instead of misreading them, and old files open as before (checked: 116 old files open, 58 new files refused by 2.24.0, none misread; JS and WebAssembly write the same bytes). The rANS gate now uses the exact table size and the 4096 frequencies, so fewer rANS tries run with the same choices; the byte-plane counter keeps two counts each, so planes of one repeated byte pack faster with the same bytes. Sizes vs 2.24.0: held-out customer ID -5.3%, invoice date -3.9% (vs Pcodec +13%), SBA amount -2.3% (vs Pcodec +8.5%), unit price -0.7%, county FIPS -0.2%, ZIP and action date a few bytes bigger; tester SBA -1.2%, SEC -0.4%; FHIR training procedure end -1.0%, encounter end +3 bytes. Browser medians vs 2.24.0 (same page, alternating, 15 to 31 rounds), Chromium 156 / Firefox 158 / WebKitGTK 2.52.6: pack SBA amount 0.95 / 1.05 / 0.95, SBA 0.97 / 0.83 / 0.95; slower: unpack held-out customer ID 1.06 / 1.07, FHIR procedure end 1.17 / 1.14 (under 1 ms).
+
 ## 2.24.0 · API 2 · 2026-11-28
 
 ### Quick

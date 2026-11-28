@@ -167,10 +167,15 @@
       if (f[big] < 1) pfail('bad frequencies');
       return f;
     }
+    // since 2.24.0 a table starts with k, the number of symbols: 1 to 255, then the first symbol and the gaps to the next ones (minus one), or 0, then the 32-byte bitmap
+    // (the shorter one is written); then the frequencies minus one. Older files (no mark in their header, see TBL2) have the bitmap only.
+    function vlen(x) { return x < 128 ? 1 : x < 16384 ? 2 : 3; }
     function writeTable(w, freq) {
-      var bm = new Uint8Array(32), i;
-      for (i = 0; i < 256; i++) if (freq[i]) bm[i >> 3] |= 1 << (i & 7);
-      w.bytes(bm); for (i = 0; i < 256; i++) if (freq[i]) w.vi(freq[i] - 1);
+      var bm, i, k = 0, prev = -1, cl = 2;
+      for (i = 0; i < 256; i++) if (freq[i]) { if (k) cl += vlen(i - prev - 1); prev = i; k++; }
+      if (k < 256 && cl < 33) { w.u8(k); prev = -1; for (i = 0; i < 256; i++) if (freq[i]) { if (prev < 0) w.u8(i); else w.vi(i - prev - 1); prev = i; } }
+      else { bm = new Uint8Array(32); for (i = 0; i < 256; i++) if (freq[i]) bm[i >> 3] |= 1 << (i & 7); w.u8(0); w.bytes(bm); }
+      for (i = 0; i < 256; i++) if (freq[i]) w.vi(freq[i] - 1);
     }
     function ransDecodeJS4(bytes, n, freq, cum, slot, out) {      // value i uses state i % 4
       var len = bytes.length, p, x, i, m, s;
@@ -185,9 +190,13 @@
       }
       return out;
     }
+    var TBL2 = true;                     // the column being read has the tables of 2.24.0 (its header says so)
     function readTable(r) {              // the frequency table, checked: it must add up to exactly 4096
-      var bm = r.bytes(32), freq = new Uint16Array(256), i, tot = 0, v;
-      for (i = 0; i < 256; i++) if ((bm[i >> 3] >> (i & 7)) & 1) { v = r.vi() + 1; tot += v; if (tot > M) pfail('bad frequencies'); freq[i] = v; }
+      var k = TBL2 ? r.u8() : 0, bm, freq = new Uint16Array(256), i, tot = 0, v, sl, s0;
+      if (k) {                         // the symbols, then their frequencies: k steps, not 256
+        sl = new Uint8Array(k); s0 = sl[0] = r.u8(); for (i = 1; i < k; i++) { s0 += r.vi() + 1; if (s0 > 255) pfail('bad frequencies'); sl[i] = s0; }
+        for (i = 0; i < k; i++) { v = r.vi() + 1; tot += v; if (tot > M) pfail('bad frequencies'); freq[sl[i]] = v; }
+      } else { bm = r.bytes(32); for (i = 0; i < 256; i++) if ((bm[i >> 3] >> (i & 7)) & 1) { v = r.vi() + 1; tot += v; if (tot > M) pfail('bad frequencies'); freq[i] = v; } }
       if (tot !== M) pfail('bad frequencies');
       return { freq: freq, cum: null, slot: null };      // since 2.22.0 the cum and slot tables are made only when the plain JavaScript decoder needs them (the wasm helper makes its own)
     }
@@ -958,9 +967,7 @@
         if (mode === 1) { u8.fill(r.u8(), dst, dst + n); continue; }
         if (mode === 0) { u8.set(r.bytes(n), dst); continue; }
         if (mode !== 2 && mode !== 3) pfail('bad column');
-        bm = r.bytes(32); fq.fill(0); tot = 0;                                              // the frequency table, checked: it must add up to exactly 4096
-        for (i = 0; i < 256; i++) if ((bm[i >> 3] >> (i & 7)) & 1) { v = r.vi() + 1; tot += v; if (tot > M) pfail('bad frequencies'); fq[i] = v; }
-        if (tot !== M) pfail('bad frequencies');
+        fq.set(readTable(r).freq);                                                          // the frequency table, checked (readTable; both forms since 2.24.0)
         rl = r.vi(); sub = r.bytes(rl);
         if (rl > cap) {                                                                     // longer than any packer here writes: the plain way
           t = tablesOf(fq); v = ransDecode(sub, n, t);
@@ -1006,7 +1013,7 @@
     }
 
     // ---------------------------------------------------------------- one block of numbers, and a whole column
-    var CS = { INTS: 0, ALP: 1, RD: 2, RAWF: 3, FDICT: 4, PLANES: 5 }, CHUNK = 8192, NAMES = ['INTS', 'ALP', 'RD', 'RAWF', 'FDICT', 'PLANES'];
+    var CS = { INTS: 0, ALP: 1, RD: 2, RAWF: 3, FDICT: 4, PLANES: 5 }, CHUNK = 8192, TBL_MARK = 2097152, NAMES = ['INTS', 'ALP', 'RD', 'RAWF', 'FDICT', 'PLANES'];
     function isIntegral(a) { var i, v, st; for (i = 0; i < 8 && i < a.length; i++) { v = a[i]; if (Math.floor(v) !== v) return false; }      // since 2.23.0: a decimal among the first values answers at once
       if (KWC && a.length >= 1024 && (st = statsOf(KWC, a))) return st.ok; for (i = 0; i < a.length; i++) { v = a[i]; if (!(Math.abs(v) < MAXI) || Math.floor(v) !== v || (v === 0 && 1 / v < 0)) return false; } return true; }
     function rawDoubles(a) { var w = new Wr(), i; w.need(a.length * 8); for (i = 0; i < a.length; i++) w.f64(a[i]); return w.out(); }
@@ -1044,6 +1051,7 @@
       sP = kw.base; oP = kal(sP + len + 32); scP = kal(oP + n * 8); scap = n * 96 + 65536;
       if (!kwRoom(scP + scap - kw.base + 64)) return null;
       m = new Uint8Array(kw.mem.buffer, sP, len + 16); m.set(r.b.subarray(r.p)); m.fill(0, len);
+      kw.x.set_tbl && kw.x.set_tbl(TBL2 ? 1 : 0);
       if (!kw.x.dec_block(sP, len, n, oP, scP, scap)) return null;
       out = into || new Float64Array(n); out.set(new Float64Array(kw.mem.buffer, oP, n)); return out;
     }
@@ -1077,7 +1085,7 @@
       var autoQ = !!(opts && opts.auto), stable = false, stableD = false, prevBpn = 0, blk, qk, tplNode = null, tplCS = -1, tplMiss = 0, tplOff = false, tplK = 0, tplUseless = false;      // tplUseless (2.24.0): a search again that saved under 1% is not done again for this column   // opts.auto (2.8.0, on by default from the JSO layer): a whole-number column of up to AUTO_MAX values tries every way on its first block only
       if (H) { k = H.k || 0; won = H.won || (H.won = []); wonInts = H.wonInts || (H.wonInts = []); }       // opts.hint: what won for this column in earlier packs; a pack then counts on as if its blocks came after those
       if (autoQ && opts.tplIn && opts.tplIn.node) { tplNode = opts.tplIn.node; tplCS = opts.tplIn.cs; won = opts.tplIn.won.slice(); wonInts = opts.tplIn.wonInts.slice(); k = 1; stable = opts.tplIn.stable; stableD = opts.tplIn.stableD; }      // since 2.19.2: the ways a first pack on this column's first 8,192 numbers found, so the first block is not searched again
-      w.vi(n); w.vi(CHUNK);
+      w.vi(n); w.vi(CHUNK + TBL_MARK);      // since 2.24.0 the block size carries the mark of the new tables (older versions refuse it: the data does not match the column)
       for (i = 0; i < n; i += CHUNK) {
         k++; blk = a.subarray(i, Math.min(n, i + CHUNK));
         qk = o.quick || (autoQ && stable && n <= AUTO_MAX);
@@ -1109,9 +1117,10 @@
       try { return unpackRun(bytes, count); } finally { KWC = null; }
     }
     function unpackRun(bytes, count) {
-      var r = new Rd(bytes), n = r.vi(), c = r.vi(), out, i, len, c2;
+      var r = new Rd(bytes), n = r.vi(), c = r.vi(), out, i, len, c2, t2 = c > TBL_MARK;
+      if (t2) c -= TBL_MARK;
       if (n !== count || c < 1 || c > 1048576) pfail('the data does not match the column');
-      out = new Float64Array(n);
+      out = new Float64Array(n); TBL2 = t2;
       for (i = 0; i < n; i += c) { len = r.vi(); c2 = Math.min(c, n - i); into1(out, i, c2, decChunk(new Rd(r.bytes(len)), c2, out.subarray(i, i + c2))); }
       return out;
     }
@@ -1119,13 +1128,14 @@
     // unpackStart / unpackStep: the same answer as unpack(), a few blocks of 8,192 numbers at a time (each block stands alone), so a long column can be opened in short slices.
     // st.out is the Float64Array when unpackStep has returned true (all blocks done).
     function unpackStart(bytes, count, wasm) {
-      var r = new Rd(bytes), n = r.vi(), c = r.vi();
+      var r = new Rd(bytes), n = r.vi(), c = r.vi(), t2 = c > TBL_MARK;
+      if (t2) c -= TBL_MARK;
       if (n !== count || c < 1 || c > 1048576) pfail('the data does not match the column');
-      return { r: r, n: n, c: c, i: 0, out: new Float64Array(n), wasm: wasm };
+      return { r: r, n: n, c: c, i: 0, out: new Float64Array(n), wasm: wasm, t2: t2 };
     }
     function unpackStep(st, blocks) {
       var k, len, c2;
-      KWC = st.wasm === false ? null : kwGet();
+      KWC = st.wasm === false ? null : kwGet(); TBL2 = st.t2;
       try {
         for (k = 0; k < blocks && st.i < st.n; k++) { len = st.r.vi(); c2 = Math.min(st.c, st.n - st.i); into1(st.out, st.i, c2, decChunk(new Rd(st.r.bytes(len)), c2, st.out.subarray(st.i, st.i + c2))); st.i += st.c; }
       } finally { KWC = null; }
@@ -1133,7 +1143,8 @@
     }
     // windowOpen: the column opened without being decoded. block(b) decodes block b (8,192 numbers) into w.out when asked for; all() decodes the rest. Blocks stand alone, so this reads exactly what unpack() reads.
     function windowOpen(bytes, count, wasm) {
-      var r = new Rd(bytes), n = r.vi(), c = r.vi(), starts = [], lens = [], i, len, out, done;
+      var r = new Rd(bytes), n = r.vi(), c = r.vi(), starts = [], lens = [], i, len, out, done, t2 = c > TBL_MARK;
+      if (t2) c -= TBL_MARK;
       if (n !== count || c < 1 || c > 1048576) pfail('the data does not match the column');
       for (i = 0; i < n; i += c) { len = r.vi(); starts.push(r.p); lens.push(len); r.bytes(len); }
       out = new Float64Array(n); done = new Uint8Array(starts.length);
@@ -1143,13 +1154,13 @@
           var at, c2;
           if (done[b]) return;
           at = b * c; c2 = Math.min(c, n - at);
-          KWC = wasm === false ? null : kwGet();
+          KWC = wasm === false ? null : kwGet(); TBL2 = t2;
           try { into1(out, at, c2, decChunk(new Rd(bytes.subarray(starts[b], starts[b] + lens[b])), c2, out.subarray(at, at + c2))); } finally { KWC = null; }
           done[b] = 1;
         },
         all: function () {
           var b, at, c2;
-          KWC = wasm === false ? null : kwGet();
+          KWC = wasm === false ? null : kwGet(); TBL2 = t2;
           try {
             for (b = 0; b < starts.length; b++) {
               if (done[b]) continue;
