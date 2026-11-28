@@ -228,8 +228,8 @@ void ef_decode(const u8 *b, u32 *out) {
 }
 
 #ifdef __wasm_simd128__
-static u8 QT[256][8], QP[256][8], Q8[256]; static u32 qtOk; static u8 SW8[17][16], SW16[17][32]; static u16 MU8[17][8]; static u32 MU16[17][8];   // for each byte value: where its set bits are, each minus its rank, and how many there are
-static void qtInit(void) { for (u32 x = 0; x < 256; x++) { u32 n = 0; for (u32 b = 0; b < 8; b++) if (x >> b & 1) { QT[x][n] = (u8)(b - n); QP[x][n] = (u8)b; n++; } Q8[x] = (u8)n; }
+static u8 QT[256][8], QP[256][8], Q8[256]; static u32 QP32[256][8]; static u32 qtOk; static u8 SW8[17][16], SW16[17][32], SW24[25][32]; static u16 MU8[17][8]; static u32 MU16[17][8], MU24[25][8];   // for each byte value: where its set bits are, each minus its rank, and how many there are
+static void qtInit(void) { for (u32 x = 0; x < 256; x++) { u32 n = 0; for (u32 b = 0; b < 8; b++) if (x >> b & 1) { QT[x][n] = (u8)(b - n); QP[x][n] = (u8)b; QP32[x][n] = b; n++; } Q8[x] = (u8)n; }
   for (u32 l = 1; l <= 16; l++) {
     for (u32 t = 0; t < 8; t++) {
       u32 bo = t * l;
@@ -237,6 +237,8 @@ static void qtInit(void) { for (u32 x = 0; x < 256; x++) { u32 n = 0; for (u32 b
       else { u32 h2 = (4 * l) >> 3, base = t < 4 ? 0 : h2, by = (bo >> 3) - base + (t < 4 ? 0 : 8); for (u32 z = 0; z < 4; z++) SW16[l][4 * t + z] = (u8)(by + z); MU16[l][t] = 1u << (16 - (bo & 7)); }
     }
   }
+  for (u32 l = 17; l <= 24; l++) for (u32 t = 0; t < 8; t++) {   // 17 to 24 low bits: each half of 8 values read as 16 bytes from its first byte; a 4-byte window per value, shifted by multiply
+    u32 bo = t * l, hb = t < 4 ? 0 : (4 * l) >> 3, by = (bo >> 3) - hb; for (u32 z = 0; z < 4; z++) SW24[l][4 * t + z] = (u8)(by + z); MU24[l][t] = 1u << (8 - (bo & 7)); }
   qtOk = 1; }
 #endif
 // like ef_decode but 8 values at a time with a byte table for the high parts and swizzle+multiply for the low parts (l up to 16); out needs 32 spare bytes after the n values
@@ -245,10 +247,20 @@ static void qtInit(void) { for (u32 x = 0; x < 256; x++) { u32 n = 0; for (u32 b
 static void efFastCore(const u8 *low, const u8 *Hb, u32 n, u32 l, u32 *out, u32 dense, u32 base) {
   if (!qtOk) qtInit();
   u32 i = 0;
-  if (dense) {   // a plain bitmap: each set bit is a value, no low bits
-    for (u32 k = 0; i < n; k++) {
-      u32 x = Hb[k]; v128_t q = wasm_u16x8_load8x8(QP[x]); v128_t bv = wasm_i32x4_splat((int)(base + k * 8));
-      wasm_v128_store(out + i, wasm_i32x4_add(wasm_u32x4_extend_low_u16x8(q), bv)); wasm_v128_store(out + i + 4, wasm_i32x4_add(wasm_u32x4_extend_high_u16x8(q), bv)); i += Q8[x];
+  if (dense) {   // a plain bitmap: each set bit is a value, no low bits; 4 bytes per step from a table of 32-bit offsets (2.5.1)
+    u32 k = 0;
+    for (; i + 32 <= n; k += 4) {
+      u32 x0 = Hb[k], x1 = Hb[k + 1], x2 = Hb[k + 2], x3 = Hb[k + 3], i1 = i + Q8[x0], i2 = i1 + Q8[x1], i3 = i2 + Q8[x2];
+      v128_t b0 = wasm_i32x4_splat((int)(base + k * 8)), b1 = wasm_i32x4_add(b0, wasm_i32x4_splat(8)), b2 = wasm_i32x4_add(b0, wasm_i32x4_splat(16)), b3 = wasm_i32x4_add(b0, wasm_i32x4_splat(24));
+      wasm_v128_store(out + i, wasm_i32x4_add(wasm_v128_load(QP32[x0]), b0)); wasm_v128_store(out + i + 4, wasm_i32x4_add(wasm_v128_load(QP32[x0] + 4), b0));
+      wasm_v128_store(out + i1, wasm_i32x4_add(wasm_v128_load(QP32[x1]), b1)); wasm_v128_store(out + i1 + 4, wasm_i32x4_add(wasm_v128_load(QP32[x1] + 4), b1));
+      wasm_v128_store(out + i2, wasm_i32x4_add(wasm_v128_load(QP32[x2]), b2)); wasm_v128_store(out + i2 + 4, wasm_i32x4_add(wasm_v128_load(QP32[x2] + 4), b2));
+      wasm_v128_store(out + i3, wasm_i32x4_add(wasm_v128_load(QP32[x3]), b3)); wasm_v128_store(out + i3 + 4, wasm_i32x4_add(wasm_v128_load(QP32[x3] + 4), b3));
+      i = i3 + Q8[x3];
+    }
+    for (; i < n; k++) {
+      u32 x = Hb[k]; v128_t bv = wasm_i32x4_splat((int)(base + k * 8));
+      wasm_v128_store(out + i, wasm_i32x4_add(wasm_v128_load(QP32[x]), bv)); wasm_v128_store(out + i + 4, wasm_i32x4_add(wasm_v128_load(QP32[x] + 4), bv)); i += Q8[x];
     }
     return;
   }
@@ -257,8 +269,19 @@ static void efFastCore(const u8 *low, const u8 *Hb, u32 n, u32 l, u32 *out, u32 
     wasm_v128_store(out + i, wasm_i32x4_add(wasm_u32x4_extend_low_u16x8(q), base)); wasm_v128_store(out + i + 4, wasm_i32x4_add(wasm_u32x4_extend_high_u16x8(q), base)); i += Q8[x];
   }
   if (l == 0) return;
-  if (l > 16) {   // 17 or more low bits (sparse lists): one unaligned 8-byte read per value
+  if (l > 16) {   // 17 or more low bits (sparse lists): 17 to 24 by swizzle and multiply 8 at a time (2.5.1), the rest one unaligned 8-byte read per value
     u32 g = 0;
+    if (l <= 24) {
+      u32 lb = (n * l + 7) >> 3, hb = (4 * l) >> 3;   // the 16-byte reads stay inside the low bits plus their 8 spare bytes
+      v128_t S0 = wasm_v128_load(SW24[l]), S1 = wasm_v128_load(SW24[l] + 16), M0 = wasm_v128_load(MU24[l]), M1 = wasm_v128_load(MU24[l] + 4), MK = wasm_i32x4_splat((int)mask(l));
+      for (; g + 8 <= n && (g >> 3) * l + hb + 16 <= lb + 8; g += 8) {
+        const u8 *p = (const u8 *)low + (g >> 3) * l;
+        v128_t f0 = wasm_v128_and(wasm_u32x4_shr(wasm_i32x4_mul(wasm_i8x16_swizzle(wasm_v128_load(p), S0), M0), 8), MK);
+        v128_t f1 = wasm_v128_and(wasm_u32x4_shr(wasm_i32x4_mul(wasm_i8x16_swizzle(wasm_v128_load(p + hb), S1), M1), 8), MK);
+        wasm_v128_store(out + g, wasm_v128_or(wasm_i32x4_shl(wasm_v128_load(out + g), l), f0));
+        wasm_v128_store(out + g + 4, wasm_v128_or(wasm_i32x4_shl(wasm_v128_load(out + g + 4), l), f1));
+      }
+    }
     for (; g + 4 <= n; g += 4) {
       u32 l0 = (u32)lowAt(low, l, g), l1 = (u32)lowAt(low, l, g + 1), l2 = (u32)lowAt(low, l, g + 2), l3 = (u32)lowAt(low, l, g + 3);
       v128_t lo = wasm_u32x4_make(l0, l1, l2, l3);
@@ -507,7 +530,10 @@ static void runsDecodeFast(const u8 *b, u32 *out) {
   v128_t f = wasm_i32x4_splat(4), io = wasm_i32x4_make(0, 1, 2, 3);
   for (u32 k = 0; k < R; k++) {   // 4 at a time; up to 3 values past a run, which the next run (or the spare room after n) takes
     u32 *o = out + bc[k], L = bc[k + 1] - bc[k]; v128_t v = wasm_i32x4_add(wasm_i32x4_splat((int)bs[k]), io);
-    for (u32 t = 0; t < L; t += 4) { wasm_v128_store(o + t, v); v = wasm_i32x4_add(v, f); }
+    if (bc[k + 1] + 15 <= n + 3) {   // 16 at a time when the overshoot (up to 15) stays inside the later runs
+      v128_t f4 = wasm_i32x4_splat(4), f8 = wasm_i32x4_splat(8), f12 = wasm_i32x4_splat(12), f16 = wasm_i32x4_splat(16);
+      for (u32 t = 0; t < L; t += 16) { wasm_v128_store(o + t, v); wasm_v128_store(o + t + 4, wasm_i32x4_add(v, f4)); wasm_v128_store(o + t + 8, wasm_i32x4_add(v, f8)); wasm_v128_store(o + t + 12, wasm_i32x4_add(v, f12)); v = wasm_i32x4_add(v, f16); }
+    } else for (u32 t = 0; t < L; t += 4) { wasm_v128_store(o + t, v); v = wasm_i32x4_add(v, f); }
   }
 #else
   runsRange(b, 0, rd32(b, 4), out);
@@ -713,7 +739,16 @@ static u32 simdAnd(const u32 *A, u32 na, const u32 *B, u32 nb, u32 *out) {
 static u32 andBits(const u32 *A, u32 na, const u8 *d, u32 *out) {   // values of A (sorted) that the bitmap list d holds, each once
   u32 bd = rd32(d, 52), md = rd32(d, 8), o = 0, t = 0; const u64 *D = (const u64 *)(d + rd32(d, 28));
   while (t < na && A[t] < bd) t++;
-  for (; t < na; t++) { u32 v = A[t]; if (v > md) break; u32 p = v - bd; out[o] = v; o += (u32)(D[p >> 6] >> (p & 63)) & (o == 0 || out[o - 1] != v); }
+  u32 e = t, prev = t ? A[t - 1] : 0, first = 1;   // duplicates are told apart on the input (sorted, so a repeat follows its first copy), so the bit reads do not wait on the output
+  { u32 lo = t, hi = na; while (lo < hi) { u32 m = lo + ((hi - lo) >> 1); if (A[m] <= md) lo = m + 1; else hi = m; } e = lo; }
+  if (t < e) { u32 v = A[t], p = v - bd; out[o] = v; o += (u32)(D[p >> 6] >> (p & 63)) & 1; prev = v; t++; first = 0; }
+  (void)first;
+  for (; t + 4 <= e; t += 4) {
+    u32 v0 = A[t], v1 = A[t + 1], v2 = A[t + 2], v3 = A[t + 3], p0 = v0 - bd, p1 = v1 - bd, p2 = v2 - bd, p3 = v3 - bd;
+    u32 k0 = (u32)(D[p0 >> 6] >> (p0 & 63)) & (v0 != prev), k1 = (u32)(D[p1 >> 6] >> (p1 & 63)) & (v1 != v0), k2 = (u32)(D[p2 >> 6] >> (p2 & 63)) & (v2 != v1), k3 = (u32)(D[p3 >> 6] >> (p3 & 63)) & (v3 != v2);
+    out[o] = v0; o += k0; out[o] = v1; o += k1; out[o] = v2; o += k2; out[o] = v3; o += k3; prev = v3;
+  }
+  for (; t < e; t++) { u32 v = A[t], p = v - bd; out[o] = v; o += (u32)(D[p >> 6] >> (p & 63)) & (v != prev); prev = v; }
   return o;
 }
 #endif
@@ -1083,3 +1118,126 @@ u32 bl_and(const u8 *a, const u8 *b, u32 *out, u16 *BUFA) {   // BUFA: scratch o
   return o;
 }
 u32 bl_contains(const u8 *b, u32 x) { u8 r; bl_contains_many(b, &x, &r, 1); return r; }
+
+// ---- packed lists (3.1.0): the smallest form, for storing and sending; unpacked to values (then built) before use ----
+// Format: 0x70 | varint n | flags (bit 0: interpolative, bit 1: strictly increasing) | body.
+// rANS body: SB (frequency scale bits, 6 to 12) | lo | hi (the used bit lengths) | varint frequencies of lo .. hi - 1 (hi's is the rest of 2^SB) |
+//   varint rLen | rANS bytes (state first, big end first) | raw bits (LSB first).
+// Interpolative body (strict lists whose last value is below 2^32 - 1): varint last value | bits (LSB first).
+// Each gap d = v - prev - strict (the first value as is) is its bit length b (0 to 32, rANS with this list's own frequencies) plus its b - 1 bits under the leading one, raw.
+#define PK_L 8388608u
+typedef struct { u8 *o; u64 acc; u32 nb; } PkBits;
+static inline void pkPut(PkBits *w, u32 v, u32 k) { w->acc |= ((u64)v & ((1ull << k) - 1)) << w->nb; w->nb += k; if (w->nb >= 32) { u32 lo = (u32)w->acc; __builtin_memcpy(w->o, &lo, 4); w->o += 4; w->acc >>= 32; w->nb -= 32; } }
+static inline u8 *pkEnd(PkBits *w) { while (w->nb > 0) { *w->o++ = (u8)w->acc; w->acc >>= 8; w->nb = w->nb > 8 ? w->nb - 8 : 0; } return w->o; }
+typedef struct { const u8 *p; u64 acc; u32 nb; } PkRBits;
+static inline u32 pkGet(PkRBits *r, u32 k) { if (!k) return 0; if (r->nb < k) { while (r->nb <= 56) { r->acc |= (u64)*r->p++ << r->nb; r->nb += 8; } } u32 v = (u32)(r->acc & ((1ull << k) - 1)); r->acc >>= k; r->nb -= k; return v; }
+static u8 *pkVar(u8 *o, u32 x) { while (x >= 128) { *o++ = (u8)(x | 128); x >>= 7; } *o++ = (u8)x; return o; }
+static u32 pkGetVar(const u8 **pp) { const u8 *p = *pp; u32 x = 0, s = 0, c; do { c = *p++; x |= (c & 127) << s; s += 7; } while ((c & 128) && s < 35); *pp = p; return x; }
+static inline u32 pkLog2(u64 x) { return 63 - (u32)__builtin_clzll(x); }
+// encoder side: the list's last value is below 2^32 - 1, so every range fits in 32 bits (u wraps to 2^32 - r when k = 31, which is still exact)
+static inline void bicPut(PkBits *w, u32 v, u32 r) { if (r <= 1) return; u32 k = 31 - (u32)__builtin_clz(r), u = (2u << k) - r; if (v < u) pkPut(w, v, k); else { u32 x = v + u; pkPut(w, (x >> 1) | ((x & 1) << k), k + 1); } }
+static void bicE(PkBits *w, const u32 *a, u32 i, u32 j, u32 vlo, u32 vhi) {
+  while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m); bicPut(w, a[m] - lo, hi - lo + 1); if (i < m) bicE(w, a, i, m, vlo, a[m] - 1); if (m + 1 >= j) return; vlo = a[m] + 1; i = m + 1; }
+}
+static u32 bicGet(PkRBits *r, u64 rr) { if (rr <= 1) return 0; u32 k = pkLog2(rr); u64 u = (2ull << k) - rr, y = pkGet(r, k); if (y < u) return (u32)y; return (u32)(((y << 1) | pkGet(r, 1)) - u); }
+static void bicD(PkRBits *r, u32 *out, u32 i, u32 j, u32 vlo, u32 vhi) {
+  while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m), v = lo + bicGet(r, (u64)hi - lo + 1); out[m] = v; if (i < m) bicD(r, out, i, m, vlo, v - 1); if (m + 1 >= j) return; vlo = v + 1; i = m + 1; }
+}
+static u32 pkSB(u32 n) { u32 s = 1; while (s < 31 && (1u << s) < n) s++; return s < 6 ? 6 : s > 12 ? 12 : s; }
+/* Gate for the interpolative try on lists over 256 values: count the interpolative bits of a prefix and compare them with what rANS spends on
+   those gaps (the first clamp(n / 8, 128, 512) values; bit costs in 1/256ths, integer log2 so the JS copy decides the same). On 5 real sets this skips the try on 51-90% of values for at most 0.05% size. */
+static const u16 PK_LG[16] = { 11, 33, 54, 73, 92, 109, 126, 142, 157, 172, 186, 200, 213, 226, 238, 250 };
+static u32 pkLg8(u32 f) { u32 k = 31 - (u32)__builtin_clz(f), m = k >= 4 ? (f >> (k - 4)) & 15 : (f << (4 - k)) & 15; return 256 * k + PK_LG[m]; }
+static u32 bicCount(const u32 *a, u32 i, u32 j, u32 vlo, u32 vhi) {
+  u32 b = 0;
+  while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m), r = hi - lo + 1; if (r > 1) { u32 k = 31 - (u32)__builtin_clz(r); b += k + (a[m] - lo >= (2u << k) - r); }
+    if (i < m) b += bicCount(a, i, m, vlo, a[m] - 1); vlo = a[m] + 1; i = m + 1; }
+  return b;
+}
+// packs v[n] (sorted) into out (room for n * 9 + 96 bytes); scr: room for n * 16 + 256 bytes (symbols n + 16, raw bits <= 4n + 8, rANS room 5n + 64, interpolative <= 4n + 32). Returns the length.
+u32 pk_enc(const u32 *v, u32 n, u8 *out, u8 *scr) {
+  u8 *o = out; *o++ = 0x70; o = pkVar(o, n);
+  if (n == 0) { *o++ = 2; return (u32)(o - out); }
+  /* First pass, assuming strictly increasing values (a repeat restarts it with strict = 0): counts of bit lengths. Lists over 256 values (mostly rANS) also write
+     the symbols and raw bits in this pass; shorter lists (mostly interpolative) write them later, only when rANS runs. */
+  u8 *hd = o, *B = scr, *rawStart = scr + n + 16, *rawEnd; u32 cnt[33], f[33], c[34], strict = 1, early = n > 256; u64 rawBits;
+  for (;;) {
+    for (u32 s = 0; s < 33; s++) cnt[s] = 0;
+    u32 d = v[0], b = d ? 32 - (u32)__builtin_clz(d) : 0, t; cnt[b]++;
+    if (early) {
+      PkBits raw = { rawStart, 0, 0 }; B[0] = (u8)b; if (b > 1) pkPut(&raw, d, b - 1);
+      for (t = 1; t < n; t++) { u32 a = v[t], p = v[t - 1]; if (a <= p) { if (a < p) return ~0u; if (strict) break; }   // ~0: values go down (the caller reports it)
+        d = a - p - strict; b = d ? 32 - (u32)__builtin_clz(d) : 0; B[t] = (u8)b; cnt[b]++; if (b > 1) pkPut(&raw, d, b - 1); }
+      pkEnd(&raw);
+    } else {
+      for (t = 1; t < n; t++) { u32 a = v[t], p = v[t - 1]; if (a <= p) { if (a < p) return ~0u; if (strict) break; }
+        d = a - p - strict; cnt[d ? 32 - (u32)__builtin_clz(d) : 0]++; }
+    }
+    if (t == n) break;
+    strict = 0;
+  }
+  rawBits = 0; for (u32 s = 2; s < 33; s++) rawBits += (u64)cnt[s] * (s - 1);
+  rawEnd = rawStart + (u32)((rawBits + 7) >> 3);
+  u32 SB = pkSB(n), M = 1u << SB, sum = 0, big = 99;
+  for (u32 s = 0; s < 33; s++) { f[s] = 0; if (cnt[s]) { u32 q = n < (1u << 20) ? (cnt[s] << SB) / n : (u32)(((u64)cnt[s] << SB) / n); f[s] = q ? q : 1; sum += f[s]; if (big == 99 || cnt[s] > cnt[big]) big = s; } }   // 32-bit division when it cannot overflow
+  f[big] += M - sum; c[0] = 0; for (u32 s = 0; s < 33; s++) c[s + 1] = c[s] + f[s];
+  u32 lo = 0, hi = 32; while (!f[lo]) lo++; while (!f[hi]) hi--;
+  *o++ = (u8)(strict ? 2 : 0); *o++ = (u8)SB; *o++ = (u8)lo; *o++ = (u8)hi; for (u32 s = lo; s < hi; s++) o = pkVar(o, f[s]);
+  // interpolative first when the gate allows it, written after the rANS room; when it beats the rANS size estimated from the counts, rANS is not run
+  u8 *rEnd = rawEnd + (u64)n * 5 + 64, *bs = rEnd + 16, *be = bs; u32 lenB = ~0u, rawLen = (u32)(rawEnd - rawStart);
+  u32 tryB = strict && v[n - 1] != 0xFFFFFFFFu;
+  if (tryB && n > 256) { u32 P = n >> 3; P = P < 128 ? 128 : P > 512 ? 512 : P; u64 rq = 0; for (u32 t = 0; t < P; t++) { u32 d = t ? v[t] - v[t - 1] - 1 : v[0], b = d ? 32 - (u32)__builtin_clz(d) : 0; rq += 256 * SB - pkLg8(f[b]) + (b > 1 ? 256 * (b - 1) : 0); } if ((u64)bicCount(v, 0, P, 0, v[P] - 1) * 256 > rq) tryB = 0; }
+  if (tryB) {
+    PkBits w = { pkVar(bs, v[n - 1]), 0, 0 }; bicE(&w, v, 0, n, 0, v[n - 1]); be = pkEnd(&w); lenB = (u32)(hd + 1 - out) + (u32)(be - bs);
+    u64 eq = 0; for (u32 s = lo; s <= hi; s++) if (cnt[s]) eq += (u64)cnt[s] * (256 * SB - pkLg8(f[s]));
+    u32 estA = (u32)(o - out) + 9 + rawLen + (u32)(eq >> 11);   // varint + states, raw bits, symbols
+    if (lenB < estA) { o = hd; *o++ = 3; for (u8 *q = bs; q < be; q++) *o++ = *q; return (u32)(o - out); }
+  }
+  if (!early) { PkBits raw = { rawStart, 0, 0 }; u32 d = v[0], b = d ? 32 - (u32)__builtin_clz(d) : 0; B[0] = (u8)b; if (b > 1) pkPut(&raw, d, b - 1);   // symbols and raw bits
+    for (u32 t = 1; t < n; t++) { d = v[t] - v[t - 1] - strict; b = d ? 32 - (u32)__builtin_clz(d) : 0; B[t] = (u8)b; if (b > 1) pkPut(&raw, d, b - 1); }
+    pkEnd(&raw); }
+  // rANS backwards into the room after the raw bits (written from its end down)
+  u8 *rp = rEnd; u32 X[2] = { PK_L, PK_L };   // two states (even and odd values) so decoding runs two chains at once
+  // division by a multiply (exact for x < 2^31): q = x / f = ((x * rcp) >> 32) >> sh; x' = x + bias + q * (M - f)
+  u32 rcp[33], rsh[33], bias[33], cmpl[33], xm[33];
+  for (u32 s = lo; s <= hi; s++) { u32 fs = f[s]; if (!fs) continue; xm[s] = ((PK_L >> SB) << 8) * fs; cmpl[s] = M - fs;
+    if (fs < 2) { rcp[s] = ~0u; rsh[s] = 0; bias[s] = c[s] + M - 1; } else { u32 sh = 0; while (fs > (1u << sh)) sh++; rcp[s] = sh == 1 ? 0x80000000u : (u32)(((1ull << (sh + 31)) + fs - 1) / fs); rsh[s] = sh - 1; bias[s] = c[s]; } }
+  typedef struct { u32 xm, rcp, bias, cmpl, sh, pad[3]; } PkES; PkES es[33];
+  for (u32 s = lo; s <= hi; s++) { es[s].xm = xm[s]; es[s].rcp = rcp[s]; es[s].bias = bias[s]; es[s].cmpl = cmpl[s]; es[s].sh = rsh[s]; }
+#define PK_ENC(X, T) { const PkES *e = &es[B[T]]; u32 x = X; while (x >= e->xm) { *--rp = (u8)x; x >>= 8; } X = x + e->bias + ((u32)(((u64)x * e->rcp) >> 32) >> e->sh) * e->cmpl; }
+  u32 x0 = PK_L, x1 = PK_L, t = n;
+  if (t & 1) { t--; PK_ENC(x0, t) }
+  while (t) { t -= 2; PK_ENC(x1, t + 1) PK_ENC(x0, t) }
+#undef PK_ENC
+  X[0] = x0; X[1] = x1;
+  for (int q = 1; q >= 0; q--) { u32 x = X[q]; *--rp = (u8)x; *--rp = (u8)(x >> 8); *--rp = (u8)(x >> 16); *--rp = (u8)(x >> 24); }
+  u32 rLen = (u32)(rEnd - rp);
+  u32 lenA = (u32)(o - out) + (rLen < 128 ? 1 : rLen < 16384 ? 2 : rLen < 2097152 ? 3 : rLen < 268435456 ? 4 : 5) + rLen + rawLen;
+  if (lenB < lenA) { o = hd; *o++ = 3; for (u8 *q = bs; q < be; q++) *o++ = *q; return (u32)(o - out); }
+  o = pkVar(o, rLen); for (u8 *q = rp; q < rEnd; q++) *o++ = *q; for (u8 *q = rawStart; q < rawEnd; q++) *o++ = *q;
+  return (u32)(o - out);
+}
+static u32 pkTab[4096];
+// unpacks into out (room for n values, n read by the caller from the header); in must have 16 readable bytes past len. Returns n, or ~0 when malformed.
+u32 pk_dec(const u8 *in, u32 len, u32 *out) {
+  if (len < 3 || in[0] != 0x70) return ~0u;
+  const u8 *p = in + 1; u32 n = pkGetVar(&p), fl = *p++;
+  if (n == 0) return 0;
+  if (fl & 1) { u32 maxv = pkGetVar(&p); PkRBits r = { p, 0, 0 }; bicD(&r, out, 0, n, 0, maxv); return n; }
+  u32 strict = (fl >> 1) & 1, SB = *p++, lo = *p++, hi = *p++, f[33], sum = 0;
+  if (SB < 6 || SB > 12 || lo > hi || hi > 32) return ~0u;
+  u32 M = 1u << SB; for (u32 s = 0; s < 33; s++) f[s] = 0;
+  for (u32 s = lo; s < hi; s++) { f[s] = pkGetVar(&p); sum += f[s]; } if (sum >= M) return ~0u; f[hi] = M - sum;
+  // one table entry per slot: symbol (6 bits), frequency (13 bits), slot - start of symbol (12 bits)
+  for (u32 s = lo, k = 0; s <= hi; s++) { u32 e = s | (f[s] << 6); for (u32 j = 0; j < f[s]; j++) pkTab[k++] = e | (j << 19); }
+  u32 rLen = pkGetVar(&p); const u8 *rp = p, *bp = p + rLen; u64 acc = 0; u32 nb = 0;   // raw bits: refilled without branches (caller pads 16 bytes)
+  u32 x0 = ((u32)rp[0] << 24) | ((u32)rp[1] << 16) | ((u32)rp[2] << 8) | rp[3], x1 = ((u32)rp[4] << 24) | ((u32)rp[5] << 16) | ((u32)rp[6] << 8) | rp[7]; rp += 8;
+  u32 prev = 0u - strict, msk = M - 1, t = 0;
+#define PK_STEP(X, V) { u32 e = pkTab[X & msk], sy = e & 63; X = ((e >> 6) & 8191) * (X >> SB) + (e >> 19); while (X < PK_L) X = (X << 8) | *rp++; \
+    u64 w; __builtin_memcpy(&w, bp, 8); acc |= w << nb; bp += (63 - nb) >> 3; nb |= 56; \
+    u32 k = sy - (sy != 0); V = (u32)((1ull << sy) >> 1) | (u32)(acc & ((1ull << k) - 1)); acc >>= k; nb -= k; }
+  for (; t + 2 <= n; t += 2) { u32 g0, g1; PK_STEP(x0, g0) PK_STEP(x1, g1) u32 v0 = prev + strict + g0, v1 = v0 + strict + g1; out[t] = v0; out[t + 1] = v1; prev = v1; }
+  if (t < n) { u32 g0; PK_STEP(x0, g0) out[t] = prev + strict + g0; }
+#undef PK_STEP
+  return n;
+}
