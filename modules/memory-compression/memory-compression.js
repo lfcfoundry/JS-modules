@@ -2,7 +2,7 @@
  * memory-compression.js: keep big data packed in memory (bytes, typed arrays, big lists of plain JavaScript objects) and bring it back exactly, fast. One file.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.26.0 (API 2)
+ * Version 2.27.0 (API 2)
  *
  * What it gives you (plain JavaScript, no dependencies, works offline, one file; sets MemoryCompression, and MemoryCompressionJSO as the object layer alone)
  *  - pack(value) / unpack(bytes) / view(bytes) on MemoryCompression choose the layer by themselves: bytes and typed arrays go through the packing core (as memory-compression 1.x did),
@@ -1631,7 +1631,12 @@
       if (!e && STRICT) throw NOFIT;
       return e;
     }
-    function encInts(a, depth, opt) {
+    function encInts(a, depth, opt) {      // since 2.27.0 a whole block (depth 2: the parts inside the WebAssembly search are not seen here, so both paths stay byte for byte the same) that came out under 24 bytes is checked for one repeated value: a replayed way (such as RLE) can cost twice what CONST does
+      var e = encInts1(a, depth, opt), mm;
+      if (depth >= 2 && e && e.length > 2 && e.length < 24 && e[0] !== IS.CONST && (mm = range(a))[0] === mm[1]) return encIntWith(IS.CONST, a, depth, opt, mm, 0) || e;
+      return e;
+    }
+    function encInts1(a, depth, opt) {
       var nd, sv, e = null, got, svR, at;
       if (RPL) {
         at = RPL.k; nd = RPL.node.kids && RPL.node.kids[RPL.k++]; sv = RPL;
@@ -1825,13 +1830,16 @@
     function alpTry(x, e, f) { var d = Math.round(x * F10[e] / F10[f]); if (Math.abs(d) > MAXI) return null; return d * F10[f] / F10[e] === x && !(x === 0 && 1 / x < 0) ? d : null; }
     var ALPLAST = null;                    // the (e, f) the last block chose: the next block tries it first and keeps it when all 32 looked-at values are exact in it
     function alpParams(a) {                // look at 32 values, rank (e, f) by estimated bits
-      var n = a.length, step = Math.max(1, Math.floor(n / 32)), s = [], i, e, f, ex, mn, mx, d, bits, c, bc = 1e18, best = [0, 0], k;
+      var n = a.length, step = Math.max(1, Math.floor(n / 32)), s = [], i, e, f, ex, mn, d, c, bc = 1e18, best = [0, 0], k;
       for (i = 0; i < n && s.length < 32; i += step) s.push(a[i]);
-      if (ALPLAST) { for (k = 0; k < s.length && alpTry(s[k], ALPLAST[0], ALPLAST[1]) !== null; k++); if (k === s.length) return ALPLAST; }
+      if (ALPLAST) {                     // kept when all 32 are exact in it, unless every one is a multiple of 10 with some not 0: a smaller scale then fits too (since 2.27.0: sorted FHIR values 19% smaller)
+        for (k = 0, c = 0; k < s.length && (d = alpTry(s[k], ALPLAST[0], ALPLAST[1])) !== null; k++) if (d % 10) c = -1; else if (d && !c) c = 1;
+        if (k === s.length && (c !== 1 || ALPLAST[0] === ALPLAST[1])) return ALPLAST;
+      }
       for (e = 0; e <= 18; e++) for (f = 0; f <= e; f++) {
-        ex = 0; mn = Infinity; mx = -Infinity;
-        for (k = 0; k < s.length; k++) { d = alpTry(s[k], e, f); if (d === null) ex++; else { if (d < mn) mn = d; if (d > mx) mx = d; } }
-        bits = mx >= mn ? Math.log2(mx - mn + 1) : 0; c = (s.length - ex) * bits + ex * 80;
+        ex = 0; mn = 0; c = 0;           // since 2.27.0 each exact value costs the bits of its step from the one before (a run of zeros is nearly free), not the bits of the whole range: sparse FHIR decimals 13-18% smaller
+        for (k = 0; k < s.length; k++) { d = alpTry(s[k], e, f); if (d === null) ex++; else { c += bl53(Math.abs(d - mn)); mn = d; } }
+        c += ex * 80;
         if (c < bc) { bc = c; best = [e, f]; }
       }
       return (ALPLAST = best);
@@ -2204,21 +2212,21 @@
     var AUTO_MAX = 100000;
     function packRun(values, opts) {
       var a = values instanceof Float64Array ? values : Float64Array.from(values), n = a.length, o = { sample: !(opts && opts.sample === false), noEntropy: !!(opts && opts.noEntropy), quick: !!(opts && opts.quick) }, w = new Wr(), i, part, k = 0, won = [], wonInts = [], full, H = opts && opts.hint;
-      var autoQ = !!(opts && opts.auto), stable = false, stableD = false, prevBpn = 0, blk, qk, tplNode = null, tplCS = -1, tplMiss = 0, tplOff = false, tplK = 0, tplUseless = false;      // tplUseless (2.24.0): a search again that saved under 1% is not done again for this column   // opts.auto (2.8.0, on by default from the JSO layer): a whole-number column of up to AUTO_MAX values tries every way on its first block only
+      var autoQ = !!(opts && opts.auto), stable = false, stableD = false, prevBpn = 0, blk, qk, tplNode = null, tplCS = -1, tplMiss = 0, tplOff = false, tplK = 0, tplUseless = false, again = false;      // tplUseless (2.24.0): a search again that saved under 1% is not done again for this column   // opts.auto (2.8.0, on by default from the JSO layer): a whole-number column of up to AUTO_MAX values tries every way on its first block only
       if (H) { k = H.k || 0; won = H.won || (H.won = []); wonInts = H.wonInts || (H.wonInts = []); }       // opts.hint: what won for this column in earlier packs; a pack then counts on as if its blocks came after those
       if (autoQ && opts.tplIn && opts.tplIn.node) { tplNode = opts.tplIn.node; tplCS = opts.tplIn.cs; won = opts.tplIn.won.slice(); wonInts = opts.tplIn.wonInts.slice(); k = 1; stable = opts.tplIn.stable; stableD = opts.tplIn.stableD; }      // since 2.19.2: the ways a first pack on this column's first 8,192 numbers found, so the first block is not searched again
       w.vi(n); w.vi(CHUNK + TBL_MARK);      // since 2.24.0 the block size carries the mark of the new tables (older versions refuse it: the data does not match the column)
       for (i = 0; i < n; i += CHUNK) {
-        k++; blk = a.subarray(i, Math.min(n, i + CHUNK));
+        k++; blk = a.subarray(i, Math.min(n, i + CHUNK)); again = false;
         qk = o.quick || (autoQ && stable && n <= AUTO_MAX);
         full = !(k > (qk || (autoQ && tplNode) ? 1 : 2) && k % (autoQ && tplNode ? 128 : autoQ && (stable || stableD) ? 32 : 8) !== 0 && won.length);
         o.prefer = full || !wonInts.length ? null : wonInts; o.top = 2;
         o.recTpl = autoQ && !tplOff && (full || !tplNode); o.tplNode = autoQ && !tplOff && !full ? tplNode : null; o.tplCS = tplCS;      // since 2.19.2: a full block writes down the way that won at each level, the others replay it
         part = encChunk(blk, 2, o, full ? null : won);
         if (autoQ && !tplOff && (full || !tplNode) && o.outTpl) { tplNode = o.outTpl; tplCS = o.outCS; tplK = k; }
-        else if (autoQ && !full && tplNode && !tplUseless && tplK !== k - 1 && prevBpn > 0 && part.length / blk.length > prevBpn * 1.6) { o = Object.assign({}, o, { prefer: null, recTpl: true, tplNode: null }); qk = part.length; part = encChunk(blk, 2, o, null); if (part.length * 100 >= qk * 99) tplUseless = true; if (o.outTpl && ++tplMiss < 3) { tplNode = o.outTpl; tplCS = o.outCS; tplK = k; } else { tplNode = null; tplOff = true; } }      // a replayed block 25% bigger than the one before: try every way again   // a block tries every way for the first blocks and every 8th (every 32nd for a whole-number column under opts.auto); the rest try only the ways that have won before
-        if (autoQ && !full && stable && prevBpn > 0 && part.length / blk.length > prevBpn * 99) { part = encChunk(blk, 2, o = Object.assign({}, o, { prefer: null }), null); stable = false; }
-        else if (autoQ && !full && stableD && prevBpn > 0 && part.length / blk.length > prevBpn * 1.5) { part = encChunk(blk, 2, o = Object.assign({}, o, { prefer: null }), null); stableD = false; }   // since 2.19.0: a decimal column trusts the first blocks too (every 32nd block tries all), until a block comes out 1.5 times bigger   // a block far worse than the one before: try every way again and stop skipping
+        else if (autoQ && !full && tplNode && !tplUseless && tplK !== k - 1 && prevBpn > 0 && part.length / blk.length > prevBpn * 1.6) { o = Object.assign({}, o, { prefer: null, recTpl: true, tplNode: null }); again = true; qk = part.length; part = encChunk(blk, 2, o, null); if (part.length * 100 >= qk * 99) tplUseless = true; if (o.outTpl && ++tplMiss < 3) { tplNode = o.outTpl; tplCS = o.outCS; tplK = k; } else { tplNode = null; tplOff = true; } }      // a replayed block 25% bigger than the one before: try every way again   // a block tries every way for the first blocks and every 8th (every 32nd for a whole-number column under opts.auto); the rest try only the ways that have won before
+        if (autoQ && !full && stable && prevBpn > 0 && part.length / blk.length > prevBpn * 99) { if (!again) part = encChunk(blk, 2, o = Object.assign({}, o, { prefer: null }), null); stable = false; }
+        else if (autoQ && !full && stableD && prevBpn > 0 && part.length / blk.length > prevBpn * 1.5) { if (!again) part = encChunk(blk, 2, o = Object.assign({}, o, { prefer: null }), null); stableD = false; }   // since 2.27.0 not when the block was just searched again above (the same search twice)   // since 2.19.0: a decimal column trusts the first blocks too (every 32nd block tries all), until a block comes out 1.5 times bigger   // a block far worse than the one before: try every way again and stop skipping
         prevBpn = part.length / blk.length;
         if (autoQ && k === 1) stable = part[0] === CS.INTS;
         if (autoQ && k === 1 && !stable) stableD = part[0] === CS.ALP;

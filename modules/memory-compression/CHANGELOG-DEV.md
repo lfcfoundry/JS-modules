@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.27.0 · API 2 · 2026-11-28
+
+### Quick
+2.27.0: ALP scale picker cost fix.
+
+### Deep
+2.27.0: ALP scale picker cost fix. alpParams charged every sampled value the bit width of the whole range, so a block of mostly zeros with a few cents values picked scale 0 and stored the cents as exceptions (SBA amount block 17: PLANES 15007 bytes vs ALP>DIV 5162). Each exact value now costs bl53 of its step from the previous sampled value; a kept scale is dropped when all 32 samples are multiples of 10 with some nonzero. Packing no longer runs the same search twice when a replayed block is re-searched and the decimal 1.5x check also fires (tester SBA block 4). Tuned on FHIR training: Observation component values 13.5% and 17.9% smaller, sorted obs.value 19.5% smaller, all other training columns same bytes. Held-out SBA amount 32802 -> 24080 (Pcodec 30198); tester sba 36488 -> 35508, sec -0.2%. Pack speed (new/old) Chromium 0.63-0.99, Firefox 0.63-1.02, WebKit 0.75-1.0 on changed columns; unchanged columns within noise (WebKit 1 ms timer). Unpack 0.69-1.0, WebKit unitprice 1.016 same bytes. 2.26.0 reads 2.27.0 files.
+
 ## 2.26.0 · API 2 · 2026-11-28
 
 ### Quick

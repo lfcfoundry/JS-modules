@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.27.0 · API 2 · 2026-11-28
+- Decimal columns that are mostly zeros or whole numbers pack smaller: held-out SBA loan amounts 27% smaller (now 20% under Pcodec), sparse FHIR decimals 13 to 18%, sorted FHIR values 19.5%.
+- Packing such columns is up to 37% faster; files are the same format, so 2.26 opens them too.
+
 ## 2.26.0 · API 2 · 2026-11-28
 - Columns that never go down (sorted dates, running totals) pack smaller: held-out invoice date 8.0% smaller, county FIPS 1.4%, sorted FHIR dates 3.4 to 5.9%.
 - Files from 2.25 and older still open; files from 2.26.0 need 2.26.0 or newer.
