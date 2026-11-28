@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.2 · API 3 · 2026-11-28
+
+### Quick
+TP.toArray(out) decodes straight into the caller's array with tFast unless the list is the last one decoded (then copies from the scratch).
+
+### Deep
+TP.toArray(out) decodes straight into the caller's array with tFast unless the list is the last one decoded (then copies from the scratch). Owner's phone 3.1.1: short-list decode 1.07-1.17x Stream VByte. Research same-page A/B new/old: Chromium 0.75-0.82, Firefox 0.86-0.97, WebKitGTK 0.80-0.90.
+
 ## 3.1.1 · API 3 · 2026-11-28
 
 ### Quick
