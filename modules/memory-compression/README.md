@@ -1,6 +1,6 @@
 # memory-compression
 
-**Version 3.0.1 · API 3**
+**Version 3.0.2 · API 3**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -231,7 +231,7 @@ The JavaScript, the C source of the WebAssembly helpers and the format are this 
 - **[msgpackr](https://github.com/kriszyp/msgpackr) and [cbor-x](https://github.com/kriszyp/cbor-x)** (MIT): the record extension idea, repeated layouts written once with generated decoders. **[avsc](https://github.com/mtth/avsc)** (MIT): schema-compiled code. **[Apache Arrow](https://arrow.apache.org/) and [Flechette](https://github.com/uwdata/flechette)** (BSD-3-Clause): columnar tables. Ideas only.
 - **ALP** ([SIGMOD 2024](https://doi.org/10.1145/3626717)): decimals stored as scaled whole numbers, in a simple form. **FSST** (Boncz, Neumann and Leis, [VLDB 2020](https://www.vldb.org/pvldb/vol13/p2649-boncz.pdf); code [github.com/cwida/fsst](https://github.com/cwida/fsst)): the opt-in `fsst` option, written from the paper. **CLP** (Rodrigues et al., [OSDI 2021](https://www.usenix.org/conference/osdi21/presentation/rodrigues)), **Denum** (Yu, Wu, Li and He, ["Unlocking the Power of Numbers: Log Compression via Numeric Token Parsing"](https://arxiv.org/abs/2408.05760), ASE 2024) and **LogPrism** (Liu et al., [arXiv 2601.17482](https://arxiv.org/abs/2601.17482), 2026): text patterns plus number columns. **BtrBlocks** (Kuschewski et al., [SIGMOD 2023](https://doi.org/10.1145/3589263), code [github.com/maxi-k/btrblocks](https://github.com/maxi-k/btrblocks)) and **[Vortex](https://github.com/vortex-data/vortex)**: pick an encoding per column from a sample. Ideas only.
 - The column difference step is a common idea for numeric tables.
-- **Number columns since 3.0.0** (the V3 format): pages of up to 65,536 numbers, each stored the smallest of several ways (whole numbers, ALP decimals, a dictionary, runs, multiples, recent values), then packed with value bins and a table-driven asymmetric numeral system coder (tANS). The bins idea follows [Pcodec](https://github.com/pcodec/pcodec) (Apache-2.0); the tANS coder follows Jarek Duda's asymmetric numeral systems as used in [Finite State Entropy](https://github.com/Cyan4973/FiniteStateEntropy) by Yann Collet (BSD-2-Clause). Written from scratch; ideas only, no code taken.
+- **Number columns since 3.0.0** (the V3 format): pages of up to 65,536 numbers, each stored the smallest of several ways (whole numbers, ALP decimals, a dictionary, runs, multiples, recent values), then packed with value bins and a table-driven asymmetric numeral system coder (tANS). The bins idea follows [Pcodec](https://github.com/pcodec/pcodec) (Apache-2.0); the tANS coder follows Jarek Duda's asymmetric numeral systems as used in [Finite State Entropy](https://github.com/Cyan4973/FiniteStateEntropy) by Yann Collet (BSD-2-Clause). Written from scratch; ideas only, no code taken. Since 3.0.2, sorted pages skip work whose answer is already known: the dictionary is left out when the run count proves it cannot win (as BtrBlocks rules schemes out from cheap statistics), and the multiples are first priced at the sample places only (as Pcodec tries its multiples mode only when a sample shows it pays).
 
 **Original sources** (links checked 2026-11-14; ideas only unless the section above says code is included):
 
