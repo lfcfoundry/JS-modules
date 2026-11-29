@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.5 · API 3 · 2026-11-28
+
+### Quick
+pkGet (packed interpolative bit reader) refills with one unaligned 8-byte load; readPacked pads the blob with 16 zero bytes in wasm memory.
+
+### Deep
+pkGet (packed interpolative bit reader) refills with one unaligned 8-byte load; readPacked pads the blob with 16 zero bytes in wasm memory. Research same-page A/B vs 3.1.4, real mid lists: Chromium 0.95-0.995, Firefox 0.93-0.97, WebKitGTK 0.87-0.95.
+
 ## 3.1.4 · API 3 · 2026-11-28
 
 ### Quick
