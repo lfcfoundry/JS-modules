@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.16 · API 0 · 2026-11-29
+
+### Quick
+sumColumn counts each repeated text value with one Map lookup (count kept in an Int32Array by first-seen order) instead of a get and a set; same summary (distinct, top, order of ties).
+
+### Deep
+sumColumn counts each repeated text value with one Map lookup (count kept in an Int32Array by first-seen order) instead of a get and a set; same summary (distinct, top, order of ties). Per-column summary, best of 15, all 116 held-out SBA columns (5,000 rows): Chromium 28.7/22.2 -> 19.7 ms, Firefox 11.6/12.0 -> 7.0/7.7 ms. FHIR Observation (training): Firefox 25.4 -> 24.0, Chromium 8.6 -> 8.6. Fast gate summary cell at 4x: Firefox -17.5% (A/A +4.2), WebKitGTK -1.0% (A/A -0.2); Chromium cell was position-biased (A/A -15%).
+
 ## 0.26.15 · API 0 · 2026-11-29
 
 ### Quick

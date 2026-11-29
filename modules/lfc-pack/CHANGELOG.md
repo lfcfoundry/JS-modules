@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.16 · API 0 · 2026-11-29
+- The save summary of text columns is faster: held-out SBA columns 11-31% faster in Chromium, 36-40% in Firefox.
+
 ## 0.26.15 · API 0 · 2026-11-29
 - UUID text columns pack faster: FHIR write 12% faster in Chromium, 5.5% in WebKitGTK.
 
