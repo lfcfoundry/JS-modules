@@ -60,6 +60,8 @@ static u32 SC[2048];
 static void sortu(u64 *a0, u32 n) {      /* radix sort over only the bits that differ, in digits of at most 11 bits (fewest passes) */
   u64 *a = a0, *t, orr = 0, andd = ~0ull, df; u32 i, sh, bits, np, w, z; if (n < 2) return;
   if (n <= 32) { for (i = 1; i < n; i++) { u64 v = a[i]; u32 j = i; while (j && a[j - 1] > v) { a[j] = a[j - 1]; j--; } a[j] = v; } return; }
+  for (i = 1; i < n && a[i - 1] <= a[i]; i++) { }
+  if (i >= n) return;      /* already in order (the sampled values of an ordered page): nothing to do. Other inputs stop within a few values */
   for (i = 0; i < n; i++) { orr |= a[i]; andd &= a[i]; }
   df = orr ^ andd; if (!df) return;
   sh = (u32)__builtin_ctzll(df); bits = 64 - (u32)__builtin_clzll(df) - sh; np = (bits + 10) / 11; w = (bits + np - 1) / np;

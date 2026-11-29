@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.3 · API 3 · 2026-11-29
+- Sorted number columns pack a little faster: sorted FHIR values 3 to 4%, held-out sorted SEC 3 to 8%. The same bytes and format as 3.0.2.
+
 ## 3.0.2 · API 3 · 2026-11-28
 - Sorted number columns pack faster in 3 browsers: sorted FHIR values 8 to 9%, held-out sorted SEC and COVID columns 11 to 15%. The same bytes and format as 3.0.1.
 
