@@ -453,7 +453,7 @@
   }
   function packRowsBlocks(RA, opts) {   // packManyNow's row path, with blocks that may wait on helpers -> Promise of bytes, or null when a block cannot take the row path
     need(true);
-    var bb = opts.blockBytes || BLOCK_BYTES, nm0 = NMARK, wm0 = WMARK, w30 = W3MARK, ctx = { zs: S.zfull, sh: S.sh, st: null, paths: opts.paths === 'only' ? 'only' : opts.paths !== false, pick: opts._pick, shw: opts._piece && !opts._nolabels ? { tabs: {}, n: 0 } : null }, waits = [], ra, sl, blk;
+    var bb = opts.blockBytes || BLOCK_BYTES, nm0 = NMARK, wm0 = WMARK, w30 = W3MARK, mm0 = MMARK, ctx = { zs: S.zfull, sh: S.sh, st: null, paths: opts.paths === 'only' ? 'only' : opts.paths !== false, pick: opts._pick, shw: opts._piece && !opts._nolabels ? { tabs: {}, n: 0 } : null }, waits = [], ra, sl, blk;
     if (ctx.pick == null && opts.paths !== 'auto' && !PATHS_RULE) ctx.pick = 1;
     if (ctx.pick == null && opts.paths !== false && opts.paths !== 'only' && PATHS_RULE) ctx.pick = 2;
     if (ctx.pick == null && !opts._tryFirst) ctx.pick = 1;   // no input text: as packManyNow decides for a row input
@@ -480,7 +480,7 @@
       ].concat(eqs ? [eqs] : [], metaSecs(opts), ctx.shw && ctx.shw.n ? [labelSection(ctx.shw.tabs)] : []);
       var sd = opts._side, sx = null;   // since 0.26.3 the column summary (20) and pyramids (21) go into this footer when every block is in, instead of a second footer and a copy of the whole file after (addSections)
       if (sd && sd.inline) { try { sx = sd.payload(); } catch (e) { sx = null; } if (sx) { sd.wrote = true; if (sx.sum) secs.push({ id: SEC_SUMMARY, flags: 0, payload: sx.sum }); if (sx.pyr) secs.push({ id: SEC_PYRAMID, flags: 0, payload: sx.pyr }); } }
-      parts.push(writeFooter(S.zfull, secs, true, ctx.shw && ctx.shw.n ? 4 : W3MARK > w30 ? 3 : WMARK > wm0 ? 2 : NMARK > nm0 ? 1 : 0));
+      parts.push(writeFooter(S.zfull, secs, true, MMARK > mm0 ? 5 : ctx.shw && ctx.shw.n ? 4 : W3MARK > w30 ? 3 : WMARK > wm0 ? 2 : NMARK > nm0 ? 1 : 0));
       return concat(parts);
     }); }
   }
@@ -596,7 +596,8 @@
     var parts = [], blocks = [], zone = [], off = 0, rows = 0, i, j, r, bl, fmin = 0, eqf = [], eqAny = false;
     for (i = 0; i < results.length; i++) {
       r = results[i]; parts.push(r.bytes.subarray(0, r.bodyEnd));
-      for (j = 0; j < r.blocks.length; j++) { var eqb = r.eqf && r.eqf[j] || 0; eqf.push(eqb); if (eqb) eqAny = true; }   // NX A: the helper's own block filters if (r.bytes[r.bytes.length - 6] > fmin) fmin = r.bytes[r.bytes.length - 6];
+      for (j = 0; j < r.blocks.length; j++) { var eqb = r.eqf && r.eqf[j] || 0; eqf.push(eqb); if (eqb) eqAny = true; }   // NX A: the helper's own block filters
+      if (r.bytes[r.bytes.length - 6] > fmin) fmin = r.bytes[r.bytes.length - 6];   // 0.27.0: the highest format minor of the helpers' runs (this test had slipped into the comment above, so parallel files said minor 0)
       for (j = 0; j < r.blocks.length; j++) { bl = r.blocks[j]; blocks.push([bl[0] + off].concat(bl.slice(1))); rows += bl[3]; zone.push(r.zone[j]); }
       off += r.bodyEnd;
     }

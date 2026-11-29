@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.0 · API 0 · 2026-11-29
+- New number column type M (memory-compression's number format): files smaller than Parquet zstd 3 on all three held-out sets; saves of wide number tables up to 13% slower. Files need 0.27.0 or later to open.
+
 ## 0.26.18 · API 0 · 2026-11-29
 - Wide tables saved from columns or row objects get full-size blocks: files 3-6% smaller and reads up to 24% faster on held-out sets.
 

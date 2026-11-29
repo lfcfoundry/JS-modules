@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.0 · API 0 · 2026-11-29
+
+### Quick
+Column type M: number columns of 256 values or more are also tried in memory-compression's V3 format (built from modules/memory-compression/src/v3.js by build.py) and kept when smaller.
+
+### Deep
+Column type M: number columns of 256 values or more are also tried in memory-compression's V3 format (built from modules/memory-compression/src/v3.js by build.py) and kept when smaller. Format minor 5. Python and Go readers read it (ports of decodePage; same doubles); new vector numbers-v3. Readers now refuse an unknown column type by name. Parallel packs now carry their helpers' format minor (the check had slipped into a comment). stats() gives the inner type of N and W columns. aggregate sums M columns as scaled whole numbers (exact cents). Tuned on: nothing (kept only when smaller; M_MIN 256 is the size where a V3 page header pays off). Held-out sets (owner uploads, never tuned on), size over Parquet zstd 3 (pyarrow 26.0.1): SEC 0.942 -> 0.918, e-commerce 1.048 -> 0.963, SBA 1.001 -> 0.954. FHIR training set: same size (no column takes M), exact text round trip. Fast gate against 0.26.18, 2 rounds, cells over 5% rerun at 4x (A/A at 4x within 2.4%): SBA pack +11.4% Chromium, +6.1% Firefox, +12.9% WebKitGTK; e-commerce pack +4.3% Chromium, +8.7% WebKitGTK; SEC pack +4.1% WebKitGTK; SEC read +2.0% Firefox, +12.0% WebKitGTK; other cells even or faster (e-commerce read -4.2 / -15.3 / -4.5%). Owner chose to ship as the default (card 2026-11-29 9:10 AM).
+
 ## 0.26.18 · API 0 · 2026-11-29
 
 ### Quick

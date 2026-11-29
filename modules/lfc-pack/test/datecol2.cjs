@@ -1,6 +1,7 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
 // Date forms with a space and six fraction digits (column type W forms 2, 3, 4, 6; format minor 3): they round trip byte for byte in rows, columns and bytes columns, and files that use them are minor 3. Pass/fail only.
 const JF = require('../lfc-pack.js'), assert = require('assert');
+const hasM = (b) => JF.stats(b).some((x) => (x.keys || []).some((k) => k.type === 'M' || k.inner === 'M'));   // 0.27.0: a number column in memory-compression's format makes the file minor 5
 (async () => {
   await JF.init();
   let seed = 3; const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -16,7 +17,7 @@ const JF = require('../lfc-pack.js'), assert = require('assert');
     const b = await JF.packBlock({ id: Float64Array.from(v, (_, i) => i), t: col(v) }, { share: false }), back = JF.unpackRows(b);
     assert.strictEqual(JSON.stringify(back.map((x) => x.t)), JSON.stringify(v), 'bytes column ' + JSON.stringify([sep, fr, n]));
     assert.ok(hasW(b), 'bytes column uses W ' + JSON.stringify([sep, fr, n]));
-    const minor = JF.info(b).minor; assert.strictEqual(minor, sep === ' ' || fr === 6 || fr === 0 ? 3 : 2, 'minor ' + JSON.stringify([sep, fr, n]) + ' got ' + minor);
+    const minor = JF.info(b).minor; assert.strictEqual(minor, hasM(b) ? 5 : sep === ' ' || fr === 6 || fr === 0 ? 3 : 2, 'minor ' + JSON.stringify([sep, fr, n]) + ' got ' + minor);
   }
   // not a date: wrong separator, a mix of forms, a seventh digit, a year past 2255, a bad month all stay text and read back exactly
   const bad = [['2024-01-01 00:57:55.1234567', 'seven digits'], ['2024-01-01x00:57:55.000000', 'separator x'], ['2024-13-01 00:57:55.000000', 'month 13'], ['2300-01-01 00:57:55.000000', 'year 2300']];
