@@ -200,7 +200,7 @@ List bugs as: input, expected value, actual value, and file and function. Leave 
 ## 10. Late note from the research thread (1:04 PM Detroit)
 
 The research thread's own Codex brief is `/mnt/project-files/codex-2026.11.29/CODEX-2026.11.29-lfcp-design.md`. Its design file, section 1.10, sizes the trade-offs for tasks 2 and 3 above:
-- Skipping pair links on the first Save costs up to 9% of the file on SBA. Keep the first Save's pair search and find the remaining pairs in idle time, when the app repacks the file.
+- Skipping pair links on the first Save costs up to 9% of the file on SBA. Research recommends skipping pairs on the first Save and finding them in idle time, at the idle repack, so the file reaches full size savings shortly after.
 - A link minimum of 10% of the column and 2 KB costs at most 1.2%. Use it always.
 - Using memory-compression only when it beats delta+zstd by more than 5% costs nothing. Use it.
 
