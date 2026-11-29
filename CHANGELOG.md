@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 3.0.5 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 3.0.6 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 0.27.0 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-11-29 · **memory-compression** 3.0.6 · API 3: Packing faster again on held-out columns: COVID confirmed 11-14%, SEC 7%, COVID deaths 3-5%, ZIP codes 2-5%. Files within 0.02% of 3.0.5.
 - 2026-11-29 · **memory-compression** 3.0.5 · API 3: Large number pages choose their bins from a sample: held-out COVID deaths pack 14% faster, ZIP codes 5%, SEC 3 to 5%. Files 0.03% larger.
 - 2026-11-29 · **memory-compression** 3.0.4 · API 3: Sorted columns pack faster: sorted FHIR values 24%, held-out sorted SEC 28%. Large pages of repeated values skip a plan that cannot win. Held-out total 22 bytes larger in 6.6 MB.
 - 2026-11-29 · **memory-compression** 3.0.3 · API 3: Sorted number columns pack a little faster: sorted FHIR values 3 to 4%, held-out sorted SEC 3 to 8%. The same bytes and format as 3.0.2.

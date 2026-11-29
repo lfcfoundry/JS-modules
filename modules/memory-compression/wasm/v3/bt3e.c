@@ -145,6 +145,7 @@ static i64 chooseBins(const u64 *lat, u32 n, u32 UU, BIN *bins, u32 *Ko, u32 *Lo
 /* bins for a page over 2 * S_ values from its cut sample alone (no pass that counts every value): units of the sorted sample with counts scaled to n.
    A frequent value keeps a unit of zero width, followed by an empty unit when values may lie just above it; every other unit reaches up to the next
    unit's start (the values between sampled ones fall there); the first unit starts at the minimum and the last ends at the maximum */
+static u64 SBMX;      /* the page maximum, from sampleBins */
 static int sampleBins(const u64 *lat, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {
   u8 *mark = AP; u32 m, q, nu, j = 0; u64 mn = lat[0], mx = lat[0], *sm = sample(lat, n, S_, &m); UN *us, *u2; double heavy = (double)m / 512.0;
   if (!sm) return 1;
@@ -157,7 +158,7 @@ static int sampleBins(const u64 *lat, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {
   for (q = 0; q + 1 < nu; q++) if (u2[q].c == 0 || u2[q].lo != u2[q].hi || (double)u2[q].c < heavy) u2[q].hi = u2[q + 1].lo - 1;
   if (mx > u2[nu - 1].hi) u2[nu - 1].hi = mx;
   for (q = 0; q < nu; q++) u2[q].c = (u32)(((u64)u2[q].c * n + m / 2) / m);
-  dpBins(u2, nu, n, bins, Ko, Lo); AP = mark; return OOM;
+  SBMX = mx; dpBins(u2, nu, n, bins, Ko, Lo); AP = mark; return OOM;
 }
 static double est(const u64 *lat, u32 n) {
   u8 *mark = AP; double r; u32 m; u64 *s;
@@ -215,7 +216,8 @@ static int binIdx(const u64 *lat, u32 n, const u64 *c, u32 K2, u16 *idx, u32 *cn
   if (K2 > 1 && c[K2 - 1] - c[1] < 4ull * n) {      /* from the second bound on (the first bin holds every value below it, often a far minimum) */
     u64 c1 = c[1]; u32 span = (u32)(c[K2 - 1] - c1) + 1, x; u16 *dt = (u16 *)al((u64)span * 2); if (!dt) return 1;
     for (a = 1; a < K2; a++) { u32 xs = (u32)(c[a] - c1), xe = a + 1 < K2 ? (u32)(c[a + 1] - c1) : span; for (x = xs; x < xe; x++) dt[x] = (u16)a; }
-    for (q = 0; q < n; q++) { u64 v = lat[q], xv = v - c1; u32 b = xv < span ? dt[xv] : v < c1 ? 0 : K2 - 1, z2 = 2 * b + (q & 1); u64 h2 = m2[z2]; idx[q] = (u16)b; m2[z2] = v > h2 ? v : h2; c2[z2]++; }
+    if (mx) for (q = 0; q < n; q++) { u64 v = lat[q], xv = v - c1; u32 b = xv < span ? dt[xv] : v < c1 ? 0 : K2 - 1, z2 = 2 * b + (q & 1); u64 h2 = m2[z2]; idx[q] = (u16)b; m2[z2] = v > h2 ? v : h2; c2[z2]++; }
+    else for (q = 0; q < n; q++) { u64 v = lat[q], xv = v - c1; u32 b = xv < span ? dt[xv] : v < c1 ? 0 : K2 - 1; idx[q] = (u16)b; c2[2 * b + (q & 1)]++; }
   }
   else {
     u32 oc[65], ob[65], base[66], o, nb = 0, b, *tab, *sof, *pool, wso[65], obm[65]; u8 *sbt;
@@ -229,12 +231,12 @@ static int binIdx(const u64 *lat, u32 n, const u64 *c, u32 K2, u16 *idx, u32 *cn
     }
     tab[nb] = K2 - 1;
     sof = (u32 *)al((u64)nb * 4); sbt = (u8 *)al(nb); if (!sof || !sbt) return 1;
-    { u32 np = 1, cap2 = 16 * K2 + 64 + 2 * nb + 2; pool = (u32 *)al((u64)cap2 * 4); if (!pool) return 1;
+    { u32 np = 1, cap2 = 16 * K2 + 64 + 2 * nb + 2 + 16 * 16385; pool = (u32 *)al((u64)cap2 * 4); if (!pool) return 1;
       for (o = 0, b = 0; o < 65; o++) for (k = 0; k < (1u << ob[o]); k++, b++) {
         u32 sp = tab[b + 1] - tab[b], ws = o ? o - 1 - ob[o] : 0, sbv, j; u64 st0;
         sof[b] = np; sbt[b] = 0; pool[np] = tab[b]; pool[np + 1] = tab[b + 1];
-        if (sp <= 3 || !ws || np + 2 + (1u << (bl(sp) + 2 > 12 ? 12 : bl(sp) + 2)) + 1 > cap2) { np += 2; continue; }
-        sbv = bl(sp) + 2; if (sbv > ws) sbv = ws; if (sbv > 12) sbv = 12;
+        if (sp <= 3 || !ws || np + 2 + 16384 + 1 > cap2) { np += 2; continue; }
+        sbv = ws < 14 ? ws : 14;      /* fine enough that bins crowded around one center (money columns) rarely need the search */
         st0 = (1ull << (o - 1)) + ((u64)k << ws); a = tab[b];
         for (j = 0; j < (1u << sbv); j++) { u64 s0 = st0 + ((u64)j << (ws - sbv)); while (a + 1 < K2 && c[a + 1] - c0 <= s0) a++; pool[np + j] = a; }
         pool[np + (1u << sbv)] = tab[b + 1]; sof[b] = np; sbt[b] = (u8)sbv; np += (1u << sbv) + 1;
@@ -245,10 +247,10 @@ static int binIdx(const u64 *lat, u32 n, const u64 *c, u32 K2, u16 *idx, u32 *cn
       pp = pool + sof[b] + ((u32)(x >> (ws - sbt[b])) & ((1u << sbt[b]) - 1)); lo2 = pp[0]; len = pp[1] - lo2 + 1;
       if (len <= 4) a = lo2 + (u32)(c[lo2 + 1] <= v) + (u32)(c[lo2 + 2] <= v) + (u32)(c[lo2 + 3] <= v);
       else { a = lo2; while (len > 1) { u32 h = len >> 1; a += c[a + h] <= v ? h : 0; len -= h; } }
-      idx[q] = (u16)a; z2 = 2 * a + (q & 1); h2 = m2[z2]; m2[z2] = v > h2 ? v : h2; c2[z2]++;
+      idx[q] = (u16)a; z2 = 2 * a + (q & 1); c2[z2]++; if (mx) { h2 = m2[z2]; m2[z2] = v > h2 ? v : h2; }
     }
   }
-  for (k = 0; k < K2; k++) { u64 h0 = m2[2 * k], h1 = m2[2 * k + 1]; mx[k] = h0 > h1 ? h0 : h1; cnt[k] = c2[2 * k] + c2[2 * k + 1]; }
+  for (k = 0; k < K2; k++) { u64 h0 = m2[2 * k], h1 = m2[2 * k + 1]; if (mx) mx[k] = h0 > h1 ? h0 : h1; cnt[k] = c2[2 * k] + c2[2 * k + 1]; }
   AP = mark; return 0;
 }
 static void encode(WR *w, const u64 *lat, u32 n) {
@@ -258,9 +260,9 @@ static void encode(WR *w, const u64 *lat, u32 n) {
   TP(8) if (n > 2 * S_) sampleBins(lat, n, bins, &K, &L); else chooseBins(lat, n, 256, bins, &K, &L); TQ if (OOM) return;
   idx = (u16 *)al((u64)n * 2); cnt = (u32 *)al((u64)K * 4); mx = (u64 *)al((u64)K * 8); lo = (u64 *)al(((u64)K + 4) * 8); if (!idx || !cnt || !mx || !lo) return;
   for (k = 0; k < K; k++) lo[k] = bins[k].lo; for (; k < K + 4; k++) lo[k] = ~0ull;      /* padded for the compares past the last bin */
-  if (binIdx(lat, n, lo, K, idx, cnt, mx)) { OOM = 1; return; }
+  if (binIdx(lat, n, lo, K, idx, cnt, n > 2 * S_ ? 0 : mx)) { OOM = 1; return; }      /* large pages: no largest value a bin (its width reaches the next bin's start) */
   { u32 j = 0; u16 *mp = (u16 *)al((u64)K * 2); if (!mp) return;      /* each bin's width from the values it really holds; empty bins (possible with sampleBins) dropped */
-    for (k = 0; k < K; k++) { mp[k] = (u16)j; if (cnt[k]) { bins[j].lo = bins[k].lo; bins[j].ob = (u8)bl(mx[k] - bins[k].lo); cnt[j] = cnt[k]; j++; } }
+    for (k = 0; k < K; k++) { mp[k] = (u16)j; if (cnt[k]) { u64 hi = n <= 2 * S_ ? mx[k] : k + 1 < K && bins[k + 1].lo - 1 < SBMX ? bins[k + 1].lo - 1 : SBMX; bins[j].lo = bins[k].lo; bins[j].ob = (u8)bl(hi - bins[k].lo); cnt[j] = cnt[k]; j++; } }
     if (j < K) { K = j; for (i = 0; i < n; i++) idx[i] = mp[idx[i]]; } }
   T = 1u << L;
   if (K > 1) {      /* the table size: going down from L (to 16 entries) while the estimated bits do not grow, as in bt.js pickL */
@@ -596,23 +598,28 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
     }
   }
   TW(6) if (!known && !NOLB) { u8 *mk3 = AP; u32 c = 16, mask, hits = 0, nn = 0, i0 = 0; u16 *le;      /* no lookback on the multiples page of kind 7 (as v3.js) */ u64 *dist = (u64 *)al((u64)n * 8); i64 *nv = (i64 *)al((u64)n * 8);
-    while (c < n * 2) c <<= 1; mask = c - 1; le = (u16 *)al((u64)c * 2);      /* per slot, 2 bytes: last place (0xFFFF: empty); the key itself is d[place]; the last value is never stored */
+    int dir = 0; while (c < n * 2) c <<= 1; mask = c - 1;
+    if (sdok && !(sd.dm >= 0 || sd.dX <= 0) && sd.dX < 4ll * n && -sd.dm < 4ll * n) { i64 mx = d[0]; for (i = 1; i < n; i++) mx = d[i] > mx ? d[i] : mx; if ((u64)(mx - sd.mn) < 4ull * n) { dir = 1; c = (u32)(mx - sd.mn) + 1; } }      /* a value span under 4n (a step that long rules it out without the pass) */
+    le = (u16 *)al((u64)c * 2);      /* per slot, 2 bytes: last place (0xFFFF: empty); the key itself is d[place]; the last value is never stored */
 #define LBSTEP for (; i < e3; i++) { u64 key = (u64)d[i], z = key * 0x9E3779B97F4A7C15ull; u32 p = (u32)(z >> 40) & mask, e; \
       while ((e = le[p]) != 0xFFFF && (u64)d[e] != key) p = (p + 1) & mask; \
       if (e != 0xFFFF && i - e <= 65535) { dist[i] = i - e; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } \
       if (i + 1 < n) le[p] = (u16)i; }
 #define LBMONO for (; i < e3; i++) { if (i && d[i] == d[i - 1]) { dist[i] = 1; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } }      /* d never falls (or never rises): a value seen before is the one just before */
+#define LBDIR for (; i < e3; i++) { u64 key = (u64)(d[i] - sd.mn); u32 e = le[key]; \
+      if (e != 0xFFFF && i - e <= 65535) { dist[i] = i - e; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } \
+      if (i + 1 < n) le[key] = (u16)i; }      /* short value span: the last place of each value straight from a table (the same answers as the hash) */
     if (dist && nv && le && n <= 65536) {
       int skip = 0, mono = sdok && (sd.dm >= 0 || sd.dX <= 0); u32 e3;
       if (!mono) memset(le, 0xFF, (u64)c * 2);
       if (n >= 2 * LBP) {      /* large page: the first LBP values first (as v3.js); the full pass then goes on from there */
-        i = 0; e3 = LBP; if (mono) LBMONO else LBSTEP
+        i = 0; e3 = LBP; if (mono) LBMONO else if (dir) LBDIR else LBSTEP
         if (hits * 8 < LBP) skip = 1;
         else { LAT Lp = latc(nv, nn); double sp = (Lp.est + est(dist, LBP) + 30) * n / LBP; skip = sp > LIMT * 1.05; }
         i0 = LBP;
       }
       if (!skip) {
-        i = i0; e3 = n; if (mono) LBMONO else LBSTEP
+        i = i0; e3 = n; if (mono) LBMONO else if (dir) LBDIR else LBSTEP
         if ((u64)hits * 8 >= n && nn) {
           LAT Ln = latc(nv, nn); double de = est(dist, n), sz = Ln.est + de + 30;
           if (sz < LIMT) { p->Ln = Ln; p->dist = dist; p->nn = nn; tot = sz; p->kind = 5; }
@@ -622,6 +629,7 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
     }
 #undef LBSTEP
 #undef LBMONO
+#undef LBDIR
   }
   if (tot + xc >= 1 + 8.0 * n) { p->kind = 2; p->est = 1 + 8.0 * n; return; }
   p->est = tot + xc;
