@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.14 · API 0 · 2026-11-28
+
+### Quick
+colDw: bit-packed dictionary codes (w < 25) go straight into the label lookup in one pass, no Uint8/16/32 code array.
+
+### Deep
+colDw: bit-packed dictionary codes (w < 25) go straight into the label lookup in one pass, no Uint8/16/32 code array. Fast gate (3 rounds of 15, same page both orders) e-commerce str read: Chromium -17.8%, Firefox -12.2%, WebKitGTK -1.5%; A/A +0.9 to -3.3%. Taxi/retail number reads -3.7 to +1.0% (WebKit retail rerun at 4x: +1.0%). Same output on 4 e-commerce reads; full suite passes.
+
 ## 0.26.13 · API 0 · 2026-11-28
 
 ### Quick
