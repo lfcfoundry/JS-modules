@@ -1144,7 +1144,7 @@ typedef struct { u8 *o; u64 acc; u32 nb; } PkBits;
 static inline void pkPut(PkBits *w, u32 v, u32 k) { w->acc |= ((u64)v & ((1ull << k) - 1)) << w->nb; w->nb += k; if (w->nb >= 32) { u32 lo = (u32)w->acc; __builtin_memcpy(w->o, &lo, 4); w->o += 4; w->acc >>= 32; w->nb -= 32; } }
 static inline u8 *pkEnd(PkBits *w) { while (w->nb > 0) { *w->o++ = (u8)w->acc; w->acc >>= 8; w->nb = w->nb > 8 ? w->nb - 8 : 0; } return w->o; }
 typedef struct { const u8 *p; u64 acc; u32 nb; } PkRBits;
-static inline u32 pkGet(PkRBits *r, u32 k) { if (!k) return 0; if (r->nb < k) { while (r->nb <= 56) { r->acc |= (u64)*r->p++ << r->nb; r->nb += 8; } } u32 v = (u32)(r->acc & ((1ull << k) - 1)); r->acc >>= k; r->nb -= k; return v; }
+static inline u32 pkGet(PkRBits *r, u32 k) { if (!k) return 0; if (r->nb < k) { u64 w; __builtin_memcpy(&w, r->p, 8); r->acc |= w << r->nb; r->p += (63 - r->nb) >> 3; r->nb |= 56; }   /* 8-byte refill: input ends with 16 zero bytes */ u32 v = (u32)(r->acc & ((1ull << k) - 1)); r->acc >>= k; r->nb -= k; return v; }
 static u8 *pkVar(u8 *o, u32 x) { while (x >= 128) { *o++ = (u8)(x | 128); x >>= 7; } *o++ = (u8)x; return o; }
 static u32 pkGetVar(const u8 **pp) { const u8 *p = *pp; u32 x = 0, s = 0, c; do { c = *p++; x |= (c & 127) << s; s += 7; } while ((c & 128) && s < 35); *pp = p; return x; }
 static inline u32 pkLog2(u64 x) { return 63 - (u32)__builtin_clzll(x); }
