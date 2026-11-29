@@ -30,7 +30,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 3.0.2 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
-| [elias-fano](modules/elias-fano/README.md) | 3.1.5 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
+| [elias-fano](modules/elias-fano/README.md) | 3.1.6 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 0.26.14 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.0.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
@@ -76,6 +76,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-11-28 · **memory-compression** 2.23.0 · API 2: Packing number columns is 20 to 50% faster in all three test browsers (SBA loan amounts about twice as fast); no column packs slower than in 2.22.0. Files are the same size (SBA 13 bytes bigger) and open in 2.22.0 too. Date and time columns where values come back later (such as FHIR medication and condition dates) pack 2 to 22% smaller, now under Pcodec, for slower packing on those columns (1.5 to 2.4 times).
 - 2026-11-28 · **lfc-pack** 0.26.14 · API 0: Text columns stored as a dictionary read faster: e-commerce text read 18% faster in Chromium, 12% in Firefox.
 - 2026-11-28 · **lfc-pack** 0.26.13 · API 0: Saving columns that hold -0 is much quicker (one such value no longer sends the whole block down the slow text path); same values read back
+- 2026-11-28 · **elias-fano** 3.1.6 · API 3: readPacked of interpolative-coded lists is up to 17% faster in Chromium.
 - 2026-11-28 · **elias-fano** 3.1.5 · API 3: readPacked is 2-8% faster.
 - 2026-11-28 · **elias-fano** 3.1.4 · API 3: Batch lookups (nextGEQMany) on lists of 8 values or fewer are up to a third faster; same answers.
 - 2026-11-28 · **elias-fano** 3.1.3 · API 3: Short lists decode 3-10% faster into your own array.

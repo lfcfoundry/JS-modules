@@ -1153,9 +1153,15 @@ static inline void bicPut(PkBits *w, u32 v, u32 r) { if (r <= 1) return; u32 k =
 static void bicE(PkBits *w, const u32 *a, u32 i, u32 j, u32 vlo, u32 vhi) {
   while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m); bicPut(w, a[m] - lo, hi - lo + 1); if (i < m) bicE(w, a, i, m, vlo, a[m] - 1); if (m + 1 >= j) return; vlo = a[m] + 1; i = m + 1; }
 }
-static u32 bicGet(PkRBits *r, u64 rr) { if (rr <= 1) return 0; u32 k = pkLog2(rr); u64 u = (2ull << k) - rr, y = pkGet(r, k); if (y < u) return (u32)y; return (u32)(((y << 1) | pkGet(r, 1)) - u); }
+// decoder: rr <= 2^32 - 1 (the last value is below 2^32 - 1), so 32-bit math as in bicPut; one refill check, then k or k + 1 bits from the same window
+static inline u32 bicGet(PkRBits *r, u32 rr) {
+  if (rr <= 1) return 0; u32 k = 31 - (u32)__builtin_clz(rr), u = (2u << k) - rr;
+  if (r->nb <= k) { u64 w; __builtin_memcpy(&w, r->p, 8); r->acc |= w << r->nb; r->p += (63 - r->nb) >> 3; r->nb |= 56; }
+  u32 y = (u32)r->acc & ((2u << k) - 1u), lo = y & (u32)((1ull << k) - 1);
+  if (lo < u) { r->acc >>= k; r->nb -= k; return lo; }
+  r->acc >>= k + 1; r->nb -= k + 1; return ((lo << 1) | (y >> k)) - u; }
 static void bicD(PkRBits *r, u32 *out, u32 i, u32 j, u32 vlo, u32 vhi) {
-  while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m), v = lo + bicGet(r, (u64)hi - lo + 1); out[m] = v; if (i < m) bicD(r, out, i, m, vlo, v - 1); if (m + 1 >= j) return; vlo = v + 1; i = m + 1; }
+  while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m), v = lo + bicGet(r, hi - lo + 1); out[m] = v; if (i < m) bicD(r, out, i, m, vlo, v - 1); if (m + 1 >= j) return; vlo = v + 1; i = m + 1; }
 }
 static u32 pkSB(u32 n) { u32 s = 1; while (s < 31 && (1u << s) < n) s++; return s < 6 ? 6 : s > 12 ? 12 : s; }
 /* Gate for the interpolative try on lists over 256 values: count the interpolative bits of a prefix and compare them with what rANS spends on

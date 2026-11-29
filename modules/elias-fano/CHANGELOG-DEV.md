@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.6 · API 3 · 2026-11-28
+
+### Quick
+bicGet (interpolative body decoder) uses 32-bit math like the encoder: one refill check per value, k or k+1 bits from the same 64-bit window, no second pkGet(r,1).
+
+### Deep
+bicGet (interpolative body decoder) uses 32-bit math like the encoder: one refill check per value, k or k+1 bits from the same 64-bit window, no second pkGet(r,1). Research diagnostic, readPacked/rival on interpolative-body lists, cloud Chromium: SEC filers 1.07-1.12 -> 0.92-1.01, FHIR 1.12-1.15 -> 0.99-1.03, retail 1.32-1.37 -> 1.10-1.13. Same-page A/B readPacked on real mid lists, 3.1.6/3.1.5: Chromium 0.90-0.98, Firefox 0.99-1.011, WebKitGTK 1.00-1.035. Part 5 fast gate: see the PR.
+
 ## 3.1.5 · API 3 · 2026-11-28
 
 ### Quick
