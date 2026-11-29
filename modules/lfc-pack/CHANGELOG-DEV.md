@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.18 · API 0 · 2026-11-29
+
+### Quick
+The block-size estimate in packRowsBlocks no longer counts every column name once per row (estCols, and the JSON sample of column-backed rows).
+
+### Deep
+The block-size estimate in packRowsBlocks no longer counts every column name once per row (estCols, and the JSON sample of column-backed rows). Wide tables used to get tiny blocks (SBA, 116 columns: 13 blocks of about 2,180 rows). Tuned on: nothing (a counting fix, no threshold). Held-out sets (owner uploads, never tuned on), sizes against Parquet zstd-3 (pyarrow 26.0.1): SEC 0.980 -> 0.942, e-commerce 1.091 -> 1.048, SBA 1.068 -> 1.001. Fast gate, 2 rounds, pack and read on SEC (200,000 rows), e-commerce (100,000) and SBA (5,000 x 116), Chromium / Firefox / WebKitGTK: SBA read -20.4 / -9.5 / -23.6%, SBA pack -12.3 / -7.1 / -9.9%, SEC read -1.0 / -2.6 / -9.1%, e-commerce read -5.7 / -2.7 / -10.1%; Firefox SEC pack and e-commerce read rerun at 4x: -2.5% and -2.7% (A/A +1.2 and +3.2). Final build (estimate counts only the values and their commas, so a column table and its rows still cut the same blocks) rechecked in one round on all 3 browsers, cells over 5% rerun at 4x: Chromium e-commerce read -3.6%, Firefox SBA read -7.5%, WebKitGTK SEC pack -2.1%. Text input (pack of NDJSON, as FHIR training) does not take this path. Test scramble.cjs: the first-block group check now measures error against the column mean (it failed on half of seeds 1-9 on main too).
+
 ## 0.26.17 · API 0 · 2026-11-29
 
 ### Quick

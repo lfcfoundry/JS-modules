@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.18 · API 0 · 2026-11-29
+- Wide tables saved from columns or row objects get full-size blocks: files 3-6% smaller and reads up to 24% faster on held-out sets.
+
 ## 0.26.17 · API 0 · 2026-11-29
 - UUID text columns read faster: 6.5% in Chromium, 8% in Firefox, 12.5% in WebKitGTK.
 

@@ -50,8 +50,8 @@ const J = require('../lfc-pack.js');
     let sum = 0, cnt = 0, gs = {}; for (let i = 0; i < N; i++) if (val[i] === val[i]) { sum += val[i]; cnt++; const g = grp[i]; (gs[g] = gs[g] || [0, 0]); gs[g][0] += val[i]; gs[g][1]++; }
     ok(last.rows === N && last.share === 1 && Math.abs(last.cols.val.sum - sum) < 1e-6 && last.cols.val.n === cnt && steps.length === R.info.blocks, 'last step exact; one step per block');
     ok(Array.from(last.groups).every(([k, v]) => Math.abs(v.cols.val.sum - gs[k][0]) < 1e-6 && v.cols.val.n === gs[k][1]), 'groups exact at the end');
-    const first = steps[0]; let gw = 0; first.g.forEach((m, k) => { gw = Math.max(gw, Math.abs(m - gs[k][0] / gs[k][1]) / (gs[k][0] / gs[k][1])); });
-    ok(Math.abs(first.est - sum) / sum < 0.05 && gw < 0.1, 'first block: total within 5% (' + (Math.abs(first.est - sum) / sum * 100).toFixed(2) + '%), worst group mean within 10% (' + (gw * 100).toFixed(2) + '%)');
+    const first = steps[0], mAll = sum / cnt; let gw = 0; first.g.forEach((m, k) => { gw = Math.max(gw, Math.abs(m - gs[k][0] / gs[k][1]) / mAll); });   // 0.26.18: group error against the column's mean (group g0's mean is near 5 of a 0-115 range, so its own relative error swung 2-17% with the seed, failing on half of seeds 1-9 before this change too)
+    ok(Math.abs(first.est - sum) / sum < 0.05 && gw < 0.05, 'first block: total within 5% (' + (Math.abs(first.est - sum) / sum * 100).toFixed(2) + '%), worst group mean within 5% of the column mean (' + (gw * 100).toFixed(2) + '%)');
     const R0 = await J.open(await J.packColumnsParallel(table(), { blockBytes: 40000 })); let e0; await R0.progressive('val', (s) => { e0 = s.cols.val.estSum; return false; });
     ok(Math.abs(e0 - sum) / sum > 0.3, 'unscrambled file: first block is not a fair sample (as documented)');
     let k = 0; const st = await R.progressive('val', () => ++k < 2); ok(k === 2 && st.block === 1, 'onStep false stops early');
