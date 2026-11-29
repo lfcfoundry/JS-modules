@@ -1261,7 +1261,7 @@
     }
     return true;
   }
-  var B28_MIN = 8192;
+  var B28_MIN = 2048;   // 0.27.2: was 8192. Wide tables get blocks of a few thousand rows (SBA awards, 116 columns: about 4,200 rows a block), so no column reached 8,192 and every helper sat idle during the save; same bytes
   // B74p6: a Float64Array column with NaN (an empty cell) becomes the numbers-and-nulls state the row loop builds ({ nb: the numbers, np: null plane, m, c }), in one pass: the same bytes as a plain array with nulls, without the generic path (7-9x slower in Chromium and Firefox)
   var NANFL = null;   // the flags the kernel computed for the column nanSplit just found free of NaN (so b28Col does not read the column again)
   function nanSplit(v, n, pb) { var i, m = 0, np = null, o; NANFL = null; if (n >= NK_MIN && v instanceof Float64Array) { var f0 = nkFlags(v, n); if (!f0.nf) { NANFL = f0; return null; } } for (i = 0; i < n; i++) if (v[i] !== v[i]) break; if (i === n) return null; o = new Float64Array(n); np = new Uint8Array(pb); for (i = 0; i < n; i++) { if (v[i] !== v[i]) np[i >> 3] |= 1 << (i & 7); else o[m++] = v[i]; } return { a: null, nb: o, np: np, m: m, c: n }; }

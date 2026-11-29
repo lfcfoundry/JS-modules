@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.5 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 0.27.1 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 0.27.2 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.0.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -68,6 +68,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-11-29 · **memory-compression** 3.0.5 · API 3: Large number pages choose their value bins from a 4,096-value sample instead of counting every value: held-out COVID deaths pack 14% faster, ZIP codes 5%, SEC 3 to 5% (Chromium, Firefox, WebKitGTK). FHIR training columns unchanged. Files are 0.03% larger (held-out 1.5 KB in 5.5 MB). Same format: 3.0.0 and newer open them.
 - 2026-11-29 · **memory-compression** 3.0.4 · API 3: Sorted columns pack faster: sorted FHIR values 24%, held-out sorted SEC 28%. Large pages of repeated values skip a plan that cannot win. Held-out total 22 bytes larger in 6.6 MB.
 - 2026-11-29 · **memory-compression** 3.0.3 · API 3: Sorted number columns pack a little faster: sorted FHIR values 3 to 4%, held-out sorted SEC 3 to 8%. The same bytes and format as 3.0.2.
+- 2026-11-29 · **lfc-pack** 0.27.2 · API 0: Saves of wide tables use the helper threads: SBA awards (116 columns) saves 12 to 19% faster in three browsers; same bytes.
 - 2026-11-29 · **lfc-pack** 0.27.1 · API 0: Built with memory-compression 3.0.5 (number bins from a sample on large pages). Same file format and sizes; README size claim now uses held-out data.
 - 2026-11-29 · **lfc-pack** 0.27.0 · API 0: New number column type M (memory-compression's number format): files smaller than Parquet zstd 3 on all three held-out sets; saves of wide number tables up to 13% slower. Files need 0.27.0 or later to open.
 - 2026-11-29 · **lfc-pack** 0.26.18 · API 0: Wide tables saved from columns or row objects get full-size blocks: files 3-6% smaller and reads up to 24% faster on held-out sets.
