@@ -3,7 +3,7 @@
  * Also keeps many sorted lists (links of every item of a map, posting lists) in one structure. Plain JavaScript, with a WebAssembly path (and a SIMD one) for batches and for decoding everything. No dependencies.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 3.1.2 (API 3)
+ * Version 3.1.3 (API 3)
  *
  *   var bytes = EliasFano.build(new Uint32Array([3, 8, 8, 20, 400]));   // Uint8Array, about 2 + log2(range / count) bits per value
  *   var list = EliasFano.open(bytes);  list.get(3);  // 20
@@ -936,7 +936,7 @@
   function TList(bytes, max) {
     var n = tDecode(bytes, TS, max); TLAST = null;
     if (n < 0) throw new RangeError(max > TMAX ? 'elias-fano: truncated or invalid stored list (at most ' + max + ' values)' : 'elias-fano: truncated or invalid tiny list (at most ' + max + ' values; a stored list of more opens with openStored)');
-    this.bytes = bytes; this.length = n; TLAST = this;
+    this.bytes = bytes; this.length = n; tVar(bytes, 1); this._p = TRP; TLAST = this;
   }
   var TP = TList.prototype;
   TP._v = function () { if (TLAST !== this) { tFast(this.bytes, TS); TLAST = this; } return TS; };   // the values, in the shared scratch (valid until another tiny list is read)
@@ -958,7 +958,7 @@
   TP.rank = P.rank; TP.rankMany = P.rankMany; TP.nextValue = P.nextValue; TP.count = P.count;
   TP.contains = function (x) { var a = this._v(), i = this._lb(a, x); return i < this.length && a[i] === x; };
   TP.containsMany = function (xs, out) { var k = xs.length, r = out || new Uint8Array(k), a = this._v(), n = this.length; for (var j = 0; j < k; j++) { var x = xs[j], i = this._lb(a, x); r[j] = i < n && a[i] === x ? 1 : 0; } return r; };
-  TP.toArray = function (out) { var n = this.length, r = outOf(out, n); if (TLAST === this) { for (var j = 0; j < n; j++) r[j] = TS[j]; } else tFast(this.bytes, r); return r; };   // straight into the caller's array when not already decoded
+  TP.toArray = function (out) { var n = this.length, r = outOf(out, n), b = this.bytes; if (b[0] !== TGAP || !n) { tFast(b, r); return r; } var p = this._p, v = tVar(b, p), c; p = TRP; r[0] = v; for (var i = 1; i < n; i++) { c = b[p]; if (c < 128) { v += c; p++; } else { v += tVar(b, p); p = TRP; } r[i] = v; } return r; };   // straight into the caller's array when not already decoded
   TP.slice = function (a, b, out) { var n = this.length; a = Math.max(0, a | 0); b = Math.min(n, b === undefined ? n : b | 0); if (b <= a) return new Uint32Array(0); var r = outOf(out, b - a), v = this._v(); for (var j = a; j < b; j++) r[j - a] = v[j]; return r; };
   TP.stats = function () { return { count: this.length, bytes: this.bytes.length, bitsPerValue: this.length ? this.bytes.length * 8 / this.length : 0, tiny: this.bytes[0] === TGAP ? 'gaps' : 'elias-fano', compact: false }; };
   TP.free = function () { if (TLAST === this) TLAST = null; if (TLAST2 === this) TLAST2 = null; };
@@ -1170,7 +1170,7 @@
   }
   return {
     trim: trim, autoTrim: function (on) { AUTO = !!on; }, _memBytes: function () { return mem ? mem.buffer.byteLength : 0; },
-    version: '3.1.2', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
+    version: '3.1.3', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
     buildPartitioned: buildPartitioned, openPartitioned: openPartitioned, buildBlocks: buildBlocks, openBlocks: openBlocks, intersect: intersect, buildPacked: buildPacked, readPacked: readPacked, openPacked: openPacked, buildLists: buildLists, openLists: openLists, buildTiny: buildTiny, openTiny: openTiny, buildStored: buildStored, openStored: openStored, buildAuto: buildAuto, openAuto: openAuto, ready: function () { return start(); },
     accelerated: function () { return useWasm(); }, simd: function () { return W !== null && simdOn; },
     setSpare: function (on) { spareOn = !!on; if (!spareOn) spare = null; return spareOn; }, setBackend: function (b) { if (b !== 'auto' && b !== 'js' && b !== 'wasm') throw new Error('backend is auto, js or wasm'); backend = b; },
