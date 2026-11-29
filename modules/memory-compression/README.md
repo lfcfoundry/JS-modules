@@ -1,6 +1,6 @@
 # memory-compression
 
-**Version 3.0.5 · API 3**
+**Version 3.0.6 · API 3**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 

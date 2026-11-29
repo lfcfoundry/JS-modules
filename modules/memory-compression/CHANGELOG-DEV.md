@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.6 · API 3 · 2026-11-29
+
+### Quick
+3.0.6: three packer cuts: a finer second-level table in binIdx, bin widths up to the next bin's start on pages over 8,192 values (no largest value tracked per bin), and a direct last-place table for lookback when the values span under 4n. Same format; no API change.
+
+### Deep
+3.0.6: (1) binIdx's second level now splits a crowded power-of-2 bucket into up to 2^14 parts (was about 4 per bound, at most 2^12), so bins crowded around one center (money and count columns) no longer fall back to a search: on COVID confirmed 65% of values searched, now none (same bytes). (2) Pages over 8,192 values give each bin the width up to the next bin's start (the last up to the page maximum from sampleBins), so binIdx tracks no largest value; small pages keep exact widths. Sizes vs 3.0.5: training +0.015% (93 bytes in 617,755), held-out +0.001% (63 in 5,536,397), edge cases +2 bytes. JavaScript mirrors it (sampleBins returns the maximum). (3) Lookback: when the page's values span under 4n (one consecutive step that long rules it out without a pass), the last place of each value comes from a direct table instead of the hash (same answers, same bytes). WebAssembly = JavaScript bytes on 246 cases. Browser A/B (3.0.5, identical copy, new; 36 interleaved rounds x 3 repeats, medians), Chromium/Firefox/WebKit: held-out COVID confirmed 0.89/0.88/0.86 (identical copy 1.00/1.01/1.01), SEC 0.93/0.93/0.93 (0.98/1.01/1.02), COVID deaths 0.95/0.97/0.96 (0.96/1.01/1.03), SBA ZIP 0.98/0.95/0.96 (1.01/1.00/1.02), SBA 1.01/0.99/0.98, sorted SEC 0.99/0.99/0.96; training proc.end 1.00/1.03/0.99, enc.end 1.01/1.04/1.00, sorted obs.value 1.00/1.00/0.99. Tried and dropped: reusing the page before's bins (the check cost more than it saved), widths to the next bin on every page (+1.4% training).
+
 ## 3.0.5 · API 3 · 2026-11-29
 
 ### Quick
