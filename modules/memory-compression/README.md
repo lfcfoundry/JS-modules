@@ -1,6 +1,6 @@
 # memory-compression
 
-**Version 2.27.0 · API 2**
+**Version 3.0.0 · API 3**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -146,6 +146,8 @@ Also on the object: `pager(list, opts)` with `get`, `getAsync`, `load`, `range`,
 
 Size is smaller-is-better and times are lower-is-better in every table. Every result was restored and compared with the original.
 
+**Number columns against Pcodec (3.0.0, measured 2026-11-28):** on 18 real columns (SEC, SBA, COVID, retail and FHIR; 13 of them held out from tuning) the number picker packs every column smaller than Pcodec, packs in 0.17 to 0.88 of Pcodec's time and unpacks in 0.25 to 0.92 of its time (two small columns tie in WebKitGTK, whose timer steps by whole milliseconds), in each of Chromium 156, Firefox 158 and WebKitGTK 2.52.6. Against 2.27.0 most columns pack and unpack much faster; a held-out ZIP code column packs 1.5 to 1.9 times slower and a customer ID column 1.1 to 1.2 times slower, and total size is 0.5% larger (four columns 2 to 19% larger).
+
 **Lists of objects** (300,000 network links for the size; 60,000 links for the time, pack and unpack in ms, memory-compression 2.17.0, best of 12 runs, median of 3 rounds, measured 2026-11-14, one browser at a time; WebKitGTK rounds to whole milliseconds; avsc was not re-run, its row is from 2.0.1 and 2026-10):
 
 | Library | Size of 300,000 links | Chromium 156 | Firefox 158.0 | WebKitGTK 2.52.6 |
@@ -229,12 +231,14 @@ The JavaScript, the C source of the WebAssembly helpers and the format are this 
 - **[msgpackr](https://github.com/kriszyp/msgpackr) and [cbor-x](https://github.com/kriszyp/cbor-x)** (MIT): the record extension idea, repeated layouts written once with generated decoders. **[avsc](https://github.com/mtth/avsc)** (MIT): schema-compiled code. **[Apache Arrow](https://arrow.apache.org/) and [Flechette](https://github.com/uwdata/flechette)** (BSD-3-Clause): columnar tables. Ideas only.
 - **ALP** ([SIGMOD 2024](https://doi.org/10.1145/3626717)): decimals stored as scaled whole numbers, in a simple form. **FSST** (Boncz, Neumann and Leis, [VLDB 2020](https://www.vldb.org/pvldb/vol13/p2649-boncz.pdf); code [github.com/cwida/fsst](https://github.com/cwida/fsst)): the opt-in `fsst` option, written from the paper. **CLP** (Rodrigues et al., [OSDI 2021](https://www.usenix.org/conference/osdi21/presentation/rodrigues)), **Denum** (Yu, Wu, Li and He, ["Unlocking the Power of Numbers: Log Compression via Numeric Token Parsing"](https://arxiv.org/abs/2408.05760), ASE 2024) and **LogPrism** (Liu et al., [arXiv 2601.17482](https://arxiv.org/abs/2601.17482), 2026): text patterns plus number columns. **BtrBlocks** (Kuschewski et al., [SIGMOD 2023](https://doi.org/10.1145/3589263), code [github.com/maxi-k/btrblocks](https://github.com/maxi-k/btrblocks)) and **[Vortex](https://github.com/vortex-data/vortex)**: pick an encoding per column from a sample. Ideas only.
 - The column difference step is a common idea for numeric tables.
+- **Number columns since 3.0.0** (the V3 format): pages of up to 65,536 numbers, each stored the smallest of several ways (whole numbers, ALP decimals, a dictionary, runs, multiples, recent values), then packed with value bins and a table-driven asymmetric numeral system coder (tANS). The bins idea follows [Pcodec](https://github.com/pcodec/pcodec) (Apache-2.0); the tANS coder follows Jarek Duda's asymmetric numeral systems as used in [Finite State Entropy](https://github.com/Cyan4973/FiniteStateEntropy) by Yann Collet (BSD-2-Clause). Written from scratch; ideas only, no code taken.
 
 **Original sources** (links checked 2026-11-14; ideas only unless the section above says code is included):
 
 - ALP: Afroozeh, Kuffo and Boncz, ["ALP: Adaptive Lossless floating-Point Compression"](https://doi.org/10.1145/3626717), SIGMOD 2024 (reference code: [github.com/cwida/ALP](https://github.com/cwida/ALP), MIT)
 - FSST: Boncz, Neumann and Leis, ["FSST: Fast Random Access String Compression"](https://doi.org/10.14778/3407790.3407851), VLDB 2020
 - [LZ4](https://lz4.org/) block format by Yann Collet
+- [Pcodec](https://github.com/pcodec/pcodec) (lossless codec for numerical data, Apache-2.0) and [Finite State Entropy](https://github.com/Cyan4973/FiniteStateEntropy) (Yann Collet, BSD-2-Clause); links checked 2026-11-28
 - Deflate: [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951) (Phil Katz; zlib by Jean-loup Gailly and Mark Adler)
 - LEB128 varints and ZigZag signed numbers as described in the [Protocol Buffers encoding guide](https://protobuf.dev/programming-guides/encoding/) (Google)
 - CRC-32: W. Wesley Peterson and D. T. Brown, ["Cyclic Codes for Error Detection"](https://doi.org/10.1109/JRPROC.1961.287814), 1961, with lookup tables; the table-per-byte "slicing" speedup: Kounavis and Berry (Intel), ["A Systematic Approach to Building High Performance Software-Based CRC Generators"](https://doi.org/10.1109/ISCC.2005.18), 2005

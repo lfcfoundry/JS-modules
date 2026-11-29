@@ -87,7 +87,7 @@
   function idleSoon() {
     if (idleTimer !== null) clearTimeout(idleTimer);
     if (typeof setTimeout !== 'function') return;
-    idleTimer = setTimeout(function () { idleTimer = null; freeBuffers(); kwTrim(); MC.trimMemory(); if (RESERVE && !MC._noReserve) { try { MC.ready(); kwGet(); } catch (e) { /* the next call makes them */ } } }, IDLE_MS);
+    idleTimer = setTimeout(function () { idleTimer = null; freeBuffers(); kwTrim(); V3.trim(); MC.trimMemory(); if (RESERVE && !MC._noReserve) { try { MC.ready(); kwGet(); } catch (e) { /* the next call makes them */ } } }, IDLE_MS);
     if (idleTimer && typeof idleTimer.unref === 'function') idleTimer.unref();
   }
   if (typeof MC.onGrow === 'function') MC.onGrow(idleSoon);
@@ -296,7 +296,7 @@
       carrier = kind <= 2 ? new Uint8Array(v.buffer, v.byteOffset, v.length) : kind === 3 ? new Uint16Array(v.buffer, v.byteOffset, v.length) : kind === 5 ? new Uint32Array(v.buffer, v.byteOffset, v.length) : v;
       if (kind === 8 && this.picker && v.length >= ADAPT_MIN) {      // since 2.19.0 a Float64Array also goes through the number picker (it only reached columns of records before); kept only when smaller
         var ab2 = this.adaptBytes(carrier), pre2 = null;
-        if (!(ab2 && ab2.bytes.length < v.length * 4 && ab2.gain >= 1.3)) pre2 = MC.pack(carrier, this.mcOpts);      // since 2.19.2 the general compressor is skipped when the chooser already beat it on the first 8,192 numbers by 30% and packs the column under half
+        if (!(ab2 && ab2.bytes.length < v.length * (ab2.v3 ? 6 : 4) && ab2.gain >= 1.3)) pre2 = MC.pack(carrier, this.mcOpts);      // since 3.0.0 a V3 column under 6 bytes a number skips it too      // since 2.19.2 the general compressor is skipped when the chooser already beat it on the first 8,192 numbers by 30% and packs the column under half
         if (ab2 && (pre2 === null || ab2.bytes.length < Math.min(pre2.length, v.length * 8))) {
           this.needsV5 = true; c.u8(T_TYPEDA); c.u8(ab2.z); c.varint(v.length); c.varint(ab2.bytes.length); this.blobs.bytes(ab2.bytes);
           if (this.report) this.report.push({ path: this.path, part: 'picker', count: v.length, rawBytes: v.length * 8, bytes: ab2.bytes.length });
@@ -538,6 +538,10 @@
   // The chooser's bytes for a Float64Array. In small mode the general compressor also gets a go at them, and at a version without the byte-coded ways (which it can still shrink).
   Enc.prototype.adaptBytes = function (src) {
     var a = PK, small = this.mode === 'small', best, z = 0, p, ne, probe, got, got0, plain, tryNe = true, i, gain = 0, seed = {};
+    if (!small && a.v3For(null)) {                  // since 3.0.0: the V3 format packs every column at least as small as plain doubles, so no first try on 8,192 numbers; over 6 bytes a number counts as no gain (the caller then also tries the general compressor)
+      try { best = a.pack(src, { wasm: this.mcOpts.wasm }); } catch (err) { return null; }
+      return { bytes: best, z: 0, gain: best.length < src.length * 6 ? 99 : 0, v3: true };
+    }
     try {
       if (src.length >= 32768) {                    // a long column is first tried on its first 8,192 numbers; if the chooser gains under 5% there, the rest is not tried
         probe = src.subarray(0, 8192); got = got0 = a.pack(probe, { sample: true, quick: this.quick, auto: this.auto, wasm: this.mcOpts.wasm, tplOut: seed });

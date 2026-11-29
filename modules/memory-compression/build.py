@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 LFC Foundry. MIT License.
-# Version 2.27.0 (API 2)
+# Version 3.0.0 (API 3)
 """Builds memory-compression.js: header + the packing core (src/core.js) + the number picker, object layer, keeper and pager (src/) + the router that picks the layer (src/router.js).
 Run:  python3 modules/memory-compression/build.py   (after changing the core, the layer or the router)"""
 import os, re, sys
@@ -13,7 +13,7 @@ body = core[i:j]
 def rd(n):
     t = open(os.path.join(here, 'src', n), encoding='utf8').read()
     return re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', t)   # the one-line house header on each piece is not part of the built file
-layer = rd('picker.js') + rd('jso-layer.js') + rd('keeper.js') + rd('pager.js') + rd('pool.js')
+layer = rd('picker.js') + rd('jso-layer.js') + rd('keeper.js') + rd('pager.js') + rd('pool.js') + rd('v3.js')
 head = rd('header.txt')
 out = head + """(function (root, factory) {
   var api = factory();

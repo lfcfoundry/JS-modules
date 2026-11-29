@@ -1,0 +1,200 @@
+/* Copyright (c) 2026 LFC Foundry. MIT License.
+   V3 page reader (memory-compression 3.0.0): reads what encodePage() in src/v3.js writes. Every latent stream is bins + 4 interleaved tANS states;
+   the step after it (plain, delta, delta 2, decimal scale, dictionary, lookback) runs inside the same loop as the offsets.
+   Idea credit: Pcodec format (bins + 4-way interleaved tANS + batches of 256), https://github.com/pcodec/pcodec/blob/main/docs/format.md
+   ALP: Afroozeh, Kuffo and Boncz, SIGMOD 2024, https://doi.org/10.1145/3626717 */
+typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
+#define EXPORT __attribute__((visibility("default")))
+void *memcpy(void *d, const void *s, unsigned long n) { u8 *o = (u8 *)d; const u8 *q = (const u8 *)s; while (n >= 8) { u64 w; __builtin_memcpy(&w, q, 8); __builtin_memcpy(o, &w, 8); o += 8; q += 8; n -= 8; } while (n--) *o++ = *q++; return d; }
+static u32 tt[4096];      /* per state: symbol (12 bits) | bits to read << 12 | next state base << 16 */
+ static double lod[4096]; static u64 lou[4096]; static u8 ob[4096]; static u64 om[4096]; static int wt[4096], nx[4096]; static u16 sy[4096];
+static const double IF10[23] = { 1e0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, 1e-13, 1e-14, 1e-15, 1e-16, 1e-17, 1e-18, 1e-19, 1e-20, 1e-21, 1e-22 };
+static const double F10[23] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
+typedef struct { const u8 *b; u32 len, p; int bad; } RD;
+static u8 *SP, *SE;                       /* scratch: a bump allocator over memory the caller gave */
+static void *al(u64 bytes) { u8 *o = SP; u64 k = (bytes + 15) & ~15ull; if (k > (u64)(SE - SP)) return 0; SP += k; return o; }
+static u32 r8(RD *r) { if (r->p >= r->len) { r->bad = 1; return 0; } return r->b[r->p++]; }
+static double rvd(RD *r) { double x = 0, m = 1; u32 c, k = 0; do { if (r->p >= r->len || k++ > 8) { r->bad = 1; return 0; } c = r->b[r->p++]; x += (double)(c & 127) * m; m *= 128; } while (c & 128); return x; }
+static double rzi(RD *r) { double z = rvd(r); u64 q = (u64)z; return (q & 1) ? -(z + 1) / 2 : z / 2; }
+static double rf64(RD *r) { double v; if (r->p + 8 > r->len) { r->bad = 1; return 0; } __builtin_memcpy(&v, r->b + r->p, 8); r->p += 8; return v; }
+static inline u64 ld(const u8 *s, u64 pos) { u64 w; __builtin_memcpy(&w, s + (pos >> 3), 8); return w >> (pos & 7); }
+
+/* actions of the offsets loop */
+enum { A_PLAIN, A_DELTA, A_DELTA2, A_LAT, A_DICT, A_LOOK, A_U32, A_MK };
+typedef struct { int act, scale; double base, g, dmin, d1, ff, fe, mb; const double *keys; u32 nkeys; const double *nv; u32 nnv, k; u32 *u; } ACT;
+
+/* one bins stream of n latents (src: its bytes, with 16 readable bytes after len); writes out per the action. 0, or -1 when damaged. */
+static int bins(const u8 *src, u32 len, u32 n, double *out, ACT *a) {
+  RD r = { src, len, 0, 0 }; u32 K, L, T, k; double prev = 0;
+  if ((u32)rvd(&r) != n || r.bad) return -1;
+  if (!n) return 0;
+  K = (u32)rvd(&r); L = r8(&r); if (r.bad || K < 1 || K > 4096 || L < 1 || L > 12) return -1;
+  T = 1u << L;
+  for (k = 0; k < K; k++) { prev += rvd(&r); lod[k] = prev; lou[k] = (u64)prev; ob[k] = (u8)r8(&r); if (r.bad || ob[k] > 53) return -1; om[k] = (1ull << ob[k]) - 1; prev += 1; }
+  if (K > 1) {
+    u32 tot = 0, step = (T >> 1) + (T >> 3) + 3, mask = T - 1, q = 0, s, j; int c;
+    for (k = 0; k < K; k++) { wt[k] = (int)rvd(&r) + 1; tot += (u32)wt[k]; if (r.bad || tot > T) return -1; }
+    if (tot != T) return -1;
+    for (s = 0; s < K; s++) for (c = 0; c < wt[s]; c++) { sy[q] = (u16)s; q = (q + step) & mask; }
+    for (s = 0; s < K; s++) nx[s] = wt[s];
+    for (j = 0; j < T; j++) { u32 sym = sy[j], x = (u32)nx[sym]++, nb = L - (31 - (u32)__builtin_clz(x)); tt[j] = sym | nb << 12 | ((x << nb) - T) << 16; }
+  }
+  {
+    const u8 *s = src + r.p; u64 pos = 0, maxbits = (u64)(len - r.p) * 8; u32 x0 = 0, x1 = 0, x2 = 0, x3 = 0, b0, b1; u16 bi[256];
+    double ff = a->ff, fe = a->fe; int sc = a->scale;      /* latent math in 64-bit whole numbers: exact, like the doubles, as every value is below 2^53 */
+    u64 ig = (u64)(long long)a->g, idm = (u64)(long long)a->dmin, ib = (u64)(long long)a->base, iv = ib, idv = (u64)(long long)a->d1;
+    if (K > 1) { x0 = (u32)(ld(s, pos) & (T - 1)); pos += L; x1 = (u32)(ld(s, pos) & (T - 1)); pos += L; x2 = (u32)(ld(s, pos) & (T - 1)); pos += L; x3 = (u32)(ld(s, pos) & (T - 1)); pos += L; }
+#define ST(X, I) { u32 e_ = tt[X], nb_ = (e_ >> 12) & 15; bi[I] = (u16)(e_ & 4095); X = (e_ >> 16) + (u32)(ld(s, pos) & ((1u << nb_) - 1)); pos += nb_; }
+#define OFF (ld(s, pos) & om[kk])
+    for (b0 = 0; b0 < n; b0 = b1) {
+      u32 m = n - b0 < 256 ? n - b0 : 256, j; double *o = out + b0; b1 = b0 + m;
+      if (K > 1) { for (j = 0; j + 4 <= m; j += 4) {      /* one load for 4 states: at most 4 * 12 bits, and a load gives at least 57 */
+          u64 w4 = ld(s, pos); u32 e0 = tt[x0], e1 = tt[x1], e2 = tt[x2], e3 = tt[x3], n0 = (e0 >> 12) & 15, n1 = (e1 >> 12) & 15, n2 = (e2 >> 12) & 15, n3 = (e3 >> 12) & 15;
+          bi[j] = (u16)(e0 & 4095); bi[j + 1] = (u16)(e1 & 4095); bi[j + 2] = (u16)(e2 & 4095); bi[j + 3] = (u16)(e3 & 4095);
+          { u32 c1 = n0, c2 = n0 + n1, c3 = c2 + n2;      /* the 4 shifts do not wait on each other */
+          x0 = (e0 >> 16) + (u32)(w4 & ((1u << n0) - 1)); x1 = (e1 >> 16) + (u32)((w4 >> c1) & ((1u << n1) - 1));
+          x2 = (e2 >> 16) + (u32)((w4 >> c2) & ((1u << n2) - 1)); x3 = (e3 >> 16) + (u32)((w4 >> c3) & ((1u << n3) - 1)); pos += c3 + n3; } } for (; j < m; j++) { u32 l = j & 3; if (l == 0) ST(x0, j) else if (l == 1) ST(x1, j) else if (l == 2) ST(x2, j) else ST(x3, j) } }
+      else for (j = 0; j < m; j++) bi[j] = 0;
+      if (pos > maxbits) return -1;
+      switch (a->act) {
+        case A_PLAIN:
+          if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)) * ff / fe; pos += w; }
+          else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)) * ff * fe; pos += w; }
+          else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)); pos += w; }
+          break;
+        case A_DELTA:      /* out[0] (= base) is written by the caller; this writes out[1..n] from the n differences */
+          if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv * ff / fe; pos += w; }
+          else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv * ff * fe; pos += w; }
+          else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv; pos += w; }
+          break;
+        case A_DELTA2:     /* out[0], out[1] by the caller */
+          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; double t; idv += ig * (lou[kk] + OFF) + idm; iv += idv; t = (double)(long long)iv; o[j + 2] = sc == 2 ? t * ff / fe : sc ? t * ff * fe : t; pos += w; }
+          break;
+        case A_LAT:
+          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = lod[kk] + (double)OFF; pos += w; }
+          break;
+        case A_MK: { const double mb = a->mb;         /* out already holds the multiples; add each remainder in the same pass */
+          if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (o[j] * mb + (lod[kk] + (double)OFF)) * ff / fe; pos += w; }
+          else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (o[j] * mb + (lod[kk] + (double)OFF)) * ff * fe; pos += w; }
+          else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = o[j] * mb + (lod[kk] + (double)OFF); pos += w; }
+          break; }
+        case A_DICT: {
+          const double *ks = a->keys; u64 nk = a->nkeys;
+          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 ix = lou[kk] + OFF; pos += w; if (ix >= nk) return -1; o[j] = ks[ix]; }
+          break; }
+        case A_LOOK: {
+          const double *nv = a->nv; u32 kq = a->k, nn = a->nnv;
+          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 dd = lou[kk] + OFF; pos += w;
+            if (dd > b0 + j) return -1; { double c = o[(long long)j - (long long)dd], q = nv[kq]; o[j] = dd ? c : q; kq += !dd; } }      /* no branch: both loads (nv has one spare slot) */
+          if (kq > nn) return -1;
+          a->k = kq; break; }
+        case A_U32: {
+          u32 *u = a->u + b0;
+          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 x = lou[kk] + OFF; pos += w; if (x > 0xFFFFFFFFull) return -1; u[j] = (u32)x; }
+          break; }
+      }
+      if (pos > maxbits) return -1;
+    }
+#undef ST
+#undef OFF
+    a->base = (double)(long long)iv; a->d1 = (double)(long long)idv;
+  }
+  return 0;
+}
+static int sub(RD *r, const u8 **p, u32 *l) { double k = rvd(r); if (r->bad || k > (double)(r->len - r->p)) return -1; *p = r->b + r->p; *l = (u32)k; r->p += (u32)k; return 0; }
+/* the bytes of a sub stream copied to scratch with 16 zero bytes after (the loops read 8 bytes past a position) */
+static const u8 *pad(const u8 *p, u32 l) { u8 *o = (u8 *)al((u64)l + 16); u32 i; if (!o) return 0; __builtin_memcpy(o, p, l); __builtin_memset(o + l, 0, 16); (void)i; return o; }
+static int page(const u8 *src, u32 len, u32 n, double *out, int depth);
+static int run_latents(const u8 *p, u32 l, u32 n, double *out, int mode, double base, double g, double dmin, double d1, int scale, double ff, double fe) {
+  ACT a; const u8 *q = pad(p, l); if (!q) return -1;
+  a.base = base; a.g = g; a.dmin = dmin; a.d1 = d1; a.scale = scale; a.ff = ff; a.fe = fe;
+  if (!n) return 0;
+  if (mode == 0) { a.act = A_PLAIN; return bins(q, l, n, out, &a); }
+  if (mode == 1) { out[0] = scale == 2 ? base * ff / fe : scale ? base * ff * fe : base; a.act = A_DELTA; return bins(q, l, n - 1, out, &a); }
+  out[0] = scale == 2 ? base * ff / fe : scale ? base * ff * fe : base; if (n < 2) return -1;
+  { double v1 = base + d1; out[1] = scale == 2 ? v1 * ff / fe : scale ? v1 * ff * fe : v1; a.base = v1; }
+  a.act = A_DELTA2; return bins(q, l, n - 2, out, &a);
+}
+static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
+  RD r = { src, len, 0, 0 }; u32 kind, i;
+  if (depth > 4) return -1;
+  kind = r8(&r); if (r.bad) return -1;
+  if (kind == 2) { if ((u64)n * 8 > len - r.p) return -1; __builtin_memcpy(out, src + r.p, (u64)n * 8); return 0; }
+  if (kind == 0 || kind == 1) {
+    u32 e = 0, f = 0, ne, mk, dv = 0; int mode; double base, g, dmin, d1, ff = 1, fe = 1, pp = -1; u32 *pos; double *raw; const u8 *p; u32 l;
+    if (kind == 1) { e = r8(&r); f = r8(&r); dv = e >> 7; e &= 127; if (e > 22 || f > e) return -1; ff = F10[f]; fe = dv ? F10[e] : IF10[e]; }
+    mode = (int)r8(&r); base = rzi(&r); g = rvd(&r); dmin = rzi(&r); d1 = mode == 2 ? rzi(&r) : 0; ne = (u32)rvd(&r);
+    if (r.bad || mode > 2 || ne > n) return -1;
+    pos = (u32 *)al((u64)ne * 4 + 4); raw = (double *)al((u64)ne * 8 + 8); if (!pos || !raw) return -1;
+    for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; pos[i] = (u32)pp; raw[i] = rf64(&r); }
+    if (sub(&r, &p, &l)) return -1;
+    mk = r8(&r); if (r.bad || mk > 22) return -1;
+    if (!mk) { if (run_latents(p, l, n, out, mode, base, g, dmin, d1, kind == 1 && (e | f) ? 1 + dv : 0, ff, fe)) return -1; }
+    else {
+      double mb = F10[mk]; const u8 *p2; u32 l2; ACT a;
+      if (run_latents(p, l, n, out, mode, base, g, dmin, d1, 0, 1, 1)) return -1;
+      if (sub(&r, &p2, &l2)) return -1;
+      p2 = pad(p2, l2); if (!p2) return -1;
+      a.act = A_MK; a.mb = mb; a.base = 0; a.d1 = 0; a.g = 1; a.dmin = 0; a.scale = kind == 1 && (e | f) ? 1 + dv : 0; a.ff = ff; a.fe = fe; if (bins(p2, l2, n, out, &a)) return -1;
+    }
+    for (i = 0; i < ne; i++) out[pos[i]] = raw[i];
+    return 0;
+  }
+  if (kind == 7) {       /* the multiples as a page of their own, then each remainder added in the bins pass */
+    u32 isAlp, e = 0, f = 0, ne, mk, dv = 0; double ff = 1, fe = 1, pp = -1; u32 *pos; double *raw; const u8 *p, *p2; u32 l, l2; ACT a;
+    isAlp = r8(&r); if (isAlp) { e = r8(&r); f = r8(&r); dv = e >> 7; e &= 127; if (e > 22 || f > e) return -1; ff = F10[f]; fe = dv ? F10[e] : IF10[e]; }
+    ne = (u32)rvd(&r); if (r.bad || ne > n) return -1;
+    pos = (u32 *)al((u64)ne * 4 + 4); raw = (double *)al((u64)ne * 8 + 8); if (!pos || !raw) return -1;
+    for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; pos[i] = (u32)pp; raw[i] = rf64(&r); }
+    mk = r8(&r); if (r.bad || mk < 1 || mk > 22) return -1;
+    if (sub(&r, &p, &l)) return -1;
+    if (page(p, l, n, out, depth + 1)) return -1;
+    if (sub(&r, &p2, &l2)) return -1;
+    p2 = pad(p2, l2); if (!p2) return -1;
+    a.act = A_MK; a.mb = F10[mk]; a.base = 0; a.d1 = 0; a.g = 1; a.dmin = 0; a.scale = isAlp && (e | f) ? 1 + dv : 0; a.ff = ff; a.fe = fe;
+    if (bins(p2, l2, n, out, &a)) return -1;
+    for (i = 0; i < ne; i++) out[pos[i]] = raw[i];
+    return 0;
+  }
+  if (kind == 5) {
+    u32 isAlp, e = 0, f = 0, ne, nn, dv = 0; int mode; double base, g, dmin, d1, ff = 1, fe = 1, pp = -1, *nv; u32 *pos; double *raw; const u8 *p, *pd; u32 l, ld2; ACT a;
+    isAlp = r8(&r); if (isAlp) { e = r8(&r); f = r8(&r); dv = e >> 7; e &= 127; if (e > 22 || f > e) return -1; ff = F10[f]; fe = dv ? F10[e] : IF10[e]; }
+    ne = (u32)rvd(&r); if (r.bad || ne > n) return -1;
+    pos = (u32 *)al((u64)ne * 4 + 4); raw = (double *)al((u64)ne * 8 + 8); if (!pos || !raw) return -1;
+    for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; pos[i] = (u32)pp; raw[i] = rf64(&r); }
+    nn = (u32)rvd(&r); mode = (int)r8(&r); base = rzi(&r); g = rvd(&r); dmin = rzi(&r); d1 = mode == 2 ? rzi(&r) : 0;
+    if (r.bad || mode > 2 || nn > n || nn < 1) return -1;
+    nv = (double *)al((u64)nn * 8 + 8); if (!nv) return -1; nv[nn] = 0;
+    if (sub(&r, &p, &l) || run_latents(p, l, nn, nv, mode, base, g, dmin, d1, isAlp && (e | f) ? 1 + dv : 0, ff, fe)) return -1;
+    if (sub(&r, &pd, &ld2)) return -1; pd = pad(pd, ld2); if (!pd) return -1;
+    a.act = A_LOOK; a.nv = nv; a.nnv = nn; a.k = 0; if (bins(pd, ld2, n, out, &a)) return -1;
+    if (a.k != nn) return -1;
+    for (i = 0; i < ne; i++) out[pos[i]] = raw[i];
+    return 0;
+  }
+  if (kind == 3) {
+    u32 D = (u32)rvd(&r), kl, il; const u8 *kp, *ip; double *keys; ACT a;
+    if (r.bad || D < 1 || D > n) return -1;
+    keys = (double *)al((u64)D * 8); if (!keys) return -1;
+    if (sub(&r, &kp, &kl) || page(kp, kl, D, keys, depth + 1)) return -1;
+    if (sub(&r, &ip, &il)) return -1; ip = pad(ip, il); if (!ip) return -1;
+    a.act = A_DICT; a.keys = keys; a.nkeys = D; return bins(ip, il, n, out, &a);
+  }
+  if (kind == 6) {
+    u32 R = (u32)rvd(&r), vl, ll, k, o = 0; const u8 *vp, *lp; double *vals; u32 *lens; ACT a;
+    if (r.bad || R < 1 || R > n) return -1;
+    vals = (double *)al((u64)R * 8); lens = (u32 *)al((u64)R * 4); if (!vals || !lens) return -1;
+    if (sub(&r, &vp, &vl) || page(vp, vl, R, vals, depth + 1)) return -1;
+    if (sub(&r, &lp, &ll)) return -1; lp = pad(lp, ll); if (!lp) return -1;
+    a.act = A_U32; a.u = lens; if (bins(lp, ll, R, vals, &a)) return -1;
+    for (k = 0; k < R; k++) { u32 e2 = o + lens[k] + 1; double v = vals[k]; if (e2 > n || e2 < o) return -1; for (; o < e2; o++) out[o] = v; }
+    return o == n ? 0 : -1;
+  }
+  return -1;
+}
+/* decodes one page of n values into out. scratch: scap bytes of working memory. 0, or -1 when the data is damaged or the scratch is too small. */
+EXPORT int v3_page(const u8 *src, u32 len, u32 n, double *out, u8 *scratch, u32 scap) {
+  int rc; SP = scratch; SE = scratch + scap;
+  { const u8 *q = pad(src, len); if (!q) return -1; rc = page(q, len, n, out, 0); }
+  return rc;
+}

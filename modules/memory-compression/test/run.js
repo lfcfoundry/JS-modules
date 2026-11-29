@@ -372,7 +372,7 @@ t('number picker: every kind of number column comes back bit for bit', function 
     bytes = ADAPT.pack(a, o); back = ADAPT.unpack(bytes, a.length);
     for (i = 0; i < a.length; i++) if (!Object.is(a[i], back[i]) && !(a[i] !== a[i] && back[i] !== back[i])) throw new Error(names[q] + ' ' + sizes[z] + ' value ' + i + ': ' + a[i] + ' came back ' + back[i]);
   }
-  var lab = []; ADAPT.pack(Float64Array.from(shapes.nearMiss(9000)), { labels: lab }); assert(lab.length === 2 && /^ALP/.test(lab[0]), 'decimals with float noise use the decimal way: ' + lab);
+  var lab = []; ADAPT.pack(Float64Array.from(shapes.nearMiss(9000)), { labels: lab }); assert(lab.length && lab.every(function (x) { return /^(V3:)?ALP/.test(x); }), 'decimals with float noise use the decimal way: ' + lab);      // 3.0.0: V3 pages, or the 2.x blocks when they are smaller (near misses)
   var nm = Float64Array.from(shapes.nearMiss(20000)); assert(ADAPT.pack(nm).length < nm.length * 8 * 0.45, 'near misses cost less than half of plain doubles');
   assert.strictEqual(ADAPT.available(), true);
   throwsJ(function () { ADAPT.unpack(ADAPT.pack(Float64Array.from([1, 2, 3])), 4); }, 'a wrong count');
@@ -400,11 +400,15 @@ t('2.19.2: later blocks of a column replay the ways that won on the first one; t
     cols.sparse[i] = r() < 0.9 ? 0 : Math.round(r() * 1e4) * 1000; cols.mixed[i] = r() < 0.03 ? r() : Math.round(r() * 1e4) / 100;
   }
   for (name in cols) {
-    a = cols[name]; x = MC.picker.pack(a, { auto: true, sample: true }); y = MC.picker.pack(a, { auto: true, sample: true, wasm: false });
-    assert.deepStrictEqual(Buffer.from(x), Buffer.from(y), name + ': the helper and the JavaScript code write the same bytes');
-    back = MC.picker.unpack(x, n); for (i = 0; i < n; i++) if (!Object.is(back[i], a[i])) assert.fail(name + ' value ' + i + ': ' + back[i] + ' vs ' + a[i]);
+    a = cols[name];
+    [3, 2].forEach(function (fm) {      // 3.0.0: the V3 format, and the 2.x blocks (still written for opts.noEntropy and near misses)
+      x = MC.picker.pack(a, { auto: true, sample: true, format: fm }); y = MC.picker.pack(a, { auto: true, sample: true, wasm: false, format: fm });
+      assert.deepStrictEqual(Buffer.from(x), Buffer.from(y), name + ' format ' + fm + ': the helper and the JavaScript code write the same bytes');
+      back = MC.picker.unpack(x, n); for (i = 0; i < n; i++) if (!Object.is(back[i], a[i])) assert.fail(name + ' format ' + fm + ' value ' + i + ': ' + back[i] + ' vs ' + a[i]);
+      back = MC.picker.unpack(x, n, false); for (i = 0; i < n; i++) if (!Object.is(back[i], a[i])) assert.fail(name + ' format ' + fm + ' JavaScript reader value ' + i);
+    });
   }
-  var seed = {}, first = a = cols.money.subarray(0, 8192), p1 = MC.picker.pack(first, { auto: true, sample: true, tplOut: seed }), p2 = MC.picker.pack(cols.money, { auto: true, sample: true, tplIn: seed });
+  var seed = {}, first = a = cols.money.subarray(0, 8192), p1 = MC.picker.pack(first, { auto: true, sample: true, tplOut: seed, format: 2 }), p2 = MC.picker.pack(cols.money, { auto: true, sample: true, tplIn: seed, format: 2 });
   back = MC.picker.unpack(p2, n); for (i = 0; i < n; i++) if (!Object.is(back[i], cols.money[i])) assert.fail('seeded money value ' + i);
   assert(seed.node && p1.length > 0, 'the first pack hands over its tree');
 });
