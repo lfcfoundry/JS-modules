@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 3.0.3 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 3.0.4 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 0.26.17 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-11-29 · **memory-compression** 3.0.4 · API 3: Sorted columns pack faster: sorted FHIR values 24%, held-out sorted SEC 28%. Large pages of repeated values skip a plan that cannot win. Held-out total 22 bytes larger in 6.6 MB.
 - 2026-11-29 · **memory-compression** 3.0.3 · API 3: Sorted number columns pack a little faster: sorted FHIR values 3 to 4%, held-out sorted SEC 3 to 8%. The same bytes and format as 3.0.2.
 - 2026-11-29 · **lfc-pack** 0.26.17 · API 0: UUID text columns read faster: 6.5% in Chromium, 8% in Firefox, 12.5% in WebKitGTK.
 - 2026-11-29 · **lfc-pack** 0.26.16 · API 0: The save summary of text columns is faster: held-out SBA columns 11-31% faster in Chromium, 36-40% in Firefox.

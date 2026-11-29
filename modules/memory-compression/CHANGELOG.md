@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.4 · API 3 · 2026-11-29
+- Sorted columns pack faster: sorted FHIR values 24%, held-out sorted SEC 28%. Large pages of repeated values skip a plan that cannot win. Held-out total 22 bytes larger in 6.6 MB.
+
 ## 3.0.3 · API 3 · 2026-11-29
 - Sorted number columns pack a little faster: sorted FHIR values 3 to 4%, held-out sorted SEC 3 to 8%. The same bytes and format as 3.0.2.
 

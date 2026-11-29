@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.4 · API 3 · 2026-11-29
+
+### Quick
+3.0.4: pages of 16,384 or more values whose values come in runs (2 or more on average) take the runs (or dictionary) way and skip the slower decimal ways of plan0 (WebAssembly and JavaScript alike; owner card).
+
+### Deep
+3.0.4: pages of 16,384 or more values whose values come in runs (2 or more on average) take the runs (or dictionary) way and skip the slower decimal ways of plan0 (WebAssembly and JavaScript alike; owner card). Sizes vs 3.0.3: training unchanged; held-out +22 bytes in 6,647,853 (h-covid-sorted +0.03%); 60 edge-case files +0.027% (one made-up file +0.8%). WebAssembly = JavaScript bytes. Browser A/B (3.0.3, identical copy, new; 36 interleaved rounds, medians; identical copy 0.98-1.06), Chromium/Firefox/WebKit: training sorted FHIR obs.value 0.76/0.76/0.76, obs.time 0.59/0.64/0.60; held-out sorted SEC 0.71/0.71/0.72, sorted COVID 0.89/0.88/0.88, COVID deaths 0.85/0.86/0.87; others 0.98-1.03.
+
 ## 3.0.3 · API 3 · 2026-11-29
 
 ### Quick
