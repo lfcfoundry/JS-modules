@@ -196,3 +196,12 @@ Write a dated `.md` next to this file, for example `CODEX-REPORT-2026.12.xx.md`,
 - anything that got worse.
 
 List bugs as: input, expected value, actual value, and file and function. Leave unfinished work as a plain list so Claude can resume on Thursday 12.3.
+
+## 10. Late note from the research thread (1:04 PM Detroit)
+
+The research thread's own Codex brief is `/mnt/project-files/codex-2026.11.29/CODEX-2026.11.29-lfcp-design.md`. Its design file, section 1.10, sizes the trade-offs for tasks 2 and 3 above:
+- Skipping pair links on the first Save costs up to 9% of the file on SBA. Keep the first Save's pair search and find the remaining pairs in idle time, when the app repacks the file.
+- A link minimum of 10% of the column and 2 KB costs at most 1.2%. Use it always.
+- Using memory-compression only when it beats delta+zstd by more than 5% costs nothing. Use it.
+
+Section 1.9 covers long text. zstd level 19 at idle repack reaches 0.80 of Parquet. PPMd reaches 0.64 but reads 40 to 60 times slower, so use it for archives only.
