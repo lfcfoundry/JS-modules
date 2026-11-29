@@ -2,12 +2,6 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
-## 3.0.3 · API 3 · 2026-11-29
-- Sorted number columns pack a little faster: sorted FHIR values 3 to 4%, held-out sorted SEC 3 to 8%. The same bytes and format as 3.0.2.
-
-## 3.0.2 · API 3 · 2026-11-28
-- Sorted number columns pack faster in 3 browsers: sorted FHIR values 8 to 9%, held-out sorted SEC and COVID columns 11 to 15%. The same bytes and format as 3.0.1.
-
 ## 3.0.1 · API 3 · 2026-11-28
 - Number columns with many short runs of repeated values pack smaller: held-out covid deaths 10.7% smaller, sorted FHIR values 7.3% smaller.
 - Those two pack about 13 to 27% slower; covid deaths still packs faster than Pcodec. Same format: 3.0.0 opens these files.
