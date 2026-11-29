@@ -314,6 +314,17 @@
   }
   // first-seen groups of a text column from plain values (reader side, and links on decoded text)
   function textGroups(col, n) { var A = analyzeBytes(textBytes(flatText(col, n))); return firstSeen(A.codes, A.k + (A.nulls ? 1 : 0)); }
+  function codeView(p, w, cnt) {
+    if (w === 1) return p;
+    if ((p.byteOffset & (w - 1)) === 0) return w === 2 ? new Uint16Array(p.buffer, p.byteOffset, cnt) : new Uint32Array(p.buffer, p.byteOffset, cnt);
+    return w === 2 ? new Uint16Array(p.buffer.slice(p.byteOffset, p.byteOffset + cnt * 2)) : new Uint32Array(p.buffer.slice(p.byteOffset, p.byteOffset + cnt * 4));
+  }
+  // only the codes of a word-list column (what a link needs from its source): no words, no strings
+  function decCodes(c, n) {
+    var ps = c.ps, k = c.params[0], w = c.params[2], pi = c.params[3] ? 3 : 2, codes = new Uint32Array(n), s;
+    for (s = 0; s < n; s += PAGE) { var cnt = Math.min(n, s + PAGE) - s; codes.set(codeView(ps[pi++], w, cnt).subarray(0, cnt), s); }
+    return { codes: codes, groups: k + (c.params[1] ? 1 : 0) };
+  }
   function decText(c, n, wantCodes) {
     var ps = c.ps, out = new Array(n), s, i, j, pi = 0;
     if (c.enc === E_DICT) {
@@ -322,7 +333,7 @@
       var codes = wantCodes ? new Uint32Array(n) : null;
       for (s = 0; s < n; s += PAGE) {
         var p = ps[pi++], e = Math.min(n, s + PAGE), cnt = e - s;
-        var arr = w === 1 ? p : w === 2 ? new Uint16Array(p.buffer.slice(p.byteOffset, p.byteOffset + cnt * 2)) : new Uint32Array(p.buffer.slice(p.byteOffset, p.byteOffset + cnt * 4));
+        var arr = codeView(p, w, cnt);
         for (i = 0; i < cnt; i++) out[s + i] = words[arr[i]];
         if (codes) codes.set(arr.subarray(0, cnt), s);
       }
@@ -701,7 +712,8 @@
           var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size);
           if (r) { r.src = A; best = r; }
         }
-        if (best) setLinked(b, best);
+        // a link must pay for the reads it costs: at least 2% of the column and 64 bytes smaller
+        if (best && enc[b].size - best.sz >= Math.max(64, enc[b].size * 0.02)) setLinked(b, best);
       }
       if (T) T.single = now() - T.t0;
       // two-column links for what is still unlinked: rank sources by rule-breaking rows on the sample, try pairs of the best 6
@@ -731,7 +743,8 @@
             if (T) { T.pairTries = (T.pairTries || 0) + 1; if (r) T.pairWins = (T.pairWins || 0) + 1; }
             if (r) { r.src = a1; r.src2 = a2; best = r; }
           }
-          if (best) setLinked(b, best);
+          // a pair link reads two sources: it must save at least 10% of the column and a byte per 16 rows
+          if (best && enc[b].size - best.sz >= Math.max(n / 16, enc[b].size * 0.1)) setLinked(b, best);
         }
       }
     }
@@ -813,7 +826,7 @@
   }
   function groupsOfCol(h, ci, memo) {
     var c = h.cols[ci], n = h.rows, i;
-    if (!c.link && c.e.enc === E_DICT) { var v = memo[ci] || decEnc(h, c.e, n, true); memo[ci] = v; return firstSeen(v.codes, v.groups); }
+    if (!c.link && c.e.enc === E_DICT) { var v = memo[ci] && memo[ci].codes ? memo[ci] : decCodes(load(h, c.e), n); return firstSeen(v.codes, v.groups); }
     if (c.link) {
       // a linked column's groups come from its source's groups through the lookup table: work on small integers,
       // and look values up only for the table (kA entries) and the exceptions
@@ -872,5 +885,6 @@
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  return { version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody };
+  return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
 });

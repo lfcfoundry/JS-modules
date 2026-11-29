@@ -1,0 +1,157 @@
+/*!
+ * lfcp2-stream.js: LFCP format 2 stream mode (work in progress). A writer that sends out each 65,536-row page group
+ * as soon as it is full, and a reader that uses page groups as they arrive. Text columns carry, in each page, only the
+ * words first seen there (sorted and front-coded inside the page); the end of the file adds a rank map per text
+ * column so codes still sort as integers. Needs lfcp2-core.js first.
+ * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
+ * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
+ */
+(function (root, factory) {
+  var core = root.Lfcp2Core || (typeof require === 'function' ? require('./lfcp2-core.js') : null);
+  var api = factory(core);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.Lfcp2Stream = api;
+})(typeof self !== 'undefined' ? self : this, function (C) {
+  'use strict';
+  var I = C._i, Buf = I.Buf, Rd = I.Rd, te = I.te, td = I.td, PAGE = I.PAGE;
+  var GROUP_MAGIC = 0x50474c32; // page group mark
+  function Z() { return I.Z(); }
+  function putPiece(o, bytes) { var p = I.zpiece(bytes); o.vu(p.b.length); o.vu(p.raw); o.bytes(p.b); }
+  function getPiece(r) { var len = r.vu(), raw = r.vu(), b = r.b.subarray(r.p, r.p + len); r.p += len; return raw ? Z().decompress(b, raw) : b; }
+  function isNull(v) { return v === null || v === undefined || (typeof v === 'number' && v !== v); }
+
+  // writer({ columns: [{ name, kind: 'num' | 'text' }], app }) -> { push(cols) -> Uint8Array[], finish() -> Uint8Array }
+  // push takes up to any number of rows; whole pages go out as they fill, the rest waits for the next push or finish.
+  function writer(spec) {
+    var cols = spec.columns, nc = cols.length, rows = 0, groups = [], off = 0, pend = cols.map(function () { return []; });
+    var dict = cols.map(function (c) { return c.kind === 'text' ? { map: new Map(), words: [] } : null; });
+    var started = false;
+    function startBytes() {
+      var h = new Buf(512), i; h.vu(1); h.vu(0); h.vu(nc);
+      for (i = 0; i < nc; i++) { var nb = te.encode(cols[i].name); h.vu(nb.length); h.bytes(nb); h.vu(cols[i].kind === 'text' ? 6 : 3); /* param, flags (nullable), sorted, nulls, distinct, longest, link sources */ h.vu(0); h.vu(1); h.vu(0); h.vu(0); h.vu(0); h.vu(0); h.vu(0); h.vu(0); h.vu(cols[i].kind === 'text' ? 8 : 7); if (cols[i].kind !== 'text') { h.bytes(new Uint8Array(16)); } h.vu(0); h.vu(0); }
+      var app = spec.app ? te.encode(JSON.stringify(spec.app)) : new Uint8Array(0); h.vu(app.length); h.bytes(app);
+      var hb = h.out(), hh = new Uint8Array(16), dv = new DataView(hh.buffer);
+      dv.setUint32(0, I.HEAD_MAGIC, true); dv.setUint16(4, I.MAJOR, true); dv.setUint16(6, 1, true); dv.setUint32(8, hb.length, true); dv.setUint32(12, Z().crc32(hb) >>> 0, true);
+      var out = new Uint8Array(16 + hb.length); out.set(hh); out.set(hb, 16); return out;
+    }
+    function group(n, slices) {
+      var g = new Buf(1 << 16), i, j;
+      g.vu(n);
+      for (i = 0; i < nc; i++) {
+        var v = slices[i], cb = new Buf(1024);
+        if (cols[i].kind === 'text') {
+          var D = dict[i], before = D.words.length, fresh = [], ci = new Int32Array(n), codes = new Uint32Array(n), x, id;
+          for (j = 0; j < n; j++) { x = v[j]; if (isNull(x)) { ci[j] = 0; continue; } if (typeof x !== 'string') x = String(x); id = D.map.get(x); if (id === undefined) { id = -1 - fresh.length; D.map.set(x, id); fresh.push(x); } ci[j] = id; }
+          // new words sorted inside the page and front-coded; ids continue from the words seen before
+          var ord = fresh.slice().sort(), rank = new Map(), k = ord.length;
+          for (j = 0; j < k; j++) { rank.set(ord[j], before + j + 1); D.map.set(ord[j], before + j + 1); D.words.push(ord[j]); }
+          for (j = 0; j < n; j++) codes[j] = ci[j] < 0 ? rank.get(fresh[-1 - ci[j]]) : ci[j];
+          var pre = new Float64Array(k), sl = new Float64Array(k), parts = [], prev = new Uint8Array(0), tot = 0;
+          for (j = 0; j < k; j++) { var w = te.encode(ord[j]), q = 0, m = Math.min(prev.length, w.length); while (q < m && prev[q] === w[q]) q++; pre[j] = q; sl[j] = w.length - q; parts.push(w.subarray(q)); tot += w.length - q; prev = w; }
+          var sb = new Uint8Array(tot), p = 0; for (j = 0; j < k; j++) { sb.set(parts[j], p); p += parts[j].length; }
+          cb.vu(before); cb.vu(k); putPiece(cb, I.varints(pre, k)); putPiece(cb, I.varints(sl, k)); putPiece(cb, sb);
+          var K = D.words.length + 1, wdt = I.codeWidth(K); cb.vu(wdt); putPiece(cb, I.codeBytes(codes, 0, n, wdt));
+        } else {
+          var f = v instanceof Float64Array ? v : Float64Array.from(v, function (y) { return isNull(y) ? NaN : +y; });
+          putPiece(cb, I.M().pack(f, { mode: 'balanced' }));
+        }
+        var cbo = cb.out(); g.vu(cbo.length); g.bytes(cbo);
+      }
+      var body = g.out(), hd = new Uint8Array(12), dv = new DataView(hd.buffer);
+      dv.setUint32(0, GROUP_MAGIC, true); dv.setUint32(4, body.length, true); dv.setUint32(8, Z().crc32(body) >>> 0, true);
+      var out = new Uint8Array(12 + body.length); out.set(hd); out.set(body, 12);
+      groups.push([off, n]); off += out.length; rows += n; return out;
+    }
+    function drain(force) {
+      var out = [], have = pend[0].reduce(function (a, b) { return a + b.length; }, 0);
+      while (have >= PAGE || (force && have > 0)) {
+        var take = Math.min(PAGE, have), slices = [], i;
+        for (i = 0; i < nc; i++) {
+          var parts = pend[i], s = [], need = take;
+          while (need > 0) { var p = parts[0]; if (p.length <= need) { s.push(p); parts.shift(); need -= p.length; } else { s.push(p.slice(0, need)); parts[0] = p.slice(need); need = 0; } }
+          var isF = cols[i].kind !== 'text', joined = isF ? new Float64Array(take) : new Array(take), o = 0;
+          for (var a = 0; a < s.length; a++) { for (var b = 0; b < s[a].length; b++) joined[o++] = isF ? (isNull(s[a][b]) ? NaN : +s[a][b]) : s[a][b]; }
+          slices.push(joined);
+        }
+        out.push(group(take, slices)); have -= take;
+      }
+      return out;
+    }
+    return {
+      push: function (chunk) {
+        var out = []; if (!started) { started = true; var sb = startBytes(); off = sb.length; out.push(sb); }
+        for (var i = 0; i < nc; i++) pend[i].push(chunk[cols[i].name]);
+        return out.concat(drain(false));
+      },
+      finish: function () {
+        var out = []; if (!started) { started = true; var sb = startBytes(); off = sb.length; out.push(sb); }
+        out = out.concat(drain(true));
+        // end index: rows, page groups (offset, rows), and a rank map per text column (code -> sort rank)
+        var x = new Buf(1024), i, j; x.vu(rows); x.vu(groups.length);
+        for (i = 0; i < groups.length; i++) { x.vu(groups[i][0]); x.vu(groups[i][1]); }
+        for (i = 0; i < nc; i++) {
+          if (cols[i].kind !== 'text') { x.vu(0); continue; }
+          var W = dict[i].words, k = W.length, idx = new Array(k); for (j = 0; j < k; j++) idx[j] = j;
+          idx.sort(function (a, b) { return W[a] < W[b] ? -1 : W[a] > W[b] ? 1 : 0; });
+          var rank = new Uint32Array(k); for (j = 0; j < k; j++) rank[idx[j]] = j;
+          x.vu(k); putPiece(x, new Uint8Array(rank.buffer));
+        }
+        var ib = x.out(), tail = new Uint8Array(24), dv = new DataView(tail.buffer);
+        dv.setUint32(0, ib.length, true); dv.setUint32(4, 0, true); dv.setUint32(8, Z().crc32(ib) >>> 0, true); dv.setUint32(12, 1, true);
+        dv.setUint16(16, I.MAJOR, true); dv.setUint16(18, 1, true); dv.setUint32(20, I.MAGIC, true);
+        var end = new Uint8Array(ib.length + 24); end.set(ib); end.set(tail, ib.length); out.push(end);
+        return out;
+      }
+    };
+  }
+
+  // reader(): feed(bytes) as they arrive; onGroup(cols, rowStart, rowCount) is called for each complete page group.
+  // Works without the end of the file. words(i) gives a text column's words seen so far (code c -> words[c - 1]).
+  function reader(onGroup) {
+    var buf = new Uint8Array(0), pos = 0, head = null, dict = null, rowsSeen = 0;
+    function feed(chunk) {
+      var nb = new Uint8Array(buf.length - pos + chunk.length); nb.set(buf.subarray(pos)); nb.set(chunk, buf.length - pos); buf = nb; pos = 0;
+      if (!head) { if (buf.length < 16) return; var dv0 = new DataView(buf.buffer, buf.byteOffset, buf.length), hl = dv0.getUint32(8, true); if (buf.length < 16 + hl) return; head = C.head(buf); pos = head.headBytes; dict = head.cols.map(function () { return ['']; }); }
+      for (;;) {
+        if (buf.length - pos < 12) return;
+        var dv = new DataView(buf.buffer, buf.byteOffset + pos, 12);
+        if (dv.getUint32(0, true) !== GROUP_MAGIC) return;   // end index reached (or damaged)
+        var len = dv.getUint32(4, true); if (buf.length - pos < 12 + len) return;
+        var body = buf.subarray(pos + 12, pos + 12 + len); if ((Z().crc32(body) >>> 0) !== dv.getUint32(8, true)) throw new Error('LFCP: page group check failed');
+        pos += 12 + len; var start = rowsSeen; onGroup(decodeGroup(body), start);
+      }
+    }
+    function decodeGroup(body) {
+      var r = new Rd(body), n = r.vu(), out = {}, i, j;
+      rowsSeen += n;
+      for (i = 0; i < head.cols.length; i++) {
+        var cl = r.vu(), end = r.p + cl, c = head.cols[i], cr = new Rd(body.subarray(r.p, end));
+        if (c.type === 6) {
+          var D = dict[i], before = cr.vu(), k = cr.vu();
+          if (before !== D.length - 1) throw new Error('LFCP: joined mid-stream (column ' + c.name + ' had ' + before + ' words before this page; this reader saw ' + (D.length - 1) + ')');
+          var pb = getPiece(cr), lb = getPiece(cr), bb = getPiece(cr), fresh = I.unFront(pb, lb, bb, k, new Array(k));
+          for (j = 0; j < k; j++) D.push(fresh[j]);
+          var w = cr.vu(), cp = getPiece(cr), codes = I.codeView(cp, w, n), col = new Array(n);
+          for (j = 0; j < n; j++) col[j] = codes[j] === 0 ? null : D[codes[j]];
+          col.codes = codes; out[c.name] = col;
+        } else out[c.name] = I.M().unpack(getPiece(cr));
+        r.p = end;
+      }
+      return out;
+    }
+    return { feed: feed, head: function () { return head; }, words: function (i) { return dict ? dict[i] : null; } };
+  }
+  // whole stream file -> { name: column }
+  function readAll(file) {
+    var parts = {}, n = 0, h;
+    var rd = reader(function (g) { for (var k in g) (parts[k] = parts[k] || []).push(g[k]); });
+    rd.feed(file); h = rd.head();
+    var out = {};
+    h.cols.forEach(function (c) {
+      var ps = parts[c.name] || [], tot = ps.reduce(function (a, p) { return a + p.length; }, 0), o = 0, a = c.type === 6 ? new Array(tot) : new Float64Array(tot);
+      ps.forEach(function (p) { for (var j = 0; j < p.length; j++) a[o++] = p[j]; }); out[c.name] = a;
+    });
+    return out;
+  }
+  return { version: '0.1.0', writer: writer, reader: reader, readAll: readAll };
+});
