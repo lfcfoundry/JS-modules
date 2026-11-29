@@ -1,0 +1,122 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : Elias-Fano packed-read diagnostic: where packed read time goes
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and 
+    associated project identities are reserved. If you fork, significantly modify, 
+    or commercially redistribute this software, you must change the external public 
+    product name and branding.
+    ===================================================================================
+    -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><link rel="icon" href="data:,">
+<title>Elias-Fano packed-read diagnostic</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b2433;--muted:#566277;--soft:#f1f4f9;--line:#dde3ee;--hero:#0f2a47;--hero-fg:#f3f7fc;--hero-muted:#a9bdd6;--accent:#1f7ae0;--us:#1f6fb5;--us-pale:#b9d3ea;--dot:#0b2e52;--rival:#7b8494;--bad:#c62828;--good:#1b7f4b;--font:'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1522;--fg:#e4ebf5;--muted:#9db0c8;--soft:#13233a;--line:#25364f;--hero:#08111d;--accent:#4c9bf5;--us:#4c9bf5;--us-pale:#23466e;--dot:#d7e8fb;--rival:#8f9bb0;--bad:#ff7b72;--good:#56d08e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--font)}
+header{background:var(--hero);color:var(--hero-fg);padding:22px 16px 20px}
+.in{max-width:1080px;margin:0 auto}
+header .tag{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--hero-muted)}
+h1{font-size:clamp(24px,5vw,34px);font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:6px 0 6px}
+header p{margin:0;color:var(--hero-muted);max-width:46rem}
+main{padding:16px 16px 40px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}.bar button{flex:1 1 130px;max-width:220px}
+button{font:inherit;font-weight:600;min-height:48px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--fg);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 14px;background:var(--bg)}
+.prog{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:10px 0 8px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .25s}
+#st{font-weight:600}
+#sub{color:var(--muted);font-size:14px;min-height:1.5em}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}
+.score div{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.score b{display:block;font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+.score span{color:var(--muted);font-size:13px}
+h2{font-size:20px;margin:0 0 2px;line-height:1.2}
+.note{color:var(--muted);font-size:13px;margin:0 0 10px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}.panels>div{max-width:520px}
+.panels h3{font-size:15px;margin:0 0 2px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--font)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:8px 0 0;max-height:60vh;overflow:auto}
+.stamp{font:12px var(--mono);opacity:.75;margin:6px 0 0}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
+.key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+</style></head><body>
+<header><div class="in"><div class="tag">LFC Foundry diagnostic</div><h1>Elias-Fano packed reads: where the time goes</h1>
+<p>Times reading packed lists several ways on real mid-length lists, against interpolative decoding, to find why SEC filers packed reads lose on your laptop and phone. About 1 minute. Measure only; nothing is sent anywhere.</p><p class="stamp">Diagnostic version 2026.11.28.2244</p></div></header>
+<main><div class="in">
+<div class="bar"><button id="go" class="primary">Run<small>about 1 minute</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
+<div class="card"><div id="st">Ready. Close other tabs, keep the screen on, then tap Run.</div><div class="prog"><i id="pb"></i></div></div>
+<details id="rawd" open><summary>Results as text</summary><pre id="out"></pre></details>
+<details><summary>What is measured</summary><p class="note">Each line is one set and the lists whose packed form chose one body (interp = interpolative body, rans = rANS body). Every number is time divided by the rival: interpolative decoding (rivals.wasm) into the same arrays, as the main tester races it (under 1.00 = faster than the rival). pk = readPacked(bytes, out) as the main tester races it; js = the same with the plain JavaScript decoder; fixed = readPacked of a 2-value packed list once per list, the cost of the call itself; copy = the rival plus copying its bytes in from JavaScript first, the same copy readPacked makes.</p></details>
+</div></main>
+<script src="../modules/elias-fano/elias-fano.js"></script>
+<script>
+var report=[],out=document.getElementById('out'),st=document.getElementById('st'),pb=document.getElementById('pb'),STAMP='2026.11.28.2244';
+function $(id){return document.getElementById(id);}
+function med(a){a=a.slice().sort(function(x,y){return x-y;});return a[a.length>>1];}
+function tick(){return new Promise(function(r){setTimeout(r,20);});}
+async function loadSet(name){var r=await fetch('ef-rivals/'+name+'.bin.gz');if(!r.ok)throw new Error('could not load '+name+' ('+r.status+')');
+ var buf=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),dv=new DataView(buf),nl=dv.getUint32(0,true),o=4,L=[];
+ for(var i=0;i<nl;i++){var len=dv.getUint32(o+4,true);o+=8;L.push(new Uint32Array(buf.slice(o,o+len*4)));o+=len*4;}return L;}
+var X=null,MEM=null,bump=0;
+function alloc(bytes){var o=(bump+15)&~15;bump=o+bytes+64;var need=bump-MEM.buffer.byteLength;if(need>0)MEM.grow(Math.ceil(need/65536)+1);return o;}
+function body(b){var p=1;while(b[p]&128)p++;return (b[p+1]&1)?'interp':'rans';}
+function jobs(L){var EF=window.EliasFano,n=L.length,cap=0;L.forEach(function(a){if(a.length>cap)cap=a.length;});
+ var tmpA=alloc(cap*4),tmpD=alloc(cap*8+64),tmpO=alloc(cap*4+64),cp=alloc(cap*8+64),H=[],PK=[],TW=[],O=L.map(function(a){return new Uint32Array(a.length);}),two=new Uint32Array(2);
+ L.forEach(function(a){new Uint32Array(MEM.buffer,tmpA,a.length).set(a);var bb=X.bic_enc(tmpA,a.length,tmpD),d=alloc(bb+16);new Uint8Array(MEM.buffer,d,bb).set(new Uint8Array(MEM.buffer,tmpD,bb));
+  H.push({d:d,N:a.length,mx:a[a.length-1],js:new Uint8Array(MEM.buffer,d,bb).slice()});PK.push(EF.buildPacked(a));TW.push(EF.buildPacked([a[0],a[a.length-1]]));});
+ var J={rival:function(){for(var q=0;q<n;q++){var h=H[q];X.bic_dec(h.d,h.N,h.mx,tmpO);O[q].set(new Uint32Array(MEM.buffer,tmpO,h.N));}},
+  copy:function(){for(var q=0;q<n;q++){var h=H[q];new Uint8Array(MEM.buffer,cp,h.js.length).set(h.js);X.bic_dec(cp,h.N,h.mx,tmpO);O[q].set(new Uint32Array(MEM.buffer,tmpO,h.N));}},
+  pk:function(){for(var q=0;q<n;q++)EF.readPacked(PK[q],O[q]);},
+  js:function(){EF.setBackend('js');try{for(var q=0;q<n;q++)EF.readPacked(PK[q],O[q]);}finally{EF.setBackend('auto');}},
+  fixed:function(){for(var q=0;q<n;q++)EF.readPacked(TW[q],two);}};
+ var ok=true;J.rival();for(var q=0;q<n&&ok;q++)for(var i=0;i<L[q].length;i++)if(O[q][i]!==L[q][i]){ok=false;break;}
+ J.pk();for(q=0;q<n&&ok;q++)for(i=0;i<L[q].length;i++)if(O[q][i]!==L[q][i]){ok=false;break;}
+ return{J:J,ok:ok};}
+async function run(){
+ $('go').disabled=true;$('copy').disabled=true;report=[];var T0=performance.now();
+ report.push('ELIAS-FANO packed-read diagnostic '+STAMP+' | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | isolated '+(self.crossOriginIsolated?'yes':'no'));
+ report.push('each line: set, body (lists, values): rival ms, then time / rival for pk, js, fixed, copy (rival = 1.00)');out.textContent=report.join('\n');
+ try{await window.EliasFano.ready();report[0]+=' | elias-fano '+(window.EliasFano.version||'?');
+  var wb=new Uint8Array(await (await fetch('ef-rivals/rivals.wasm')).arrayBuffer());X=(await WebAssembly.instantiate(wb,{})).instance.exports;MEM=X.memory;bump=X.__heap_base.value+4096;
+  var SETS=['secsub','fhir100','retail'],done=0,total=SETS.length*2;
+  for(var si=0;si<SETS.length;si++){var L=(await loadSet(SETS[si])).filter(function(a){return a.length>=64&&a.length<1024;}).slice(0,400),EF=window.EliasFano;
+   for(var bi=0;bi<2;bi++){var want=bi===0?'interp':'rans',Lb=L.filter(function(a){return body(EF.buildPacked(a))===want;}),vals=0;Lb.forEach(function(a){vals+=a.length;});
+    st.textContent='Timing '+SETS[si]+' '+want+' lists ('+(done+1)+' of '+total+')';pb.style.width=(done/total*100)+'%';await tick();
+    if(Lb.length<4){report.push(SETS[si]+' '+want+': only '+Lb.length+' lists, skipped');done++;continue;}
+    var P=jobs(Lb),keys=['rival','pk','js','fixed','copy'],R={};keys.forEach(function(k){R[k]=[];});
+    if(!P.ok){report.push(SETS[si]+' '+want+': ANSWERS DIFFER');done++;continue;}
+    keys.forEach(function(k){for(var w=0;w<5;w++)P.J[k]();});
+    var t0=performance.now(),k0=0;do{P.J.rival();k0++;}while(performance.now()-t0<20);var REP=Math.max(1,Math.ceil(25/((performance.now()-t0)/k0)));
+    for(var r=0;r<9;r++){for(var x=0;x<keys.length;x++){var k=keys[(x+r)%keys.length];var a=performance.now();for(var z=0;z<REP;z++)P.J[k]();R[k].push((performance.now()-a)/REP);}if(r%3===2)await tick();}
+    var pm=med(R.rival);report.push(SETS[si]+' '+want+' ('+Lb.length+' lists, '+vals+' values) | rival '+pm.toFixed(4)+' ms | '+keys.filter(function(k){return k!=='rival';}).map(function(k){return k+' '+(med(R[k])/pm).toFixed(2);}).join(' | '));out.textContent=report.join('\n');done++;}}
+  report.push('took '+Math.round((performance.now()-T0)/1000)+' s');st.textContent='Done. Tap Copy results.';
+ }catch(e){report.push('ERROR '+(e&&e.message||e));st.textContent='Something went wrong (see Results as text).';}
+ out.textContent=report.join('\n');pb.style.width='100%';$('copy').disabled=false;$('go').disabled=false;window.__res={done:true,text:report.join('\n')};}
+$('go').onclick=run;
+$('copy').onclick=function(){var t=document.createElement('textarea');t.value=report.join('\n');document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(report.join('\n'));document.body.removeChild(t);this.firstChild.nodeValue='Copied';};
+if(/[?&]auto=1/.test(location.search))run();
+</script></body></html>
