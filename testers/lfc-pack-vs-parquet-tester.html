@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>lfc-pack vs Parquet tester</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b2433;--muted:#566277;--soft:#f1f4f9;--line:#dde3ee;--hero:#0f2a47;--hero-fg:#f3f7fc;--hero-muted:#a9bdd6;--accent:#1f7ae0;--us:#1f6fb5;--us-pale:#b9d3ea;--dot:#0b2e52;--rival:#7b8494;--bad:#c62828;--good:#1b7f4b;--font:'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1522;--fg:#e4ebf5;--muted:#9db0c8;--soft:#13233a;--line:#25364f;--hero:#08111d;--accent:#4c9bf5;--us:#4c9bf5;--us-pale:#23466e;--dot:#d7e8fb;--rival:#8f9bb0;--bad:#ff7b72;--good:#56d08e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--font)}
+header{background:var(--hero);color:var(--hero-fg);padding:22px 16px 20px}
+.in{max-width:1080px;margin:0 auto}
+header .tag{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--hero-muted)}
+h1{font-size:clamp(24px,5vw,34px);font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:6px 0 6px}
+header p{margin:0;color:var(--hero-muted);max-width:46rem}
+main{padding:16px 16px 40px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}.bar button{flex:1 1 130px;max-width:220px}
+button{font:inherit;font-weight:600;min-height:48px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--fg);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 14px;background:var(--bg)}
+.prog{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:10px 0 8px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .25s}
+#st{font-weight:600}
+#sub{color:var(--muted);font-size:14px;min-height:1.5em}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}
+.score div{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.score b{display:block;font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+.score span{color:var(--muted);font-size:13px}
+h2{font-size:20px;margin:0 0 2px;line-height:1.2}
+.note{color:var(--muted);font-size:13px;margin:0 0 10px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}.panels>div{max-width:460px}
+.panels h3{font-size:15px;margin:0 0 2px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--font)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:8px 0 0;max-height:60vh;overflow:auto}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
+.key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+</style></head><body>
+<header><div class="in"><div class="tag">LFC Foundry tester</div><h1>lfc-pack against Parquet</h1>
+<p>Races lfc-pack against two Parquet libraries on three public data sets it was never tuned on: file size, save time and read time, on this device. Measure only; nothing is sent anywhere.</p></div></header>
+<main><div class="in">
+<div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 3 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
+<div class="card"><div id="plan" style="font-weight:600">Reading this device...</div><div id="prev" style="display:none;color:var(--bad);font-weight:600"></div><div class="note" style="margin:0">The line above only says what this device reports. The page downloads about 5 MB of data and the two Parquet libraries.</div></div>
+<div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
+<div class="score"><div><b id="s1">-</b><span>races lfc-pack won</span></div><div><b id="s2">-</b><span>lfc-pack file size, share of Parquet's (typical)</span></div><div><b id="s3">-</b><span>its closest race</span></div><div><b id="s4">-</b><span>its best race</span></div></div>
+<div class="card"><h2 id="head">Share of the best Parquet library, by race</h2><p class="note">Shorter is better. The grey line is the better of the two Parquet libraries in each race (for size, the smaller Parquet file).</p>
+<div class="key"><span><i style="background:var(--us)"></i>lfc-pack</span><span><i style="background:var(--rival);width:4px;height:14px"></i>best Parquet library = 1</span></div>
+<div class="panels" id="panels"></div></div>
+<details><summary>What is measured</summary><p class="note">Three public data sets the lfc-pack code was never tuned on: SEC financial statement numbers (200,000 rows, 10 columns), UCI online retail orders (100,000 rows, 8 columns) and SBA loan records (25,000 rows, 116 columns). Each arrives as a Parquet file written by pyarrow 26.0.1 at zstd level 3, and is read once with hyparquet into plain JavaScript columns before the races start (not timed). <b>File size</b>: lfc-pack's file, saved here from those columns, against the pyarrow file and the file parquet-wasm writes (zstd); the smaller Parquet file is the line. <b>Save</b>: from the same JavaScript columns to file bytes: lfc-pack packColumnsParallel against parquet-wasm (Arrow tableFromArrays, the Arrow stream, then writeParquet with zstd). <b>Read as columns</b>: file bytes to one array per column: lfc-pack unpackColumnsParallel against hyparquet parquetRead (column chunks) and parquet-wasm readParquet plus Arrow toArray. <b>Read as rows</b>: file bytes to plain row objects: lfc-pack unpackRows against hyparquet parquetReadObjects (parquet-wasm has no plain-row read, so it is not in this race). Every reader reads the file its own library makes (lfc-pack its own file, the Parquet readers the pyarrow file). Libraries take turns; each race is the median of its rounds. lfc-pack is loaded from this site; hyparquet 1.33.2, hyparquet-compressors 1.1.3, parquet-wasm 0.9.0 and apache-arrow 21.2.0 from jsDelivr. DuckDB-WASM is not in this tester. Times include each library's own helper threads where it has them (lfc-pack's save and column read use helper workers; the Parquet libraries here run on one thread).</p></details>
+<details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
+</div></main>
+<script src="../modules/lfc-pack/lfc-pack.js"></script>
+<script src="../modules/core-plan/core-plan.js"></script>
+<script type="module">
+/* The Parquet libraries load when a run starts, so a failed download shows as an error instead of a page that never starts.
+   ?cdn=/path (same-site paths only) points them at a local mirror for the browser check in tests/. */
+var CDN=(function(){var m=/[?&]cdn=(\/(?!\/)[^&]*)/.exec(location.search);return m?decodeURIComponent(m[1]).replace(/\/$/,''):'https://cdn.jsdelivr.net';})();
+var parquetRead,parquetReadObjects,compressors,readParquet,writeParquet,PwTable,WriterPropertiesBuilder,Compression,tableFromIPC,tableToIPC,tableFromArrays;
+async function loadLibs(){if(parquetRead)return;
+ var m=await Promise.all([import(CDN+'/npm/hyparquet@1.33.2/+esm'),import(CDN+'/npm/hyparquet-compressors@1.1.3/+esm'),import(CDN+'/npm/parquet-wasm@0.9.0/esm/parquet_wasm.js'),import(CDN+'/npm/apache-arrow@21.2.0/+esm')]);
+ await m[2].default({module_or_path:CDN+'/npm/parquet-wasm@0.9.0/esm/parquet_wasm_bg.wasm'});
+ compressors=m[1].compressors;readParquet=m[2].readParquet;writeParquet=m[2].writeParquet;PwTable=m[2].Table;WriterPropertiesBuilder=m[2].WriterPropertiesBuilder;Compression=m[2].Compression;
+ tableFromIPC=m[3].tableFromIPC;tableToIPC=m[3].tableToIPC;tableFromArrays=m[3].tableFromArrays;parquetReadObjects=m[0].parquetReadObjects;parquetRead=m[0].parquetRead;}
+var report=[],out=document.getElementById('out'),st=document.getElementById('st'),sub=document.getElementById('sub'),pb=document.getElementById('pb');
+function $(id){return document.getElementById(id);}
+function show(){out.textContent=report.join('\n');}
+var PLAN=window.LfcCorePlan?LfcCorePlan.plan():null,PREV=PLAN?LfcCorePlan.lastRun.previous():'';$('plan').textContent=PLAN?PLAN.label:'This device reports '+(navigator.hardwareConcurrency||'?')+' threads.';if(PREV){$('prev').textContent=PREV;$('prev').style.display='block';}
+var SETS=[{id:'sec',name:'SEC numbers',rows:'200,000 rows'},{id:'ecom',name:'Online retail',rows:'100,000 rows'},{id:'sba',name:'SBA awards',rows:'25,000 rows, 116 columns'}];
+var RACES=['File size','Save','Read as columns','Read as rows'];
+var stopped=false,RES=[];   /* RES: one { set, ri, ratio, us, rival, rivalName } per finished race */
+function med(a){a=a.slice().sort(function(x,y){return x-y;});return a[a.length>>1];}
+function tick(){return new Promise(function(r){setTimeout(r,20);});}
+function clock(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60);}
+/* plain JavaScript columns from hyparquet's rows: big integers as numbers, dates as time-stamp columns (or text when the column has empty cells) */
+function toCols(rows){var keys=Object.keys(rows[0]),C={},k,i,col,v,f,nul;
+ for(var q=0;q<keys.length;q++){k=keys[q];col=new Array(rows.length);for(i=0;i<rows.length;i++){v=rows[i][k];col[i]=typeof v==='bigint'?Number(v):v===undefined?null:v;}
+  if(col.some(function(x){return x instanceof Date;})){f=new Float64Array(col.length);nul=false;for(i=0;i<col.length;i++){if(col[i]===null){nul=true;f[i]=NaN;}else f[i]=+col[i];}col=nul?col.map(function(x){return x===null?null:x.toISOString();}):{kind:'ts',unit:'ms',values:f};}
+  C[k]=col;}
+ return C;}
+function arrowIn(C){var A={},k;for(k in C)A[k]=C[k]&&C[k].kind==='ts'?C[k].values:C[k];return A;}
+function pwProps(){return new WriterPropertiesBuilder().setCompression(Compression.ZSTD).build();}
+function draw(){
+ var host=$('panels'),html='',all=RES.map(function(r){return r.ratio;}),top=Math.max(1.12,all.length?Math.max.apply(null,all)*1.06:0);
+ SETS.forEach(function(S){var rs=RES.filter(function(r){return r.set===S.id;});if(!rs.length)return;
+  var W=360,L=118,R=46,rh=34,H=4*rh+34,pw=W-L-R,X=function(v){return L+v/top*pw;},s='<div><h3>'+S.name+' <span style="font-weight:400;color:var(--muted)">('+S.rows+')</span></h3><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Share of the best Parquet library, '+S.name+'">';
+  [0,0.25,0.5,0.75].forEach(function(g){s+='<line x1="'+X(g)+'" y1="4" x2="'+X(g)+'" y2="'+(4*rh+4)+'" stroke="var(--line)"/><text x="'+X(g)+'" y="'+(4*rh+20)+'" font-size="10" fill="var(--muted)" text-anchor="middle">'+g+'</text>';});
+  for(var ri=0;ri<4;ri++){var r=rs.filter(function(x){return x.ri===ri;})[0],y=8+ri*rh;
+   s+='<text x="'+(L-8)+'" y="'+(y+15)+'" font-size="11.5" fill="var(--fg)" text-anchor="end">'+RACES[ri]+'</text>';
+   if(!r){s+='<text x="'+(L+4)+'" y="'+(y+15)+'" font-size="10.5" fill="var(--muted)">not in this run</text>';continue;}
+   s+='<rect x="'+L+'" y="'+y+'" width="'+(X(r.ratio)-L)+'" height="20" rx="2" fill="var(--us)"/>';
+   s+='<text x="'+(W-2)+'" y="'+(y+14)+'" font-size="11.5" font-weight="700" text-anchor="end" fill="'+(r.ratio>1.005?'var(--bad)':'var(--fg)')+'">'+r.ratio.toFixed(2)+'</text>';}
+  s+='<line x1="'+X(1)+'" y1="2" x2="'+X(1)+'" y2="'+(4*rh+4)+'" stroke="var(--rival)" stroke-width="3"/><text x="'+X(1)+'" y="'+(4*rh+20)+'" font-size="10" font-weight="700" fill="var(--muted)" text-anchor="middle">Parquet = 1</text></svg></div>';
+  html+=s;});
+ host.innerHTML=html||'<p class="note">The charts appear here as races finish.</p>';
+ if(!RES.length){$('s1').textContent=$('s2').textContent=$('s3').textContent=$('s4').textContent='-';return;}
+ var ahead=RES.filter(function(r){return r.ratio<0.995;}).length,so=all.slice().sort(function(a,b){return a-b;}),sz=RES.filter(function(r){return r.ri===0;}).map(function(r){return r.ratio;});
+ $('s1').textContent=ahead+' of '+RES.length;$('s1').style.color=ahead===RES.length?'var(--good)':'var(--fg)';
+ $('s2').textContent=sz.length?med(sz).toFixed(2):'-';$('s3').textContent=so[so.length-1].toFixed(2);$('s3').style.color=so[so.length-1]>1.005?'var(--bad)':'var(--fg)';$('s4').textContent=so[0].toFixed(2);
+ $('head').textContent=ahead===RES.length?'lfc-pack won all '+RES.length+' races':'lfc-pack won '+ahead+' of '+RES.length+' races';
+}
+/* one timed race: the jobs take turns (order flips every round); each job returns a promise or a value; -> median ms per job */
+async function race(jobs,rounds,warm){var t,k,j,o,ms=jobs.map(function(){return [];});
+ for(k=0;k<warm;k++)for(j=0;j<jobs.length;j++)await jobs[j]();
+ for(k=0;k<rounds&&!stopped;k++){for(o=0;o<jobs.length;o++){j=k&1?jobs.length-1-o:o;t=performance.now();await jobs[j]();ms[j].push(performance.now()-t);}
+  if(k%2===1){sub.textContent='round '+(k+1)+' of '+rounds;await tick();}}
+ return ms.map(function(a){return a.length?med(a):NaN;});}
+async function run(rounds,label,nominal){
+ var btns=['quick','go'].map($),bs=$('stop');btns.forEach(function(b){b.disabled=true;});bs.disabled=false;$('copy').disabled=true;$('copy').firstChild.nodeValue='Copy results';stopped=false;report=[];RES=[];draw();
+ var ver='(version not read)';try{var vm=/Version (\d+\.\d+\.\d+)/.exec(await (await fetch('../modules/lfc-pack/lfc-pack.js')).text());if(vm)ver=vm[1];}catch(e){}
+ report.push($('plan').textContent);
+ report.push('LFC-PACK vs PARQUET ('+label+') | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | lfc-pack '+ver+' | hyparquet 1.33.2, parquet-wasm 0.9.0, apache-arrow 21.2.0');
+ report.push('size lines: bytes; time lines: median ms lfc-pack, then each Parquet library; ratio = lfc-pack over the best Parquet library (under 1.00 = lfc-pack better)');show();
+ var T0=performance.now(),done=0,total=SETS.length*4;
+ try{
+  var J=window.LfcPack;if(!J)throw new Error('lfc-pack did not load');await J.init();
+  st.textContent='Loading the Parquet libraries...';await tick();try{await loadLibs();}catch(e){throw new Error('could not load the Parquet libraries from '+CDN+' ('+(e&&e.message||e)+'). Check the connection, then reload the page');}
+  for(var si=0;si<SETS.length&&!stopped;si++){var S=SETS[si];
+   var eta=function(){var el=(performance.now()-T0)/1000;return done<2?Math.max(0,nominal-el):el/done*(total-done);};
+   if(PLAN)LfcCorePlan.lastRun.step(S.name);st.textContent='Loading '+S.name+' ('+S.rows+')';sub.textContent='About '+clock(eta())+' left';pb.style.width=(done/total*100)+'%';await tick();
+   var pq=new Uint8Array(await (await fetch('lfcp-rivals/'+S.id+'.parquet')).arrayBuffer()),ab=pq.buffer;
+   var C=toCols(await parquetReadObjects({file:ab,compressors}));
+   var lf=await J.packColumnsParallel(C),pwFile=writeParquet(PwTable.fromIPCStream(tableToIPC(tableFromArrays(arrowIn(C)),'stream')),pwProps());
+   var line=[];
+   /* file size */
+   var best=Math.min(pq.length,pwFile.length),r0=lf.length/best;RES.push({set:S.id,ri:0,ratio:r0});done++;draw();
+   line.push('size: lfc-pack '+lf.length+', pyarrow '+pq.length+', parquet-wasm '+pwFile.length+', ratio '+r0.toFixed(3));
+   /* save */
+   st.textContent=S.name+': Save';await tick();
+   var sv=await race([function(){return J.packColumnsParallel(C);},function(){return writeParquet(PwTable.fromIPCStream(tableToIPC(tableFromArrays(arrowIn(C)),'stream')),pwProps());}],rounds,1);
+   if(stopped)break;var r1=sv[0]/sv[1];RES.push({set:S.id,ri:1,ratio:r1});done++;draw();line.push('save: '+sv[0].toFixed(1)+', parquet-wasm '+sv[1].toFixed(1)+', ratio '+r1.toFixed(2));
+   /* read as columns */
+   st.textContent=S.name+': Read as columns';await tick();
+   var rc=await race([function(){return J.unpackColumnsParallel(lf);},function(){var cols={};return parquetRead({file:ab,compressors,onChunk:function(c){(cols[c.columnName]=cols[c.columnName]||[]).push(c.columnData);}});},function(){var t=tableFromIPC(readParquet(pq).intoIPCStream()),o={};t.schema.fields.forEach(function(f){o[f.name]=t.getChild(f.name).toArray();});return o;}],rounds,1);
+   if(stopped)break;var bc=Math.min(rc[1],rc[2]),r2=rc[0]/bc;RES.push({set:S.id,ri:2,ratio:r2});done++;draw();line.push('read columns: '+rc[0].toFixed(1)+', hyparquet '+rc[1].toFixed(1)+', parquet-wasm '+rc[2].toFixed(1)+', ratio '+r2.toFixed(2));
+   /* read as rows */
+   st.textContent=S.name+': Read as rows';await tick();
+   var rr=await race([function(){return J.unpackRows(lf);},function(){return parquetReadObjects({file:ab,compressors});}],rounds,1);
+   if(stopped)break;var r3=rr[0]/rr[1];RES.push({set:S.id,ri:3,ratio:r3});done++;draw();line.push('read rows: '+rr[0].toFixed(1)+', hyparquet '+rr[1].toFixed(1)+', ratio '+r3.toFixed(2));
+   report.push(S.name+' | '+line.join(' | '));show();}
+  var won=RES.filter(function(r){return r.ratio<0.995;}).length;
+  report.push((stopped?'STOPPED EARLY, results so far. ':'')+'SUMMARY: lfc-pack won '+won+' of '+RES.length+' races | took '+Math.round((performance.now()-T0)/1000)+' s');show();
+  pb.style.width=(stopped?done/total*100:100)+'%';if(PLAN)LfcCorePlan.lastRun.done();
+ }catch(e){report.push('ERROR '+(e&&e.message||e)+(e&&e.stack?' | '+e.stack:''));st.textContent='';show();$('rawd').open=true;}
+ window.__testerResult={races:RES.length,won:RES.filter(function(r){return r.ratio<0.995;}).length,error:report.some(function(l){return l.indexOf('ERROR ')===0;}),report:report.join('\n')};   /* for tests/lfc-pack-vs-parquet-tester-browser.js */
+ st.textContent=(st.textContent===''?'Something went wrong (see Results as text). ':stopped?'Stopped. ':'Done in '+clock((performance.now()-T0)/1000)+'. ')+'Tap Copy results.';sub.textContent='';$('copy').disabled=false;btns.forEach(function(b){b.disabled=false;});bs.disabled=true;}
+$('quick').onclick=function(){run(7,'quick run',60);};
+$('go').onclick=function(){run(21,'full run',180);};
+$('stop').onclick=function(){stopped=true;st.textContent='Stopping after this round...';};
+$('copy').onclick=function(){var t=document.createElement('textarea');t.value=report.join('\n');document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(report.join('\n'));document.body.removeChild(t);this.firstChild.nodeValue='Copied';};
+draw();
+if(/[?&]auto=quick/.test(location.search))$('quick').click();   /* lets a test harness start a run without a tap */
+</script></body></html>
