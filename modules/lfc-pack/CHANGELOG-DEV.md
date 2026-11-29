@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.1 · API 0 · 2026-11-29
+
+### Quick
+Rebuilt from modules/memory-compression/src/v3.js 3.0.5: number pages over 8,192 values take their bins from a sample.
+
+### Deep
+Rebuilt from modules/memory-compression/src/v3.js 3.0.5: number pages over 8,192 values take their bins from a sample. Same format (minor 5) and decoder; old and new files read the same. Held-out sizes over Parquet zstd 3 unchanged: SEC 0.918, online retail 0.964, SBA awards 0.954. Speed against 0.27.0 in Chromium 156, Firefox 158 and WebKitGTK 2.52.6: all cells within 5% (Firefox save cells rerun at 4x work: SEC -3.4%, retail +2.0%, A/A within 5%). README: the old 0.50 to 0.68 of Parquet figure is marked as coming from sets lfc-pack was developed on; the front page now gives the held-out figures and links the lfc-pack vs Parquet tester. Tuned on: nothing (rebuild only).
+
 ## 0.27.0 · API 0 · 2026-11-29
 
 ### Quick
