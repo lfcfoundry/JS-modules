@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.2 · API 0 · 2026-11-29
+
+### Quick
+B28_MIN (the smallest number column sent to a helper) 8192 -> 2048.
+
+### Deep
+B28_MIN (the smallest number column sent to a helper) 8192 -> 2048. Wide tables get blocks of a few thousand rows (SBA awards: about 4,200 rows a block), so no column reached 8,192 and every helper sat idle during the save (CPU profile of all threads). Fast gate against 0.27.1: SBA saves -18.7% Chromium 156, -13.5% Firefox 158, -12.3% WebKitGTK 2.52.6; SEC and online retail saves within noise (4x reruns +0.2% Firefox retail, +1.1% WebKitGTK SEC; A/A up to 8.6%). Held-out confirmation on a second SBA slice (rows 200,001 to 225,000, not used to pick the value): -6.6% / -14.1% / -10.8%. 1024 measured the same as 2048. Bytes identical in Chromium. Tuned on: SBA awards rows 1 to 25,000 (the cutoff value).
+
 ## 0.27.1 · API 0 · 2026-11-29
 
 ### Quick
