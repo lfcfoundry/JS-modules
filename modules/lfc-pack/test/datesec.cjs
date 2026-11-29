@@ -1,5 +1,6 @@
 // 0.12.3: date columns whose values are all whole seconds are stored as seconds (date form bit 8, format minor 3): the same text comes back, the file is smaller than the plain millisecond or microsecond numbers, and one value off a whole second keeps the old form. Pass/fail only.
 const JF = require('../lfc-pack.js'), assert = require('assert');
+const hasM = (b) => JF.stats(b).some((x) => (x.keys || []).some((k) => k.type === 'M' || k.inner === 'M'));   // 0.27.0: a number column in memory-compression's format makes the file minor 5
 (async () => {
   await JF.init();
   let seed = 11; const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -12,7 +13,7 @@ const JF = require('../lfc-pack.js'), assert = require('assert');
     for (const lvl of [1, 3]) {
       const b = await JF.packBlock({ id: Float64Array.from(v, (_, i) => i), t: col(v) }, { share: false, level: lvl }), back = JF.unpackRows(b);
       assert.strictEqual(JSON.stringify(back.map((x) => x.t)), JSON.stringify(v), 'bytes column ' + JSON.stringify([sep, fr, n, lvl]));
-      assert.strictEqual(JF.info(b).minor, 3, 'whole seconds are minor 3 ' + JSON.stringify([sep, fr, n]));
+      assert.strictEqual(JF.info(b).minor, hasM(b) ? 5 : 3, 'whole seconds are minor 3 ' + JSON.stringify([sep, fr, n]));
       if (n >= 3000) assert.ok(b.length < n * 5.5, 'seconds take about 4 bytes plus the id: ' + b.length + ' for ' + n);
     }
     if (fr) { const w = mk(n, sep, fr, true), b2 = await JF.packBlock({ id: Float64Array.from(w, (_, i) => i), t: col(w) }, { share: false }); assert.strictEqual(JSON.stringify(JF.unpackRows(b2).map((x) => x.t)), JSON.stringify(w), 'one fractional value ' + JSON.stringify([sep, fr, n])); }

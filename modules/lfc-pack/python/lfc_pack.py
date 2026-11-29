@@ -462,6 +462,168 @@ def _reg_labels(b):
             _LABTAB[name] = lab
 
 
+# ---------------------------------------------------------------- 'M' columns (0.27.0): memory-compression's V3 number format, read only.
+# A port of decodePage/decode/expand in modules/memory-compression/src/v3.js; every step is double arithmetic in the same order, so the values are bit-identical.
+_V3_MARK = 4194304
+_F10 = [float('1e' + str(i)) for i in range(23)]
+_IF10 = [float('1e-' + str(i)) for i in range(23)]
+
+
+class _V3R:
+    __slots__ = ('b', 'p')
+
+    def __init__(self, b): self.b = b; self.p = 0
+
+    def u8(self):
+        if self.p >= len(self.b): raise ValueError('M column cut off')
+        x = self.b[self.p]; self.p += 1; return x
+
+    def vi(self):
+        x = 0; m = 1; k = 0
+        while True:
+            if self.p >= len(self.b) or k > 8: raise ValueError('M column cut off')
+            c = self.b[self.p]; self.p += 1; k += 1; x += (c & 127) * m; m *= 128
+            if not c & 128: return x
+
+    def zi(self):
+        z = self.vi(); return -(z + 1) // 2 if z % 2 else z // 2
+
+    def f64(self):
+        v = struct.unpack_from('<d', self.b, self.p)[0]; self.p += 8; return v
+
+
+def _v3_spread(w, L):
+    T = 1 << L; sym = [0] * T; step = (T >> 1) + (T >> 3) + 3; mask = T - 1; p = 0
+    for s in range(len(w)):
+        for _ in range(w[s]): sym[p] = s; p = (p + step) & mask
+    if p: raise ValueError('M column: bad table')
+    return sym
+
+
+def _v3_decode(u):   # latents: bins + 4-way tANS in batches of 256
+    r = _V3R(u); n = r.vi()
+    if n > (1 << 21): raise ValueError('M column: bad count')
+    if not n: return []
+    K = r.vi(); L = r.u8()
+    if not (1 <= K <= 4096 and 1 <= L <= 12): raise ValueError('M column: bad bins')
+    lo = [0] * K; ob = [0] * K; prev = 0
+    for k in range(K):
+        lo[k] = prev + r.vi(); ob[k] = r.u8()
+        if ob[k] > 53: raise ValueError('M column: bad bins')
+        prev = lo[k] + 1
+    wt = None
+    if K > 1:
+        wt = [r.vi() + 1 for _ in range(K)]
+        if sum(wt) != 1 << L: raise ValueError('M column: bad weights')
+    bits = bytes(u[r.p:]) + bytes(16); pos = 0; mx = (len(u) - r.p) * 8
+    fb = int.from_bytes
+
+    def get(nb):
+        nonlocal pos
+        if not nb: return 0
+        i = pos >> 3; v = (fb(bits[i:i + 8], 'little') >> (pos & 7)) & ((1 << nb) - 1); pos += nb
+        return v
+    if K == 1:
+        b = ob[0]; l0 = lo[0]; return [l0 + get(b) for _ in range(n)]
+    T = 1 << L; sym = _v3_spread(wt, L); nxt = list(wt); ts = [0] * T; tn = [0] * T; tb = [0] * T
+    for x0 in range(T):
+        s = sym[x0]; x = nxt[s]; nxt[s] += 1; nb = L - (x.bit_length() - 1); ts[x0] = s; tn[x0] = nb; tb[x0] = (x << nb) - T
+    xs = [get(L) for _ in range(4)]; out = [0] * n
+    for b0 in range(0, n, 256):
+        b1 = min(n, b0 + 256); bi = [0] * (b1 - b0)
+        for i in range(b0, b1):
+            j = i & 3; x = xs[j]; bi[i - b0] = ts[x]; xs[j] = tb[x] + get(tn[x])
+        for i in range(b0, b1):
+            k = bi[i - b0]; out[i] = lo[k] + get(ob[k])
+    if pos > mx: raise ValueError('M column cut off')
+    return out
+
+
+def _v3_scl(v, e, f, dv): return v * _F10[f] / _F10[e] if dv else v * _F10[f] * _IF10[e]
+
+
+def _v3_expand(mode, base, g, dmin, d1, lat, n):
+    base = float(base); g = float(g); dmin = float(dmin); out = [0.0] * n
+    if mode == 0:
+        for i in range(n): out[i] = base + g * lat[i]
+    elif mode == 1:
+        v = base; out[0] = v
+        for i in range(1, n): v += g * lat[i - 1] + dmin; out[i] = v
+    else:
+        v = base; d = float(d1); out[0] = v
+        if n > 1: v += d; out[1] = v
+        for i in range(2, n): d += g * lat[i - 2] + dmin; v += d; out[i] = v
+    return out
+
+
+def _v3_exc(r):
+    ne = r.vi(); pos = []; raw = []; pp = -1
+    for _ in range(ne): pp += r.vi() + 1; pos.append(pp); raw.append(r.f64())
+    return pos, raw
+
+
+def _v3_page(u, n):
+    r = _V3R(u); kind = r.u8()
+    if kind == 2: return [r.f64() for _ in range(n)]
+    if kind in (5, 7):
+        isAlp = r.u8(); e7 = r.u8() if isAlp else 0; e = e7 & 127; dv = e7 >> 7; f = r.u8() if isAlp else 0
+        pos, raw = _v3_exc(r)
+        if kind == 5:
+            nn = r.vi(); mode = r.u8(); base = r.zi(); g = r.vi(); dmin = r.zi(); d1 = r.zi() if mode == 2 else 0; ll = r.vi()
+            lat = _v3_decode(u[r.p:r.p + ll]); r.p += ll; dl = r.vi(); dist = _v3_decode(u[r.p:r.p + dl])
+            nv = _v3_expand(mode, base, g, dmin, d1, lat, nn); out = [0.0] * n; k = 0
+            for i in range(n):
+                if dist[i]: out[i] = out[i - dist[i]]
+                else: out[i] = nv[k]; k += 1
+        else:
+            mb = _F10[r.u8()]; ql = r.vi(); q = _v3_page(u[r.p:r.p + ql], n); r.p += ql
+            rl = r.vi(); rr = _v3_decode(u[r.p:r.p + rl]); out = [q[i] * mb + rr[i] for i in range(n)]
+        if isAlp: out = [_v3_scl(x, e, f, dv) for x in out]
+        for q2 in range(len(pos)): out[pos[q2]] = raw[q2]
+        return out
+    if kind == 6:
+        R = r.vi(); vl = r.vi()
+        if not 1 <= R <= n: raise ValueError('M column: bad runs')
+        vals = _v3_page(u[r.p:r.p + vl], R); r.p += vl; ll = r.vi(); lens = _v3_decode(u[r.p:r.p + ll]); out = []
+        for k in range(R):
+            out.extend([vals[k]] * (lens[k] + 1))
+            if len(out) > n: raise ValueError('M column: bad runs')
+        if len(out) != n: raise ValueError('M column: bad runs')
+        return out
+    if kind == 3:
+        D = r.vi(); kl = r.vi()
+        if not 1 <= D <= n: raise ValueError('M column: bad dictionary')
+        keys = _v3_page(u[r.p:r.p + kl], D); r.p += kl; il = r.vi(); idx = _v3_decode(u[r.p:r.p + il])
+        return [keys[i] for i in idx]
+    if kind not in (0, 1): raise ValueError('M column: unknown page kind %d' % kind)
+    e7 = r.u8() if kind == 1 else 0; e = e7 & 127; dv = e7 >> 7; f = r.u8() if kind == 1 else 0
+    mode = r.u8(); base = r.zi(); g = r.vi(); dmin = r.zi(); d1 = r.zi() if mode == 2 else 0
+    pos, raw = _v3_exc(r); ln = r.vi(); lat = _v3_decode(u[r.p:r.p + ln]); out = _v3_expand(mode, base, g, dmin, d1, lat, n); r.p += ln
+    mk = r.u8(); mb = _F10[mk] if mk else 0
+    if mb: rl = r.vi(); rr = _v3_decode(u[r.p:r.p + rl]); out = [out[i] * mb + rr[i] for i in range(n)]
+    if kind == 1: out = [_v3_scl(x, e, f, dv) for x in out]
+    for k in range(len(pos)): out[pos[k]] = raw[k]
+    return out
+
+
+def _v3_column(u, n):   # vi(count), vi(mark), then per page vi(bytes * 4 + f) [vi(values) when f is 1] and the page
+    r = _V3R(u)
+    if r.vi() != n or r.vi() != _V3_MARK: raise ValueError('M column: bad header')
+    out = []; i = 0
+    while i < n:
+        x = r.vi(); ln = x // 4; f = x % 4
+        if f == 0: m = min(65536, n - i)
+        elif f == 2: m = min(16384, n - i)
+        elif f == 1:
+            m = r.vi()
+            if not (65536 < m <= (1 << 21) and m <= n - i and (m % 65536 == 0 or m == n - i)): raise ValueError('M column: bad page')
+        else: raise ValueError('M column: bad page')
+        if ln < 1 or r.p + ln > len(u): raise ValueError('M column cut off')
+        out.extend(_v3_page(u[r.p:r.p + ln], m)); r.p += ln; i += m
+    if r.p != len(u): raise ValueError('M column: extra data')
+    return out
+
+
 def _decode_col(c, fr):
     n, t, p = c['n'], c['t'], c['p']
     if t == 'N':   # null plane (format minor 1): frame 0 marks the null rows, the other frames hold the inner column of the non-null values
@@ -496,6 +658,8 @@ def _decode_col(c, fr):
     if t == 'B':
         u = _bitunpack(fr[0], n, p['w'])
         return [(x + p['mn']) / p['scale'] if p['scale'] != 1 else x + p['mn'] for x in u]
+    if t == 'M':
+        return [_num(x) for x in _v3_column(fr[0], n)]
     if t == 'F':
         return [_num(x) for x in _typed(fr[0], 6, n)]
     if t == 'T': return [x == 1 for x in _bitunpack(fr[0], n, 1)]

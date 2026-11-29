@@ -1,6 +1,7 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
 // Date column (column type W, format minor 2): a column of "YYYY-MM-DDTHH:MM:SS.mmm" or "YYYY-MM-DDTHH:MM:SS" text is stored as epoch milliseconds and reads back as the same text; anything else is written as before.
 const JF = require('../lfc-pack.js'), assert = require('assert'), { spawnSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const hasM = (b) => JF.stats(b).some((x) => (x.keys || []).some((k) => k.type === 'M' || k.inner === 'M'));   // 0.27.0: a number column in memory-compression's format makes the file minor 5
 (async () => {
   await JF.init();
   let seed = 11; const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -10,7 +11,7 @@ const JF = require('../lfc-pack.js'), assert = require('assert'), { spawnSync } 
   const roundTrip = (rows, name, expectW) => {
     for (const o of [{ block: 'flat' }, { block: 'flat', blockBytes: 3000 }, { block: 'flat', templates: false }, { block: 'flat', templates: true }]) {
       const p = JF.pack(txt(rows), o); assert.strictEqual(JSON.stringify(JF.unpack(p)), JSON.stringify(rows), name + ' ' + JSON.stringify(o));
-      if (expectW !== undefined && !o.blockBytes) { assert.strictEqual(hasW(p), expectW, name + ' W ' + JSON.stringify(o)); if (expectW) assert.ok([2, 3].includes(JF.info(p).minor), name + ' minor'); }
+      if (expectW !== undefined && !o.blockBytes) { assert.strictEqual(hasW(p), expectW, name + ' W ' + JSON.stringify(o)); if (expectW) assert.ok((hasM(p) ? [5] : [2, 3]).includes(JF.info(p).minor), name + ' minor'); }
     }
   };
   // milliseconds and whole seconds, small and large blocks

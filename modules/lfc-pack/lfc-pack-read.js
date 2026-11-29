@@ -2,7 +2,7 @@
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.26.18 (API 0)
+ * Version 0.27.0 (API 0)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -57,6 +57,555 @@
       catch (e) { if (e && e.wa) throw e; var m = e && e.message; if (typeof m === 'string' && /^(zstd|LfcPack|damaged|not an LFC|block |footer)/.test(m)) throw e; throw new Error('damaged block: ' + m); }
     };
   }
+  // ================================================================ memory-compression's V3 number format (built from modules/memory-compression/src/v3.js; do not edit here)
+  var MCV3 = (function () {
+  function wasmForbidden() { return false; }   // lfc-pack does not read page policies; a failed WebAssembly start falls back to the JavaScript inside
+  function idleSoon() { }   // memory-compression's buffer pool hint; lfc-pack keeps no pool
+  function b64bytes(t) { if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(t); var bin = atob(t), u = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+
+  // ================================================================ the number format of 3.0.0 (V3): a column of doubles in pages of 65,536
+  // Each page: a transform (whole numbers, or ALP decimals with exceptions; or runs, a dictionary, lookback, multiples), then latents through bins plus 4-way tANS.
+  // The JavaScript below and the WebAssembly helpers (wasm/v3/bt3e.c packs, wasm/v3/bt3.c unpacks) write and read exactly the same bytes; the JavaScript runs when WebAssembly is off.
+  // Column bytes (inside the picker's container): vi(count), vi(V3_MARK), then per page vi(bytes * 2 + big), vi(values) when big, the page bytes.
+  // Readers before 3.0.0 refuse V3_MARK cleanly (they read it as a block size over their limit).
+  var V3 = (function () {
+    // ---------------------------------------------------------------- the back end: latents (whole numbers 0 <= v < 2^53) as adaptive bins (lower bound + fixed offset width)
+    // with the bin of each value coded by 4 interleaved tANS states, in batches of 256 (tANS bits of the batch, then its offsets).
+    // Idea credit: Pcodec format (bins + 4-way interleaved tANS + batches of 256), https://github.com/pcodec/pcodec/blob/main/docs/format.md
+    var P32 = 4294967296;
+    function bl(u) { return u < 1 ? 0 : u < P32 ? 32 - Math.clz32(u) : 64 - Math.clz32(Math.floor(u / P32)); }   // bit length of a whole number < 2^53
+
+    // ---------------------------------------------------------------- bytes and bits
+    function Wr() { this.b = new Uint8Array(1024); this.n = 0; }
+    Wr.prototype.need = function (k) { if (this.n + k > this.b.length) { var nb = new Uint8Array(Math.max(this.b.length * 2, this.n + k)); nb.set(this.b.subarray(0, this.n)); this.b = nb; } };
+    Wr.prototype.u8 = function (v) { this.need(1); this.b[this.n++] = v; };
+    Wr.prototype.vi = function (x) { this.need(10); while (x >= 128) { this.b[this.n++] = (x % 128) | 128; x = Math.floor(x / 128); } this.b[this.n++] = x; };
+    Wr.prototype.bytes = function (u) { this.need(u.length); this.b.set(u, this.n); this.n += u.length; };
+    Wr.prototype.out = function () { return this.b.slice(0, this.n); };
+    function Rd(u8) { this.b = u8; this.p = 0; }
+    Rd.prototype.u8 = function () { if (this.p >= this.b.length) throw new Error('cut'); return this.b[this.p++]; };
+    Rd.prototype.vi = function () { var x = 0, m = 1, c, k = 0; do { if (this.p >= this.b.length || k++ > 8) throw new Error('cut'); c = this.b[this.p++]; x += (c & 127) * m; m *= 128; } while (c & 128); return x; };
+    // bit writer, least significant bit first; up to 53 bits per put
+    function BW(cap) { this.w = new Uint32Array(cap + 2); this.pos = 0; }
+    BW.prototype.put = function (v, nb) {
+      if (!nb) return;
+      if (nb > 32) { this.put(v % P32, 32); this.put(Math.floor(v / P32), nb - 32); return; }
+      if (this.pos + 64 > this.w.length * 32) { var nw = new Uint32Array(this.w.length * 2 + 4); nw.set(this.w); this.w = nw; }
+      var lo = v >>> 0, i = this.pos >>> 5, o = this.pos & 31;
+      this.w[i] |= lo << o; if (o + nb > 32) this.w[i + 1] |= lo >>> (32 - o);
+      this.pos += nb;
+    };
+    BW.prototype.bytes = function () { return new Uint8Array(this.w.buffer, 0, Math.ceil(this.pos / 8)).slice(); };
+    function BR(u8) { var k = Math.ceil(u8.length / 4) + 2; this.w = new Uint32Array(k); new Uint8Array(this.w.buffer).set(u8); this.pos = 0; this.max = u8.length * 8; }
+    BR.prototype.get = function (nb) {
+      if (!nb) return 0;
+      if (nb > 32) { var lo = this.get(32); return lo + this.get(nb - 32) * P32; }
+      var i = this.pos >>> 5, o = this.pos & 31; var v = this.w[i] >>> o; if (o + nb > 32) v |= this.w[i + 1] << (32 - o);
+      this.pos += nb; return nb === 32 ? v >>> 0 : (v & ((1 << nb) - 1)) >>> 0;
+    };
+
+    // ---------------------------------------------------------------- bins: chosen by dynamic programming over up to 256 candidate units (consecutive value ranges)
+    // Costs are whole numbers in 1/256 bit (a fixed log2 table), so the WebAssembly encoder makes exactly the same choices.
+    var LMAX = 12, S = 4096, UE = 32, SE = 2048;      // cut sample size; units per estimate (the final bins use 256); estimate sample size
+    var T8 = [0,1,3,4,6,7,9,10,11,13,14,16,17,18,20,21,22,24,25,26,28,29,30,32,33,34,36,37,38,40,41,42,44,45,46,47,49,50,51,52,54,55,56,57,59,60,61,62,63,65,66,67,68,69,71,72,73,74,75,77,78,79,80,81,82,84,85,86,87,88,89,90,92,93,94,95,96,97,98,99,100,102,103,104,105,106,107,108,109,110,111,112,113,114,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,169,170,171,172,173,174,175,176,177,178,178,179,180,181,182,183,184,185,185,186,187,188,189,190,191,192,192,193,194,195,196,197,198,198,199,200,201,202,203,203,204,205,206,207,208,208,209,210,211,212,212,213,214,215,216,216,217,218,219,220,220,221,222,223,224,224,225,226,227,228,228,229,230,231,231,232,233,234,234,235,236,237,238,238,239,240,241,241,242,243,244,244,245,246,247,247,248,249,249,250,251,252,252,253,254,255,255];
+    function lg(x) { var b = bl(x) - 1; return b * 256 + T8[b >= 8 ? Math.floor(x / Math.pow(2, b - 8)) - 256 : x * Math.pow(2, 8 - b) - 256]; }      // about log2(x) * 256, x >= 1 whole
+    function sample(lat, S) {                   // one value from each block of st values, at a hashed place in the block (an even stride would alias with periodic data)
+      var n = lat.length, st = Math.ceil(n / S), m = Math.ceil(n / st), s = new Float64Array(m);
+      for (var k = 0; k < m; k++) { var b0 = k * st, bs = Math.min(st, n - b0); s[k] = lat[b0 + (Math.imul(k + 1, 0x9E3779B1) >>> 0) % bs]; }
+      return s;
+    }
+    function units(lat, UU) {                    // { lo, hi, c } per unit. Small inputs: from the sorted values. Larger: cut points from a sorted sample, then exact counts and ranges in one pass
+      var n = lat.length, us = [];
+      if (n <= 2 * S) {
+        var s = Float64Array.from(lat).sort(), U = Math.min(UU, n), heavy = n / (2 * U); var i = 0, cur = null;
+        while (i < n) {
+          var j = i + 1; while (j < n && s[j] === s[i]) j++;
+          if (j - i >= heavy) { us.push({ lo: s[i], hi: s[i], c: j - i }); cur = null; }        // a heavy value gets a unit of its own
+          else if (cur && cur.c < n / U) { cur.hi = s[i]; cur.c += j - i; }
+          else { cur = { lo: s[i], hi: s[i], c: j - i }; us.push(cur); }
+          i = j;
+        }
+        return us;
+      }
+      var s = sample(lat, S); s.sort(); var m = s.length;
+      var U = UU, heavy = m / (2 * U), cuts = []; var i = 0, open = false, cc = 0;
+      while (i < m) {
+        var j = i + 1; while (j < m && s[j] === s[i]) j++;
+        if (j - i >= heavy) { cuts.push(s[i], s[i] + 1); open = false; }
+        else if (open && cc < m / U) cc += j - i;
+        else { cuts.push(s[i]); open = true; cc = j - i; }
+        i = j;
+      }
+      var c = []; for (q = 0; q < cuts.length; q++) if (!c.length || cuts[q] > c[c.length - 1]) c.push(cuts[q]);       // rising cuts (a heavy value's v + 1 can equal the next cut)
+      var K = c.length, lo = new Float64Array(K).fill(Infinity), hi = new Float64Array(K).fill(-1), cn = new Float64Array(K);
+      var ui = new Uint16Array(n);
+      for (var q = 0; q < n; q++) { var v = lat[q]; var a = 0, b = K - 1; while (a < b) { var md = (a + b + 1) >> 1; if (c[md] <= v) a = md; else b = md - 1; } ui[q] = a; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; cn[a]++; }
+      // a unit holding much more than its share (the sample missed a frequent value) is rebuilt from its own sorted values, as for small inputs
+      var big = 4 * n / U, over = new Uint8Array(K); var no = 0;
+      for (var k = 0; k < K; k++) if (cn[k] > big && hi[k] > lo[k]) { over[k] = 1; no += cn[k]; }
+      for (var k = 0; k < K; k++) {
+        if (!cn[k]) continue;
+        if (!over[k]) { us.push({ lo: lo[k], hi: hi[k], c: cn[k] }); continue; }
+        var t = new Float64Array(cn[k]); var j = 0; for (var q = 0; q < n; q++) if (ui[q] === k) t[j++] = lat[q];
+        t.sort(); var hv = n / (2 * U); var i = 0, cur = null;
+        while (i < t.length) {
+          var e = i + 1; while (e < t.length && t[e] === t[i]) e++;
+          if (e - i >= hv) { us.push({ lo: t[i], hi: t[i], c: e - i }); cur = null; }
+          else if (cur && cur.c < n / U) { cur.hi = t[i]; cur.c += e - i; }
+          else { cur = { lo: t[i], hi: t[i], c: e - i }; us.push(cur); }
+          i = e;
+        }
+      }
+      return us;
+    }
+    function chooseBins(lat, UU) {
+      var n = lat.length, us = units(lat, UU || 256), K = us.length, best = new Float64Array(K + 1).fill(Infinity), from = new Int32Array(K + 1);
+      var L = Math.min(LMAX, Math.max(4, bl(n) - 1)), binCost = (24 + L) * 256, ln = lg(n);       // table bits per bin (about: the lower bound step, the width, the weight)
+      best[0] = 0;
+      for (var b = 1; b <= K; b++) {
+        var c = 0;
+        for (var a = b - 1; a >= 0; a--) {
+          c += us[a].c;
+          var cost = best[a] + c * (ln - lg(c) + bl(us[b - 1].hi - us[a].lo) * 256) + binCost;
+          if (cost < best[b]) { best[b] = cost; from[b] = a; }
+        }
+      }
+      var bins = []; for (var b = K; b > 0; b = from[b]) { var a = from[b]; bins.push({ lo: us[a].lo, ob: bl(us[b - 1].hi - us[a].lo) }); }
+      bins.reverse();
+      return { bins: bins, L: L, cost: best[K] };
+    }
+    // estimated bytes of encode(lat), from the bins cost of an evenly spaced sample of at most S values (to choose between ways, then encode only the winner)
+    function est(lat) {
+      var n = lat.length; if (n <= 1) return 4;
+      if (n <= SE) return chooseBins(lat, UE).cost / 2048 + 4;
+      var s = sample(lat, SE);
+      return chooseBins(s, UE).cost * (n / s.length) / 2048 + 4;
+    }
+    // est() of lat / g, where g is the gcd of only the places est() looks at (the exact gcd is found later, for the chosen way only)
+    function estG(lat) {
+      var n = lat.length; if (n <= 1) return 4;
+      var s = n <= SE ? Float64Array.from(lat) : sample(lat, SE); var g = 0;
+      for (var i = 0; i < s.length && g !== 1; i++) { var a = s[i], b = g; while (b) { var t = a % b; a = b; b = t; } g = a; }
+      if (g > 1) for (var i = 0; i < s.length; i++) s[i] /= g;
+      return n <= SE ? chooseBins(s, UE).cost / 2048 + 4 : chooseBins(s, UE).cost * (n / s.length) / 2048 + 4;
+    }
+
+    // ---------------------------------------------------------------- tANS tables
+    function quantize(cnt, n, L) {           // weights adding to 2^L, every used bin at least 1
+      var T = 1 << L, w = new Int32Array(cnt.length); var tot = 0, big = 0;
+      for (var i = 0; i < cnt.length; i++) if (cnt[i]) { w[i] = Math.max(1, Math.floor(cnt[i] * T / n)); tot += w[i]; if (cnt[i] > cnt[big]) big = i; }
+      w[big] += T - tot;
+      if (w[big] < 1) { // rare: too many tiny bins; take from the largest ones
+        var need = 1 - w[big]; w[big] = 1;
+        while (need > 0) { var m = 0; for (var i = 0; i < w.length; i++) if (w[i] > w[m]) m = i; if (w[m] <= 1) throw new Error('weights'); w[m]--; need--; }
+      }
+      return w;
+    }
+    // the table size (at least 16 entries, so the spread step stays odd): going down from L0 while the estimated bits do not grow (weights, states and symbols, in 1/256 bit); a smaller table is faster to build when decoding
+    function pickL(cnt, n, L0, K) {
+      function cost(w, L) { var c = 4 * L * 256; for (var k = 0; k < K; k++) c += (cnt[k] ? cnt[k] * (L * 256 - lg(w[k])) : 0) + vlen(w[k] - 1) * 2048; return c; }
+      var bL = L0, bw = quantize(cnt, n, L0), bc = cost(bw, L0);
+      for (var L = L0 - 1; L >= Math.max(4, bl(K - 1)); L--) { var w = quantize(cnt, n, L), c = cost(w, L); if (c > bc) break; bL = L; bw = w; bc = c; }
+      return { L: bL, wt: bw };
+    }
+    function spread(w, L) {                  // the FSE spread: each symbol's slots scattered over the table
+      var T = 1 << L, sym = new Uint16Array(T), step = (T >> 1) + (T >> 3) + 3, mask = T - 1; var p = 0;
+      for (var s = 0; s < w.length; s++) for (var k = 0; k < w[s]; k++) { sym[p] = s; p = (p + step) & mask; }
+      if (p !== 0) throw new Error('spread');
+      return sym;
+    }
+    function decTable(w, L) {                // per state: symbol, bits to read, base of the next state
+      var T = 1 << L, sym = spread(w, L), nxt = Int32Array.from(w), ts = new Uint16Array(T), tn = new Uint8Array(T), tb = new Uint16Array(T);
+      for (var u = 0; u < T; u++) { var s = sym[u], x = nxt[s]++, nb = L - (31 - Math.clz32(x)); ts[u] = s; tn[u] = nb; tb[u] = (x << nb) - T; }
+      return { ts: ts, tn: tn, tb: tb };
+    }
+    function encTable(w, L) {                // for each symbol, its slots in rising order (the encoder state is slot + T)
+      var T = 1 << L, sym = spread(w, L), start = new Int32Array(w.length + 1), slots = new Uint16Array(T), fill = new Int32Array(w.length);
+      for (var s = 0; s < w.length; s++) start[s + 1] = start[s] + w[s];
+      for (var u = 0; u < T; u++) { var s = sym[u]; slots[start[s] + fill[s]++] = u; }
+      return { start: start, slots: slots };
+    }
+
+    // ---------------------------------------------------------------- encode / decode one page of latents
+    function encode(lat) {
+      var n = lat.length, w = new Wr(); w.vi(n); if (!n) return w.out();
+      var cb = chooseBins(lat), bins = cb.bins, K = bins.length; var L = cb.L;
+      var idx = new Uint16Array(n), cnt = new Uint32Array(K);
+      for (var i = 0; i < n; i++) {          // bin of each value: the last bin whose lower bound is at most the value (binary search)
+        var a = 0, b = K - 1; var v = lat[i]; while (a < b) { var m = (a + b + 1) >> 1; if (bins[m].lo <= v) a = m; else b = m - 1; }
+        idx[i] = a; cnt[a]++;
+      }
+      var wt = null, pl; if (K > 1) { pl = pickL(cnt, n, L, K); L = pl.L; wt = pl.wt; }
+      var T = 1 << L;
+      w.vi(K); w.u8(L); var prev = 0;
+      for (var k = 0; k < K; k++) { w.vi(bins[k].lo - prev); prev = bins[k].lo + 1; w.u8(bins[k].ob); }   // each lower bound as a step from the one before (plus one)
+      var bw = new BW(Math.ceil(n * 2) + 64);
+      if (K === 1) { for (var i = 0; i < n; i++) bw.put(lat[i] - bins[0].lo, bins[0].ob); w.bytes(bw.bytes()); return w.out(); }
+      for (var k = 0; k < K; k++) w.vi(wt[k] - 1);
+      var et = encTable(wt, L), xs = [T, T, T, T], ebits = new Float64Array(n), enb = new Uint8Array(n);
+      for (var i = n - 1; i >= 0; i--) {     // tANS backwards: the bits written when value i is encoded are read right after value i is decoded
+        var j = i & 3, s = idx[i], ws = wt[s]; var x = xs[j], nb = 0;
+        while ((x >> nb) >= 2 * ws) nb++;
+        ebits[i] = x & ((1 << nb) - 1); enb[i] = nb;
+        xs[j] = et.slots[et.start[s] + (x >> nb) - ws] + T;
+      }
+      for (var j = 0; j < 4; j++) bw.put(xs[j] - T, L);      // the 4 starting states of the decoder
+      for (var b0 = 0; b0 < n; b0 += 256) {
+        var b1 = Math.min(n, b0 + 256);
+        for (var i = b0; i < b1; i++) bw.put(ebits[i], enb[i]);
+        for (var i = b0; i < b1; i++) { var bn = bins[idx[i]]; bw.put(lat[i] - bn.lo, bn.ob); }
+      }
+      w.bytes(bw.bytes()); return w.out();
+    }
+    function decode(u8) {
+      var r = new Rd(u8), n = r.vi(), out; if (n > BIGP) throw new Error('bad count'); out = new Float64Array(n); if (!n) return out;
+      var K = r.vi(), L = r.u8(), lo = new Float64Array(K), ob = new Uint8Array(K); var prev = 0;
+      if (!(K >= 1 && K <= 4096 && L >= 1 && L <= LMAX)) throw new Error('bad bins');
+      for (var k = 0; k < K; k++) { lo[k] = prev + r.vi(); ob[k] = r.u8(); if (ob[k] > 53) throw new Error('bad bins'); prev = lo[k] + 1; }
+      if (K === 1) { var br = new BR(u8.subarray(r.p)); for (var i = 0; i < n; i++) out[i] = lo[0] + br.get(ob[0]); return out; }
+      var wt = new Int32Array(K); var tot = 0; for (var k = 0; k < K; k++) { wt[k] = r.vi() + 1; tot += wt[k]; }
+      if (tot !== 1 << L) throw new Error('bad weights');
+      var dt = decTable(wt, L), br = new BR(u8.subarray(r.p)), xs = new Int32Array(4), bi = new Uint16Array(256);
+      for (var j = 0; j < 4; j++) xs[j] = br.get(L);
+      for (var b0 = 0; b0 < n; b0 += 256) {
+        var b1 = Math.min(n, b0 + 256);
+        for (var i = b0; i < b1; i++) { var j = i & 3, x = xs[j]; bi[i - b0] = dt.ts[x]; xs[j] = dt.tb[x] + br.get(dt.tn[x]); }
+        for (var i = b0; i < b1; i++) { var k = bi[i - b0]; out[i] = lo[k] + br.get(ob[k]); }
+      }
+      return out;
+    }
+    // ---------------------------------------------------------------- one page: a page of doubles -> transform (whole numbers, or ALP decimals with exceptions)
+    // -> latent step (plain: (d - min) / g, or delta: differences / g - their min) -> the back end above.
+    // ALP: Afroozeh, Kuffo and Boncz, "ALP: Adaptive Lossless floating-Point Compression", SIGMOD 2024, https://doi.org/10.1145/3626717
+    var F10 = [], IF10 = []; for (var i = 0; i <= 22; i++) { F10.push(Number('1e' + i)); IF10.push(Number('1e-' + i)); }
+    var MAXI = 2251799813685248, MAXL = 9007199254740991;      // 2^51 (largest whole number a page keeps as such), 2^53 - 1 (largest latent)
+    function alpTry(x, e, f, dv) { var d = Math.round(x * F10[e] / F10[f]); if (Math.abs(d) > MAXI) return null; return (dv ? d * F10[f] / F10[e] : d * F10[f] * IF10[e]) === x && !(x === 0 && 1 / x < 0) ? d : null; }
+    function scl(v, e, f, dv) { return dv ? v * F10[f] / F10[e] : v * F10[f] * IF10[e]; }      // dv: divide by 10^e (exact more often), else multiply by 10^-e (faster)
+    function alpParams(a) {                  // 32 looked-at values; each exact value costs the bits of its step from the one before (as 2.27.0)
+      var n = a.length, step = Math.max(1, Math.floor(n / 32)), s = [], q; var bc = 1e18, best = [0, 0];
+      for (var i = 0; i < n && s.length < 32; i += step) s.push(a[i]);
+      for (var e = 0; e <= 18; e++) for (var f = 0; f <= e; f++) {
+        var ex = 0, c = 0, prev = 0;
+        for (q = 0; q < s.length; q++) { var d = alpTry(s[q], e, f); if (d === null) ex++; else { c += bl(Math.abs(d - prev)); prev = d; } }
+        c += ex * 80; if (c < bc) { bc = c; best = [e, f]; }
+      }
+      return best;
+    }
+    function gcdA(x, n) { var g = 0; for (var i = 0; i < n; i++) { var a = Math.abs(x[i]), b = g; while (b) { var t = a % b; a = b; b = t; } g = a; if (g === 1) break; } return g || 1; }
+    function PW() { this.b = []; }
+    PW.prototype.u8 = function (v) { this.b.push(v); };
+    PW.prototype.vi = function (x) { while (x >= 128) { this.b.push((x % 128) | 128); x = Math.floor(x / 128); } this.b.push(x); };
+    PW.prototype.zi = function (x) { this.vi(x < 0 ? -2 * x - 1 : 2 * x); };
+    PW.prototype.arr = function (u) { for (var i = 0; i < u.length; i++) this.b.push(u[i]); };
+    PW.prototype.f64 = function (v) { var t = new Uint8Array(new Float64Array([v]).buffer); for (var i = 0; i < 8; i++) this.b.push(t[i]); };
+    function PR(u8) { this.b = u8; this.p = 0; this.dv = new DataView(u8.buffer, u8.byteOffset, u8.length); }
+    PR.prototype.u8 = function () { return this.b[this.p++]; };
+    PR.prototype.vi = function () { var x = 0, m = 1, c; do { c = this.b[this.p++]; x += (c & 127) * m; m *= 128; } while (c & 128); return x; };
+    PR.prototype.zi = function () { var z = this.vi(); return z % 2 ? -(z + 1) / 2 : z / 2; };
+    PR.prototype.f64 = function () { var v = this.dv.getFloat64(this.p, true); this.p += 8; return v; };
+
+    function latents(d, n) {                 // plain, delta or delta order 2, chosen by estimate; only the winner is encoded: { mode, base, g, dmin, d1, bytes }
+      var c = latc(d, n); c.bytes = encode(c.lat); return c;
+    }
+    function latc(d, n) {                    // the chosen way with its latents and estimated size, not yet encoded; each way's divisor is guessed from the sampled places, the exact one found only for the chosen way
+      var mn = Infinity; for (var i = 0; i < n; i++) if (d[i] < mn) mn = d[i];
+      var l0 = new Float64Array(n); for (var i = 0; i < n; i++) l0[i] = d[i] - mn;
+      var best = { mode: 0, base: mn, dmin: 0, lat: l0, est: estG(l0) };
+      function done() { var l = best.lat, g = gcdA(l, l.length); if (g > 1) for (var i = 0; i < l.length; i++) l[i] /= g; best.g = g; return best; }
+      if (n > 1) {
+        var df = new Float64Array(n - 1); for (var i = 1; i < n; i++) df[i - 1] = d[i] - d[i - 1];
+        var dm = Infinity; for (var i = 0; i < n - 1; i++) if (df[i] < dm) dm = df[i];
+        var dx = -Infinity; for (var i = 0; i < n - 1; i++) { df[i] -= dm; if (df[i] > dx) dx = df[i]; }
+        if (dx <= MAXL) {                    // differences of values up to 2^51 stay exact; their spread must stay below 2^53
+          var e1 = estG(df); if (e1 < best.est) best = { mode: 1, base: d[0], dmin: dm, lat: df, est: e1 };
+          if (dx > 1125899906842624) return done();   // second differences could pass 2^53
+          if (best.mode !== 1) return done();  // second differences only when first differences already helped (training set: no size change)
+        } else return done();
+      }
+      if (n > 2) {                           // delta order 2 (smooth growth such as running totals): mode 2, base = d[0], d1 = d[1] - d[0]
+        var d2 = new Float64Array(n - 2); var m2 = Infinity;
+        for (var i = 2; i < n; i++) { d2[i - 2] = (d[i] - d[i - 1]) - (d[i - 1] - d[i - 2]); if (d2[i - 2] < m2) m2 = d2[i - 2]; }
+        for (var i = 0; i < n - 2; i++) d2[i] -= m2;
+        var e2 = estG(d2); if (e2 + 8 < best.est) best = { mode: 2, base: d[0], dmin: m2, d1: d[1] - d[0], lat: d2, est: e2 };
+      }
+      return done();
+    }
+    function bytesOf(w) { return Uint8Array.from(w.b); }
+    function planDict(x, rn) {               // kind 3: the different values (most used first) as a page of their own, then each value's place. rn: the runs of x (planRuns), counted run by run: the same plan, fewer lookups
+      var n = x.length, m = new Map(), xs = rn ? rn.vals : x, ls = rn ? rn.lens : null, nm = xs.length;
+      for (var i = 0; i < nm; i++) { var k = xs[i], w = ls ? ls[i] + 1 : 1; if (k !== k || (k === 0 && 1 / k < 0)) return null; var c = m.get(k); if (c === undefined) { if (m.size >= n / 8) return null; m.set(k, w); } else m.set(k, c + w); }      // -0 and NaN keep the other ways
+      var keys = Array.from(m.keys()).sort(function (p, q) { return m.get(q) - m.get(p) || p - q; }), at = new Map(); for (var i = 0; i < keys.length; i++) at.set(keys[i], i);
+      var idx = new Float64Array(n);
+      if (ls) { for (var r = 0, o = 0; r < nm; r++) { idx.fill(at.get(xs[r]), o, o + ls[r] + 1); o += ls[r] + 1; } } else for (var i = 0; i < n; i++) idx[i] = at.get(x[i]);
+      var kp = planPage(Float64Array.from(keys));
+      return { D: keys.length, est: kp.est + est(idx) + 8, write: function () { var kb = kp.write(), ib = encode(idx), w = new PW(); w.u8(3); w.vi(keys.length); w.vi(kb.length); w.arr(kb); w.vi(ib.length); w.arr(ib); return bytesOf(w); } };
+    }
+    function planRuns(x, q, bound) {                // kind 6: runs of one repeated value: the run values as a page of their own, then the run lengths minus one. q: the shortest average run tried (4, or 2 late in planPage)
+      var n = x.length, vals = [], lens = [];
+      var i = 0;
+      while (i < n) { var j = i + 1; while (j < n && Object.is(x[j], x[i])) j++; vals.push(x[i]); lens.push(j - i - 1); if (vals.length * q > n) return null; i = j; }
+      var lf = Float64Array.from(lens), el = est(lf);
+      if (bound !== undefined && el + 8 + bound * 1.5 * vals.length / n >= bound) return null;      // the run lengths, and the run values at 1.5 times the page's cost a value, cost more than the best way so far (training: 2 loses part of sorted FHIR values' gain)
+      var vp = planPage(Float64Array.from(vals), 0, vals.length * 4 > n ? -2 : undefined);      // short runs (2 to 4 values on average): the run values planned the light way (no recent values, no dictionary)
+      return { runs: vals.length, vals: vals, lens: lf, est: vp.est + el + 8, write: function () { var vb = vp.write(), lb = encode(lf), w = new PW(); w.u8(6); w.vi(vals.length); w.vi(vb.length); w.arr(vb); w.vi(lb.length); w.arr(lb); return bytesOf(w); } };
+    }
+    function planPage(x, mult, hint) {       // each way gives an estimated size; only the smallest is written. mult: the multiples page of kind 7 (no dictionary: training and held-out sets, no size change)
+      if (hint === 5) return plan0(x, mult);      // lookback won the page before: the runs and the dictionary are left out (they seldom win then)
+      if (hint === -2) return plan0(x, mult, true);      // the values of short runs: no recent values, no dictionary
+      var n = x.length, pr = n >= 64 ? planRuns(x, 4) : null;      // hint 6: runs won the page before (see pack()): runs again whenever the page has them
+      if (pr && (pr.runs * RUNQ <= n || hint === 6)) return pr;      // long runs (on average RUNQ or more values): runs win; skip the other ways
+      var pd = n >= 64 && !mult ? planDict(x, pr) : null;
+      if (pd && n >= 16384 && pd.D * DICTQ <= n) return pr && pr.est < pd.est ? pr : pd;      // large page, few different values (on average DICTQ or more uses each): skip the other ways
+      if (!pr && n >= 64 && !mult) pr = planRuns(x, 2);      // short runs (2 to 4 values on average) only for pages that try every way (training: sorted FHIR values 7.8% smaller); first, so their size caps the slower ways below
+      if (pr && n >= 16384 && pr.runs * 2 <= n) return pd && pd.est < pr.est ? pd : pr;      // large page whose values come in runs (2 or more on average): skip the slower ways of plan0 (training: no size change; held-out: +22 bytes in 6.6 MB)
+      var best = plan0(x, mult, false, pr ? pr.est : Infinity);
+      if (n >= 64 && best.est > 16) {
+        if (pr && pr.est < best.est) best = pr;
+        if (pd && pd.est < best.est) best = pd;
+      }
+      return best;
+    }
+    var DICTQ = 32;                        // with n >= 16384: training total 154 bytes smaller and no file larger; held-out sizes unchanged
+    var RUNQ = 32;
+    var LBP = 8192;                        // lookback prefix                         // runs averaging 32 values or more skip the other ways (training set: no size change)
+    function encodePage(x, hint) { return planPage(x, 0, hint).write(); }
+    function plan0(x, mult, nolb, cap) {      // cap: a size another way already reaches; the multiples and lookback are only taken (and the lookback pass only made) below it                 // mult: the multiples page of kind 7 (no second level of multiples: training and held-out sets, no size change)
+      var n = x.length; var e = 0, f = 0, dv = 0, ints = true;
+      for (var i = 0; i < n; i++) { var v = x[i]; if (!Number.isInteger(v) || Math.abs(v) > MAXI || (v === 0 && 1 / v < 0)) { ints = false; break; } }
+      var d = new Float64Array(n), pos = [], raw = [];
+      var rawPlan = { est: 1 + 8 * n, write: function () { var w = new PW(); w.u8(2); for (var i = 0; i < n; i++) w.f64(x[i]); return bytesOf(w); } };
+      if (ints) d.set(x);
+      else {
+        var ef = alpParams(x); e = ef[0]; f = ef[1]; var last = 0;
+        { var em = 0, ed = 0; for (var i = 0; i < n; i++) { if (alpTry(x[i], e, f, 0) === null) em++; if (alpTry(x[i], e, f, 1) === null) ed++; } dv = ed < em ? 1 : 0; }      // division only when it saves exceptions
+        for (var i = 0; i < n; i++) { var q = alpTry(x[i], e, f, dv); if (q === null) { pos.push(i); raw.push(x[i]); d[i] = last; } else { d[i] = q; last = q; } }
+        if (pos.length * 2 > n) return rawPlan;      // not decimals: raw for now (stage 2 later: byte planes)
+      }
+      var xc = 9 * pos.length + 8;         // about the bytes of the exceptions and the header
+      var capT = (cap === undefined ? Infinity : cap) - xc;
+      var L = latc(d, n), mb = 0, rr0 = null, qb = null, tot = L.est;      // ways are compared by estimate; only the winner is encoded
+      {                                      // a common multiplier that most values share (Pcodec's IntMult idea): d = q * b + r, q through latents, r on its own
+        var bestK = 0;
+        if (!mult) for (var k = 1; k <= 15; k++) { var b = F10[k]; var c = 0; for (var i = 0; i < n; i += 16) if (d[i] % b === 0) c++; if (c * 16 >= n * 0.6) bestK = k; else break; }
+        if (bestK) { var k = bestK;      // only the best multiplier (training set: no size change; trying one less cost a full pass)
+          var b = F10[k], q = new Float64Array(n), rr = new Float64Array(n);
+          for (var i = 0; i < n; i++) { var t = Math.floor(d[i] / b); if (t * b > d[i]) t--; q[i] = t; rr[i] = d[i] - t * b; }      // exact floor division
+          var Lq = latc(q, n), re = est(rr);
+          if (Lq.est + re + 10 < Math.min(tot, capT)) { L = Lq; mb = b; rr0 = rr; qb = q; tot = Lq.est + re + 10; }
+        }
+      }
+      var lb = null;
+      {                                      // lookback (Pcodec's Lookback idea, exact matches only): a value seen before is stored as how far back it was last seen; new values go through latents
+        var skip = !!mult || !!nolb;                   // none on the multiples page of kind 7 (training: 26 bytes smaller, held-out unchanged; sec packs about 10% faster).
+                                             // Large page: the first LBP values first; skip the full pass when they promise too little (training set: 33 bytes smaller, no file larger; held-out unchanged. Threshold 1.05: training sizes the same down to 0.95)
+        if (!skip && n >= 2 * LBP) { var m = new Map(), ds = new Float64Array(LBP), nvp = []; var h = 0;
+          for (var i = 0; i < LBP; i++) { var j = m.get(d[i]); if (j !== undefined) { ds[i] = i - j; h++; } else nvp.push(d[i]); m.set(d[i], i); }
+          skip = h * 8 < LBP || (latc(Float64Array.from(nvp), nvp.length).est + est(ds) + 30) * n / LBP > Math.min(tot, capT) * 1.05; }
+        var last = new Map(), dist = new Float64Array(n), nv = []; var hits = 0;
+        if (!skip) for (var i = 0; i < n; i++) { var j = last.get(d[i]); if (j !== undefined && i - j <= 65535) { dist[i] = i - j; hits++; } else { dist[i] = 0; nv.push(d[i]); } last.set(d[i], i); }
+        if (hits * 8 >= n && nv.length) {
+          var Ln = latc(Float64Array.from(nv), nv.length), de = est(dist), sz = Ln.est + de + 30;
+          if (sz < Math.min(tot, capT)) { lb = { Ln: Ln, dist: dist, nn: nv.length }; tot = sz; }
+        }
+      }
+      if (tot + xc >= rawPlan.est) return rawPlan;
+      return { est: tot + xc, write: function () {
+        var w = new PW();
+        function hdr(k) { w.u8(k); if (k !== 0 && k !== 1) w.u8(ints ? 0 : 1); if (!ints) { w.u8(e | dv << 7); w.u8(f); } }
+        function exc() { w.vi(pos.length); var pq = -1; for (var k = 0; k < pos.length; k++) { w.vi(pos[k] - pq - 1); pq = pos[k]; w.f64(raw[k]); } }
+        if (lb) {
+          var Lb = encode(lb.Ln.lat), db = encode(lb.dist);
+          hdr(5); exc();
+          w.vi(lb.nn); w.u8(lb.Ln.mode); w.zi(lb.Ln.base); w.vi(lb.Ln.g); w.zi(lb.Ln.dmin); if (lb.Ln.mode === 2) w.zi(lb.Ln.d1);
+          w.vi(Lb.length); w.arr(Lb); w.vi(db.length); w.arr(db);
+          return bytesOf(w);
+        }
+        var rb = mb ? encode(rr0) : null;
+        if (mb) {                            // kind 7: the multiples as a page of their own (often runs: smaller and much faster to read than a second bins stream)
+          var qq = planPage(qb, 1);
+          if (qq.est + 4 < L.est + 8) {
+            var qp = qq.write();
+            hdr(7); exc();
+            w.u8(F10.indexOf(mb)); w.vi(qp.length); w.arr(qp); w.vi(rb.length); w.arr(rb);
+            return bytesOf(w);
+          }
+        }
+        var Lb = encode(L.lat);
+        hdr(ints ? 0 : 1); w.u8(L.mode); w.zi(L.base); w.vi(L.g); w.zi(L.dmin); if (L.mode === 2) w.zi(L.d1);
+        exc();
+        w.vi(Lb.length); w.arr(Lb);
+        w.u8(mb ? F10.indexOf(mb) : 0); if (mb) { w.vi(rb.length); w.arr(rb); }
+        return bytesOf(w);
+      } };
+    }
+    function decodePage(u8, n) {
+      var r = new PR(u8), kind = r.u8(), out = new Float64Array(n);
+      if (kind === 2) { for (var i = 0; i < n; i++) out[i] = r.f64(); return out; }
+      if (kind === 5) {
+        var isAlp = r.u8(), e7 = isAlp ? r.u8() : 0, e = e7 & 127, dv = e7 >> 7, f = isAlp ? r.u8() : 0, ne = r.vi(), pos = [], raw = []; var pp = -1;
+        for (var k = 0; k < ne; k++) { pp += r.vi() + 1; pos.push(pp); raw.push(r.f64()); }
+        var nn = r.vi(), mode = r.u8(), base = r.zi(), g = r.vi(), dmin = r.zi(), d1 = mode === 2 ? r.zi() : 0, ll = r.vi(), lat = decode(u8.subarray(r.p, r.p + ll)); r.p += ll;
+        var dl = r.vi(), dist = decode(u8.subarray(r.p, r.p + dl)), nv = expand(mode, base, g, dmin, d1, lat, nn, new Float64Array(nn));
+        var k = 0; for (var i = 0; i < n; i++) out[i] = dist[i] ? out[i - dist[i]] : nv[k++];
+        if (isAlp) for (var i = 0; i < n; i++) out[i] = scl(out[i], e, f, dv);
+        for (var q = 0; q < ne; q++) out[pos[q]] = raw[q];
+        return out;
+      }
+      if (kind === 7) {
+        var isAlp = r.u8(), e7 = isAlp ? r.u8() : 0, e = e7 & 127, dv = e7 >> 7, f = isAlp ? r.u8() : 0, ne = r.vi(), pos = [], raw = []; var pp = -1;
+        for (var k = 0; k < ne; k++) { pp += r.vi() + 1; pos.push(pp); raw.push(r.f64()); }
+        var mb = F10[r.u8()], ql = r.vi(), q = decodePage(u8.subarray(r.p, r.p + ql), n); r.p += ql;
+        var rl = r.vi(), rr = decode(u8.subarray(r.p, r.p + rl));
+        for (var i = 0; i < n; i++) out[i] = q[i] * mb + rr[i];
+        if (isAlp) for (var i = 0; i < n; i++) out[i] = scl(out[i], e, f, dv);
+        for (var k = 0; k < ne; k++) out[pos[k]] = raw[k];
+        return out;
+      }
+      if (kind === 6) {
+        var R = r.vi(), vl = r.vi(); if (!(R >= 1 && R <= n)) throw new Error('bad runs'); var vals = decodePage(u8.subarray(r.p, r.p + vl), R); r.p += vl;
+        var ll = r.vi(), lens = decode(u8.subarray(r.p, r.p + ll)); var o = 0;
+        for (var k = 0; k < R; k++) { var v = vals[k], e = o + lens[k] + 1; if (e > n) throw new Error('bad runs'); for (; o < e; o++) out[o] = v; }
+        if (o !== n) throw new Error('bad runs'); return out;
+      }
+      if (kind === 3) {
+        var D = r.vi(), kl = r.vi(); if (!(D >= 1 && D <= n)) throw new Error('bad dictionary'); var keys = decodePage(u8.subarray(r.p, r.p + kl), D); r.p += kl;
+        var il = r.vi(), idx = decode(u8.subarray(r.p, r.p + il)); for (var i = 0; i < n; i++) out[i] = keys[idx[i]]; return out;
+      }
+      var e7 = kind === 1 ? r.u8() : 0, e = e7 & 127, dv = e7 >> 7, f = kind === 1 ? r.u8() : 0, mode = r.u8(), base = r.zi(), g = r.vi(), dmin = r.zi(), d1 = mode === 2 ? r.zi() : 0, ne = r.vi(), pos = [], raw = [];
+      var pp = -1; for (var k = 0; k < ne; k++) { pp += r.vi() + 1; pos.push(pp); raw.push(r.f64()); }
+      var len = r.vi(), lat = decode(u8.subarray(r.p, r.p + len));
+      expand(mode, base, g, dmin, d1, lat, n, out);
+      r.p += len; var mk = r.u8(), mb = mk ? F10[mk] : 0;
+      if (mb) { var rl = r.vi(), rr = decode(u8.subarray(r.p, r.p + rl)); for (var i = 0; i < n; i++) out[i] = out[i] * mb + rr[i]; }
+      if (kind === 1) for (var i = 0; i < n; i++) out[i] = scl(out[i], e, f, dv);
+      for (var k = 0; k < ne; k++) out[pos[k]] = raw[k];
+      return out;
+    }
+    function expand(mode, base, g, dmin, d1, lat, n, out) {
+      if (mode === 0) for (var i = 0; i < n; i++) out[i] = base + g * lat[i];
+      else if (mode === 1) { var v = base; out[0] = v; for (var i = 1; i < n; i++) { v += g * lat[i - 1] + dmin; out[i] = v; } }
+      else { var v = base, dv = d1; out[0] = v; if (n > 1) { v += dv; out[1] = v; } for (var i = 2; i < n; i++) { dv += g * lat[i - 2] + dmin; v += dv; out[i] = v; } }
+      return out;
+    }
+    var PAGE = 65536;
+    function longRuns(a, p, e) { var lim = (e - p) / RUNQ; var r = 1; for (var i = p + 1; i < e; i++) if (!Object.is(a[i], a[i - 1]) && ++r > lim) return false; return true; }      // stops once the runs are too many (other data: after about PAGE / RUNQ values)
+    var BIGP = 1 << 21;                    // a runs page may grow past PAGE in whole steps while every step has long runs: one header for long sorted columns (sba action date: 439 -> 342 bytes; training: no file larger). At most 2^21, so the run values and lengths stay within one page
+    function pageEnd(a, p) {
+      var n = a.length; var e = Math.min(n, p + PAGE);
+      if (e - p < PAGE || e === n || !longRuns(a, p, e)) return e;
+      while (e < n && e - p < BIGP) { var f = Math.min(n, e + PAGE), m = f - e; if (m < 64 || !longRuns(a, e, f)) break; e = f; }
+      return e;
+    }
+
+    // ---------------------------------------------------------------- the column container and the WebAssembly helpers
+    var V3_MARK = 4194304, V3E_B64 = /*V3E:BEGIN*/''/*V3E:END*/, V3D_B64 = /*V3D:BEGIN*/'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'/*V3D:END*/;
+    function inst(b64) { return { x: new WebAssembly.Instance(new WebAssembly.Module(b64bytes(b64)), {}).exports }; }
+    var E = null, ES = 0, DW = null, DS = 0;      // instances; state 0 not tried, 1 made, 2 refused
+    function wGet(dec) {
+      if (dec ? DS : ES) return dec ? DW : E;
+      var w = null;
+      try { if (typeof WebAssembly === 'object' && (dec ? V3D_B64 : V3E_B64) && !wasmForbidden()) { w = inst(dec ? V3D_B64 : V3E_B64); w.mem = w.x.memory; w.base = (w.x.__heap_base.value + 15) & ~15; } } catch (e) { w = null; }
+      if (dec) { DW = w; DS = w ? 1 : 2; } else { E = w; ES = w ? 1 : 2; }
+      return w;
+    }
+    function room(w, bytes) { var need = w.base + bytes, have = w.mem.buffer.byteLength; if (need > 1073741824) return false; if (need > have) { try { w.mem.grow(Math.ceil((need - have) / 65536)); } catch (e) { return false; } idleSoon(); } return true; }
+    function trim() { if (E && E.mem.buffer.byteLength > 33554432) { E = null; ES = 0; } if (DW && DW.mem.buffer.byteLength > 33554432) { DW = null; DS = 0; } if (OB && OB.length > 4194304) OB = null; }      // the output buffer pack() keeps between calls too      // a helper that grew past 32 MB is let go when the page is idle (WebAssembly memory never shrinks)
+    function encW(w, x, s, t, hint) {      // values s to t of x (a page already copied in by load()) through the WebAssembly packer; null when it cannot (the JavaScript then packs the very same bytes)
+      var n = t - s, xP = w.xP + s * 8, oP = w.oP, cap = n * 9 + 1024, sP = (oP + cap + 15) & ~15, scap = Math.min(n, 65536) * 256 + n * 16 + 1048576, r, k;
+      for (k = 0; k < 2; k++, scap *= 4) {      // measured working memory: at most about 200 bytes a value plus 150 KB; a second try with 4 times more
+        if (!room(w, sP + scap - w.base)) return null;
+        r = w.x.v3_enc(xP, n, oP, cap, sP, scap, hint);
+        if (r >= 0) return new Uint8Array(w.mem.buffer, oP, r);
+      }
+      return null;
+    }
+    function load(w, x) {            // copies a page into the packer's memory; false when it cannot
+      var n = x.length; w.xP = w.base; w.oP = (w.xP + n * 8 + 15) & ~15;
+      if (!room(w, w.oP + n * 9 + 1024 - w.base)) return false;
+      new Float64Array(w.mem.buffer, w.xP, n).set(x); return true;
+    }
+    function decW(w, src, m, out, at) {      // one page through the WebAssembly reader into out[at ...]; false when it cannot
+      var len = src.length, sP = w.base, oP = (sP + len + 32 + 15) & ~15, scP = (oP + m * 8 + 15) & ~15, scap = Math.min(m, 65536) * 40 + len * 4 + 1048576, t;
+      for (t = 0; t < 2; t++, scap *= 4) {
+        if (!room(w, scP + scap - w.base)) return false;
+        new Uint8Array(w.mem.buffer, sP, len).set(src); new Uint8Array(w.mem.buffer, sP + len, 32).fill(0);
+        if (w.x.v3_page(sP, len, m, oP, scP, scap) === 0) { out.set(new Float64Array(w.mem.buffer, oP, m), at); return true; }
+      }
+      return false;
+    }
+    function vlen(x) { return x < 128 ? 1 : x < 16384 ? 2 : x < 2097152 ? 3 : 4; }
+    var OB = null, SUB = 16384, XF = new Float64Array(1), XU = new Uint32Array(XF.buffer);
+    function ex2(r) { XF[0] = r; return ((XU[1] >>> 20) & 2047) - 1023; }      // the power of two of r > 0 (little-endian; V3 packs only there)
+    // A page of 32,768 to 65,536 values is cut into pages of 16,384 when their value ranges are on average 4 or more powers of two narrower than the whole page's
+    // (the pattern changes inside the page). Tuned on the training set only: the one page that gains splits (s-obs.value 37,947 -> 24,434 bytes, 5.0 powers of two),
+    // the others stay whole (at most 2.5). Pages of 16,384 pack about as fast as one page of 65,536; pages of 8,192 were up to 3 times slower.
+    function splitWorth(a, p, e) {
+      var mn = Infinity, mx = -Infinity, q, qe, i, v, m1, m2, rs = [], ns = [], sum = 0, ep, k, d;
+      for (q = p; q < e; q = qe) {
+        qe = Math.min(e, q + SUB); m1 = Infinity; m2 = -Infinity;
+        for (i = q; i < qe; i++) { v = a[i]; if (v < m1) m1 = v; if (v > m2) m2 = v; }      // v3_split in bt3e.c gives the same answer about 5 times faster
+        if (!(m1 > -Infinity && m2 < Infinity)) return false;      // NaN or an endless value: no
+        rs.push(m2 - m1); ns.push(qe - q); if (m1 < mn) mn = m1; if (m2 > mx) mx = m2;
+      }
+      if (!(mx > mn)) return false;
+      ep = ex2(mx - mn);
+      for (k = 0; k < rs.length; k++) { d = rs[k] > 0 ? ep - ex2(rs[k]) : 16; sum += (d < 16 ? d : 16) * ns[k]; }
+      return sum >= 4 * (e - p);
+    }
+    // pack(a, wasm, labels): the column bytes. labels: an array that receives one label per page ("V3:" and the page kind)
+    function pack(a, wasm, labels) {
+      var n = a.length, w = wasm === false ? null : wGet(false), o = 0, p, e, q, qe, m, k, KN = ['INTS', 'ALP', 'RAW', 'DICT', '', 'LOOKBACK', 'RUNS', 'MULT'];
+      function need(x) { var nb; if (o + x > OB.length) { nb = new Uint8Array(Math.max(OB.length * 2, o + x)); nb.set(OB.subarray(0, o)); OB = nb; } }
+      function vi(x) { while (x >= 128) { OB[o++] = (x % 128) | 128; x = Math.floor(x / 128); } OB[o++] = x; }
+      var hint = -1, np = 0;
+      function one(s, t, f, inW) {      // inW: the page is in the packer's memory from value p on; its bytes go straight into the output buffer
+        var h = f === 0 && np % 8 ? hint : -1, b = inW ? encW(w, a, s - p, t - p, h) : null;      // a page of 65,536 after one that runs won tries runs first; every 8th page tries every way
+        if (!b) b = encodePage(a.subarray(s, t), h);
+        if (f === 0) { hint = b[0]; np++; }
+        need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length;
+        if (labels) labels.push('V3:' + KN[b[0]]);
+      }
+      if (!OB || OB.length < 1024) OB = new Uint8Array(65536);
+      need(16); vi(n); vi(V3_MARK);
+      for (p = 0; p < n; p = e) {
+        e = pageEnd(a, p); m = e - p; k = w ? load(w, a.subarray(p, e)) : false;
+        if (m > PAGE) one(p, e, 1, k);
+        else if (m >= 2 * SUB && (k ? w.x.v3_split(w.xP, m) === 1 : splitWorth(a, p, e))) for (q = p; q < e; q = qe) { qe = Math.min(e, q + SUB); one(q, qe, 2, k); }
+        else one(p, e, 0, k);
+      }
+      return OB.slice(0, o);
+    }
+    // open(bytes, p, n): the pages of a column whose mark was read up to p; { at, ms, starts, lens } per page. Throws on damaged data.
+    // Each page: vi(bytes * 4 + f), f 0: min(65,536, the rest) values; 1: a long-runs page, vi(values) follows; 2: min(16,384, the rest) values (a page cut in 4)
+    function open(u, p, n) {
+      var at = [], ms = [], starts = [], lens = [], i = 0, x, m, len, f;
+      function vi() { var v = 0, mul = 1, c, k = 0; do { if (p >= u.length || k++ > 7) throw new Error('cut'); c = u[p++]; v += (c & 127) * mul; mul *= 128; } while (c & 128); return v; }
+      while (i < n) {
+        x = vi(); len = Math.floor(x / 4); f = x % 4;
+        if (f === 0) m = Math.min(PAGE, n - i);
+        else if (f === 2) m = Math.min(SUB, n - i);
+        else if (f === 1) { m = vi(); if (!(m > PAGE && m <= BIGP && m <= n - i && (m % PAGE === 0 || m === n - i))) throw new Error('bad page'); }
+        else throw new Error('bad page');
+        if (len < 1 || p + len > u.length) throw new Error('cut');
+        at.push(i); ms.push(m); starts.push(p); lens.push(len); p += len; i += m;
+      }
+      if (p !== u.length) throw new Error('extra data');
+      return { at: at, ms: ms, starts: starts, lens: lens };
+    }
+    // page k of an opened column into out (out[at[k]] onward)
+    function page(u, P, k, out, wasm) {
+      var src = u.subarray(P.starts[k], P.starts[k] + P.lens[k]), m = P.ms[k], at = P.at[k], w = wasm === false ? null : wGet(true);
+      if (w && decW(w, src, m, out, at)) return;
+      out.set(decodePage(src, m), at);
+    }
+    (function () {      // compile the reader in the background when this file loads (the packer is compiled on first use)
+      try { if (typeof WebAssembly === 'object' && typeof WebAssembly.compile === 'function' && V3D_B64 && !wasmForbidden()) WebAssembly.compile(b64bytes(V3D_B64)).then(function (mo) { if (!DS) { try { DW = { x: new WebAssembly.Instance(mo, {}).exports }; DW.mem = DW.x.memory; DW.base = (DW.x.__heap_base.value + 15) & ~15; DS = 1; } catch (e) { DW = null; } } }, function () {}); } catch (e) { /* the plain code runs */ }
+    })();
+    return { MARK: V3_MARK, PAGE: PAGE, pack: pack, open: open, page: page, trim: trim, encodePage: encodePage, decodePage: decodePage, pageEnd: pageEnd };
+  })();
+
+  return V3;
+  })();
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ WebAssembly modules (built from wasm/*.c by wasm/build.sh and wasm/build-core.sh; embedded by wasm/embed.py)
@@ -1216,8 +1765,21 @@
     for (i = 0; i < nn && a[i] % D === 0; i++);
     if (i === nn && nn > 0) { b = new Float64Array(nn); for (i = 0; i < nn; i++) b[i] = a[i] / D; a = b; f |= 8; }   // every value a whole number of seconds (taxi timestamps, plain YYYY-MM-DDTHH:MM:SS): store seconds, 4 bytes where the text form needs 8
     var wi = settle(zs, level, encodeColumn0(a, zs, level, 0, undefined, key, { nz: 0, ai: 1 }));
-    if (!wi || !(wi.t === 'V' || wi.t === 'B' || wi.t === 'F')) return null;
+    if (!wi || !(wi.t === 'V' || wi.t === 'B' || wi.t === 'F' || wi.t === 'M')) return null;
     WMARK++; if (f >= 2) W3MARK++; return { t: 'W', p: { t: wi.t, p: wi.p, f: f }, n: wi.n, z: wi.z, size: wi.size, st: wi.st };
+  }
+  // 'M' (since 0.27.0): a number column stored in memory-compression's number format (V3: runs, a dictionary, decimals, multiples or lookback per page, then bins and tANS; src/mcv3.js is built from
+  // modules/memory-compression/src/v3.js, so both modules write and read the same bytes). One frame: the V3 column bytes. Tried for columns of M_MIN values or more; kept only when smaller, like every candidate
+  var MMARK = 0;   // counts the blocks' M columns (also inside N and W), so a pack call can mark its file format minor 5
+  var M_MIN = 256, M_ON = !(typeof globalThis !== 'undefined' && globalThis.__NOM);
+  function mWant(n, best) { return M_ON && n >= M_MIN && !!best; }
+  function colM(u, n) {
+    var p = 0, cnt, mk, P, o, k;
+    function vi() { var v = 0, mul = 1, c, q = 0; do { if (p >= u.length || q++ > 7) throw new Error('damaged block: M column cut off'); c = u[p++]; v += (c & 127) * mul; mul *= 128; } while (c & 128); return v; }
+    cnt = vi(); mk = vi(); if (cnt !== n || mk !== MCV3.MARK) throw new Error('damaged block: M column header');
+    P = MCV3.open(u, p, n); o = new Float64Array(n);
+    for (k = 0; k < P.at.length; k++) MCV3.page(u, P, k, o);
+    return o;
   }
   function encodeColumn(v, zs, level, tmode, sj, key) {
     var nb = nullBest(v, zs, level, tmode, key); if (nb) return nb;
@@ -1298,6 +1860,7 @@
         if (dl2 && (B18_ALLV || sb <= sa * 1.05)) cand('V', { mono: false, scale: scale, delta: true }, [varints(dl2)]);   // differences between neighbors: slowly changing values (sensors, prices, coordinates) cost far less than their absolute values
         if (mx - mn < 16777216) { var w = Math.max(1, 32 - Math.clz32(mx - mn)), off = new Array(n); for (i = 0; i < n; i++) off[i] = base[i] - mn; cand('B', { mn: mn, w: w, scale: scale }, [bitpack(off, w)]); }
       }
+      if (mWant(n, best)) cand('M', {}, [MCV3.pack(v instanceof Float64Array ? v : Float64Array.from(v))]);   // zstd still takes 0.5% off some V3 frames (SBA), so the frame goes through the usual try
       if (!best || best.size > n * 4) { var f = new Float64Array(v); cand('F', {}, [new Uint8Array(f.buffer)]); }   // raw doubles are only tried when the scaled whole numbers did not already get under half of their size
       return best;
     }
@@ -1657,6 +2220,7 @@
     if (t === 'N') { var iv = CP2_1 && nan && p.t === 'B' && BD_DEC && p.m >= 256 && p.p.w <= 24 ? colBw(frames[1], p.m, p.p, 1) : null; if (!iv) { var tbN = TEXT_BYTES; TEXT_BYTES = false; try { iv = decodeColumn({ t: p.t, p: p.p, n: p.m }, zs, frames.slice(1)); } finally { TEXT_BYTES = tbN; } } var pn = frames[0], q = 0; if (nan && !Array.isArray(iv)) { if (pn.length < (n + 7) >> 3) throw new Error('damaged block: N plane cut off'); o = tgt || new Float64Array(n); for (i = 0; i < n; i++) o[i] = (pn[i >> 3] >> (i & 7)) & 1 ? NaN : iv[q++]; if (q !== p.m) throw new Error('damaged block: N count'); return o; } o = new Array(n); if (pn.length < (n + 7) >> 3) throw new Error('damaged block: N plane cut off'); for (i = 0; i < n; i++) o[i] = (pn[i >> 3] >> (i & 7)) & 1 ? null : iv[q++]; if (q !== p.m) throw new Error('damaged block: N count'); return o; }
     if (t === 'V') return colV(frames, n, p);
     if (t === 'B') return colB(frames, n, p, tgt);
+    if (t === 'M') return colM(frames[0], n);
     if (t === 'F') { return new Float64Array(frames[0].buffer.slice(frames[0].byteOffset, frames[0].byteOffset + n * 8)); }
     if (t === 'T') return colT(frames, n, p);
     // hex, UUID and address columns: the ASCII text of the whole column is written into one buffer and decoded once, then every value is cut out of it (decode once per column, slice)
@@ -1686,6 +2250,7 @@
     if (t === 'L') return untemplate(n, frames);
     if (t === 's') return n ? (TEXT_BYTES ? cutNul(frames[0], n) : tdr.decode(frames[0]).split('\0')) : [];
     if (t === 'D') return TEXT_BYTES ? dictBytes(frames, n, p) : colD(frames, n, p);
+    if (t !== 'j') throw new Error('LfcPack: column type "' + t + '" comes from a newer lfc-pack; open this file with a newer lfc-pack.js');   // 0.27.0: a later column type is refused by name (readers before 0.27.0 read it as JSON text and fail less clearly)
     if (n && jnulls(frames[0], n)) { o = new Array(n); for (i = 0; i < n; i++) o[i] = null; return o; } var js = n ? tdr.decode(frames[0]).split('\n') : []; o = new Array(n); if (V8 || GECKO) { for (i = 0; i < n; i++) o[i] = jcell(js[i]); return o; } for (i = 0; i < n; i++) o[i] = JSON.parse(js[i]); return o;
   }
   // 'j' cells: most are null, true, false or whole numbers; JSON.parse per cell costs about 80 ns, so read those by hand (whole numbers of up to 15 characters, digits only, no leading zero, are exact in a double); anything else goes to JSON.parse. Chromium and Firefox only: in WebKitGTK the per-cell reader was slower than JSON.parse (cloud WebKitGTK 2.52.6, 100,000 orders: unpackColumns 1.08 to 1.20 of the time), so it keeps JSON.parse there; the all-null check runs in every engine
@@ -1837,6 +2402,7 @@
     function finish() {
       for (j = 0; j < cols.length; j++) {
         var e = es[j].e;
+        if (e.t === 'M' || (e.p && e.p.t === 'M')) MMARK++;
         meta.cols.push({ t: e.t, p: e.p, n: e.n, f: e.z.map(function (z) { return [z[0], z[1].length, z[2]]; }), st: e.st, _z: e.z });
         for (i = 0; i < e.z.length; i++) frames.push(e.z[i][1]);
         if (es[j].zn) zone.push([fnvStr('.' + keys[j]), es[j].zn[0], es[j].zn[1], es[j].zn[2]]);
@@ -2049,8 +2615,8 @@
     else if (pre === 1) e = settle(zs, level, encodeColumn0(a, zs, level, tm21, undefined, key, fl));
     else e = encodeColumn(a, zs, level, tm21, undefined, key);
     NK_BUF = null; if (NKD.res && sb) sb.dt = NKD.res; NKD.want = false; NKD.res = null;
-    if (e.t === 'N' && (e.p.t === 'V' || e.p.t === 'B' || e.p.t === 'F') && e.nn.length) { mn = Infinity; mx = -Infinity; if (NKZ.v === e.nn) { mn = NKZ.mn; mx = NKZ.mx; i = e.nn.length; } else i = 0; for (; i < e.nn.length; i++) { if (e.nn[i] < mn) mn = e.nn[i]; if (e.nn[i] > mx) mx = e.nn[i]; } zn = [mn, mx, e.n]; }
-    if ((e.t === 'V' || e.t === 'B' || e.t === 'F') && a.length) { mn = Infinity; mx = -Infinity; if (NKZ.v === a) { mn = NKZ.mn; mx = NKZ.mx; i = a.length; } else i = 0; for (; i < a.length; i++) { if (a[i] < mn) mn = a[i]; if (a[i] > mx) mx = a[i]; } zn = [mn, mx, a.length]; }
+    if (e.t === 'N' && (e.p.t === 'V' || e.p.t === 'B' || e.p.t === 'F' || e.p.t === 'M') && e.nn.length) { mn = Infinity; mx = -Infinity; if (NKZ.v === e.nn) { mn = NKZ.mn; mx = NKZ.mx; i = e.nn.length; } else i = 0; for (; i < e.nn.length; i++) { if (e.nn[i] < mn) mn = e.nn[i]; if (e.nn[i] > mx) mx = e.nn[i]; } zn = [mn, mx, e.n]; }
+    if ((e.t === 'V' || e.t === 'B' || e.t === 'F' || e.t === 'M') && a.length) { mn = Infinity; mx = -Infinity; if (NKZ.v === a) { mn = NKZ.mn; mx = NKZ.mx; i = a.length; } else i = 0; for (; i < a.length; i++) { if (a[i] < mn) mn = a[i]; if (a[i] > mx) mx = a[i]; } zn = [mn, mx, a.length]; }
     return { e: e, zn: zn, sb: sb };
   }
   function b28Job(m) {   // in a helper: one column -> { msg, transfer }
@@ -2244,6 +2810,7 @@
           if (a) cand('V', { mono: monok, scale: scale }, [a], c);
           if (dd) cand('V', { mono: false, scale: scale, delta: true }, [dd], c);
           if (bb) cand('B', { mn: mnk, w: wk, scale: scale }, [bb], c);
+          if (mWant(c, best)) cand('M', {}, [MCV3.pack(numDiv(base, c, scale))], c);   // before F: a small V3 column makes the raw-doubles try (zstd over 8 bytes a value) unneeded
           if (scale > 100) { if (!best || best.size > c * 4) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c); }
           else if (c > 1 && !monok && best.size > c * 0.25 && repeats(base, c)) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c);
           zone.push([fnvStr('.' + key), mnk / scale, mxk / scale, zc === undefined ? c : zc]);
@@ -2256,12 +2823,14 @@
           if (!dz2 || sa <= sb * 1.05) cand('V', { mono: mono, scale: scale }, [varintsT(d, c)], c);
           if (dz2 && sb <= sa * 1.05) cand('V', { mono: false, scale: scale, delta: true }, [varintsT(dz2, c)], c);
           if (mx - mn < 16777216) { var w3 = Math.max(1, 32 - Math.clz32(mx - mn)); cand('B', { mn: mn, w: w3, scale: scale }, [bitpack(numOff(base, c, mn), w3)], c); }
+          if (mWant(c, best)) cand('M', {}, [MCV3.pack(numDiv(base, c, scale))], c);
           if (!best || best.size > c * 4) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c);
           if (c) zone.push([fnvStr('.' + key), mn / scale, mx / scale, zc === undefined ? c : zc]);
         } else {
         cand('V', { mono: mono, scale: scale }, [varintsT(d, c)], c);
         if (!mono && c > 1) cand('V', { mono: false, scale: scale, delta: true }, [varintsT(numDeltaZz(base, c), c)], c);
         if (mx - mn < 16777216) { var w = Math.max(1, 32 - Math.clz32(mx - mn)); cand('B', { mn: mn, w: w, scale: scale }, [bitpack(numOff(base, c, mn), w)], c); }
+        if (mWant(c, best)) cand('M', {}, [MCV3.pack(numDiv(base, c, scale))], c);
         if (c > 1 && !mono && best.size > c * 0.25 && repeats(base, c)) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c);   /* raw doubles win when the values repeat a long pattern (zstd finds the repeat), as in the general writer; tried only when the other forms leave more than 2 bits a value and values do repeat */
         if (c) zone.push([fnvStr('.' + key), mn / scale, mx / scale, zc === undefined ? c : zc]);
         }
@@ -2285,13 +2854,13 @@
         for (i = 0; i < inn.z.length; i++) szn += inn.z[i][1].length;
         NMARK++; best = { t: 'N', p: { t: inn.t, p: inn.p, m: m8n }, n: c, z: [pzzn].concat(inn.z), size: szn };
       }
-      else if (ktype[j] >= 3) { best = encodeColumn(colv[j], zs, level, opts.templates === false ? 0 : opts.templates === true ? 2 : 1, sdMany[j], keys[j]); if (best.t === 'N' && (best.p.t === 'V' || best.p.t === 'B' || best.p.t === 'F') && best.nn.length) { var mnN = Infinity, mxN = -Infinity; for (i = 0; i < best.nn.length; i++) { if (best.nn[i] < mnN) mnN = best.nn[i]; if (best.nn[i] > mxN) mxN = best.nn[i]; } zone.push([fnvStr('.' + keys[j]), mnN, mxN, c]); } if ((ktype[j] === 6 || ktype[j] === 7) && (best.t === 'V' || best.t === 'B' || best.t === 'F') && c) { var mn6 = Infinity, mx6 = -Infinity, a6 = colv[j]; for (i = 0; i < a6.length; i++) { if (a6[i] < mn6) mn6 = a6[i]; if (a6[i] > mx6) mx6 = a6[i]; } zone.push([fnvStr('.' + keys[j]), mn6, mx6, a6.length]); } }
+      else if (ktype[j] >= 3) { best = encodeColumn(colv[j], zs, level, opts.templates === false ? 0 : opts.templates === true ? 2 : 1, sdMany[j], keys[j]); if (best.t === 'N' && (best.p.t === 'V' || best.p.t === 'B' || best.p.t === 'F' || best.p.t === 'M') && best.nn.length) { var mnN = Infinity, mxN = -Infinity; for (i = 0; i < best.nn.length; i++) { if (best.nn[i] < mnN) mnN = best.nn[i]; if (best.nn[i] > mxN) mxN = best.nn[i]; } zone.push([fnvStr('.' + keys[j]), mnN, mxN, c]); } if ((ktype[j] === 6 || ktype[j] === 7) && (best.t === 'V' || best.t === 'B' || best.t === 'F') && c) { var mn6 = Infinity, mx6 = -Infinity, a6 = colv[j]; for (i = 0; i < a6.length; i++) { if (a6[i] < mn6) mn6 = a6[i]; if (a6[i] > mx6) mx6 = a6[i]; } zone.push([fnvStr('.' + keys[j]), mn6, mx6, a6.length]); } }
       else if (ktype[j] === 1) numCands(colv[j], c, P10[FD[kfd[j]]], keys[j]);
       else {
         var ln = colv[j], dl = coll[j], t2 = dl.length, asc = listAsc(ln, dl, c);
         cand('A', { m: t2, asc: asc }, [varintsT(ln, c), varintsT(listDeltas(ln, dl, c, asc), t2)], c);
       }
-      best = settle(zs, level, best); ENCS.push(best); meta.cols.push({ t: best.t, p: best.p, n: best.n, f: best.z.map(function (zz3) { return [zz3[0], zz3[1].length, zz3[2]]; }), st: best.st, _z: best.z });
+      best = settle(zs, level, best); if (best.t === 'M' || (best.p && best.p.t === 'M')) MMARK++; ENCS.push(best); meta.cols.push({ t: best.t, p: best.p, n: best.n, f: best.z.map(function (zz3) { return [zz3[0], zz3[1].length, zz3[2]]; }), st: best.st, _z: best.z });
       for (i = 0; i < best.z.length; i++) frames.push(best.z[i][1]);
     }
     var planes = m8.slice(P.planes, P.planes + nk * pb), mB = te.encode(JSON.stringify(withColumnInfo(meta, opts, zs))), zm = zs.compress(mB, level), zp = zs.compress(planes, level);
@@ -2329,7 +2898,7 @@
       }
       if (lazy && wanted) { var zf = []; for (i = 0; i < c.f.length; i++) zf.push([c.f[i], take(c.f[i][1])]); cols[j] = { fr: null, zf: zf, zs: zs }; continue; }   // B19: compressed frames kept, decompressed on first use
       for (i = 0; i < c.f.length; i++) { var f = c.f[i], sb = take(f[1]); if (wanted) fr.push(f[2] ? zs.decompress(sb, f[0]) : sb.slice()); }
-      cols[j] = !wanted ? null : (predecode && (c.t === 'V' || c.t === 'B' || c.t === 'F')) ? { pre: decodeColumn(c, zs, fr) } : { fr: fr };
+      cols[j] = !wanted ? null : (predecode && (c.t === 'V' || c.t === 'B' || c.t === 'F' || c.t === 'M')) ? { pre: decodeColumn(c, zs, fr) } : { fr: fr };
     }
     if (!ordList) {   // the presence bits of a key must be as many as its column has values (a dense column is read without looking at its bits, so a damaged bit plane would otherwise go unnoticed there)
       var pb = (n + 7) >> 3, cnt, b;
@@ -2352,7 +2921,7 @@
   // the footer-sized view of a flat block: keys, column types, counts and the optional statistics, from the meta frame only
   function flatMeta(zs, bytes) {
     var ph = parseBlockHeader(bytes), h = ph.h, m = JSON.parse(tdr.decode(zs.decompressView(bytes.subarray(ph.p, ph.p + h.m[1]), h.m[0])));
-    return m.keys.map(function (k, j) { var c = m.cols[j], o = { key: k, type: c.t, n: c.n }; if (c.st) for (var q in c.st) o[q] = c.st[q]; return o; });
+    return m.keys.map(function (k, j) { var c = m.cols[j], o = { key: k, type: c.t, n: c.n }; if ((c.t === 'N' || c.t === 'W') && c.p && c.p.t) o.inner = c.p.t; /* 0.27.0: inner type of N and W */ if (c.st) for (var q in c.st) o[q] = c.st[q]; return o; });
   }
   flatMeta = guard(flatMeta);
   function flatTransfer(F) {
@@ -4032,7 +4601,7 @@
   }
   function packManyNow(inputs, opts) {
     opts = opts || {}; need(true);
-    var ti, b, bb = opts.blockBytes || BLOCK_BYTES, p, blocks = [], parts = [], zone = [], eqf = [], eqAny = false, off = 0, rows = 0, tail = true, nm0 = NMARK, wm0 = WMARK, w30 = W3MARK;
+    var ti, b, bb = opts.blockBytes || BLOCK_BYTES, p, blocks = [], parts = [], zone = [], eqf = [], eqAny = false, off = 0, rows = 0, tail = true, nm0 = NMARK, wm0 = WMARK, w30 = W3MARK, mm0 = MMARK;
     var exact = !!opts.exact, st = opts.share && !exact ? (opts._st || sharedState()) : null, ctx = { zs: S.zfull, sh: S.sh, st: st, paths: opts.paths === 'only' ? 'only' : opts.paths !== false, pick: opts._pick }, exc = {}, spl = {}, fatal = new TextDecoder('utf-8', { fatal: true });
     var retry = [], s0, e, chunk, kind, blk, ex, fb, r0, mid;
     // paths: 'auto' (opt-in): an input of PATHS_TRY blocks or more picks the string layout of its big nested blocks from a 128 KB sample (samplePick)
@@ -4045,7 +4614,7 @@
     if (inputs[ti].rowsArr) {   // B18b: row objects, in slices of about one block of text
       var RA = inputs[ti].rowsArr, est = JSON.stringify(RA.slice(0, 1024)).length / Math.min(1024, RA.length) + 1, stp = Math.max(1024, Math.floor(bb / est)), ra, sl, cnt;
       var hb0 = opts._hb && headOn(est * RA.length, bb) ? Math.max(1, Math.ceil(HEAD_BYTES / est)) : 0;   // P13i: the B22 head block for tables that took the text path before
-      for (ra = 0, cnt = hb0 || stp;   /* B22 is for the text path: a head block on row saves made the first saves 1.2x slower (10 MB table, Chromium) */ ra < RA.length; ra += cnt, cnt = stp) { sl = RA.slice(ra, ra + cnt); blk = writeFlatBlock(ctx, { rowsIn: sl, sumCap: inputs.length === 1 && opts._side ? opts._side.cap : null, sumA: ra }, opts); if (!blk) return packManyNow([{ name: inputs[ti].name, bytes: rowsBytes(RA) }], opts); if (blk.rows <= B39_ROWS && ra === 0 && sl.length === RA.length && inputs.length === 1) { blk = b39Small(ctx, blk, sl, opts, st); if (blk.kind === 'r') { NMARK = nm0; WMARK = wm0; W3MARK = w30; W3MARK = w30; } }
+      for (ra = 0, cnt = hb0 || stp;   /* B22 is for the text path: a head block on row saves made the first saves 1.2x slower (10 MB table, Chromium) */ ra < RA.length; ra += cnt, cnt = stp) { sl = RA.slice(ra, ra + cnt); blk = writeFlatBlock(ctx, { rowsIn: sl, sumCap: inputs.length === 1 && opts._side ? opts._side.cap : null, sumA: ra }, opts); if (!blk) return packManyNow([{ name: inputs[ti].name, bytes: rowsBytes(RA) }], opts); if (blk.rows <= B39_ROWS && ra === 0 && sl.length === RA.length && inputs.length === 1) { blk = b39Small(ctx, blk, sl, opts, st); if (blk.kind === 'r') { NMARK = nm0; WMARK = wm0; W3MARK = w30; MMARK = mm0; } }
         blocks.push(blockEntry(opts, off, blk.bytes, blk.rows, blk.kind || 'n', ti, blk.kind === 'f' ? blk.prefix : undefined)); zone.push(blk.zone);   // B55: row saves record the prefix size too, so their files get per-column checks as text saves do (B44)
  var eqb = blk.kind === 'f' ? eqOf(blk) : 0; eqf.push(eqb); if (eqb) eqAny = true; parts.push(blk.bytes); off += blk.bytes.length; rows += blk.rows; }
       tail = true; continue;
@@ -4072,7 +4641,7 @@
         if (mid < 0 || mid + 1 >= e) throw err;
         retry.push([mid + 1, e], [s0, mid + 1]); continue;
       }
-      if (!exact && s0 === 0 && e === b.length && inputs.length === 1 && !retry.length) { blk = b39Small(ctx, blk, chunk, opts, st); if (blk.kind === 'r') { NMARK = nm0; WMARK = wm0; W3MARK = w30; W3MARK = w30; } }
+      if (!exact && s0 === 0 && e === b.length && inputs.length === 1 && !retry.length) { blk = b39Small(ctx, blk, chunk, opts, st); if (blk.kind === 'r') { NMARK = nm0; WMARK = wm0; W3MARK = w30; MMARK = mm0; } }
       if (exact) { ex = exceptionsOf(blk, chunk, blk.kind || 'n'); if (ex) { if (ex.raw.length) exc[blocks.length] = ex.raw; if (ex.spell.length) spl[blocks.length] = ex.spell; } }
       blocks.push(blockEntry(opts, off, blk.bytes, blk.rows, blk.kind || 'n', ti, blk.kind === 'f' ? blk.prefix : undefined)); zone.push(blk.zone); var eqb = blk.kind === 'f' ? eqOf(blk) : 0; eqf.push(eqb); if (eqb) eqAny = true; parts.push(blk.bytes);
       off += blk.bytes.length; rows += blk.rows;
@@ -4092,7 +4661,7 @@
     if (st && !opts._st && st.used) secs.push(sharedSection(st));
     if (exact && Object.keys(exc).length) secs.push(excSection(exc));
     if (exact && Object.keys(spl).length) secs.push(spellSection(spl));
-    parts.push(writeFooter(S.zfull, secs, true, W3MARK > w30 ? 3 : WMARK > wm0 ? 2 : NMARK > nm0 ? 1 : 0));
+    parts.push(writeFooter(S.zfull, secs, true, MMARK > mm0 ? 5 : W3MARK > w30 ? 3 : WMARK > wm0 ? 2 : NMARK > nm0 ? 1 : 0));
     if (opts._tryFirst) opts._picked = ctx.pick;
     return concat(parts);
   }
@@ -4512,6 +5081,17 @@
     if (c) c[ck] = F; return F;
   }
   function aggFr(col) { if (col.fr) return col.fr; var o = [], q; for (q = 0; q < col.zf.length; q++) o.push(col.zf[q][0][2] ? col.zs.decompress(col.zf[q][1], col.zf[q][0][0]) : col.zf[q][1]); return o; }
+  // 0.27.0: an M column's sum as whole numbers (or whole multiples of 10^-d, d <= 9), as the B kernel sums them, so a column of cents sums exactly; -> the count of values, or -1 when they are not such numbers (the plain loop then runs)
+  function aggMExact(v, isum) {
+    var n = 0, i, y, f, t = 0, a = 0, sc = 1, ints;
+    for (i = 0; i < v.length; i++) if (typeof v[i] === 'number') n++;
+    f = new Float64Array(n); n = 0; for (i = 0; i < v.length; i++) { y = v[i]; if (typeof y === 'number') f[n++] = y; }
+    for (i = 0; i < n; i++) if (!Number.isInteger(f[i])) break;
+    if (i < n) { sc = decimalScale(f); ints = DS_INTS; DS_INTS = null; if (!sc || !ints) return -1; f = ints; }
+    for (i = 0; i < n; i++) { t += f[i]; a += Math.abs(f[i]); }
+    if (!(a < 4e15)) return -1;
+    isum[sc] = (isum[sc] || 0) + t; return n;
+  }
   function aggregate(bytes, o) {
     o = o || {}; if (typeof o.key !== 'string') throw new Error('LfcPack: aggregate needs { key }');
     var file = openFile(bytes), key = o.key, by = o.by == null ? null : String(o.by), want = {}, i, X = bdx(), G = by !== null ? new Map() : null, isum = {}, loose = 0, cnt = 0, wkey = key + '\0' + (by === null ? '' : by);
@@ -4531,7 +5111,7 @@
       var exact = X && vin && m * (Math.pow(2, vp.w) + Math.abs(vp.mn)) < 4e15;   // whole-number sums stay exact in a double
       if (by === null) {
         if (exact) { var L1 = bdLay([vin.length, np ? np.length : 0, 16]), u8 = new Uint8Array(bdMem(L1.end)); bdPut(u8, L1.at[0], vin); if (np) bdPut(u8, L1.at[1], np); var a8 = new Float64Array(X.memory.buffer, L1.at[2], 2); a8[0] = 0; a8[1] = 0; X.sumI(L1.at[0], np ? L1.at[1] : 0, m, vp.w, L1.at[2]); a8 = new Float64Array(X.memory.buffer, L1.at[2], 2); isum[vp.scale] = (isum[vp.scale] || 0) + a8[0] + a8[1] * vp.mn; cnt += a8[1]; }
-        else { var v = decodeColumn(cm, S.zdec, fr), q, y; for (q = 0; q < v.length; q++) { y = v[q]; if (typeof y === 'number') { loose += y; cnt++; } } }
+        else { var v = decodeColumn(cm, S.zdec, fr), q, y, mv = (cm.t === 'M' || (cm.t === 'N' && cm.p.t === 'M')) ? aggMExact(v, isum) : -1; if (mv >= 0) cnt += mv; else for (q = 0; q < v.length; q++) { y = v[q]; if (typeof y === 'number') { loose += y; cnt++; } } }
         continue;
       }
       var cb = jb >= 0 && F.cols[jb] ? F.meta.cols[jb] : null, fb = cb ? aggFr(F.cols[jb]) : null, kin = null, kw = 0, lab = null;
@@ -4921,7 +5501,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '0.26.18', apiVersion: 0 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '0.27.0', apiVersion: 0 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -5502,7 +6082,7 @@
   }
   function packRowsBlocks(RA, opts) {   // packManyNow's row path, with blocks that may wait on helpers -> Promise of bytes, or null when a block cannot take the row path
     need(true);
-    var bb = opts.blockBytes || BLOCK_BYTES, nm0 = NMARK, wm0 = WMARK, w30 = W3MARK, ctx = { zs: S.zfull, sh: S.sh, st: null, paths: opts.paths === 'only' ? 'only' : opts.paths !== false, pick: opts._pick, shw: opts._piece && !opts._nolabels ? { tabs: {}, n: 0 } : null }, waits = [], ra, sl, blk;
+    var bb = opts.blockBytes || BLOCK_BYTES, nm0 = NMARK, wm0 = WMARK, w30 = W3MARK, mm0 = MMARK, ctx = { zs: S.zfull, sh: S.sh, st: null, paths: opts.paths === 'only' ? 'only' : opts.paths !== false, pick: opts._pick, shw: opts._piece && !opts._nolabels ? { tabs: {}, n: 0 } : null }, waits = [], ra, sl, blk;
     if (ctx.pick == null && opts.paths !== 'auto' && !PATHS_RULE) ctx.pick = 1;
     if (ctx.pick == null && opts.paths !== false && opts.paths !== 'only' && PATHS_RULE) ctx.pick = 2;
     if (ctx.pick == null && !opts._tryFirst) ctx.pick = 1;   // no input text: as packManyNow decides for a row input
@@ -5529,7 +6109,7 @@
       ].concat(eqs ? [eqs] : [], metaSecs(opts), ctx.shw && ctx.shw.n ? [labelSection(ctx.shw.tabs)] : []);
       var sd = opts._side, sx = null;   // since 0.26.3 the column summary (20) and pyramids (21) go into this footer when every block is in, instead of a second footer and a copy of the whole file after (addSections)
       if (sd && sd.inline) { try { sx = sd.payload(); } catch (e) { sx = null; } if (sx) { sd.wrote = true; if (sx.sum) secs.push({ id: SEC_SUMMARY, flags: 0, payload: sx.sum }); if (sx.pyr) secs.push({ id: SEC_PYRAMID, flags: 0, payload: sx.pyr }); } }
-      parts.push(writeFooter(S.zfull, secs, true, ctx.shw && ctx.shw.n ? 4 : W3MARK > w30 ? 3 : WMARK > wm0 ? 2 : NMARK > nm0 ? 1 : 0));
+      parts.push(writeFooter(S.zfull, secs, true, MMARK > mm0 ? 5 : ctx.shw && ctx.shw.n ? 4 : W3MARK > w30 ? 3 : WMARK > wm0 ? 2 : NMARK > nm0 ? 1 : 0));
       return concat(parts);
     }); }
   }
@@ -5645,7 +6225,8 @@
     var parts = [], blocks = [], zone = [], off = 0, rows = 0, i, j, r, bl, fmin = 0, eqf = [], eqAny = false;
     for (i = 0; i < results.length; i++) {
       r = results[i]; parts.push(r.bytes.subarray(0, r.bodyEnd));
-      for (j = 0; j < r.blocks.length; j++) { var eqb = r.eqf && r.eqf[j] || 0; eqf.push(eqb); if (eqb) eqAny = true; }   // NX A: the helper's own block filters if (r.bytes[r.bytes.length - 6] > fmin) fmin = r.bytes[r.bytes.length - 6];
+      for (j = 0; j < r.blocks.length; j++) { var eqb = r.eqf && r.eqf[j] || 0; eqf.push(eqb); if (eqb) eqAny = true; }   // NX A: the helper's own block filters
+      if (r.bytes[r.bytes.length - 6] > fmin) fmin = r.bytes[r.bytes.length - 6];   // 0.27.0: the highest format minor of the helpers' runs (this test had slipped into the comment above, so parallel files said minor 0)
       for (j = 0; j < r.blocks.length; j++) { bl = r.blocks[j]; blocks.push([bl[0] + off].concat(bl.slice(1))); rows += bl[3]; zone.push(r.zone[j]); }
       off += r.bodyEnd;
     }

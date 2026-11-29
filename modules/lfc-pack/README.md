@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 0.26.18 · API 0**
+**Version 0.27.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -150,6 +150,8 @@ Blocks given as columns (since 0.10.27): `await LfcPack.packBlock({ id: ids, nam
 
 Dictionary columns (since 0.10.38): a text column you already hold as small numbers goes in as `{ kind: 'dict', labels: { bytes, start, end }, ids }`, where `ids` is a Uint8Array, Uint16Array or Int32Array with one label number per row. The file is the same bytes as packing the same text, the text comes back exactly, and packing skips the work of finding the distinct values (about a quarter of the time for ten low-variety columns of a 21,800-row block in Chromium 156, Firefox 158 and WebKitGTK 2.52.6). Labels the block never uses are fine, so one dictionary can serve several blocks.
 
+Number columns in memory-compression's format (since 0.27.0): every number column of 256 values or more is also tried in the number format of [memory-compression](../memory-compression/README.md) (V3: runs, a dictionary, decimals, multiples or recent values per page of 65,536, then bins with tANS), and kept only when it is smaller, as every layout is. The code is memory-compression's own `src/v3.js`, built into lfc-pack by `build.py`, so both modules write and read the same bytes; the Python reader (`python/lfc_pack.py`) and the Go reader (`go-reader/mcv3.go`) read it too, with the same doubles. Files that use it say format minor 5. Readers before 0.27.0 cannot open them (they stop with an error), and this reader names any column type newer than itself. Files are smaller (see the Parquet table below); reads are even or faster in Chromium and Firefox, and WebKitGTK read the SEC set 12% slower than 0.26.18; saves of tables with many number columns take longer: against 0.26.18, SBA loans saved 11% (Chromium), 6% (Firefox) and 13% (WebKitGTK) slower and online retail 9% slower in WebKitGTK, about the save time of 0.26.17. `aggregate` sums these columns as whole numbers (or whole multiples of a power of ten), so a column of cents still sums exactly.
+
 Timestamp columns (since 0.13.4): a column you hold as epoch numbers goes in as `{ kind: 'ts', unit: 's' | 'ms' | 'us', values: Float64Array, fmt }` and is packed as the same date column the text of those times gives, with no text built or parsed, so the bytes equal packing the text (Chromium 156, 200,000 rows with two timestamp columns: first call 0.52, steady 0.62 to 0.65 of the time with strings). `fmt` is the text form the column stands for, `'YYYY-MM-DD HH:MM:SS.ffffff'` or the same with `T` instead of the space, and without the fraction or with `.fff`; without it the form is T and no fraction for `'s'`, `.fff` for `'ms'` and `.ffffff` for `'us'`. NaN means an empty cell and reads back as `null`; a value before 1970, after year 9999 or with more precision than its form throws an error that names the column.
 
 Reading dates as numbers (since 0.13.6): `unpackColumns(bytes, { dates: 'numbers' })`, `open().columns(i, { dates: 'numbers' })` and `unpackColumnsParallel(bytes, { dates: 'numbers' })` give a date column (the type 0.11.0 added) as a `Float64Array` of epoch values instead of text: milliseconds, or microseconds for the six-digit form. Each block entry carries `dates: { key: { unit: 'ms' | 'us', fmt } }` (the parallel result has the same as a non-enumerable `dates`), which is what the `{ kind: 'ts', unit, values, fmt }` input takes back to write the same column. The default stays text. `unpackColumnsParallel` with this option reads on the calling thread; a raw or nested block keeps its dates as text.
@@ -263,6 +265,16 @@ File size, 100,000 rows each, MB (lower is better):
 | Logs, text, ids, addresses | 0.87 | **0.59** |
 
 lfc-pack files are 0.50 to 0.68 of the Parquet zstd 3 size. These data sets differ from the ones measured on 0.10.1, so the sizes are not comparable row for row with the older table.
+
+The sets above are ones lfc-pack was developed on. On data it was never tuned on (public SEC financial statement numbers, 200,000 rows; UCI online retail orders, 100,000 rows; SBA loan records, 25,000 rows of 116 columns; saved from columns, Parquet by pyarrow 26.0.1 at zstd level 3, measured 2026-11-29), the margin is much smaller:
+
+| Data | lfc-pack 0.26.17 | 0.26.18 (full-size blocks) | 0.27.0 (numbers in memory-compression's format) |
+|---|---|---|---|
+| SEC numbers | 0.98 | 0.94 | **0.92** |
+| Online retail | 1.09 | 1.05 | **0.96** |
+| SBA loans | 1.07 | 1.00 | **0.95** |
+
+(each cell is the lfc-pack file size over the Parquet zstd 3 size; under 1.00 is smaller.)
 
 Rows as plain JavaScript objects, median of 7 warm reads, ms (lower is better; lfc-pack takes 0.24 to 0.62 of the time of the faster reader, hyparquet, and 0.10 to 0.45 of parquet-wasm's):
 

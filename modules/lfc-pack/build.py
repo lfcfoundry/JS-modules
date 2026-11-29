@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 LFC Foundry. MIT License.
-# Version 0.26.18 (API 0)
+# Version 0.27.0 (API 0)
 # Concatenates src/*.js into lfc-pack.js and embeds the wasm modules (the four big ones deflated, then base64; lfc-pack-read.js keeps plain base64). Run from anywhere.
 import base64, os, struct, sys, zlib
 here = os.path.dirname(os.path.abspath(__file__))
-order = ['head', 'util', 'wasm', 'zstd', 'shred', 'nested', 'flat', 'container', 'summary', 'sort', 'graph', 'geo', 'views', 'api', 'delta', 'pool', 'tail']
+order = ['head', 'util', 'mcv3', 'wasm', 'zstd', 'shred', 'nested', 'flat', 'container', 'summary', 'sort', 'graph', 'geo', 'views', 'api', 'delta', 'pool', 'tail']
 kit = os.path.join(here, '..', 'zstd-kit')   # zstd-kit holds the Zstandard WebAssembly build and its JavaScript wrapper (split out 0.10.32)
-src = ''.join(open(os.path.join(kit, 'src', 'zstd-core.js') if n == 'zstd' else os.path.join(here, 'src', n + '.js'), encoding='utf-8').read() for n in order)
+import re
+def mcv3():   # 0.27.0: the number format of memory-compression (its src/v3.js, owned by that module) inside one closure, so both modules write and read the same 'M' column bytes
+    t = open(os.path.join(here, '..', 'memory-compression', 'src', 'v3.js'), encoding='utf-8').read()
+    t = re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', t)
+    return ("  // ================================================================ memory-compression's V3 number format (built from modules/memory-compression/src/v3.js; do not edit here)\n"
+            "  var MCV3 = (function () {\n"
+            "  function wasmForbidden() { return false; }   // lfc-pack does not read page policies; a failed WebAssembly start falls back to the JavaScript inside\n"
+            "  function idleSoon() { }   // memory-compression's buffer pool hint; lfc-pack keeps no pool\n"
+            "  function b64bytes(t) { if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(t); var bin = atob(t), u = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }\n"
+            + t + "\n  return V3;\n  })();\n")
+src = ''.join(mcv3() if n == 'mcv3' else open(os.path.join(kit, 'src', 'zstd-core.js') if n == 'zstd' else os.path.join(here, 'src', n + '.js'), encoding='utf-8').read() for n in order)
 mods = {'zstd-dec': '../zstd-kit/wasm/zstd-dec.wasm', 'zstd-full': '../zstd-kit/wasm/zstd-full.wasm', 'core': 'wasm/core.wasm', 'core-plain': 'wasm/core-plain.wasm'}
 def packed(path):   # 4-byte size, then raw DEFLATE (level 9), then base64; src/wasm.js unpacks it
     raw = open(os.path.join(here, path), 'rb').read(); c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
@@ -26,7 +36,7 @@ open(os.path.join(here, 'lfc-pack.js'), 'w', encoding='utf-8').write(out)
 print('lfc-pack.js', len(out))
 # decoder-only build for pages that only open files: same code, only the 57 KB zstd decoder embedded
 lit2 = '{"zstd-dec":"%s"}' % base64.b64encode(open(os.path.join(here, mods['zstd-dec']), 'rb').read()).decode()
-out2 = src[:i + len(a)] + lit2 + src[j:]
+out2 = re.sub(r"/\*V3E:BEGIN\*/'[^']*'/\*V3E:END\*/", "/*V3E:BEGIN*/''/*V3E:END*/", src[:i + len(a)] + lit2 + src[j:])   # the reader keeps only the V3 decoder's WebAssembly (it packs with the JavaScript one)
 open(os.path.join(here, 'lfc-pack-read.js'), 'w', encoding='utf-8').write(out2)
 print('lfc-pack-read.js', len(out2))
 # offline file viewer: the decoder-only build is inlined into viewer.html (one file, no network)

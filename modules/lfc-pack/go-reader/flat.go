@@ -250,6 +250,10 @@ func decodeCol(c *Obj, fr [][]byte) []any {
 			}
 			out = append(out, v)
 		}
+	case "M":
+		for _, x := range v3column(need(0), n) {
+			out = append(out, x)
+		}
 	case "F":
 		for _, x := range typed(need(0), 6, n) {
 			out = append(out, x)

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
 // Null plane (column type N, format minor 1): a flat column of one scalar kind plus nulls keeps its typed encoding; rows come back as JSON.parse gives them.
 const JF = require('../lfc-pack.js'), assert = require('assert');
+const hasM = (b) => JF.stats(b).some((x) => (x.keys || []).some((k) => k.type === 'M' || k.inner === 'M'));   // 0.27.0: a number column in memory-compression's format makes the file minor 5
 (async () => {
   await JF.init();
   let seed = 5; const r = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -17,7 +18,7 @@ const JF = require('../lfc-pack.js'), assert = require('assert');
     const rows = build(n, shapes[name]), text = rows.map((x) => JSON.stringify(x)).join('\n'), p = JF.pack(Buffer.from(text), { block: 'flat' });
     assert.strictEqual(JSON.stringify(JF.unpack(p)), JSON.stringify(rows), name + ' ' + n);
     const info = JF.info(p), hasN = JF.stats(p).some((b) => (b.keys || []).some((k) => k.type === 'N'));
-    assert.strictEqual(info.minor, hasN ? 1 : 0, 'minor follows the N columns: ' + name + ' ' + n);
+    assert.strictEqual(info.minor, hasM(p) ? 5 : hasN ? 1 : 0, 'minor follows the N (and 0.27.0 M) columns: ' + name + ' ' + n);
     if (name === 'none') assert(!hasN, 'no nulls, no N column');
     if (name === 'ten percent' && n >= 300) assert(hasN, 'a nullable typed column uses N');
     // projection and range reads over N columns give the same rows as filtering a full read
