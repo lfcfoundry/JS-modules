@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.4 · API 3 · 2026-11-28
+
+### Quick
+TP.nextGEQMany with Uint32Array queries on short lists of n <= 8 counts values below x instead of a binary search.
+
+### Deep
+TP.nextGEQMany with Uint32Array queries on short lists of n <= 8 counts values below x instead of a binary search. Research same-page A/B vs 3.1.3: geographic, SEC filers, FHIR 0.66-0.88 in all 3 browsers; retail 0.99-1.003.
+
 ## 3.1.3 · API 3 · 2026-11-28
 
 ### Quick

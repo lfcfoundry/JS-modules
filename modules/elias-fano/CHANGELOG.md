@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.4 · API 3 · 2026-11-28
+- Batch lookups (nextGEQMany) on lists of 8 values or fewer are up to a third faster; same answers.
+
 ## 3.1.3 · API 3 · 2026-11-28
 - Short lists decode 3-10% faster into your own array.
 
