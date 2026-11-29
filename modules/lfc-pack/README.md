@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 0.27.0 · API 0**
+**Version 0.27.1 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -264,17 +264,17 @@ File size, 100,000 rows each, MB (lower is better):
 | Orders, nullable text, dates, money | 1.20 | **0.60** |
 | Logs, text, ids, addresses | 0.87 | **0.59** |
 
-lfc-pack files are 0.50 to 0.68 of the Parquet zstd 3 size. These data sets differ from the ones measured on 0.10.1, so the sizes are not comparable row for row with the older table.
+On these three sets lfc-pack files are 0.50 to 0.68 of the Parquet zstd 3 size, but lfc-pack was developed on them, so that figure does not carry over to other data: see the held-out table below. These data sets differ from the ones measured on 0.10.1, so the sizes are not comparable row for row with the older table.
 
-The sets above are ones lfc-pack was developed on. On data it was never tuned on (public SEC financial statement numbers, 200,000 rows; UCI online retail orders, 100,000 rows; SBA loan records, 25,000 rows of 116 columns; saved from columns, Parquet by pyarrow 26.0.1 at zstd level 3, measured 2026-11-29), the margin is much smaller:
+The sets above are ones lfc-pack was developed on. On data it was never tuned on (public SEC financial statement numbers, 200,000 rows; UCI online retail orders, 100,000 rows; SBA assistance awards from USAspending.gov, 25,000 rows of 116 columns; saved from columns, Parquet by pyarrow 26.0.1 at zstd level 3, measured 2026-11-29; sources in [testers/lfcp-rivals/NOTICE.md](../../testers/lfcp-rivals/NOTICE.md)), the margin is much smaller. The [lfc-pack vs Parquet tester](https://lfcfoundry.github.io/JS-modules/testers/lfc-pack-vs-parquet-tester.html) races these three sets on your own device:
 
 | Data | lfc-pack 0.26.17 | 0.26.18 (full-size blocks) | 0.27.0 (numbers in memory-compression's format) |
 |---|---|---|---|
 | SEC numbers | 0.98 | 0.94 | **0.92** |
 | Online retail | 1.09 | 1.05 | **0.96** |
-| SBA loans | 1.07 | 1.00 | **0.95** |
+| SBA awards | 1.07 | 1.00 | **0.95** |
 
-(each cell is the lfc-pack file size over the Parquet zstd 3 size; under 1.00 is smaller.)
+(each cell is the lfc-pack file size over the Parquet zstd 3 size; under 1.00 is smaller. 0.27.1 gives the same three figures.)
 
 Rows as plain JavaScript objects, median of 7 warm reads, ms (lower is better; lfc-pack takes 0.24 to 0.62 of the time of the faster reader, hyparquet, and 0.10 to 0.45 of parquet-wasm's):
 
