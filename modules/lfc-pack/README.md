@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 0.27.2 · API 0**
+**Version 0.27.3 · API 0**
 
-**Tested in:** Node v26.13.1 focused regressions and reader checks; no browser suites run
+**Tested in:** Node v26.13.1 focused regression and reader checks; browser suites not run; native Go source check unverified
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 

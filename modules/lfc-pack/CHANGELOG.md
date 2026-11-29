@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.3 · API 0 · 2026-11-29
+- Failed optional V3 M candidates now keep the valid layout already built; tested with 255, 256 and 257 values.
+
 ## 0.27.2 · API 0 · 2026-11-29
 - Saves of wide tables use the helper threads: SBA awards (116 columns) saves 12 to 19% faster in three browsers; same bytes.
 
