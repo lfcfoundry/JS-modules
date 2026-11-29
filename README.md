@@ -45,9 +45,9 @@ Single-file offline apps cannot load code from a server, so any library has to b
 
 ## Compared with the usual choice
 
-lfc-pack 0.10.35 against Parquet readers in the browser, 100,000 rows each, measured 2026-11-14 in cloud Chromium 156, Firefox 158 and WebKitGTK 2.52.6 (shared 4-core machine; Parquet by pyarrow 26.0.1 at zstd level 3, read by parquet-wasm 0.9.0 with Arrow JS 21.2.0 and hyparquet 1.33.0). Files are 0.50 to 0.68 of the Parquet size. Turning the file into plain row objects takes 0.24 to 0.62 of the time of the faster reader, hyparquet (taxi trips in Chromium 156: 37.1 ms against 60.2 for hyparquet and 93.2 for parquet-wasm). Equality-query and DuckDB-WASM figures are from lfc-pack 0.10.1 and are marked so in the README. Details and every cell: [lfc-pack README](modules/lfc-pack/README.md#how-it-compares).
+lfc-pack 0.27 against Parquet in the browser on three public data sets it was never tuned on (SEC financial statement numbers, 200,000 rows; UCI online retail, 100,000 rows; SBA assistance awards, 25,000 rows of 116 columns), measured 2026-11-29 in cloud Chromium 156, Firefox 158 and WebKitGTK 2.52.6 (shared 4-core machine; Parquet by pyarrow 26.0.1 at zstd level 3 and by parquet-wasm 0.9.0; read by hyparquet 1.33.2 and by parquet-wasm with Arrow JS 21.2.0). Files are 0.92 to 0.96 of the Parquet size. Saving takes 0.49 to 0.84 of the time of parquet-wasm, reading whole columns 0.25 to 0.54 of the faster reader, and reading plain row objects 0.21 to 0.94 of hyparquet's. Run the same races on your device with the [lfc-pack vs Parquet tester](https://lfcfoundry.github.io/JS-modules/testers/lfc-pack-vs-parquet-tester.html). An earlier figure of 0.50 to 0.68 of the Parquet size (lfc-pack 0.10.35) came from data sets lfc-pack was developed on and does not hold on other data. Details and every cell: [lfc-pack README](modules/lfc-pack/README.md#how-it-compares).
 
-lfc-pack 0.4.0 on 260 MB of real FHIR records, measured 2026.10.31 in cloud Chromium 153, Firefox 158 and WebKitGTK 2.52.6 (shared 4-core machine). Parquet written natively by pyarrow 26 after a DuckDB 2.0 read (zstd 3, 4 threads).
+lfc-pack 0.4.0 on 260 MB of real FHIR records (a set lfc-pack was tuned on), measured 2026.10.31 in cloud Chromium 153, Firefox 158 and WebKitGTK 2.52.6 (shared 4-core machine). Parquet written natively by pyarrow 26 after a DuckDB 2.0 read (zstd 3, 4 threads).
 
 | Measure (260 MB of FHIR records) | Parquet | lfc-pack 0.4.0 |
 |---|---|---|
@@ -192,9 +192,9 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 |---|---|---:|---:|---|---|
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 | 233.1 | 83.8 | Packs sorted number lists small and searches them without unpacking. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/elias-fano/demo.html) |
 | [guess-gate](modules/guess-gate/README.md) | 1.0.2 | 3.4 | 1.4 | Lets a page draw first guesses during an import without slowing it. | — |
-| [lfc-pack](modules/lfc-pack/README.md) | 0.27.0 | 977.8 | 398.6 | Packs NDJSON into small column files and reads the rows back, exactly if you ask. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-pack/demo.html) |
+| [lfc-pack](modules/lfc-pack/README.md) | 0.27.1 | 974.5 | 396.6 | Packs NDJSON into small column files and reads the rows back, exactly if you ask. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-pack/demo.html) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 | 137.3 | 50.1 | LZ4 blocks and frames in WebAssembly, built from fixed release 1.11.1. | — |
-| [memory-compression](modules/memory-compression/README.md) | 3.0.6 | 713.6 | 224.4 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
+| [memory-compression](modules/memory-compression/README.md) | 3.0.6 | 713.6 | 223.8 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
 | [single-file-tools](tools/single-file-tools/README.md) *(tool)* | 1.3.0 | 28.7 | 10.8 | Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer. | — |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 | 71.5 | 24.3 | Reads CSV and TSV into number and text columns, 2 to 6 times faster than Papa Parse on real files. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/text-columns/demo.html) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.0.1 | 500.0 | 154.4 | Zstandard compress and decompress, XXH64 and CRC-32, in WebAssembly. | — |
