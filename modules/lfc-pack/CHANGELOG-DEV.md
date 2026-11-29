@@ -5,13 +5,13 @@ What changed in each version, newest first, for developers, in three depths: Qui
 ## 0.27.3 · API 0 · 2026-11-29
 
 ### Quick
-Fix: optional V3 M encoding failures now keep the valid layout already built.
+Fix: failed optional V3 M encoding keeps the valid layout already built.
 
 ### Details
-Checks cover 255, 256 and 257 distinct safe integers in the general writer and all three typed M-candidate paths, plus a successful M selection. Browser suites were not run.
+Targeted Node checks were run. Browser suites were not run.
 
 ### Deep
-Fix: when optional memory-compression V3 M encoding cannot represent a 257-bin tANS candidate, lfc-pack keeps the already-built valid V or B layout and finishes packing. Regression checks cover 255, 256 and 257 distinct safe integers through the general writer and all three typed M-candidate branches; an M-friendly numeric input still selects M. The checked-in numbers-v3 vector and fixed 257-row fallback file were read by the JavaScript, Python and Go WebAssembly readers. Node v26.13.1 targeted checks only; browser suites were not run. The native Go source check remains unverified.
+Fix: when optional V3 M encoding fails, lfc-pack now keeps the valid layout already built and finishes packing. Full regression details are recorded in the ignored local full changelog.
 
 ## 0.27.2 · API 0 · 2026-11-29
 
