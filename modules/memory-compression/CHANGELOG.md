@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.1 · API 3 · 2026-11-28
+- Number columns with many short runs of repeated values pack smaller: held-out covid deaths 10.7% smaller, sorted FHIR values 7.3% smaller.
+- Those two pack about 13 to 27% slower; covid deaths still packs faster than Pcodec. Same format: 3.0.0 opens these files.
+
 ## 3.0.0 · API 3 · 2026-11-28
 - Number columns use a new format (V3): pages of up to 65,536 numbers, each stored the smallest of several ways, then packed with value bins and a tANS coder.
 - On 18 real columns it is smaller than Pcodec on every column, packs in 0.17 to 0.88 of Pcodec's time and unpacks in 0.25 to 0.92, in Chromium, Firefox and WebKitGTK.

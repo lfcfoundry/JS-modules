@@ -1,6 +1,6 @@
 # memory-compression
 
-**Version 3.0.0 · API 3**
+**Version 3.0.1 · API 3**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -146,7 +146,7 @@ Also on the object: `pager(list, opts)` with `get`, `getAsync`, `load`, `range`,
 
 Size is smaller-is-better and times are lower-is-better in every table. Every result was restored and compared with the original.
 
-**Number columns against Pcodec (3.0.0, measured 2026-11-28):** on 18 real columns (SEC, SBA, COVID, retail and FHIR; 13 of them held out from tuning) the number picker packs every column smaller than Pcodec, packs in 0.17 to 0.88 of Pcodec's time and unpacks in 0.25 to 0.92 of its time (two small columns tie in WebKitGTK, whose timer steps by whole milliseconds), in each of Chromium 156, Firefox 158 and WebKitGTK 2.52.6. Against 2.27.0 most columns pack and unpack much faster; a held-out ZIP code column packs 1.5 to 1.9 times slower and a customer ID column 1.1 to 1.2 times slower, and total size is 0.5% larger (four columns 2 to 19% larger).
+**Number columns against Pcodec (3.0.1, measured 2026-11-28):** on 18 real columns (SEC, SBA, COVID, retail and FHIR; 13 of them held out from tuning) the number picker packs every column smaller than Pcodec, packs in 0.17 to 0.87 of Pcodec's time and unpacks in 0.25 to 0.96 of its time (two small columns tie in WebKitGTK, whose timer steps by whole milliseconds), in each of Chromium 156, Firefox 158 and WebKitGTK 2.52.6. One FHIR training column of sorted decimal values packs 1.2 to 1.4 times slower than Pcodec (and 48% smaller). Against 2.27.0 most columns pack and unpack much faster; a held-out ZIP code column packs 1.5 to 1.9 times slower and a customer ID column 1.1 to 1.2 times slower.
 
 **Lists of objects** (300,000 network links for the size; 60,000 links for the time, pack and unpack in ms, memory-compression 2.17.0, best of 12 runs, median of 3 rounds, measured 2026-11-14, one browser at a time; WebKitGTK rounds to whole milliseconds; avsc was not re-run, its row is from 2.0.1 and 2026-10):
 

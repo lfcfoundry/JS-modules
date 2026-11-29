@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.1 · API 3 · 2026-11-28
+
+### Quick
+3.0.1: RUNS also tried for runs averaging 2-4 values after plan0 (bounded by run-length cost), run values planned without lookback/dictionary; plan-time and decode speedups. Same format.
+
+### Details
+3.0.1: pack 0.17-0.87 of Pcodec and unpack 0.25-0.96 on the 18 measured columns in 3 browsers; covid deaths pack 1.20-1.27x 3.0.0 (owner-approved), unpack 0.98-1.10x.
+
+### Deep
+3.0.1: V3 RUNS is now also tried for pages whose runs average 2 to 4 values, after plan0, only when the run lengths plus the run values at 1.5 times the page's cost a value beat the best way so far (training: 2.0 loses part of the sorted FHIR value gain). The run values of such pages are planned without lookback or dictionary. Training: sorted FHIR obs.value 24,432 to 22,658 bytes (7.3% smaller), no other training file changes. Held-out: covid deaths 86,064 to 76,820 (10.7%), nothing larger. Pack time against 3.0.0 in Chromium 156 / Firefox 158 / WebKitGTK 2.52.6: covid deaths 1.27 / 1.21 / 1.23, sorted FHIR values 1.13 / 1.15 / about 1.13 (owner card 10:06 PM). Same-bytes speedups: branchless run starts in the C packer, dictionary over runs, the lookback preview on pages of exactly 16,384 values, the decimal division check only when the multiply check misses, the multiples' latents only when the remainders alone could still win, and 4-store expansion of short runs in the reader (covid deaths unpack 0.98-1.10x 3.0.0, was 1.10-1.19x before that change). Against Pcodec: pack 0.17-0.87, unpack 0.25-0.96 (WebKitGTK ties at its 1 ms timer on 2 small columns); sorted FHIR values (training, not in the 18) pack 1.20-1.42x Pcodec. Tried and dropped: dictionary limit n/4 (held-out ZIP 5% smaller but 2x slower pack), wider direct table for value bins (slower), hints across sub-pages (held-out SBA amount 8% larger), lookback only at a 5% gain (ZIP still chose it). Checks: test/run.js (also --js-only), core.js, router.js, fuzz 2,300 ok / 0 bad, JS and WebAssembly write the same bytes on every set, 3.0.0 reads all 100 new files.
+
 ## 3.0.0 · API 3 · 2026-11-28
 
 ### Quick

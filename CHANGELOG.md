@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 3.0.0 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 3.0.1 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.4 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 0.26.13 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-11-28 · **memory-compression** 3.0.1 · API 3: Number columns with many short runs of repeated values pack smaller: held-out covid deaths 10.7% smaller, sorted FHIR values 7.3% smaller. Those two pack about 13 to 27% slower; covid deaths still packs faster than Pcodec. Same format: 3.0.0 opens these files.
 - 2026-11-28 · **memory-compression** 3.0.0 · API 3: Number columns use a new format (V3): pages of up to 65,536 numbers, each stored the smallest of several ways, then packed with value bins and a tANS coder. On 18 real columns it is smaller than Pcodec on every column, packs in 0.17 to 0.88 of Pcodec's time and unpacks in 0.25 to 0.92, in Chromium, Firefox and WebKitGTK. Slower than 2.27.0 to pack on a held-out ZIP code column (1.5 to 1.9 times) and customer IDs (1.1 to 1.2); total size 0.5% larger. Files from 2.27 and older still open; number columns from 3.0.0 need 3.0.0 or newer (older versions refuse them with a clear error).
 - 2026-11-28 · **memory-compression** 2.27.0 · API 2: Decimal columns that are mostly zeros or whole numbers pack smaller: held-out SBA loan amounts 27% smaller (now 20% under Pcodec), sparse FHIR decimals 13 to 18%, sorted FHIR values 19.5%. A block that holds one repeated value is always stored as that one value: held-out SBA action date 6.7% smaller. Packing such columns is up to 37% faster; files are the same format, so 2.26 opens them too.
 - 2026-11-28 · **memory-compression** 2.26.0 · API 2: Columns that never go down (sorted dates, running totals) pack smaller: held-out invoice date 8.0% smaller, county FIPS 1.4%, sorted FHIR dates 3.4 to 5.9%. Files from 2.25 and older still open; files from 2.26.0 need 2.26.0 or newer.
