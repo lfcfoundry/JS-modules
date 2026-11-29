@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.7 · API 3 · 2026-11-29
+- readPacked of interpolative-coded lists is 5-18% faster.
+
 ## 3.1.6 · API 3 · 2026-11-28
 - readPacked of interpolative-coded lists is up to 17% faster in Chromium.
 
