@@ -3,7 +3,7 @@
  * Also keeps many sorted lists (links of every item of a map, posting lists) in one structure. Plain JavaScript, with a WebAssembly path (and a SIMD one) for batches and for decoding everything. No dependencies.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 3.1.3 (API 3)
+ * Version 3.1.4 (API 3)
  *
  *   var bytes = EliasFano.build(new Uint32Array([3, 8, 8, 20, 400]));   // Uint8Array, about 2 + log2(range / count) bits per value
  *   var list = EliasFano.open(bytes);  list.get(3);  // 20
@@ -949,6 +949,7 @@
   TP.nextGEQMany = function (xs, out) {
     var k = xs.length, r = out || new Uint32Array(k), a = this._v(), n = this.length, j, x, lo, hi, m;
     if (xs instanceof Uint32Array) {   // whole numbers in range: no checks, the search inline
+      if (n <= 8) { for (j = 0; j < k; j++) { x = xs[j]; lo = 0; for (m = 0; m < n; m++) lo += +(a[m] < x); r[j] = lo; } return r; }
       for (j = 0; j < k; j++) { x = xs[j]; lo = 0; hi = n; while (lo < hi) { m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } r[j] = lo; }
       return r;
     }
@@ -1170,7 +1171,7 @@
   }
   return {
     trim: trim, autoTrim: function (on) { AUTO = !!on; }, _memBytes: function () { return mem ? mem.buffer.byteLength : 0; },
-    version: '3.1.3', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
+    version: '3.1.4', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
     buildPartitioned: buildPartitioned, openPartitioned: openPartitioned, buildBlocks: buildBlocks, openBlocks: openBlocks, intersect: intersect, buildPacked: buildPacked, readPacked: readPacked, openPacked: openPacked, buildLists: buildLists, openLists: openLists, buildTiny: buildTiny, openTiny: openTiny, buildStored: buildStored, openStored: openStored, buildAuto: buildAuto, openAuto: openAuto, ready: function () { return start(); },
     accelerated: function () { return useWasm(); }, simd: function () { return W !== null && simdOn; },
     setSpare: function (on) { spareOn = !!on; if (!spareOn) spare = null; return spareOn; }, setBackend: function (b) { if (b !== 'auto' && b !== 'js' && b !== 'wasm') throw new Error('backend is auto, js or wasm'); backend = b; },
