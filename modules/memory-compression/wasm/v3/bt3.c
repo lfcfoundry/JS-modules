@@ -187,7 +187,9 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
     if (sub(&r, &vp, &vl) || page(vp, vl, R, vals, depth + 1)) return -1;
     if (sub(&r, &lp, &ll)) return -1; lp = pad(lp, ll); if (!lp) return -1;
     a.act = A_U32; a.u = lens; if (bins(lp, ll, R, vals, &a)) return -1;
-    for (k = 0; k < R; k++) { u32 e2 = o + lens[k] + 1; double v = vals[k]; if (e2 > n || e2 < o) return -1; for (; o < e2; o++) out[o] = v; }
+    for (k = 0; k < R; k++) { u32 e2 = o + lens[k] + 1; double v = vals[k]; if (e2 > n || e2 < o) return -1;
+      if (e2 - o <= 4 && o + 4 <= n) { out[o] = v; out[o + 1] = v; out[o + 2] = v; out[o + 3] = v; o = e2; }      /* a short run: 4 stores without a loop; the next runs write over the extra ones */
+      else for (; o < e2; o++) out[o] = v; }
     return o == n ? 0 : -1;
   }
   return -1;

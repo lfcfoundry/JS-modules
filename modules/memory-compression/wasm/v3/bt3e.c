@@ -455,6 +455,7 @@ static void alpParams(const double *a, u32 n, u32 *eo, u32 *fo) {
 
 /* ------------------------------------------------ pages */
 typedef struct { u8 *b; u32 n; } BUF;
+static int HINT = -1, NOLB = 0;      /* HINT: the kind that won the page before (v3_enc), or -2 for the values of short runs, as hint in planPage() of src/v3.js */
 struct PLAN_; static void planPage(const double *x, u32 n, struct PLAN_ *best, const LAT *known);
 static BUF writePlan(const struct PLAN_ *p);
 static BUF bufOf(WR *w) { BUF r; r.b = w->b; r.n = w->n; return r; }
@@ -505,18 +506,24 @@ static int planDict(const double *x, u32 n, PLAN *p, const PLAN *rn) {      /* r
   }
   return 1;
 }
-static int same(double a, double b) { return bits(a) == bits(b) || (a != a && b != b); }      /* Object.is */
-static int planRuns(const double *x, const i64 *di, u32 n, PLAN *p) {      /* di set (x not): the whole numbers of a multiples page */
-  double *vals = (double *)al((u64)(n / 4 + 2) * 8); u64 *lens = (u64 *)al((u64)(n / 4 + 2) * 8); u32 R = 0, i = 0;
+static int planRuns(const double *x, const i64 *di, u32 n, PLAN *p, u32 q, double bound) {      /* di set (x not): the whole numbers of a multiples page; q: the shortest average run; bound >= 0: give up when the run lengths alone cost that much (as v3.js) */
+  double el;
+  double *vals = (double *)al((u64)(n / 2 + 2) * 8); u64 *lens = (u64 *)al((u64)(n / 2 + 2) * 8); u32 R = 0, i = 0;
   if (!vals || !lens) return 0;
   { u32 c = 1, b, j; for (b = 1; b < n; b += 256) {      /* count the runs first without branches (too many runs: same answer, found sooner) */
       u32 e = b + 256 < n ? b + 256 : n;
       if (di) for (j = b; j < e; j++) c += di[j] != di[j - 1]; else for (j = b; j < e; j++) { double u = x[j], v = x[j - 1]; c += (bits(u) != bits(v)) & !((u != u) & (v != v)); }
-      if ((u64)c * 4 > n) return 0; } }
-  if (di) while (i < n) { u32 j = i + 1; while (j < n && di[j] == di[i]) j++; if ((R + 1) * 4 > n) return 0; vals[R] = (double)di[i]; lens[R] = j - i - 1; R++; i = j; }
-  else while (i < n) { u32 j = i + 1; while (j < n && same(x[j], x[i])) j++; if ((R + 1) * 4 > n) return 0; vals[R] = x[i]; lens[R] = j - i - 1; R++; i = j; }
-  p->sub = (PLAN *)al(sizeof(PLAN)); if (!p->sub) return 0; planPage(vals, R, p->sub, 0); if (OOM) return 0;
-  p->kind = 6; p->D = R; p->ix = lens; p->n = n; p->x = vals; p->est = p->sub->est + est(lens, R) + 8;
+      if ((u64)c * q > n) return 0; } }
+  { u32 *st = (u32 *)al((u64)(n / 2 + 3) * 4), j, k = 1; if (!st) return 0;      /* where each run starts, without branches (the count above already checked the number of runs) */
+    st[0] = 0;
+    if (di) for (j = 1; j < n; j++) { st[k] = j; k += di[j] != di[j - 1]; }
+    else for (j = 1; j < n; j++) { double u = x[j], v = x[j - 1]; st[k] = j; k += (bits(u) != bits(v)) & !((u != u) & (v != v)); }
+    R = k; st[R] = n;
+    if (di) for (i = 0; i < R; i++) { vals[i] = (double)di[st[i]]; lens[i] = st[i + 1] - st[i] - 1; }
+    else for (i = 0; i < R; i++) { vals[i] = x[st[i]]; lens[i] = st[i + 1] - st[i] - 1; } }
+  el = est(lens, R); if (bound >= 0 && el + 8 + bound * 1.5 * (double)R / (double)n >= bound) return 0;
+  p->sub = (PLAN *)al(sizeof(PLAN)); if (!p->sub) return 0; HINT = (u64)R * 4 > n ? -2 : -1; planPage(vals, R, p->sub, 0); if (OOM) return 0;      /* short runs: the values the light way, as v3.js */
+  p->kind = 6; p->D = R; p->ix = lens; p->n = n; p->x = vals; p->est = p->sub->est + el + 8;
   return 1;
 }
 /* b divides v (|v| below 2^54): the remainder from a quotient guessed with one multiply, off by at most 1, without a 64-bit division */
@@ -543,7 +550,8 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
       p->npos = np; p->dv = 0;
     }
     else { double fe = F10[p->e], ff = F10[p->f], ie = IF10[p->e];      /* both checks of alpTry from one rounding (the same d either way) */
-      for (i = 0; i < n; i++) { double v = x[i], r = rnd(v * fe / ff), t = r * ff; int ok = (int)(fab(r) <= MAXI) & (int)(bits(v) != 0x8000000000000000ull); okm[i] = (u8)(ok & (int)(t * ie == v)); okd[i] = (u8)(ok & (int)(t / fe == v)); dm[i] = r; em += !okm[i]; ed += !okd[i]; } }
+      for (i = 0; i < n; i++) { double v = x[i], r = rnd(v * fe / ff), t = r * ff; int ok = (int)(fab(r) <= MAXI) & (int)(bits(v) != 0x8000000000000000ull); okm[i] = (u8)(ok & (int)(t * ie == v)); dm[i] = r; em += !okm[i]; }
+      if (em) for (i = 0; i < n; i++) { double v = x[i], r = dm[i], t = r * ff; int ok = (int)(fab(r) <= MAXI) & (int)(bits(v) != 0x8000000000000000ull); okd[i] = (u8)(ok & (int)(t / fe == v)); ed += !okd[i]; } }      /* the division check only when the multiply check missed some (no misses: division cannot have fewer) */
     if (p->e != 0) { p->dv = ed < em ? 1 : 0;      /* division only when it saves exceptions */
     { ST s0 = ST_INIT; sd = s0; } ST_LOAD(sd)
     if (!p->dv) { for (i = 0; i < n; i++) { if (!okm[i]) { p->pos[p->npos] = i; p->raw[p->npos] = x[i]; p->npos++; d[i] = toi(last); } else { d[i] = toi(dm[i]); last = dm[i]; } ST_ADD(sd, d, i) } }
@@ -565,11 +573,12 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
       ST sq = ST_INIT; ST_LOAD(sq)
       { double ib = 1.0 / (double)b; for (i = 0; i < n; i++) { i64 v = d[i], t = toi((double)v * ib), r = v - t * b; t -= r < 0; r += r < 0 ? b : 0; t += r >= b; r -= r >= b ? b : 0; q[i] = t; rr[i] = (u64)r; ST_ADD(sq, q, i) } }      /* exact floor division: a guess from one multiply, off by at most 1, then fixed; with the statistics of q */
       ST_SAVE(sq) ST_END(sq, q, n)      /* exact floor division (as v3.js), by multiplying */
-      Lq = latcS(q, n, &sq); re = est(rr, n);
-      if (Lq.est + re + 10 < tot) { p->L = Lq; p->mb = (u64)b; p->rr = rr; p->qb = q; tot = Lq.est + re + 10; }
+      re = est(rr, n);
+      if (re + 10 < tot) { Lq = latcS(q, n, &sq);      /* the remainders alone cost more: the multiples cannot win (same choice, no latents work) */
+        if (Lq.est + re + 10 < tot) { p->L = Lq; p->mb = (u64)b; p->rr = rr; p->qb = q; tot = Lq.est + re + 10; } }
     }
   }
-  if (!known) { u8 *mk3 = AP; u32 c = 16, mask, hits = 0, nn = 0, i0 = 0; u16 *le;      /* no lookback on the multiples page of kind 7 (as v3.js) */ u64 *dist = (u64 *)al((u64)n * 8); i64 *nv = (i64 *)al((u64)n * 8);
+  if (!known && !NOLB) { u8 *mk3 = AP; u32 c = 16, mask, hits = 0, nn = 0, i0 = 0; u16 *le;      /* no lookback on the multiples page of kind 7 (as v3.js) */ u64 *dist = (u64 *)al((u64)n * 8); i64 *nv = (i64 *)al((u64)n * 8);
     while (c < n * 2) c <<= 1; mask = c - 1; le = (u16 *)al((u64)c * 2);      /* per slot, 2 bytes: last place (0xFFFF: empty); the key itself is d[place]; the last value is never stored */
 #define LBSTEP for (; i < e3; i++) { u64 key = (u64)d[i], z = key * 0x9E3779B97F4A7C15ull; u32 p = (u32)(z >> 40) & mask, e; \
       while ((e = le[p]) != 0xFFFF && (u64)d[e] != key) p = (p + 1) & mask; \
@@ -578,7 +587,7 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
     if (dist && nv && le && n <= 65536) {
       int skip = 0; u32 e3;
       memset(le, 0xFF, (u64)c * 2);
-      if (n > 2 * LBP) {      /* large page: the first LBP values first (as v3.js); the full pass then goes on from there */
+      if (n >= 2 * LBP) {      /* large page: the first LBP values first (as v3.js); the full pass then goes on from there */
         i = 0; e3 = LBP; LBSTEP
         if (hits * 8 < LBP) skip = 1;
         else { LAT Lp = latc(nv, nn); double sp = (Lp.est + est(dist, LBP) + 30) * n / LBP; skip = sp > tot * 1.05; }
@@ -645,15 +654,16 @@ static BUF writePlan(const PLAN *p) {
 }
 #define RUNQ 32u
 #define DICTQ 32u
-static int HINT = -1;      /* the kind that won the page before (v3_enc), as hint in planPage() of src/v3.js; the top level only */
 static void planPage(const double *x, u32 n, PLAN *best, const LAT *known) {
   int hint = HINT; PLAN pr, pd; int hr, hd;      /* read the hint before planRuns(), which plans its own sub-pages */
   HINT = -1; if (hint == 5) { plan0(x, n, best, known); return; }      /* lookback won the page before: no runs, no dictionary */
-  hr = n >= 64 && planRuns(x, known ? known->src : 0, n, &pr);      /* known: x is not used (the whole numbers are known->src) */
+  if (hint == -2) { NOLB = 1; plan0(x, n, best, known); NOLB = 0; return; }      /* the values of short runs: no recent values, no dictionary */
+  hr = n >= 64 && planRuns(x, known ? known->src : 0, n, &pr, 4, -1);      /* known: x is not used (the whole numbers are known->src) */
   if (hr && (pr.D * RUNQ <= n || hint == 6)) { *best = pr; return; }      /* long runs win (or won the page before); skip the other ways */
   hd = n >= 64 && !known && planDict(x, n, &pd, hr ? &pr : 0);      /* the multiples page of kind 7 (known set): no dictionary, as v3.js */
   if (hd && n >= 16384 && pd.D * DICTQ <= n) { *best = hr && pr.est < pd.est ? pr : pd; return; }      /* few different values: skip the other ways */
   plan0(x, n, best, known);
+  if (!hr && n >= 64 && !known && best->est > 16) hr = planRuns(x, 0, n, &pr, 2, best->est);      /* short runs only for pages that try every way, as v3.js */
   if (n >= 64 && best->est > 16) {
     if (hr && pr.est < best->est) *best = pr;
     if (hd && pd.est < best->est) *best = pd;
