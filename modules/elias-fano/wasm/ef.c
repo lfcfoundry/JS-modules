@@ -1161,7 +1161,9 @@ static inline u32 bicGet(PkRBits *r, u32 rr) {
   if (lo < u) { r->acc >>= k; r->nb -= k; return lo; }
   r->acc >>= k + 1; r->nb -= k + 1; return ((lo << 1) | (y >> k)) - u; }
 static void bicD(PkRBits *r, u32 *out, u32 i, u32 j, u32 vlo, u32 vhi) {
-  while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m), v = lo + bicGet(r, hi - lo + 1); out[m] = v; if (i < m) bicD(r, out, i, m, vlo, v - 1); if (m + 1 >= j) return; vlo = v + 1; i = m + 1; }
+  while (i < j) { u32 m = (i + j) >> 1, lo = vlo + (m - i), hi = vhi - (j - 1 - m), v = lo + bicGet(r, hi - lo + 1); out[m] = v;
+    if (m - i == 1) out[i] = vlo + bicGet(r, v - vlo); else if (m - i == 2) { u32 w = vlo + 1 + bicGet(r, v - vlo - 1); out[i + 1] = w; out[i] = vlo + bicGet(r, w - vlo); } else if (i < m) bicD(r, out, i, m, vlo, v - 1);   /* a one-value left side: no call */
+    if (m + 1 >= j) return; vlo = v + 1; i = m + 1; }
 }
 static u32 pkSB(u32 n) { u32 s = 1; while (s < 31 && (1u << s) < n) s++; return s < 6 ? 6 : s > 12 ? 12 : s; }
 /* Gate for the interpolative try on lists over 256 values: count the interpolative bits of a prefix and compare them with what rANS spends on

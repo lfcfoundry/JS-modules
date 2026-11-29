@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.7 · API 3 · 2026-11-29
+
+### Quick
+bicD decodes a left side of one or two values inline instead of recursing (no thresholds, no format change).
+
+### Deep
+bicD decodes a left side of one or two values inline instead of recursing (no thresholds, no format change). Research race, readPacked 3.1.7/3.1.6, training sets: Chromium 0.82-0.94, Firefox 0.84-0.94, WebKitGTK 0.89-0.97. Held-out SEC full (91% rANS mid lists): mid 0.98-0.99, long 1.00-1.04 (rANS, untouched). Part 5 gate: see the PR.
+
 ## 3.1.6 · API 3 · 2026-11-28
 
 ### Quick
