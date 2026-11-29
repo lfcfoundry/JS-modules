@@ -6,6 +6,22 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; 
 #define EXPORT __attribute__((visibility("default")))
 void *memcpy(void *d, const void *s, unsigned long n) { __builtin_memcpy(d, s, n); return d; }      /* memory.copy (bulk memory) */
 void *memset(void *d, int c, unsigned long n) { __builtin_memset(d, c, n); return d; }      /* memory.fill (bulk memory) */
+#ifdef V3PROF      /* step timers for testers/memory-compression-pack-profile.html only (built by testers/mc-profile/build.sh); the release build leaves them out, so its WebAssembly is unchanged */
+extern double now(void) __attribute__((import_module("env"), import_name("now")));
+static double PT[12], PL; static int PS[64], PD;      /* time per step, excluding the steps called inside it; the steps under way */
+static void tpush(int k) { double t = now(); if (PD) PT[PS[PD - 1]] += t - PL; PS[PD++] = k; PL = t; }
+static void tpop(void) { double t = now(); PT[PS[--PD]] += t - PL; PL = t; }
+static void tswap(int k) { double t = now(); PT[PS[PD - 1]] += t - PL; PS[PD - 1] = k; PL = t; }
+EXPORT double v3_prof(int k) { double r = PT[k]; PT[k] = 0; return r; }
+#define TP(k) tpush(k);
+#define TQ tpop();
+#define TW(k) tswap(k);
+#else
+#define TP(k)
+#define TQ
+#define TW(k)
+#endif
+/* steps: 0 other, 1 run check, 2 dictionary, 3 whole and decimal checks, 4 latents, 5 multiples, 6 lookback, 7 size estimates, 8 bins, 9 tANS, 10 writing */
 
 static const double F10[23] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
 static const double IF10[23] = { 1e0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12, 1e-13, 1e-14, 1e-15, 1e-16, 1e-17, 1e-18, 1e-19, 1e-20, 1e-21, 1e-22 };
@@ -44,6 +60,8 @@ static u32 SC[2048];
 static void sortu(u64 *a0, u32 n) {      /* radix sort over only the bits that differ, in digits of at most 11 bits (fewest passes) */
   u64 *a = a0, *t, orr = 0, andd = ~0ull, df; u32 i, sh, bits, np, w, z; if (n < 2) return;
   if (n <= 32) { for (i = 1; i < n; i++) { u64 v = a[i]; u32 j = i; while (j && a[j - 1] > v) { a[j] = a[j - 1]; j--; } a[j] = v; } return; }
+  for (i = 1; i < n && a[i - 1] <= a[i]; i++) { }
+  if (i >= n) return;      /* already in order (the sampled values of an ordered page): nothing to do. Other inputs stop within a few values */
   for (i = 0; i < n; i++) { orr |= a[i]; andd &= a[i]; }
   df = orr ^ andd; if (!df) return;
   sh = (u32)__builtin_ctzll(df); bits = 64 - (u32)__builtin_clzll(df) - sh; np = (bits + 10) / 11; w = (bits + np - 1) / np;
@@ -221,6 +239,10 @@ static double est(const u64 *lat, u32 n) {
   r = (double)chooseBins(s, m, UE, 0, 0, 0) * ((double)n / (double)m) / 2048 + 4;
   AP = mark; return r;
 }
+#ifdef V3PROF
+static double estP(const u64 *lat, u32 n) { double r; TP(7) r = est(lat, n); TQ return r; }
+#define est(a, b) estP(a, b)
+#endif
 
 /* ------------------------------------------------ bit writer, least significant bit first */
 typedef struct { u8 *b; u32 n, cap, na; u64 acc; } BWR;      /* writes 32 bits at a time from a 64-bit accumulator */
@@ -260,7 +282,7 @@ static void encode(WR *w, const u64 *lat, u32 n) {
   u8 *mark = AP; BIN *bins; u32 K, L, T, i, k, *cnt, *kb = 0; int *wt = 0; u16 *idx; u64 prev = 0; BWR bw;
   wvi(w, n); if (!n) return;
   bins = (BIN *)al((u64)(n < 4096 ? n : 4096) * sizeof(BIN) + 4096 * sizeof(BIN)); if (!bins) return;
-  UM.want = 1; UM.ui = 0; UM.dt = 0; chooseBins(lat, n, 256, bins, &K, &L); UM.want = 0; if (OOM) return;
+  TP(8) UM.want = 1; UM.ui = 0; UM.dt = 0; chooseBins(lat, n, 256, bins, &K, &L); UM.want = 0; TQ if (OOM) return;
   T = 1u << L;
   idx = (u16 *)al((u64)n * 2); cnt = (u32 *)al((u64)K * 4); if (!idx || !cnt) return;
   for (k = 0; k < K; k++) cnt[k] = 0;
@@ -302,7 +324,7 @@ static void encode(WR *w, const u64 *lat, u32 n) {
       u64 *E = (u64 *)al((u64)K * 8);
       if (!E) { UM.ui = 0; return; }
       for (k = 0; k < K; k++) { u32 ws = wt[k] > 0 ? (u32)wt[k] : 1, nb0 = L - bl(ws); E[k] = (u64)((2 * ws) << nb0) | (u64)nb0 << 32 | (u64)(u32)(start[k] - (int)ws + (int)T) << 40; }
-      tans(n, idx, E, slots - T, T, ebits, enb, xs);
+      TP(9) tans(n, idx, E, slots - T, T, ebits, enb, xs); TQ
     }
     UM.ui = 0;
     for (k = 0; k < 4; k++) bput(&bw, xs[k] - T, L);
@@ -375,6 +397,10 @@ static double estW(const i64 *d, int mode, i64 off, u32 nl) {      /* est() of t
   r = nl <= SE ? (double)chooseBins(sm, m, UE, 0, 0, 0) / 2048 + 4 : (double)chooseBins(sm, m, UE, 0, 0, 0) * ((double)nl / (double)m) / 2048 + 4;
   AP = mark; return r;
 }
+#ifdef V3PROF
+static double estWP(const i64 *d, int mode, i64 off, u32 nl) { double r; TP(7) r = estW(d, mode, off, nl); TQ return r; }
+#define estW(a, b, c, d) estWP(a, b, c, d)
+#endif
 typedef struct { i64 mn, dm, dX, m2; } ST;      /* the smallest value, smallest and largest difference, smallest second difference */
 #define ST_INIT { 0x7fffffffffffffffll, 0x7fffffffffffffffll, -0x7fffffffffffffffll - 1, 0x7fffffffffffffffll }
 /* inside a loop that has just written a[i]: the part of the statistics from place i >= 2 (places 0 and 1 are added after, by ST_END) */
@@ -455,7 +481,10 @@ static void alpParams(const double *a, u32 n, u32 *eo, u32 *fo) {
 
 /* ------------------------------------------------ pages */
 typedef struct { u8 *b; u32 n; } BUF;
-static int HINT = -1, NOLB = 0;      /* HINT: the kind that won the page before (v3_enc), or -2 for the values of short runs, as hint in planPage() of src/v3.js */
+static int HINT = -1, NOLB = 0, DSKIP = 0;      /* DSKIP: planRuns() of x just failed on a part of x that never falls (or never rises) with more than n/8 + 1 runs, so planDict() would fail too (n/8 different values) */
+ static double PCAP = 1e300;
+static struct { const double *x; u32 n, R, e, f, em; const u32 *st; const u8 *okm, *okd; const double *dm; } SH;      /* the decimals of the values of short runs (plan0 with NOLB), kept for plan0 of the whole page: the same e and f give the same answers value by value, so they are copied run by run, not worked out again */
+      /* PCAP: the cap of plan0() in src/v3.js, for the next top call only */      /* HINT: the kind that won the page before (v3_enc), or -2 for the values of short runs, as hint in planPage() of src/v3.js */
 struct PLAN_; static void planPage(const double *x, u32 n, struct PLAN_ *best, const LAT *known);
 static BUF writePlan(const struct PLAN_ *p);
 static BUF bufOf(WR *w) { BUF r; r.b = w->b; r.n = w->n; return r; }
@@ -506,15 +535,23 @@ static int planDict(const double *x, u32 n, PLAN *p, const PLAN *rn) {      /* r
   }
   return 1;
 }
+#ifdef V3PROF
+static int planDictP(const double *x, u32 n, PLAN *p, const PLAN *rn) { int r; TP(2) r = planDict(x, n, p, rn); TQ return r; }
+#define planDict(a, b, c, d) planDictP(a, b, c, d)
+#endif
 static int planRuns(const double *x, const i64 *di, u32 n, PLAN *p, u32 q, double bound) {      /* di set (x not): the whole numbers of a multiples page; q: the shortest average run; bound >= 0: give up when the run lengths alone cost that much (as v3.js) */
   double el;
   double *vals = (double *)al((u64)(n / 2 + 2) * 8); u64 *lens = (u64 *)al((u64)(n / 2 + 2) * 8); u32 R = 0, i = 0;
   if (!vals || !lens) return 0;
+  DSKIP = 0;
   { u32 c = 1, b, j; for (b = 1; b < n; b += 256) {      /* count the runs first without branches (too many runs: same answer, found sooner) */
       u32 e = b + 256 < n ? b + 256 : n;
       if (di) for (j = b; j < e; j++) c += di[j] != di[j - 1]; else for (j = b; j < e; j++) { double u = x[j], v = x[j - 1]; c += (bits(u) != bits(v)) & !((u != u) & (v != v)); }
-      if ((u64)c * q > n) return 0; } }
-  { u32 *st = (u32 *)al((u64)(n / 2 + 3) * 4), j, k = 1; if (!st) return 0;      /* where each run starts, without branches (the count above already checked the number of runs) */
+      if ((u64)c * q > n) {
+        if (!di && q == 4 && (double)c > (double)n / 8 + 1) { u32 a = 1, z = 1; for (j = 1; j < e && (a | z); j++) { a &= !(x[j] < x[j - 1]); z &= !(x[j] > x[j - 1]); } DSKIP = a | z; }      /* values 0 to e never fall (or never rise; NaN and -0 aside, which the dictionary refuses anyway): every run a new value. Other data stops within a few values */
+        return 0; } } }
+  u32 *st = (u32 *)al((u64)(n / 2 + 3) * 4); if (!st) return 0;
+  { u32 j, k = 1;      /* where each run starts, without branches (the count above already checked the number of runs) */
     st[0] = 0;
     if (di) for (j = 1; j < n; j++) { st[k] = j; k += di[j] != di[j - 1]; }
     else for (j = 1; j < n; j++) { double u = x[j], v = x[j - 1]; st[k] = j; k += (bits(u) != bits(v)) & !((u != u) & (v != v)); }
@@ -522,14 +559,19 @@ static int planRuns(const double *x, const i64 *di, u32 n, PLAN *p, u32 q, doubl
     if (di) for (i = 0; i < R; i++) { vals[i] = (double)di[st[i]]; lens[i] = st[i + 1] - st[i] - 1; }
     else for (i = 0; i < R; i++) { vals[i] = x[st[i]]; lens[i] = st[i + 1] - st[i] - 1; } }
   el = est(lens, R); if (bound >= 0 && el + 8 + bound * 1.5 * (double)R / (double)n >= bound) return 0;
-  p->sub = (PLAN *)al(sizeof(PLAN)); if (!p->sub) return 0; HINT = (u64)R * 4 > n ? -2 : -1; planPage(vals, R, p->sub, 0); if (OOM) return 0;      /* short runs: the values the light way, as v3.js */
+  p->sub = (PLAN *)al(sizeof(PLAN)); if (!p->sub) return 0; HINT = (u64)R * 4 > n ? -2 : -1; SH.x = 0; SH.okm = 0; planPage(vals, R, p->sub, 0); if (OOM) return 0;
+  if (SH.okm && !di) { SH.x = x; SH.n = n; SH.R = R; SH.st = st; }      /* short runs: the values the light way, as v3.js */
   p->kind = 6; p->D = R; p->ix = lens; p->n = n; p->x = vals; p->est = p->sub->est + el + 8;
   return 1;
 }
+#ifdef V3PROF
+static int planRunsP(const double *x, const i64 *di, u32 n, PLAN *p, u32 q, double bound) { int r; TP(1) r = planRuns(x, di, n, p, q, bound); TQ return r; }
+#define planRuns(a, b, c, d, e, f) planRunsP(a, b, c, d, e, f)
+#endif
 /* b divides v (|v| below 2^54): the remainder from a quotient guessed with one multiply, off by at most 1, without a 64-bit division */
 static inline int divisible(i64 v, i64 b, double ib) { i64 t = toi((double)v * ib), r = v - t * b; r += r < 0 ? b : 0; r -= r >= b ? b : 0; return r == 0; }
 static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* known: the latents of these values, already chosen (the multiples of kind 7) */
-  u32 i, e0n = ~0u; i64 *d; double tot, xc; ST sd = ST_INIT; int sdok = 0; i64 st_mn, st_dm, st_dX, st_m2, st_p1, st_pf;
+  u32 i, e0n = ~0u; i64 *d; double tot, xc; ST sd = ST_INIT; int sdok = 0; i64 st_mn, st_dm, st_dX, st_m2, st_p1, st_pf; double cap = PCAP, capT; int shr = SH.x == x && SH.n == n; PCAP = 1e300; SH.x = 0;
   p->x = x; p->xi = known ? known->src : 0; p->n = n; p->ints = 1; p->e = p->f = p->dv = 0; p->npos = 0; p->mb = 0; p->nn = 0; p->kind = 0;
   p->pos = (u32 *)al((u64)n * 4 + 4); p->raw = (double *)al((u64)n * 8 + 8); d = known ? (i64 *)known->src : (i64 *)al((u64)n * 8 + 8);      /* known: the whole numbers as they are, no copy */
   if (!p->pos || !p->raw || !d) { p->kind = 2; p->est = 1 + 8.0 * n; return; }
@@ -550,8 +592,14 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
       p->npos = np; p->dv = 0;
     }
     else { double fe = F10[p->e], ff = F10[p->f], ie = IF10[p->e];      /* both checks of alpTry from one rounding (the same d either way) */
-      for (i = 0; i < n; i++) { double v = x[i], r = rnd(v * fe / ff), t = r * ff; int ok = (int)(fab(r) <= MAXI) & (int)(bits(v) != 0x8000000000000000ull); okm[i] = (u8)(ok & (int)(t * ie == v)); dm[i] = r; em += !okm[i]; }
+      if (shr && SH.e == p->e && SH.f == p->f) { u32 r, j;      /* the values of short runs had the same e and f: their answers, copied run by run (a run is one value) */
+        for (r = 0; r < SH.R; r++) { u8 a = SH.okm[r], b = SH.em ? SH.okd[r] : 1; double v = SH.dm[r]; u32 e2 = SH.st[r + 1]; for (j = SH.st[r]; j < e2; j++) { okm[j] = a; okd[j] = b; dm[j] = v; } em += (e2 - SH.st[r]) * !a; ed += (e2 - SH.st[r]) * !b; }
+        if (!em) ed = 0; }
+      else { shr = 0;
+      if (p->f == 0) for (i = 0; i < n; i++) { double v = x[i], r = rnd(v * fe); int ok = (int)(fab(r) <= MAXI) & (int)(bits(v) != 0x8000000000000000ull); okm[i] = (u8)(ok & (int)(r * ie == v)); dm[i] = r; em += !okm[i]; }      /* f = 0: dividing by 1 and multiplying by 1 change nothing (the same bits), so both are left out */
+      else for (i = 0; i < n; i++) { double v = x[i], r = rnd(v * fe / ff), t = r * ff; int ok = (int)(fab(r) <= MAXI) & (int)(bits(v) != 0x8000000000000000ull); okm[i] = (u8)(ok & (int)(t * ie == v)); dm[i] = r; em += !okm[i]; }
       if (em) for (i = 0; i < n; i++) { double v = x[i], r = dm[i], t = r * ff; int ok = (int)(fab(r) <= MAXI) & (int)(bits(v) != 0x8000000000000000ull); okd[i] = (u8)(ok & (int)(t / fe == v)); ed += !okd[i]; } }      /* the division check only when the multiply check missed some (no misses: division cannot have fewer) */
+      if (NOLB) { SH.e = p->e; SH.f = p->f; SH.okm = okm; SH.okd = okd; SH.dm = dm; SH.em = em; } }      /* the values of short runs: their answers kept for the whole page (SH) */
     if (p->e != 0) { p->dv = ed < em ? 1 : 0;      /* division only when it saves exceptions */
     { ST s0 = ST_INIT; sd = s0; } ST_LOAD(sd)
     if (!p->dv) { for (i = 0; i < n; i++) { if (!okm[i]) { p->pos[p->npos] = i; p->raw[p->npos] = x[i]; p->npos++; d[i] = toi(last); } else { d[i] = toi(dm[i]); last = dm[i]; } ST_ADD(sd, d, i) } }
@@ -559,9 +607,10 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
     ST_SAVE(sd) ST_END(sd, d, n) sdok = 1; }
     if (p->npos * 2 > n) { p->kind = 2; p->est = 1 + 8.0 * n; return; }
   }
-  xc = 9.0 * p->npos + 8;
+  xc = 9.0 * p->npos + 8; capT = cap - xc; TW(4)
+#define LIMT (tot < capT ? tot : capT)
   p->L = known && p->ints ? *known : latcS(d, n, sdok ? &sd : 0); tot = p->L.est;
-  { u32 bestK = 0, k;
+  TW(5) { u32 bestK = 0, k;
     if (!known) for (k = 1; k <= 15; k++) { i64 b = (i64)F10[k];      /* no second level of multiples, as v3.js */ u32 c = 0; double ib = 1.0 / (double)b; for (i = 0; i < n; i += 16) c += (u32)divisible(d[i], b, ib); if ((double)c * 16 >= n * 0.6) bestK = k; else break; }
     if (bestK && p->L.sm) {      /* every d the same modulo 10^k: the multiples' latents equal d's (the same estimate), so kind 7 cannot win */
       i64 b = (i64)F10[bestK]; double ib = 1.0 / (double)b; for (i = 1; i < n; i++) if (!divisible(d[i] - d[0], b, ib)) break;
@@ -570,44 +619,55 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
     if (bestK) for (k = bestK; k == bestK; k--) {      /* only the best multiplier (training set: no size change; trying one less also cost a full pass) */
       i64 b = (i64)F10[k], *q = (i64 *)al((u64)n * 8); u64 *rr = (u64 *)al((u64)n * 8); LAT Lq; double re;
       if (!q || !rr) break;
+      if (n > SE) { u8 *mk = AP; u32 m, j; const u32 *ix = sidx(n, SE, &m); u64 *sr = (u64 *)al((u64)m * 8); double ib = 1.0 / (double)b;      /* the remainders at est()'s sample places first: est(rr) is worked out from these alone, so a page where they already cost too much skips the full pass (the same choice) */
+        if (!sr) break;
+        for (j = 0; j < m; j++) { i64 v = d[ix[j]], t = toi((double)v * ib), r = v - t * b; r += r < 0 ? b : 0; r -= r >= b ? b : 0; sr[j] = (u64)r; }
+        re = (double)chooseBins(sr, m, UE, 0, 0, 0) * ((double)n / (double)m) / 2048 + 4; AP = mk;
+        if (!(re + 10 < LIMT)) break; }
       ST sq = ST_INIT; ST_LOAD(sq)
       { double ib = 1.0 / (double)b; for (i = 0; i < n; i++) { i64 v = d[i], t = toi((double)v * ib), r = v - t * b; t -= r < 0; r += r < 0 ? b : 0; t += r >= b; r -= r >= b ? b : 0; q[i] = t; rr[i] = (u64)r; ST_ADD(sq, q, i) } }      /* exact floor division: a guess from one multiply, off by at most 1, then fixed; with the statistics of q */
       ST_SAVE(sq) ST_END(sq, q, n)      /* exact floor division (as v3.js), by multiplying */
-      re = est(rr, n);
-      if (re + 10 < tot) { Lq = latcS(q, n, &sq);      /* the remainders alone cost more: the multiples cannot win (same choice, no latents work) */
-        if (Lq.est + re + 10 < tot) { p->L = Lq; p->mb = (u64)b; p->rr = rr; p->qb = q; tot = Lq.est + re + 10; } }
+      if (n <= SE) re = est(rr, n);      /* larger pages: found above from the sample places */
+      if (re + 10 < LIMT) { Lq = latcS(q, n, &sq);      /* the remainders alone cost more: the multiples cannot win (same choice, no latents work) */
+        if (Lq.est + re + 10 < LIMT) { p->L = Lq; p->mb = (u64)b; p->rr = rr; p->qb = q; tot = Lq.est + re + 10; } }
     }
   }
-  if (!known && !NOLB) { u8 *mk3 = AP; u32 c = 16, mask, hits = 0, nn = 0, i0 = 0; u16 *le;      /* no lookback on the multiples page of kind 7 (as v3.js) */ u64 *dist = (u64 *)al((u64)n * 8); i64 *nv = (i64 *)al((u64)n * 8);
+  TW(6) if (!known && !NOLB) { u8 *mk3 = AP; u32 c = 16, mask, hits = 0, nn = 0, i0 = 0; u16 *le;      /* no lookback on the multiples page of kind 7 (as v3.js) */ u64 *dist = (u64 *)al((u64)n * 8); i64 *nv = (i64 *)al((u64)n * 8);
     while (c < n * 2) c <<= 1; mask = c - 1; le = (u16 *)al((u64)c * 2);      /* per slot, 2 bytes: last place (0xFFFF: empty); the key itself is d[place]; the last value is never stored */
 #define LBSTEP for (; i < e3; i++) { u64 key = (u64)d[i], z = key * 0x9E3779B97F4A7C15ull; u32 p = (u32)(z >> 40) & mask, e; \
       while ((e = le[p]) != 0xFFFF && (u64)d[e] != key) p = (p + 1) & mask; \
       if (e != 0xFFFF && i - e <= 65535) { dist[i] = i - e; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } \
       if (i + 1 < n) le[p] = (u16)i; }
+#define LBMONO for (; i < e3; i++) { if (i && d[i] == d[i - 1]) { dist[i] = 1; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } }      /* d never falls (or never rises): a value seen before is the one just before */
     if (dist && nv && le && n <= 65536) {
-      int skip = 0; u32 e3;
-      memset(le, 0xFF, (u64)c * 2);
+      int skip = 0, mono = sdok && (sd.dm >= 0 || sd.dX <= 0); u32 e3;
+      if (!mono) memset(le, 0xFF, (u64)c * 2);
       if (n >= 2 * LBP) {      /* large page: the first LBP values first (as v3.js); the full pass then goes on from there */
-        i = 0; e3 = LBP; LBSTEP
+        i = 0; e3 = LBP; if (mono) LBMONO else LBSTEP
         if (hits * 8 < LBP) skip = 1;
-        else { LAT Lp = latc(nv, nn); double sp = (Lp.est + est(dist, LBP) + 30) * n / LBP; skip = sp > tot * 1.05; }
+        else { LAT Lp = latc(nv, nn); double sp = (Lp.est + est(dist, LBP) + 30) * n / LBP; skip = sp > LIMT * 1.05; }
         i0 = LBP;
       }
       if (!skip) {
-        i = i0; e3 = n; LBSTEP
+        i = i0; e3 = n; if (mono) LBMONO else LBSTEP
         if ((u64)hits * 8 >= n && nn) {
           LAT Ln = latc(nv, nn); double de = est(dist, n), sz = Ln.est + de + 30;
-          if (sz < tot) { p->Ln = Ln; p->dist = dist; p->nn = nn; tot = sz; p->kind = 5; }
+          if (sz < LIMT) { p->Ln = Ln; p->dist = dist; p->nn = nn; tot = sz; p->kind = 5; }
         }
       }
       if (p->kind != 5) AP = mk3;
     }
 #undef LBSTEP
+#undef LBMONO
   }
   if (tot + xc >= 1 + 8.0 * n) { p->kind = 2; p->est = 1 + 8.0 * n; return; }
   p->est = tot + xc;
   if (p->kind != 5) p->kind = p->mb ? 7 : (p->ints ? 0 : 1);      /* 7 may still fall back to 0/1 when written */
 }
+#ifdef V3PROF
+static void plan0P(const double *x, u32 n, PLAN *p, const LAT *known) { TP(3) plan0(x, n, p, known); TQ }
+#define plan0(a, b, c, d) plan0P(a, b, c, d)
+#endif
 static void hdr(WR *w, const PLAN *p, u32 k) { wu8(w, k); if (k != 0 && k != 1) wu8(w, p->ints ? 0 : 1); if (!p->ints) { wu8(w, p->e | p->dv << 7); wu8(w, p->f); } }
 static void exc(WR *w, const PLAN *p) { u32 k; i64 pq = -1; wvi(w, p->npos); for (k = 0; k < p->npos; k++) { wvi(w, (u64)((i64)p->pos[k] - pq - 1)); pq = p->pos[k]; wf64(w, p->raw[k]); } }
 static void latHdr(WR *w, const LAT *L) { wu8(w, (u32)L->mode); wzi(w, L->base); wvi(w, L->g); wzi(w, L->dmin); if (L->mode == 2) wzi(w, L->d1); }
@@ -652,6 +712,10 @@ static BUF writePlan(const PLAN *p) {
     return bufOf(&w);
   }
 }
+#ifdef V3PROF
+static BUF writePlanP(const PLAN *p) { BUF r; TP(10) r = writePlan(p); TQ return r; }
+#define writePlan(a) writePlanP(a)
+#endif
 #define RUNQ 32u
 #define DICTQ 32u
 static void planPage(const double *x, u32 n, PLAN *best, const LAT *known) {
@@ -660,10 +724,10 @@ static void planPage(const double *x, u32 n, PLAN *best, const LAT *known) {
   if (hint == -2) { NOLB = 1; plan0(x, n, best, known); NOLB = 0; return; }      /* the values of short runs: no recent values, no dictionary */
   hr = n >= 64 && planRuns(x, known ? known->src : 0, n, &pr, 4, -1);      /* known: x is not used (the whole numbers are known->src) */
   if (hr && (pr.D * RUNQ <= n || hint == 6)) { *best = pr; return; }      /* long runs win (or won the page before); skip the other ways */
-  hd = n >= 64 && !known && planDict(x, n, &pd, hr ? &pr : 0);      /* the multiples page of kind 7 (known set): no dictionary, as v3.js */
+  hd = n >= 64 && !known && !(!hr && DSKIP) && planDict(x, n, &pd, hr ? &pr : 0);      /* the multiples page of kind 7 (known set): no dictionary, as v3.js */
   if (hd && n >= 16384 && pd.D * DICTQ <= n) { *best = hr && pr.est < pd.est ? pr : pd; return; }      /* few different values: skip the other ways */
+  if (!hr && n >= 64 && !known && (hr = planRuns(x, 0, n, &pr, 2, -1))) PCAP = pr.est;      /* short runs first; their size caps the slower ways of plan0 (as v3.js) */
   plan0(x, n, best, known);
-  if (!hr && n >= 64 && !known && best->est > 16) hr = planRuns(x, 0, n, &pr, 2, best->est);      /* short runs only for pages that try every way, as v3.js */
   if (n >= 64 && best->est > 16) {
     if (hr && pr.est < best->est) *best = pr;
     if (hd && pd.est < best->est) *best = pd;
@@ -697,9 +761,9 @@ EXPORT int v3_split(const double *x, u32 n) {
 /* x: n doubles; out: room for cap bytes. Returns the page length, or -1 when scratch or out is too small. */
 EXPORT int v3_enc(const double *x, u32 n, u8 *out, u32 cap, u8 *scratch, u32 scap, int hint) {
   BUF b = { 0, 0 };
-  AP = scratch; AE = scratch + scap; OOM = 0; HINT = hint;
+  AP = scratch; AE = scratch + scap; OOM = 0; HINT = hint; TP(0)
   { PLAN p; planPage(x, n, &p, 0); b = OOM ? b : writePlan(&p); }
-  if (OOM || !b.b || b.n > cap) return -1;
+  TQ if (OOM || !b.b || b.n > cap) return -1;
   memcpy(out, b.b, b.n);
   return (int)b.n;
 }
