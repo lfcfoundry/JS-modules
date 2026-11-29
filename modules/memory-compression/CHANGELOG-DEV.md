@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.3 · API 3 · 2026-11-29
+
+### Quick
+3.0.3: same-bytes pack speedup in the V3 packer (WebAssembly): the radix sort inside the size estimates returns at once when its input is already in order (the sampled values of ordered pages).
+
+### Deep
+3.0.3: same-bytes pack speedup in the V3 packer (WebAssembly): the radix sort inside the size estimates returns at once when its input is already in order (the sampled values of ordered pages). Same bytes on all training, held-out and 60 edge-case files; WebAssembly = JavaScript bytes. Browser A/B (3.0.2, identical copy, new; 36 interleaved rounds, medians; identical copy within 0.97-1.05): training sorted FHIR obs.value 0.960-0.973, obs.time 0.960-0.979; held-out sorted SEC 0.919-0.973, sorted COVID 0.974-0.996, sorted SBA 0.982-1.002, sorted retail quantity 0.992-1.008; unsorted sec, sba, covid deaths 0.951-1.034.
+
 ## 3.0.2 · API 3 · 2026-11-28
 
 ### Quick
