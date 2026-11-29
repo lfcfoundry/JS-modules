@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.15 · API 0 · 2026-11-29
+
+### Quick
+uuidRaw: one pass checks lowercase 8-4-4-4-12 UUIDs and packs them (was RX_UUID over every value, then a packing pass); same bytes.
+
+### Deep
+uuidRaw: one pass checks lowercase 8-4-4-4-12 UUIDs and packs them (was RX_UUID over every value, then a packing pass); same bytes. Fast gate (3 rounds of 15) FHIR Observation pack (training set): Chromium -12.3%, Firefox -2.8%, WebKitGTK -5.5%; read unchanged; A/A within +-2.9% on pack. Held-out SBA pack (no UUID columns, code not reached): +0.1/+1.1/+0.9%. No held-out set with UUID columns exists yet.
+
 ## 0.26.14 · API 0 · 2026-11-28
 
 ### Quick
