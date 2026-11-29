@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.3 · API 3 · 2026-11-28
+
+### Quick
+TList keeps the body start (_p); TP.toArray decodes gap-coded short lists (0x74, 89-99% of short lists) inline without tFast.
+
+### Deep
+TList keeps the body start (_p); TP.toArray decodes gap-coded short lists (0x74, 89-99% of short lists) inline without tFast. Research same-page A/B 3.1.3/3.1.2, 1500 real short lists per set: Chromium 0.90-0.98, Firefox 0.88-0.95, WebKitGTK 0.81-1.02.
+
 ## 3.1.2 · API 3 · 2026-11-28
 
 ### Quick
