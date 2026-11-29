@@ -106,113 +106,24 @@ static u64 *sample(const u64 *lat, u32 n, u32 S, u32 *mo) {
   for (k = 0; k < m; k++) s[k] = lat[ix[k]];
   *mo = m; return s;
 }
-static struct { int want; u16 *ui; u32 K2, *first, *ub; u8 *over; UN *us; u32 *dt, sp; u64 c0; } UM;      /* dt set: the cut unit is dt[v - c0] (short span), ui unused */      /* when encode asks: each value's cut unit, so it need not search the bins again */
-static UN *units(const u64 *lat, u32 n, u32 UU, u32 *K) {
-  u8 *mark = AP; UN *us;
-  if (n <= 2 * S_) {
-    u32 U = UU < n ? UU : n; u64 *s = (u64 *)al((u64)n * 8); if (!s) return 0;
-    memcpy(s, lat, (u64)n * 8); sortu(s, n);
-    us = (UN *)al((u64)n * sizeof(UN)); if (!us) return 0;
-    *K = mkunits(s, n, (double)n / (2.0 * U), (double)n / U, us, 0);
-    return us;
-  }
-  {
-    u32 m, i = 0, nc = 0, K2, k, q; int open = 0; u32 cc = 0; double U = UU, heavy, big; u64 *s = sample(lat, n, S_, &m), *c; u64 *lo, *hi; u32 *cn; u16 *ui; u8 *over; u32 nu = 0, tot = 0, *hv, nh = 0, *dtm = 0, spm = 0; u64 c0m = 0;
-    if (!s) return 0;
-    sortu(s, m); heavy = m / (2 * U);
-    c = (u64 *)al((u64)m * 16 + 16); hv = (u32 *)al((u64)m * 4 + 4); if (!c || !hv) return 0;
-    while (i < m) {
-      u32 j = i + 1; while (j < m && s[j] == s[i]) j++;
-      if ((double)(j - i) >= heavy) { u64 v = s[i]; if (!nc || v > c[nc - 1]) c[nc++] = v; hv[nh++] = nc - 1; if (v + 1 > c[nc - 1]) c[nc++] = v + 1; open = 0; }
-      else if (open && (double)cc < m / U) cc += j - i;
-      else { if (!nc || s[i] > c[nc - 1]) c[nc++] = s[i]; open = 1; cc = j - i; }
-      i = j;
-    }
-    K2 = nc; c[nc] = c[nc + 1] = c[nc + 2] = ~0ull;      /* padding for the compares past the last cut */
-    lo = (u64 *)al((u64)K2 * 16); hi = (u64 *)al((u64)K2 * 16); cn = (u32 *)al((u64)K2 * 8); ui = (u16 *)al((u64)n * 2); over = (u8 *)al(K2);      /* two sets (even and odd places) so repeated units do not wait on each other; merged after */
-    if (!lo || !hi || !cn || !ui || !over) return 0;
-    for (k = 0; k < 2 * K2; k++) { lo[k] = ~0ull; hi[k] = 0; cn[k] = 0; }
-    { /* the last cut at most v. Short span of cuts: a table straight from v - c0. Otherwise a table per power of 2 of v - c0, with about 2 to 4 steps
-         per cut in that power of 2, gives a short span of cuts, then a search inside it */
-      u64 c0 = c[0]; u32 a = 0;
-      if (c[K2 - 1] - c0 < n) {
-        u32 span = (u32)(c[K2 - 1] - c0) + 1, *dt = (u32 *)al((u64)span * 4), x; if (!dt) return 0;
-        for (a = 0; a + 1 < K2; a++) { u32 xe = (u32)(c[a + 1] - c0); for (x = (u32)(c[a] - c0); x < xe; x++) dt[x] = a; }      /* the last cut at most x */
-        dt[span - 1] = K2 - 1;
-        { u32 *hs = (u32 *)al((u64)span * 4); if (!hs) return 0;      /* a count per value in the span; the few values outside it go straight to the end units */
-          memset(hs, 0, (u64)span * 4);
-          for (q = 0; q < n; q++) { u64 v = lat[q], xv = v - c0; if (xv < span) hs[xv]++; else { u32 z2 = v < c0 ? 0 : 2 * (K2 - 1); u64 l2 = lo[z2], h2 = hi[z2]; lo[z2] = v < l2 ? v : l2; hi[z2] = v > h2 ? v : h2; cn[z2]++; } }
-          for (x = 0; x < span; x++) if (hs[x]) { u32 z2 = 2 * dt[x] + 1; u64 v = c0 + x; if (v < lo[z2]) lo[z2] = v; hi[z2] = v; cn[z2] += hs[x]; }
-          dtm = dt; spm = span; c0m = c0; }
-      }
-      else {
-        u32 oc[65], ob[65], base[66], o, nb = 0, b, *tab, *sof, *pool; u8 *sbt;
-        for (o = 0; o < 65; o++) oc[o] = 0;
-        for (k = 0; k < K2; k++) oc[bl(c[k] - c0)]++;
-        for (o = 0; o < 65; o++) { u32 w = oc[o] ? bl(oc[o]) + 4 : 0; if (w > 12) w = 12; if (o && w > o - 1) w = o - 1; if (!o) w = 0; ob[o] = w; base[o] = nb; nb += 1u << w; }
-        base[65] = nb; tab = (u32 *)al((u64)(nb + 1) * 4); if (!tab) return 0;
-        for (o = 0, b = 0, a = 0; o < 65; o++) for (k = 0; k < (1u << ob[o]); k++, b++) {
-          u64 st0 = o ? (1ull << (o - 1)) + ((u64)k << (o - 1 - ob[o])) : 0;
-          while (a + 1 < K2 && c[a + 1] - c0 <= st0) a++; tab[b] = a;
-        }
-        tab[nb] = K2 - 1;
-        /* a second level for buckets still holding many cuts (cuts clustered finer than the first level) */
-        sof = (u32 *)al((u64)nb * 4); sbt = (u8 *)al(nb); if (!sof || !sbt) return 0;
-        { u32 np = 1, cap2 = 16 * K2 + 64 + 2 * nb + 2; pool = (u32 *)al((u64)cap2 * 4); if (!pool) return 0;      /* every bucket has a second level (of 1 part when it holds few cuts): no branch per value */
-          for (o = 0, b = 0; o < 65; o++) for (k = 0; k < (1u << ob[o]); k++, b++) {
-            u32 sp = tab[b + 1] - tab[b], ws = o ? o - 1 - ob[o] : 0, sbv, j; u64 st0;
-            sof[b] = np; sbt[b] = 0; pool[np] = tab[b]; pool[np + 1] = tab[b + 1];
-            if (sp <= 3 || !ws || np + 2 + (1u << (bl(sp) + 2 > 12 ? 12 : bl(sp) + 2)) + 1 > cap2) { np += 2; continue; }
-            sbv = bl(sp) + 2; if (sbv > ws) sbv = ws; if (sbv > 12) sbv = 12;
-            st0 = (1ull << (o - 1)) + ((u64)k << ws); a = tab[b];
-            for (j = 0; j < (1u << sbv); j++) { u64 s0 = st0 + ((u64)j << (ws - sbv)); while (a + 1 < K2 && c[a + 1] - c0 <= s0) a++; pool[np + j] = a; }
-            pool[np + (1u << sbv)] = tab[b + 1]; sof[b] = np; sbt[b] = (u8)sbv; np += (1u << sbv) + 1;
-          } }
-        { u32 wso[65], obm[65];      /* per power of 2: the shift to the first level and its mask */
-          for (o = 0; o < 65; o++) { wso[o] = o ? o - 1 - ob[o] : 0; obm[o] = (1u << ob[o]) - 1; }
-        for (q = 0; q < n; q++) {
-          u64 v = lat[q]; u32 lo2, len;
-          if (v < c0) a = 0;
-          else { u64 x = v - c0; u32 ws; const u32 *pp; o = bl(x); ws = wso[o]; b = base[o] + ((u32)(x >> ws) & obm[o]);
-            pp = pool + sof[b] + ((u32)(x >> (ws - sbt[b])) & ((1u << sbt[b]) - 1)); lo2 = pp[0]; len = pp[1] - lo2 + 1;
-            if (len <= 4) a = lo2 + (u32)(c[lo2 + 1] <= v) + (u32)(c[lo2 + 2] <= v) + (u32)(c[lo2 + 3] <= v);      /* up to 4 cuts: 3 independent compares (the cuts past them are larger; padded) */
-            else { a = lo2; while (len > 1) { u32 h = len >> 1; a += c[a + h] <= v ? h : 0; len -= h; } } }
-          ui[q] = (u16)a; { u32 z2 = 2 * a + (q & 1); u64 l2 = lo[z2], h2 = hi[z2]; lo[z2] = v < l2 ? v : l2; hi[z2] = v > h2 ? v : h2; cn[z2]++; }
-        } }
-      }
-    }
-    for (k = 0; k < K2; k++) { u64 l0 = lo[2 * k], l1 = lo[2 * k + 1], h0 = hi[2 * k], h1 = hi[2 * k + 1]; lo[k] = l0 < l1 ? l0 : l1; hi[k] = h0 > h1 ? h0 : h1; cn[k] = cn[2 * k] + cn[2 * k + 1]; }
-    big = 4 * (double)n / U;
-    for (k = 0; k < K2; k++) { over[k] = cn[k] && (double)cn[k] > big && hi[k] > lo[k]; tot += over[k] ? cn[k] : 1; }
-    us = (UN *)al((u64)tot * sizeof(UN)); if (!us) return 0;
-    { u32 *first = UM.want ? (u32 *)al((u64)(K2 + 1) * 4) : 0, *at = (u32 *)al((u64)(K2 + 1) * 4), no = 0; u64 *ov;
-    if (!at) return 0;
-    for (k = 0; k < K2; k++) { at[k] = no; if (over[k]) no += cn[k]; }      /* the values of all overfull units, gathered by unit in one pass */
-    ov = (u64 *)al((u64)no * 8 + 8); if (!ov) return 0;
-    if (no) for (q = 0; q < n; q++) { u64 v = lat[q]; u32 kq = dtm ? (v - c0m < spm ? dtm[v - c0m] : v < c0m ? 0 : K2 - 1) : ui[q]; if (over[kq]) ov[at[kq]++] = v; }
-    for (k = 0; k < K2; k++) {
-      if (first) first[k] = nu;
-      if (!cn[k]) continue;
-      if (!over[k]) { us[nu].lo = lo[k]; us[nu].hi = hi[k]; us[nu].c = cn[k]; nu++; continue; }
-      { u8 *mk2 = AP; u64 *t = ov + at[k] - cn[k]; u32 j = cn[k];
-        sortu(t, j); nu = mkunits(t, j, (double)n / (2 * U), (double)n / U, us, nu); AP = mk2; }
-    }
-    if (first) { first[K2] = nu; UM.ui = ui; UM.K2 = K2; UM.first = first; UM.over = over; UM.us = us; UM.dt = dtm; UM.sp = spm; UM.c0 = c0m; } }
-    (void)mark; *K = nu; return us;
-  }
+static UN *units(const u64 *lat, u32 n, u32 UU, u32 *K) {      /* units from the sorted values (small inputs only: larger pages take their bins from a sample, sampleBins) */
+  u32 U = UU < n ? UU : n; u64 *s = (u64 *)al((u64)n * 8); UN *us; if (!s) return 0;
+  memcpy(s, lat, (u64)n * 8); sortu(s, n);
+  us = (UN *)al((u64)n * sizeof(UN)); if (!us) return 0;
+  *K = mkunits(s, n, (double)n / (2.0 * U), (double)n / U, us, 0);
+  return us;
 }
-static i64 chooseBins(const u64 *lat, u32 n, u32 UU, BIN *bins, u32 *Ko, u32 *Lo) {      /* bins (when asked) and the cost in 1/256 bit */
-  u8 *mark = AP; u32 K, b, a, L; UN *us = units(lat, n, UU, &K); i64 *best, binCost, ln, res; u32 *from;
-  if (!us) return 0;
+static i64 dpBins(const UN *us, u32 K, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {      /* the best bins over the units (bins when asked: their lower bounds, widths left to the caller) and the cost in 1/256 bit */
+  u8 *mark = AP; u32 b, a, L; i64 *best, binCost, ln, res; u32 *from;
   best = (i64 *)al((u64)(K + 1) * 8); from = (u32 *)al((u64)(K + 1) * 4); if (!best || !from) return 0;
   L = bl(n) - 1; if (L < 4) L = 4; if (L > LMAX) L = LMAX;
   binCost = (i64)(24 + L) * 256; ln = lg(n);
   best[0] = 0;
   for (b = 1; b <= K; b++) {
     i64 bb = 0x7fffffffffffffffll; u32 fb = 0, c = 0; u64 hb = us[b - 1].hi;
-    for (a = b; a-- > 0;) {
+    for (a = b; a-- > 0;) {      /* a unit with no values (only after a frequent value in sampleBins) adds no value cost */
       i64 cost; c += us[a].c;
-      cost = best[a] + (i64)c * (ln - lg(c) + (i64)bl(hb - us[a].lo) * 256) + binCost;
+      cost = best[a] + (c ? (i64)c * (ln - lg(c) + (i64)bl(hb - us[a].lo) * 256) : 0) + binCost;
       if (cost < bb) { bb = cost; fb = a; }
     }
     best[b] = bb; from[b] = fb;
@@ -220,16 +131,33 @@ static i64 chooseBins(const u64 *lat, u32 n, u32 UU, BIN *bins, u32 *Ko, u32 *Lo
   res = best[K];
   if (bins) {
     u32 nb = 0, i;
-    for (b = K; b > 0; b = from[b]) { a = from[b]; bins[nb].lo = us[a].lo; bins[nb].ob = bl(us[b - 1].hi - us[a].lo); nb++; }
+    for (b = K; b > 0; b = from[b]) { bins[nb].lo = us[from[b]].lo; bins[nb].ob = 0; nb++; }
     for (i = 0; i < nb / 2; i++) { BIN t = bins[i]; bins[i] = bins[nb - 1 - i]; bins[nb - 1 - i] = t; }
     *Ko = nb; *Lo = L;
-    if (UM.ui) {                         /* the bin of each unit; the scratch stays for encode, which frees it */
-      u32 *ub = (u32 *)al((u64)K * 4), bi = nb; if (!ub) return 0;
-      for (b = K; b > 0; b = from[b]) { bi--; for (a = from[b]; a < b; a++) ub[a] = bi; }
-      UM.ub = ub; return res;
-    }
   }
   AP = mark; return res;
+}
+static i64 chooseBins(const u64 *lat, u32 n, u32 UU, BIN *bins, u32 *Ko, u32 *Lo) {      /* small inputs: bins over units of the sorted values */
+  u8 *mark = AP; u32 K; UN *us = units(lat, n, UU, &K); i64 res;
+  if (!us) return 0;
+  res = dpBins(us, K, n, bins, Ko, Lo); AP = mark; return res;
+}
+/* bins for a page over 2 * S_ values from its cut sample alone (no pass that counts every value): units of the sorted sample with counts scaled to n.
+   A frequent value keeps a unit of zero width, followed by an empty unit when values may lie just above it; every other unit reaches up to the next
+   unit's start (the values between sampled ones fall there); the first unit starts at the minimum and the last ends at the maximum */
+static int sampleBins(const u64 *lat, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {
+  u8 *mark = AP; u32 m, q, nu, j = 0; u64 mn = lat[0], mx = lat[0], *sm = sample(lat, n, S_, &m); UN *us, *u2; double heavy = (double)m / 512.0;
+  if (!sm) return 1;
+  for (q = 1; q < n; q++) { u64 v = lat[q]; mn = v < mn ? v : mn; mx = v > mx ? v : mx; }
+  sortu(sm, m); us = (UN *)al((u64)m * sizeof(UN)); u2 = (UN *)al((u64)m * 2 * sizeof(UN) + sizeof(UN)); if (!us || !u2) return 1;
+  nu = mkunits(sm, m, heavy, (double)m / 256.0, us, 0);
+  if (mn < us[0].lo) { u2[0].lo = mn; u2[0].hi = us[0].lo - 1; u2[0].c = 0; j = 1; }
+  for (q = 0; q < nu; q++) { u2[j++] = us[q]; if (us[q].lo == us[q].hi && (double)us[q].c >= heavy && (q + 1 == nu ? us[q].hi < mx : us[q + 1].lo > us[q].hi + 1)) { u2[j].lo = u2[j].hi = us[q].hi + 1; u2[j].c = 0; j++; } }
+  nu = j;
+  for (q = 0; q + 1 < nu; q++) if (u2[q].c == 0 || u2[q].lo != u2[q].hi || (double)u2[q].c < heavy) u2[q].hi = u2[q + 1].lo - 1;
+  if (mx > u2[nu - 1].hi) u2[nu - 1].hi = mx;
+  for (q = 0; q < nu; q++) u2[q].c = (u32)(((u64)u2[q].c * n + m / 2) / m);
+  dpBins(u2, nu, n, bins, Ko, Lo); AP = mark; return OOM;
 }
 static double est(const u64 *lat, u32 n) {
   u8 *mark = AP; double r; u32 m; u64 *s;
@@ -278,32 +206,75 @@ static i64 wcost(const u32 *cnt, const int *wt, u32 K, u32 L) {
   for (k = 0; k < K; k++) { int v = wt[k] - 1; c += (cnt[k] ? (i64)cnt[k] * ((i64)L * 256 - lg((u64)wt[k])) : 0) + (v < 128 ? 1 : v < 16384 ? 2 : 3) * 2048; }
   return c;
 }
+/* each value's bin (the last bin lower bound c[a] at most v, c[0] at most every value) with the count and the largest value per bin (two sets, even and odd
+   places, merged after, so repeated bins do not wait on each other). Short span: a table straight from v - c0. Otherwise a table per power of 2 of v - c0
+   with about 2 to 4 steps per bound in that power of 2, a second level for buckets still holding many bounds, then up to 3 compares or a search */
+static int binIdx(const u64 *lat, u32 n, const u64 *c, u32 K2, u16 *idx, u32 *cnt, u64 *mx) {
+  u8 *mark = AP; u64 c0 = c[0], *m2 = (u64 *)al((u64)K2 * 16); u32 *c2 = (u32 *)al((u64)K2 * 8), a, q, k; if (!m2 || !c2) return 1;
+  for (k = 0; k < 2 * K2; k++) { m2[k] = 0; c2[k] = 0; }
+  if (K2 > 1 && c[K2 - 1] - c[1] < 4ull * n) {      /* from the second bound on (the first bin holds every value below it, often a far minimum) */
+    u64 c1 = c[1]; u32 span = (u32)(c[K2 - 1] - c1) + 1, x; u16 *dt = (u16 *)al((u64)span * 2); if (!dt) return 1;
+    for (a = 1; a < K2; a++) { u32 xs = (u32)(c[a] - c1), xe = a + 1 < K2 ? (u32)(c[a + 1] - c1) : span; for (x = xs; x < xe; x++) dt[x] = (u16)a; }
+    for (q = 0; q < n; q++) { u64 v = lat[q], xv = v - c1; u32 b = xv < span ? dt[xv] : v < c1 ? 0 : K2 - 1, z2 = 2 * b + (q & 1); u64 h2 = m2[z2]; idx[q] = (u16)b; m2[z2] = v > h2 ? v : h2; c2[z2]++; }
+  }
+  else {
+    u32 oc[65], ob[65], base[66], o, nb = 0, b, *tab, *sof, *pool, wso[65], obm[65]; u8 *sbt;
+    for (o = 0; o < 65; o++) oc[o] = 0;
+    for (k = 0; k < K2; k++) oc[bl(c[k] - c0)]++;
+    for (o = 0; o < 65; o++) { u32 w = oc[o] ? bl(oc[o]) + 4 : 0; if (w > 12) w = 12; if (o && w > o - 1) w = o - 1; if (!o) w = 0; ob[o] = w; base[o] = nb; nb += 1u << w; }
+    base[65] = nb; tab = (u32 *)al((u64)(nb + 1) * 4); if (!tab) return 1;
+    for (o = 0, b = 0, a = 0; o < 65; o++) for (k = 0; k < (1u << ob[o]); k++, b++) {
+      u64 st0 = o ? (1ull << (o - 1)) + ((u64)k << (o - 1 - ob[o])) : 0;
+      while (a + 1 < K2 && c[a + 1] - c0 <= st0) a++; tab[b] = a;
+    }
+    tab[nb] = K2 - 1;
+    sof = (u32 *)al((u64)nb * 4); sbt = (u8 *)al(nb); if (!sof || !sbt) return 1;
+    { u32 np = 1, cap2 = 16 * K2 + 64 + 2 * nb + 2; pool = (u32 *)al((u64)cap2 * 4); if (!pool) return 1;
+      for (o = 0, b = 0; o < 65; o++) for (k = 0; k < (1u << ob[o]); k++, b++) {
+        u32 sp = tab[b + 1] - tab[b], ws = o ? o - 1 - ob[o] : 0, sbv, j; u64 st0;
+        sof[b] = np; sbt[b] = 0; pool[np] = tab[b]; pool[np + 1] = tab[b + 1];
+        if (sp <= 3 || !ws || np + 2 + (1u << (bl(sp) + 2 > 12 ? 12 : bl(sp) + 2)) + 1 > cap2) { np += 2; continue; }
+        sbv = bl(sp) + 2; if (sbv > ws) sbv = ws; if (sbv > 12) sbv = 12;
+        st0 = (1ull << (o - 1)) + ((u64)k << ws); a = tab[b];
+        for (j = 0; j < (1u << sbv); j++) { u64 s0 = st0 + ((u64)j << (ws - sbv)); while (a + 1 < K2 && c[a + 1] - c0 <= s0) a++; pool[np + j] = a; }
+        pool[np + (1u << sbv)] = tab[b + 1]; sof[b] = np; sbt[b] = (u8)sbv; np += (1u << sbv) + 1;
+      } }
+    for (o = 0; o < 65; o++) { wso[o] = o ? o - 1 - ob[o] : 0; obm[o] = (1u << ob[o]) - 1; }
+    for (q = 0; q < n; q++) {
+      u64 v = lat[q], x = v - c0, h2; u32 lo2, len, ws, z2; const u32 *pp; o = bl(x); ws = wso[o]; b = base[o] + ((u32)(x >> ws) & obm[o]);
+      pp = pool + sof[b] + ((u32)(x >> (ws - sbt[b])) & ((1u << sbt[b]) - 1)); lo2 = pp[0]; len = pp[1] - lo2 + 1;
+      if (len <= 4) a = lo2 + (u32)(c[lo2 + 1] <= v) + (u32)(c[lo2 + 2] <= v) + (u32)(c[lo2 + 3] <= v);
+      else { a = lo2; while (len > 1) { u32 h = len >> 1; a += c[a + h] <= v ? h : 0; len -= h; } }
+      idx[q] = (u16)a; z2 = 2 * a + (q & 1); h2 = m2[z2]; m2[z2] = v > h2 ? v : h2; c2[z2]++;
+    }
+  }
+  for (k = 0; k < K2; k++) { u64 h0 = m2[2 * k], h1 = m2[2 * k + 1]; mx[k] = h0 > h1 ? h0 : h1; cnt[k] = c2[2 * k] + c2[2 * k + 1]; }
+  AP = mark; return 0;
+}
 static void encode(WR *w, const u64 *lat, u32 n) {
-  u8 *mark = AP; BIN *bins; u32 K, L, T, i, k, *cnt, *kb = 0; int *wt = 0; u16 *idx; u64 prev = 0; BWR bw;
+  u8 *mark = AP; BIN *bins; u32 K, L, T, i, k, *cnt; int *wt = 0; u16 *idx; u64 prev = 0, *lo, *mx; BWR bw;
   wvi(w, n); if (!n) return;
   bins = (BIN *)al((u64)(n < 4096 ? n : 4096) * sizeof(BIN) + 4096 * sizeof(BIN)); if (!bins) return;
-  TP(8) UM.want = 1; UM.ui = 0; UM.dt = 0; chooseBins(lat, n, 256, bins, &K, &L); UM.want = 0; TQ if (OOM) return;
+  TP(8) if (n > 2 * S_) sampleBins(lat, n, bins, &K, &L); else chooseBins(lat, n, 256, bins, &K, &L); TQ if (OOM) return;
+  idx = (u16 *)al((u64)n * 2); cnt = (u32 *)al((u64)K * 4); mx = (u64 *)al((u64)K * 8); lo = (u64 *)al(((u64)K + 4) * 8); if (!idx || !cnt || !mx || !lo) return;
+  for (k = 0; k < K; k++) lo[k] = bins[k].lo; for (; k < K + 4; k++) lo[k] = ~0ull;      /* padded for the compares past the last bin */
+  if (binIdx(lat, n, lo, K, idx, cnt, mx)) { OOM = 1; return; }
+  { u32 j = 0; u16 *mp = (u16 *)al((u64)K * 2); if (!mp) return;      /* each bin's width from the values it really holds; empty bins (possible with sampleBins) dropped */
+    for (k = 0; k < K; k++) { mp[k] = (u16)j; if (cnt[k]) { bins[j].lo = bins[k].lo; bins[j].ob = (u8)bl(mx[k] - bins[k].lo); cnt[j] = cnt[k]; j++; } }
+    if (j < K) { K = j; for (i = 0; i < n; i++) idx[i] = mp[idx[i]]; } }
   T = 1u << L;
-  idx = (u16 *)al((u64)n * 2); cnt = (u32 *)al((u64)K * 4); if (!idx || !cnt) return;
-  for (k = 0; k < K; k++) cnt[k] = 0;
-  if (UM.ui) {        /* counts from the units; each value's bin is found in the tANS pass (from its cut unit; a search only inside a rebuilt unit) */
-    u32 k2, u, nu2 = UM.first[UM.K2]; kb = (u32 *)al((u64)UM.K2 * 4); if (!kb) return;
-    for (k2 = 0; k2 < UM.K2; k2++) kb[k2] = UM.over[k2] ? ~0u : UM.first[k2 + 1] > UM.first[k2] ? UM.ub[UM.first[k2]] : 0;
-    for (u = 0; u < nu2; u++) cnt[UM.ub[u]] += UM.us[u].c;
-  }
-  else for (i = 0; i < n; i++) { u32 a = 0, len = K; u64 v = lat[i]; while (len > 1) { u32 h = len >> 1; a += bins[a + h].lo <= v ? h : 0; len -= h; } idx[i] = (u16)a; cnt[a]++; }
   if (K > 1) {      /* the table size: going down from L (to 16 entries) while the estimated bits do not grow, as in bt.js pickL */
     int *w2; u32 L2, Lm = bl(K - 1) > 4 ? bl(K - 1) : 4; i64 bc;
-    wt = (int *)al((u64)K * 4); w2 = (int *)al((u64)K * 4); if (!wt || !w2) { UM.ui = 0; return; }
-    if (quant(cnt, n, K, L, wt)) { UM.ui = 0; OOM = 1; return; }
+    wt = (int *)al((u64)K * 4); w2 = (int *)al((u64)K * 4); if (!wt || !w2) return;
+    if (quant(cnt, n, K, L, wt)) { OOM = 1; return; }
     bc = wcost(cnt, wt, K, L);
-    for (L2 = L - 1; L2 >= Lm; L2--) { i64 c; if (quant(cnt, n, K, L2, w2)) { UM.ui = 0; OOM = 1; return; } c = wcost(cnt, w2, K, L2); if (c > bc) break; { int *t = wt; wt = w2; w2 = t; bc = c; L = L2; } }
+    for (L2 = L - 1; L2 >= Lm; L2--) { i64 c; if (quant(cnt, n, K, L2, w2)) { OOM = 1; return; } c = wcost(cnt, w2, K, L2); if (c > bc) break; { int *t = wt; wt = w2; w2 = t; bc = c; L = L2; } }
     T = 1u << L;
   }
   wvi(w, K); wu8(w, L);
   for (k = 0; k < K; k++) { wvi(w, bins[k].lo - prev); prev = bins[k].lo + 1; wu8(w, bins[k].ob); }
   bw.cap = (u32)(((u64)n * 80 + 64 * 4) / 8 + 64);      /* room for the worst case: 13 + 64 bits a value */ bw.b = (u8 *)al(bw.cap); bw.n = 0; bw.na = 0; bw.acc = 0; if (!bw.b) return;
-  if (K == 1) { UM.ui = 0; for (i = 0; i < n; i++) bput(&bw, lat[i] - bins[0].lo, bins[0].ob); bflush(&bw); wbytes(w, bw.b, bw.n); AP = mark; return; }
+  if (K == 1) { for (i = 0; i < n; i++) bput(&bw, lat[i] - bins[0].lo, bins[0].ob); bflush(&bw); wbytes(w, bw.b, bw.n); AP = mark; return; }
   {
     int *start; u16 *sym, *slots; int *fill; u16 *ebits; u8 *enb; u32 xs[4];
     for (k = 0; k < K; k++) wvi(w, (u64)(wt[k] - 1));
@@ -313,20 +284,12 @@ static void encode(WR *w, const u64 *lat, u32 n) {
     start[0] = 0; for (k = 0; k < K; k++) { start[k + 1] = start[k] + wt[k]; fill[k] = 0; }
     for (i = 0; i < T; i++) { u32 s = sym[i]; slots[start[s] + fill[s]++] = (u16)i; }
     xs[0] = xs[1] = xs[2] = xs[3] = T;
-    if (kb) {        /* each value's bin from its cut unit (a search only inside a rebuilt unit); the unit map in locals (a global is reloaded after every store) */
-      const u32 *dt = UM.dt; const u16 *ui = UM.ui; u64 c0 = UM.c0; u32 sp = UM.sp, kl = UM.K2 - 1;
-#define KBS(K2E) { u32 k2 = K2E, s = kb[k2]; if (s == ~0u) { u32 u = UM.first[k2], e = UM.first[k2 + 1]; u64 v = lat[i]; while (u + 1 < e && UM.us[u + 1].lo <= v) u++; s = UM.ub[u]; } idx[i] = (u16)s; }
-      if (dt) for (i = 0; i < n; i++) { u64 v0 = lat[i]; KBS(v0 - c0 < sp ? dt[v0 - c0] : v0 < c0 ? 0 : kl) }
-      else for (i = 0; i < n; i++) KBS(ui[i])
-#undef KBS
-    }
     { /* per bin in one 64-bit entry: the state from which one more bit is needed (low 32 bits), the base bit count, the slot offset + T; 4 states in registers */
       u64 *E = (u64 *)al((u64)K * 8);
-      if (!E) { UM.ui = 0; return; }
+      if (!E) return;
       for (k = 0; k < K; k++) { u32 ws = wt[k] > 0 ? (u32)wt[k] : 1, nb0 = L - bl(ws); E[k] = (u64)((2 * ws) << nb0) | (u64)nb0 << 32 | (u64)(u32)(start[k] - (int)ws + (int)T) << 40; }
       TP(9) tans(n, idx, E, slots - T, T, ebits, enb, xs); TQ
     }
-    UM.ui = 0;
     for (k = 0; k < 4; k++) bput(&bw, xs[k] - T, L);
     { /* the batches with the writer in locals (a store into the buffer cannot alias them); room checked once a batch */
       u64 acc = bw.acc; u32 na = bw.na; u8 *op = bw.b + bw.n, *oe = bw.b + bw.cap; u32 mob = 0;
