@@ -1,0 +1,2 @@
+sh /mnt/project-files/project-rules/tools/fast-gate/gate.sh /tmp/claude-0/l2/h lfcp1.js lfcp2.js cells.html "save_sec_num,open_sec_num,one_sec_num,all_sec_num,save_sec_pre,open_sec_pre,one_sec_pre,all_sec_pre,save_ecom,open_ecom,one_ecom,all_ecom,save_sba,open_sba,one_sba,all_sba," 1 /tmp/claude-0/l2/h/ab4.out
+sh /mnt/project-files/project-rules/tools/fast-gate/gate.sh /tmp/claude-0/l2/h lfcp1.js lfcp2re.js cells.html "save_sec_num,save_sec_pre,save_ecom,save_sba," 1 /tmp/claude-0/l2/h/ab4re.out

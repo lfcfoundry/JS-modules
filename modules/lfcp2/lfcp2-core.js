@@ -231,14 +231,14 @@
   }
   function cmpBytes(all, ao, al, bo, bl) { var m = al < bl ? al : bl, j, d; for (j = 0; j < m; j++) { d = all[ao + j] - all[bo + j]; if (d) return d; } return al - bl; }
   // lengths + bytes of the words in the given order (null order = first seen)
-  function wordBytes(A, ord) {
-    var k = A.k, lens = new Float64Array(k), tot = 0, i, w;
+  function wordBytes(A, ord, cnt) {
+    var k = cnt || A.k, lens = new Float64Array(k), tot = 0, i, w;
     for (i = 0; i < k; i++) { w = ord ? ord[i] : i; lens[i] = A.wLen[w]; tot += A.wLen[w]; }
     var b = new Uint8Array(tot), p = 0; for (i = 0; i < k; i++) { w = ord ? ord[i] : i; b.set(A.all.subarray(A.wOff[w], A.wOff[w] + A.wLen[w]), p); p += A.wLen[w]; }
     return [zpiece(varints(lens, k)), zpiece(b)];
   }
-  function frontWords(A, ord) {
-    var k = A.k, pre = new Float64Array(k), sl = new Float64Array(k), tot = 0, i, j, po = 0, pl = 0, all = A.all;
+  function frontWords(A, ord, cnt) {
+    var k = cnt || A.k, pre = new Float64Array(k), sl = new Float64Array(k), tot = 0, i, j, po = 0, pl = 0, all = A.all;
     for (i = 0; i < k; i++) { var o = A.wOff[ord[i]], l = A.wLen[ord[i]], m = Math.min(pl, l); j = 0; while (j < m && all[po + j] === all[o + j]) j++; pre[i] = j; sl[i] = l - j; tot += l - j; po = o; pl = l; }
     var sb = new Uint8Array(tot), p = 0; for (i = 0; i < k; i++) { var o2 = A.wOff[ord[i]] + pre[i]; sb.set(all.subarray(o2, o2 + sl[i]), p); p += sl[i]; }
     return [zpiece(varints(pre, k)), zpiece(varints(sl, k)), zpiece(sb)];
@@ -287,15 +287,24 @@
       // shared word list + one code page per 65,536 rows; null = code k. Two orders are priced on the first page:
       // first appearance (codes as they come), or sorted and front-coded (shared starts cut; codes become ranks).
       var K = A.k + (A.nulls ? 1 : 0), w = codeWidth(K), e1 = Math.min(n, PAGE);
-      var wl = wordBytes(A, null), c1 = zpiece(codeBytes(A.codes, 0, e1, w));
+      var c1 = zpiece(codeBytes(A.codes, 0, e1, w)), wl = null;
       var ord = new Uint32Array(A.k); for (i = 0; i < A.k; i++) ord[i] = i;
       if (A.ord) ord = A.ord;
       else if (A.words) { var sw = A.words.slice().sort(); for (i = 0; i < A.k; i++) ord[i] = A.map.get(sw[i]); }   // the engine's own string sort
       else { var all = A.all, WO = A.wOff, WL = A.wLen; ord.sort(function (x, y) { return cmpBytes(all, WO[x], WL[x], WO[y], WL[y]); }); }
+      // big word lists: price both orders on every 8th word (first-seen order vs sorted order); when sorted words win by far
+      // more than the codes could lose (ranks cost at most ~10% more than first-seen ids here), skip the full plain list
+      var early = false;
+      if (A.k >= 4096) {
+        var sk = A.k >> 3, sub = new Uint32Array(sk), ssub = new Uint32Array(sk); for (i = 0; i < sk; i++) { sub[i] = i << 3; ssub[i] = ord[i << 3]; }
+        var gain = (sizeOf(wordBytes(A, sub, sk)) - sizeOf(frontWords(A, ssub, sk))) * 8;
+        early = gain > 0.25 * c1.b.length * (n / e1);
+      }
+      if (!early) wl = wordBytes(A, null);
       var rank = new Uint32Array(K); for (i = 0; i < A.k; i++) rank[ord[i]] = i; if (A.nulls) rank[A.k] = A.k;
       var rc = new Uint32Array(n); for (i = 0; i < n; i++) rc[i] = rank[A.codes[i]];
       var fw = frontWords(A, ord), c2 = zpiece(codeBytes(rc, 0, e1, w));
-      var sorted = sizeOf(fw) + c2.b.length < sizeOf(wl) + c1.b.length, codes = sorted ? rc : A.codes;
+      var sorted = early || sizeOf(fw) + c2.b.length < sizeOf(wl) + c1.b.length, codes = sorted ? rc : A.codes;
       if (sorted) ps.push(fw[0], fw[1], fw[2]); else ps.push(wl[0], wl[1]);
       ps.push(sorted ? c2 : c1);
       for (s = PAGE; s < n; s += PAGE) ps.push(zpiece(codeBytes(codes, s, Math.min(n, s + PAGE), w)));
@@ -722,6 +731,7 @@
           // (tried 11.29: limiting pairs to 1%-20% rule-breaks, the best 3 sources, or columns over 2% of the file
           // cost 1.8% to 4.8% on SBA, so the search stays wide and is priced on the sample instead)
           if (link[b] || enc[b].size < 256) continue;
+          if (T) T.tb = now();
           var rk = [];
           for (ri = 0; ri < roots.length; ri++) { aa = roots[ri]; if (aa === b || reaches(aa, b)) continue; rk.push([breaks(aa, b, ns), aa]); }
           rk.sort(function (x, y) { return x[0] - y[0]; }); rk = rk.slice(0, 6);
@@ -730,11 +740,14 @@
           for (var x1 = 0; x1 < rk.length; x1++) for (var x2 = x1 + 1; x2 < rk.length; x2++) {
             var pb = pairBreaks(sg[rk[x1][1]], sg[rk[x2][1]], sk[rk[x2][1]], sg[b], ns, slim);
             // skip pairs that are nearly unique on the sample, and pairs whose estimated link is not smaller
-            if (pb <= slim && pairBreaks.groups < ns * 0.5) {
+            // and pairs whose estimated saving cannot reach the pair rule below (10% of the column, a byte per 16 rows)
+            if (pb <= slim && pairBreaks.groups < ns * 0.5 &&
+                (opts.fullPricing || enc[b].size * 1.25 - estLink(b, Math.min(pairBreaks.groups * (n / ns), gcount(rk[x1][1]) * gcount(rk[x2][1])), pb / ns) > 0)) {
               pc.push([pb, rk[x1][1], rk[x2][1]]);
             }
           }
           pc.sort(function (x, y) { return x[0] - y[0]; });
+          if (T) { var tq = now(); T.pairSample = (T.pairSample || 0) + (tq - (T.tb || tq)); }
           best = null;
           for (var pi2 = 0; pi2 < pc.length && pi2 < 2; pi2++) {
             var a1 = pc[pi2][1], a2 = pc[pi2][2], P = pairGroups(groupsOf(a1), groupsOf(a2), n);
@@ -743,6 +756,7 @@
             if (T) { T.pairTries = (T.pairTries || 0) + 1; if (r) T.pairWins = (T.pairWins || 0) + 1; }
             if (r) { r.src = a1; r.src2 = a2; best = r; }
           }
+          if (T) T.pairFull = (T.pairFull || 0) + (now() - tq);
           // a pair link reads two sources: it must save at least 10% of the column and a byte per 16 rows
           if (best && enc[b].size - best.sz >= Math.max(n / 16, enc[b].size * 0.1)) setLinked(b, best);
         }
@@ -885,6 +899,6 @@
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
 });

@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf-8><title>LFCP cells</title><script>
+// LFCP build harness cells page (LFC Foundry, MIT). Loads one codec build (?lib=), the held-out slices, checks a full round trip,
+// then exposes window.one(cell) for the fast gate. Cells: save_SET, open_SET, one_SET, all_SET. SET: sec_num sec_pre ecom sba.
+const q=new URLSearchParams(location.search);document.write('<script src="'+q.get('lib')+'"><\/script>');</script><script>
+const SETS=(q.get('sets')||'sec_num,sec_pre,ecom,sba').split(',');
+async function loadSet(nm){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);
+ const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const base=4+hl+((-4-hl)&7&7);const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ return {rows:h.rows,cols,meta:h.cols};}
+function same(a,b){if(a.length!==b.length)return 'length '+a.length+' vs '+b.length;for(let i=0;i<a.length;i++){const x=a[i],y=b[i];
+ if(x===y)continue;const xn=x==null||(typeof x==='number'&&x!==x),yn=y==null||(typeof y==='number'&&y!==y);if(xn&&yn)continue;if(typeof x==='number'&&+y===x)continue;return 'row '+i+': '+x+' vs '+y;}return '';}
+const S={};const C=globalThis.LFCP_CODEC;
+async function loop(fn){let n=0;const s=performance.now();let t;do{await fn();n++;t=performance.now()-s;}while(t<20);return t/n;}
+window.one=async(cell)=>{const [op,...r]=cell.split('_');const nm=r.join('_');const d=S[nm];
+ if(op==='save'&&C.fixedFile)return 0;if(op==='save')return loop(()=>C.write(d.cols,d.rows));
+ if(op==='open')return loop(()=>C.open(d.file));
+ if(op==='one')return loop(()=>C.readOne(d.file,d.oneCol));
+ if(op==='all')return loop(()=>C.readAll(d.file));
+ throw new Error('unknown cell '+cell);};
+(async()=>{await C.init();window.__sizes={codec:C.name,version:C.version};
+ for(const nm of SETS){const d=await loadSet(nm);d.file=C.fixedFile?new Uint8Array(await (await fetch(nm+'.'+C.fixedFile)).arrayBuffer()):await C.write(d.cols,d.rows);
+  // one column = the first number column after the first quarter of columns (fixed rule, not tuned)
+  const nums=d.meta.filter(c=>c.kind==='num');d.oneCol=(nums[Math.floor(nums.length/4)]||d.meta[0]).name;
+  const back=C.flat?C.flat(await C.readAll(d.file)):await C.readAll(d.file);
+  for(const c of d.meta){const e=same(d.cols[c.name],back[c.name]||[]);if(e)throw new Error(nm+'.'+c.name+' round trip: '+e);}
+  window.__sizes[nm]=d.file.length;S[nm]=d;}
+ for(const nm of SETS)for(const op of (C.fixedFile?['open','one','all']:['save','open','one','all']))await one(op+'_'+nm);
+ window.__ready=1;})().catch(e=>{window.__err=String(e&&e.stack||e).slice(0,500);});
+</script>

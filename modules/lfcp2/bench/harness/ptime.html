@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><script src="lfcp2.js"></script><script>
+(async()=>{await Lfcp2Core.init();const res={};
+for(const nm of ['sec_num','ecom','sba']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);
+ const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const tm=[];for(let r=0;r<3;r++)Lfcp2Core.pack(cols,{timing:tm});const t=tm[2];
+ res[nm]={single:+(t.single-t.base).toFixed(0),pairs:+(t.links-t.single).toFixed(0),sample:+(t.pairSample||0).toFixed(0),full:+(t.pairFull||0).toFixed(0),tries:t.pairTries,wins:t.pairWins};}
+window.__res=res;})().catch(e=>window.__res={err:String(e.stack)});</script>
