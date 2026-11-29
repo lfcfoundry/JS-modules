@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.17 · API 0 · 2026-11-29
+
+### Quick
+uuidCol writes the 8-4-4-4-12 groups with fixed loops instead of testing every byte for a dash; same strings.
+
+### Deep
+uuidCol writes the 8-4-4-4-12 groups with fixed loops instead of testing every byte for a dash; same strings. Fast gate (3 rounds of 15), FHIR Observation id column read (70,233 UUIDs, training set): Chromium -6.5%, Firefox -8.1%, WebKitGTK -12.5%; A/A +2.2/+1.6/-3.4. Whole FHIR read, Chromium at 4x: -2.6%. Held-out sets have no UUID columns, so the code is not reached there.
+
 ## 0.26.16 · API 0 · 2026-11-29
 
 ### Quick
