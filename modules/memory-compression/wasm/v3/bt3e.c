@@ -727,6 +727,7 @@ static void planPage(const double *x, u32 n, PLAN *best, const LAT *known) {
   hd = n >= 64 && !known && !(!hr && DSKIP) && planDict(x, n, &pd, hr ? &pr : 0);      /* the multiples page of kind 7 (known set): no dictionary, as v3.js */
   if (hd && n >= 16384 && pd.D * DICTQ <= n) { *best = hr && pr.est < pd.est ? pr : pd; return; }      /* few different values: skip the other ways */
   if (!hr && n >= 64 && !known && (hr = planRuns(x, 0, n, &pr, 2, -1))) PCAP = pr.est;      /* short runs first; their size caps the slower ways of plan0 (as v3.js) */
+  if (hr && n >= 16384 && pr.D * 2u <= n) { *best = hd && pd.est < pr.est ? pd : pr; PCAP = 1e300; return; }      /* large page of runs: skip plan0 (as v3.js) */
   plan0(x, n, best, known);
   if (n >= 64 && best->est > 16) {
     if (hr && pr.est < best->est) *best = pr;
