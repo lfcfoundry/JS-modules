@@ -2,22 +2,6 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
-## 3.0.3 · API 3 · 2026-11-29
-
-### Quick
-3.0.3: same-bytes pack speedup in the V3 packer (WebAssembly): the radix sort inside the size estimates returns at once when its input is already in order (the sampled values of ordered pages).
-
-### Deep
-3.0.3: same-bytes pack speedup in the V3 packer (WebAssembly): the radix sort inside the size estimates returns at once when its input is already in order (the sampled values of ordered pages). Same bytes on all training, held-out and 60 edge-case files; WebAssembly = JavaScript bytes. Browser A/B (3.0.2, identical copy, new; 36 interleaved rounds, medians; identical copy within 0.97-1.05): training sorted FHIR obs.value 0.960-0.973, obs.time 0.960-0.979; held-out sorted SEC 0.919-0.973, sorted COVID 0.974-0.996, sorted SBA 0.982-1.002, sorted retail quantity 0.992-1.008; unsorted sec, sba, covid deaths 0.951-1.034.
-
-## 3.0.2 · API 3 · 2026-11-28
-
-### Quick
-3.0.2: same-bytes pack speedups for sorted pages in the V3 packer (WebAssembly).
-
-### Deep
-3.0.2: same-bytes pack speedups for sorted pages in the V3 packer (WebAssembly). (1) Lookback on pages whose whole numbers never fall (or never rise) compares each value with the one before instead of hashing: every match is at distance 1. (2) The whole page reuses the decimal checks of the run values of short runs (same e and f): copied run by run. (3) The dictionary is skipped when the 4-run count failed on a part of the page that never falls with more than n/8 + 1 runs. (4) The multiples' remainders are priced at est()'s sample places before the full division pass. Same bytes on all training, held-out and 60 new edge-case files; WebAssembly = JavaScript bytes. Browser A/B (old, identical copy, new; 36 interleaved rounds, medians; identical copy within 0.97-1.05): training sorted FHIR obs.value 0.907-0.915, obs.time 0.919-0.98; held-out sorted SEC 0.847-0.869, sorted COVID 0.879-0.892, sorted SBA 0.989-1.012; unsorted canaries sba, sec, covid deaths, FHIR obs.value 0.934-1.033 (under 5%).
-
 ## 3.0.1 · API 3 · 2026-11-28
 
 ### Quick

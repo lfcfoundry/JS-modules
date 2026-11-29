@@ -1305,10 +1305,7 @@
     if (n && allOf(v, function (x) { return typeof x === 'string'; })) {
       var L = v[0].length, raw, p = 0, j;
       if (L >= 16 && L % 2 === 0 && (raw = hexRaw(v, n, L))) { cand('H', { L: L }, [raw]); return best; }   // B45: one pass checks and packs (was a regex pass, then a packing pass)
-      if (L === 36 && allOf(v, function (x) { return RX_UUID.test(x); })) {
-        raw = new Uint8Array(n * 16); for (i = 0; i < n; i++) { x = v[i]; for (j = 0; j < 36; j += 2) { if (j === 8 || j === 13 || j === 18 || j === 23) j++; raw[p++] = (hexv(x.charCodeAt(j)) << 4) | hexv(x.charCodeAt(j + 1)); } }
-        cand('U', {}, [raw]); return best;
-      }
+      if (L === 36 && (raw = uuidRaw(v, n))) { cand('U', {}, [raw]); return best; }   // 0.26.15: one pass checks (as RX_UUID) and packs (was a regex pass, then a packing pass)
       if ((raw = ipRaw(v, n))) {   // B45: one character pass checks (as RX_IP with parts under 256) and packs
         cand('I', {}, [raw]); return best;
       }
@@ -1495,6 +1492,12 @@
     var raw = new Uint8Array(n * L / 2), p = 0, i, j, x, a, b;
     for (i = 0; i < n; i++) { x = v[i]; if (x.length !== L) return null;
       for (j = 0; j < L; j += 2) { a = x.charCodeAt(j); b = x.charCodeAt(j + 1); if (a > 127 || b > 127) return null; a = HEXN[a]; b = HEXN[b]; if ((a | b) < 0) return null; raw[p++] = (a << 4) | b; } }
+    return raw;
+  }
+  function uuidRaw(v, n) {   // lowercase 8-4-4-4-12 UUIDs to 16 bytes each, or null at the first value that is not one
+    var raw = new Uint8Array(n * 16), p = 0, i, j, x, a, b;
+    for (i = 0; i < n; i++) { x = v[i]; if (x.length !== 36 || x.charCodeAt(8) !== 45 || x.charCodeAt(13) !== 45 || x.charCodeAt(18) !== 45 || x.charCodeAt(23) !== 45) return null;
+      for (j = 0; j < 36; j += 2) { if (j === 8 || j === 13 || j === 18 || j === 23) j++; a = x.charCodeAt(j); b = x.charCodeAt(j + 1); if (a > 127 || b > 127) return null; a = HEXN[a]; b = HEXN[b]; if ((a | b) < 0) return null; raw[p++] = (a << 4) | b; } }
     return raw;
   }
   function ipRaw(v, n) {
