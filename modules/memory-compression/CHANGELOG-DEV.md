@@ -2,6 +2,18 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.0 · API 3 · 2026-11-28
+
+### Quick
+3.0.0: picker.pack writes the V3 container (src/v3.js; wasm/v3 bt3e packs, bt3 reads). Kinds INTS, ALP, RAW, DICT, LOOKBACK, RUNS, MULT; bins plus 4-way tANS. Old files open; 2.27 refuses V3 columns cleanly.
+
+### Details
+3.0.0: browser cells against Pcodec: pack 0.17-0.88, unpack 0.25-0.92 (2 tiny WebKitGTK cells tie at its 1 ms timer step). opts.format === 2 or noEntropy write 2.x; mostly non-decimal columns go 2.x; near misses and over 6 bytes a number try both.
+
+### Deep
+3.0.0: page split at 32,768+ values when pieces are 4+ powers of two narrower (training s-obs.value 37,947 to 24,434). Plan hints: runs and lookback reuse the previous page's kind, full search every 8th page; no size change.
+3.0.0: dictionary counting over runs gives the same plan with fewer lookups. JS and wasm write identical bytes (checked on all sets). Tried and dropped: lookback threshold 0.95, hashed fingerprints, sampled split test, 8,192 sub-pages.
+
 ## 2.27.0 · API 2 · 2026-11-28
 
 ### Quick

@@ -1099,7 +1099,36 @@
     }
     // pack(values, opts): values is a Float64Array (or any array of numbers). opts.sample (default true): choose each block's top way on a quarter of it, which is much faster;
     // opts.noEntropy: leave out the byte-coded ways (used to give a general compressor something it can still shrink); opts.labels: an array that receives one label per block.
+    // Since 3.0.0 pack() writes the V3 format (src/v3.js): pages of 65,536 numbers, packed smaller than Pcodec and faster on the columns we measure. opts.noEntropy and opts.format === 2 write the 2.x blocks below.
+    // V3 stores a value that is not a decimal as the whole double; the 2.x blocks have byte planes for such values and store a near miss of a decimal (a few last-place steps off) in a few bits.
+    // So a look at 256 evenly spread values first: mostly not decimals -> the 2.x blocks only; many near misses -> both, the smaller kept; and a V3 column over 6 bytes a number is also tried the 2.x way
+    // (training dr.issued: V3 4.1 bytes a number and smaller than 2.x, so 4 would have packed it twice).
+    // (Made-up near misses: V3 alone 29,346 bytes, 2.x 11,599; noisy measurements: V3 alone 8 bytes a number, 2.x 3.85. No real column we measure is smaller the 2.x way.)
+    function notDecimals(a) {              // 0: decimals (or whole numbers), 1: many near misses, 2: mostly not decimals
+      var n = a.length, st = Math.max(1, Math.floor(n / 256)), s = [], i, ef, e, f, d0, r, near = 0, ex = 0, v;
+      for (i = 0; i < n && s.length < 256; i += st) s.push(a[i]);
+      ALPLAST = null; ef = alpParams(s); e = ef[0]; f = ef[1];
+      for (i = 0; i < s.length; i++) {
+        v = s[i]; if (alpTry(v, e, f) !== null || v !== v || (v === 0 && 1 / v < 0)) continue;
+        ex++; d0 = Math.round(v * F10[e] / F10[f]) + 0;
+        if (isFinite(d0) && Math.abs(d0) <= MAXI && (r = bitDistance(v, d0 * F10[f] / F10[e])) !== null && Math.abs(r) <= 64) near++;
+      }
+      return ex * 2 > s.length ? 2 : near * 10 >= s.length ? 1 : 0;      // near misses on 10% or more of the values (training dr.issued has 1%: V3 alone is smaller there)
+    }
     function pack(values, opts) {
+      var a, l3, l2, v3, v2, k, nd;
+      if (v3For(opts)) {
+        a = values instanceof Float64Array ? values : Float64Array.from(values); nd = a.length >= 64 ? notDecimals(a) : 0;
+        if (nd === 2) return pack2(a, opts, opts && opts.labels);
+        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3);
+        if (nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
+        if (l3) for (k = 0; k < l3.length; k++) opts.labels.push(l3[k]);
+        return v3;
+      }
+      return pack2(values, opts, opts && opts.labels);
+    }
+    function pack2(values, opts, labels) {
+      if (opts && labels !== opts.labels) { opts = Object.assign({}, opts); opts.labels = labels; }
       KWC = opts && opts.wasm === false ? null : kwGet(); STAT = null; ALPLAST = null; TBL2 = true;      // packing writes the 2.25.0 forms
       if (KWC && KWC.x.set_tbl) KWC.x.set_tbl(1);
       try { return packRun(values, opts); } finally { KWC = null; STAT = null; ALPLAST = null; }
@@ -1142,8 +1171,14 @@
       KWC = wasm === false ? null : kwGet();
       try { return unpackRun(bytes, count); } finally { KWC = null; }
     }
+    function v3Open(r, n, count) {        // the pages of a V3 column (its mark already read)
+      if (n !== count) pfail('the data does not match the column');
+      try { return V3.open(r.b, r.p, n); } catch (e) { pfail('damaged V3 column (' + e.message + ')'); }
+    }
+    function v3Page(bytes, P, k, out, wasm) { try { V3.page(bytes, P, k, out, wasm); } catch (e) { pfail('damaged V3 page (' + e.message + ')'); } }
     function unpackRun(bytes, count) {
-      var r = new Rd(bytes), n = r.vi(), c = r.vi(), out, i, len, c2, t2 = c > TBL_MARK;
+      var r = new Rd(bytes), n = r.vi(), c = r.vi(), out, i, len, c2, t2 = c > TBL_MARK, P;
+      if (c === V3.MARK) { P = v3Open(r, n, count); out = new Float64Array(n); for (i = 0; i < P.ms.length; i++) v3Page(bytes, P, i, out, KWC ? undefined : false); return out; }
       if (t2) c -= TBL_MARK;
       if (n !== count || c < 1 || c > 1048576) pfail('the data does not match the column');
       out = new Float64Array(n); TBL2 = t2;
@@ -1155,12 +1190,14 @@
     // st.out is the Float64Array when unpackStep has returned true (all blocks done).
     function unpackStart(bytes, count, wasm) {
       var r = new Rd(bytes), n = r.vi(), c = r.vi(), t2 = c > TBL_MARK;
+      if (c === V3.MARK) return { v3: v3Open(r, n, count), u: bytes, k: 0, n: n, c: V3.PAGE, i: 0, out: new Float64Array(n), wasm: wasm };      // a step is one page (a long-runs page counts as its share of 65,536)
       if (t2) c -= TBL_MARK;
       if (n !== count || c < 1 || c > 1048576) pfail('the data does not match the column');
       return { r: r, n: n, c: c, i: 0, out: new Float64Array(n), wasm: wasm, t2: t2 };
     }
     function unpackStep(st, blocks) {
-      var k, len, c2;
+      var k, len, c2, P = st.v3;
+      if (P) { for (k = 0; k < blocks && st.k < P.ms.length; st.k++) { v3Page(st.u, P, st.k, st.out, st.wasm); k += P.ms[st.k] / V3.PAGE; } st.i = st.k < P.ms.length ? P.at[st.k] : st.n; return st.i >= st.n; }      // blocks counts 65,536 numbers; a page counts its share
       KWC = st.wasm === false ? null : kwGet(); TBL2 = st.t2;
       try {
         for (k = 0; k < blocks && st.i < st.n; k++) { len = st.r.vi(); c2 = Math.min(st.c, st.n - st.i); into1(st.out, st.i, c2, decChunk(new Rd(st.r.bytes(len)), c2, st.out.subarray(st.i, st.i + c2))); st.i += st.c; }
@@ -1170,6 +1207,7 @@
     // windowOpen: the column opened without being decoded. block(b) decodes block b (8,192 numbers) into w.out when asked for; all() decodes the rest. Blocks stand alone, so this reads exactly what unpack() reads.
     function windowOpen(bytes, count, wasm) {
       var r = new Rd(bytes), n = r.vi(), c = r.vi(), starts = [], lens = [], i, len, out, done, t2 = c > TBL_MARK;
+      if (c === V3.MARK) return v3Window(bytes, v3Open(r, n, count), n, wasm);
       if (t2) c -= TBL_MARK;
       if (n !== count || c < 1 || c > 1048576) pfail('the data does not match the column');
       for (i = 0; i < n; i += c) { len = r.vi(); starts.push(r.p); lens.push(len); r.bytes(len); }
@@ -1199,6 +1237,13 @@
         }
       };
     }
-    return { pack: pack, unpack: unpack, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen };
+    function v3Window(bytes, P, n, wasm) {      // block(b) reads the pages that hold numbers b * 65,536 to (b + 1) * 65,536 - 1 (a long-runs page holds several blocks, a cut page is 8 pages)
+      var out = new Float64Array(n), done = new Uint8Array(P.ms.length), pg = new Int32Array(Math.ceil(n / V3.PAGE)).fill(-1), k, j;
+      for (k = 0; k < P.ms.length; k++) for (j = Math.floor(P.at[k] / V3.PAGE); j < pg.length && j * V3.PAGE < P.at[k] + P.ms[k]; j++) if (pg[j] < 0) pg[j] = k;
+      function one(k) { if (!done[k]) { v3Page(bytes, P, k, out, wasm); done[k] = 1; } }
+      return { n: n, c: V3.PAGE, out: out, block: function (b) { for (var k = pg[b], e = (b + 1) * V3.PAGE; k < P.ms.length && P.at[k] < e; k++) one(k); }, all: function () { for (var k = 0; k < P.ms.length; k++) one(k); return out; } };
+    }
+    function v3For(opts) { return LE && !(opts && (opts.noEntropy || opts.format === 2)); }      // pack() writes V3 (unless the look at the values sends it to the 2.x blocks)
+    return { pack: pack, unpack: unpack, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
   })();
 

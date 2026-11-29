@@ -46,6 +46,7 @@ for (const [full, small] of [[path.join(W, 'memory-compression.wasm'), 'core-rea
   if (ro.split(a64).length !== 2) { console.error('min/build.js: the embedded ' + path.basename(full) + ' is not in memory-compression.js exactly once (rebuild the wasm and the module first)'); process.exit(1); }
   ro = ro.replace(a64, b64);
 }
+{ const m = /\/\*V3E:BEGIN\*\/'[^']*'\/\*V3E:END\*\//.exec(ro); if (!m) { console.error('min/build.js: the V3E markers are missing from memory-compression.js'); process.exit(1); } ro = ro.replace(m[0], "/*V3E:BEGIN*/''/*V3E:END*/"); }      // since 3.0.0: the read-only file never packs, so the V3 packer (bt3e.wasm) is left out; the V3 reader (bt3.wasm) stays
 fs.writeFileSync(path.join(tmp, 'ro.js'), ro);
 const roMin = '/*! memory-compression read-only build, minified. Version ' + V + ' (API ' + API + '). Opens packed data (unpack, unpackAsync, view); it cannot pack. Needs no generated code. Part of JS-modules, https://github.com/lfcfoundry/JS-modules. Copyright (c) 2026 LFC Foundry. MIT License. Full file: memory-compression.js (same version). Source ' + srcId + '. */\n' + mini(path.join(tmp, 'ro.js'));
 fs.writeFileSync(path.join(tmp, 'ro.min.js'), roMin);
