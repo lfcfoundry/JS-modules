@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
 .key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 </style></head><body>
-<header><div class="in"><div class="tag">LFC Foundry tester</div><h1>Where memory-compression's pack time goes</h1>
+<header><div class="in"><div class="tag">LFC Foundry tester &middot; version 2026.11.29.0838</div><h1>Where memory-compression's pack time goes</h1>
 <p>Times each step of packing a number column on this device, next to Pcodec's whole pack time, so the biggest step to cut stands out. Measure only; nothing is sent anywhere.</p></div></header>
 <main><div class="in">
 <div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 2 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
@@ -48,7 +48,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 <div class="card"><h2 id="head">Pack time by step, as a share of Pcodec's pack time</h2><p class="note">Shorter is better. Each bar is our pack split into its steps (timed with the timers on); the black tick is our normal pack, the number at the right is its share of Pcodec's time, and the grey line is Pcodec.</p>
 <div class="key" id="key"></div>
 <div id="chart"></div></div>
-<details><summary>What is measured</summary><p class="note">Six real columns of numbers (64-bit), as they are and sorted: SEC filing numbers (413,875 values), SBA loan numbers (147,846), COVID confirmed counts and deaths (161,568 each) and retail quantities and unit prices (95,607 each). The columns were cut from public data files and are used for testing only; the sorted copies are made in this page. Three jobs take turns, in a new order every round: our normal pack (memory-compression, balanced mode), the same pack with its step timers on, and Pcodec through pcodec-js at level 8. The timed copy is the same memory-compression file with only its page packer swapped for a build with step timers (mc-profile/bt3e-prof.wasm, from the same source); this page checks that it gives the same bytes. Each step's time leaves out the steps it calls. Coarse browser clocks round each step to their tick, but the rounding evens out over the many steps of a run. "Outside the packer" is the JavaScript around it: choosing pages, copying values in and out. Each column gets a time budget with at least 9 rounds: about 2.5 seconds in Quick run, 8 seconds in Full run.</p></details>
+<details><summary>What is measured</summary><p class="note">Seven real columns of numbers (64-bit), as they are and sorted: SBA recipient ZIP codes (200,000 values, also raced against our older 2.27.0 file, which packs them in its older number format), SEC filing numbers (413,875 values), SBA loan numbers (147,846), COVID confirmed counts and deaths (161,568 each) and retail quantities and unit prices (95,607 each). The columns were cut from public data files and are used for testing only; the sorted copies are made in this page. Three jobs take turns, in a new order every round: our normal pack (memory-compression, balanced mode), the same pack with its step timers on, and Pcodec through pcodec-js at level 8. The timed copy is the same memory-compression file with only its page packer swapped for a build with step timers (mc-profile/bt3e-prof.wasm, from the same source); this page checks that it gives the same bytes. Each step's time leaves out the steps it calls. Coarse browser clocks round each step to their tick, but the rounding evens out over the many steps of a run. "Outside the packer" is the JavaScript around it: choosing pages, copying values in and out. Each column gets a time budget with at least 9 rounds: about 2.5 seconds in Quick run, 8 seconds in Full run.</p></details>
 <details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
 </div></main>
 <script src="../modules/memory-compression/memory-compression.js"></script>
@@ -62,8 +62,8 @@ function tick(){return new Promise(function(r){setTimeout(r,20);});}
 function clock(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60);}
 var STEPS=['Other packer work','Run check','Dictionary','Whole and decimal checks','Latents','Multiples','Lookback','Size estimates','Bins','tANS coder','Writing','Outside the packer'];
 var SETS=['sec','sba','covid-confirmed','covid-deaths','retail-quantity','retail-unitprice'];
-var SETNAME={'sec':'SEC numbers','sba':'SBA numbers','covid-confirmed':'COVID confirmed','covid-deaths':'COVID deaths','retail-quantity':'retail quantity','retail-unitprice':'retail unit price'};
-var CASES=[];SETS.forEach(function(s){CASES.push({set:s,sorted:true});});SETS.forEach(function(s){CASES.push({set:s,sorted:false});});
+var SETNAME={'sba-zip':'SBA ZIP codes','sec':'SEC numbers','sba':'SBA numbers','covid-confirmed':'COVID confirmed','covid-deaths':'COVID deaths','retail-quantity':'retail quantity','retail-unitprice':'retail unit price'};
+var CASES=[{set:'sba-zip',sorted:false},{set:'sba-zip',sorted:true}];SETS.forEach(function(s){CASES.push({set:s,sorted:true});});SETS.forEach(function(s){CASES.push({set:s,sorted:false});});
 function caseName(c){return SETNAME[c.set]+(c.sorted?', sorted':'');}
 var stopped=false,RES=[];   /* RES: one { name, rel, prof, pc, steps[12] (ms) } per finished column */
 async function loadSet(name){var r=await fetch('mc-rivals/'+name+'.bin.gz');if(!r.ok)throw new Error('could not load mc-rivals/'+name+'.bin.gz ('+r.status+')');return new Float64Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());}
@@ -79,6 +79,9 @@ async function loadProf(){
  if(n!==1||src.indexOf('self.__V3PROF = x')<0)throw new Error('this memory-compression file no longer has the places this page swaps (packer '+n+')');
  var keep=window.MemoryCompression,keepJ=window.MemoryCompressionJSO;(new Function(src))();var P=window.MemoryCompression;window.MemoryCompression=keep;window.MemoryCompressionJSO=keepJ;
  if(!P||P===keep)throw new Error('the timed copy did not load');if(P.ready)await P.ready;return P;}
+/* our old 2.27.0 file (the older number format), loaded beside the current one for the ZIP code race */
+async function loadOld(){var r=await fetch('mc-profile/memory-compression-2.27.0.js');if(!r.ok)throw new Error('could not load mc-profile/memory-compression-2.27.0.js ('+r.status+')');var src=await r.text();
+ var keep=window.MemoryCompression,keepJ=window.MemoryCompressionJSO;(new Function(src))();var O=window.MemoryCompression;window.MemoryCompression=keep;window.MemoryCompressionJSO=keepJ;if(!O||O===keep)throw new Error('2.27.0 did not load');if(O.ready)await O.ready;return O;}
 function readSteps(){var X=self.__V3PROF,r=[],k;for(k=0;k<11;k++)r.push(X?X.v3_prof(k):0);return r;}
 function draw(){
  var host=$('chart');
@@ -104,13 +107,13 @@ function draw(){
 async function run(budget,label,maxR,nominal){
  var btns=['quick','go'].map($),bs=$('stop');btns.forEach(function(b){b.disabled=true;});bs.disabled=false;$('copy').disabled=true;$('copy').firstChild.nodeValue='Copy results';stopped=false;report=[];RES=[];draw();
  var ver='(version not read)',pv='(version not read)';try{var vm=/Version (\d+\.\d+\.\d+)/.exec(await (await fetch('../modules/memory-compression/memory-compression.js')).text());if(vm)ver=vm[1];var pm=/Version (\d+\.\d+\.\d+)/.exec(await (await fetch('../modules/pcodec-js/pcodec-js-pack.js')).text());if(pm)pv=pm[1];}catch(e){}
- report.push('PACK TIME PROFILE ('+label+') | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | memory-compression '+ver+' (balanced) | pcodec-js '+pv+' (Pcodec level 8)');
+ report.push('PACK TIME PROFILE ('+label+') | tester 2026.11.29.0838 | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | memory-compression '+ver+' (balanced) | pcodec-js '+pv+' (Pcodec level 8)');
  report.push('each line: column, values | Pcodec median ms, ours median ms, ratio (under 1.00 = ours faster), timed copy median ms | each step: ms and share of the timed pack');show();
  var cells=0,T0=performance.now(),total=CASES.length;
  try{
   var MC=window.MemoryCompression;if(!MC)throw new Error('memory-compression did not load');if(MC.ready)await MC.ready;
   if(!window.PcodecJS)throw new Error('pcodec-js did not load');var PC=await window.PcodecJS.load({});
-  st.textContent='Loading the timed copy of memory-compression';await tick();var MP=await loadProf();
+  st.textContent='Loading the timed copy of memory-compression';await tick();var MP=await loadProf();st.textContent='Loading memory-compression 2.27.0';await tick();var MO=await loadOld();
   var eta=function(){var el=(performance.now()-T0)/1000;return cells<2?Math.max(0,nominal-el):el/cells*(total-cells);};
   var last='';
   for(var ci=0;ci<CASES.length&&!stopped;ci++){var c=CASES[ci],name=caseName(c);
@@ -119,13 +122,13 @@ async function run(budget,label,maxR,nominal){
    var ob=MC.pack(a,{mode:'balanced'}),op=MP.pack(a,{mode:'balanced'});
    if(!self.__V3PROF){report.push(name+': the timed copy did not use its packer, skipped');show();continue;}
    if(!sameBytes(ob,op)){report.push(name+': THE TIMED COPY GAVE OTHER BYTES ('+op.length+' vs '+ob.length+'), skipped');show();continue;}
-   var J=[function(){MC.pack(a,{mode:'balanced'});},function(){MP.pack(a,{mode:'balanced'});},function(){PC.pack(a,{level:8});}];
+   var old=c.set==='sba-zip',J=[function(){MC.pack(a,{mode:'balanced'});},function(){MP.pack(a,{mode:'balanced'});},function(){PC.pack(a,{level:8});},function(){MO.pack(a,{mode:'balanced'});}],osz=old?MO.pack(a,{mode:'balanced'}).length:0,psz=PC.pack(a,{level:8}).length;
    var t0=performance.now();J[0]();J[1]();J[2]();var t1=(performance.now()-t0)/3,warm=!cells?Math.max(3,Math.min(30,Math.ceil(1500/Math.max(t1,0.05)))):2,k,j,rr;
-   for(k=0;k<warm;k++){J[0]();J[1]();J[2]();}
-   var REP=Math.max(1,Math.min(100,Math.ceil(25/Math.max(t1,0.05)))),T=[[],[],[]],acc=[0,0,0,0,0,0,0,0,0,0,0],accT=0,start=performance.now(),ORD=[[0,1,2],[2,0,1],[1,2,0],[2,1,0],[0,2,1],[1,0,2]];
+   for(k=0;k<warm;k++){J[0]();J[1]();J[2]();if(old)J[3]();}
+   var REP=Math.max(1,Math.min(100,Math.ceil(25/Math.max(t1,0.05)))),T=[[],[],[],[]],acc=[0,0,0,0,0,0,0,0,0,0,0],accT=0,start=performance.now(),ORD=[[0,1,2],[2,0,1],[1,2,0],[2,1,0],[0,2,1],[1,0,2]];
    readSteps();
-   for(k=0;k<maxR&&!stopped&&(k<9||performance.now()-start<budget);k++){var o=ORD[k%6];
-    for(var oi=0;oi<3;oi++){j=o[oi];if(j===1)readSteps();var s0=performance.now();for(rr=0;rr<REP;rr++)J[j]();var dt=(performance.now()-s0)/REP;T[j].push(dt);
+   for(k=0;k<maxR&&!stopped&&(k<9||performance.now()-start<budget);k++){var o=ORD[k%6].slice();if(old)o.splice(k%4,0,3);
+    for(var oi=0;oi<o.length;oi++){j=o[oi];if(j===1)readSteps();var s0=performance.now();for(rr=0;rr<REP;rr++)J[j]();var dt=(performance.now()-s0)/REP;T[j].push(dt);
      if(j===1){var v=readSteps();for(var q=0;q<11;q++)acc[q]+=v[q]/REP;accT+=dt;}}
     if(k%3===2){sub.textContent='About '+clock(eta())+' left · round '+(k+1);await tick();}}
    if(T[0].length<5)break;
@@ -133,7 +136,7 @@ async function run(budget,label,maxR,nominal){
    for(q=0;q<11;q++){steps.push(acc[q]/accT*prof);ssum+=acc[q];}steps.push(Math.max(0,(accT-ssum)/accT*prof));
    cells++;RES.push({name:name,rel:rel,prof:prof,pc:pc,steps:steps});draw();last=name+' '+(rel/pc).toFixed(2)+' of Pcodec';
    var bk=0;steps.forEach(function(v,i){if(v>steps[bk])bk=i;});
-   report.push(name+', '+a.length+' values | '+pc.toFixed(2)+', '+rel.toFixed(2)+', '+(rel/pc).toFixed(2)+', '+prof.toFixed(2)+' | '+STEPS.map(function(sn,i){return sn+' '+steps[i].toFixed(2)+' ('+Math.round(steps[i]/prof*100)+'%)';}).join(', ')+' | biggest: '+STEPS[bk]);show();}
+   report.push(name+', '+a.length+' values | '+pc.toFixed(2)+', '+rel.toFixed(2)+', '+(rel/pc).toFixed(2)+', '+prof.toFixed(2)+' | size vs Pcodec '+(ob.length/psz).toFixed(3)+(old?' | 2.27.0 '+med(T[3]).toFixed(2)+' ms, ours/2.27.0 '+(rel/med(T[3])).toFixed(2)+', size vs 2.27.0 '+(ob.length/osz).toFixed(3):'')+' | '+STEPS.map(function(sn,i){return sn+' '+steps[i].toFixed(2)+' ('+Math.round(steps[i]/prof*100)+'%)';}).join(', ')+' | biggest: '+STEPS[bk]);show();}
   if(cells){var share=STEPS.map(function(_,k){return med(RES.map(function(r){return r.steps[k]/r.prof;}));}),order=STEPS.map(function(_,k){return k;}).sort(function(x,y){return share[y]-share[x];});
    report.push((stopped?'STOPPED EARLY, results so far. ':'')+'SUMMARY: our pack beat Pcodec on '+RES.filter(function(r){return r.rel<r.pc*0.995;}).length+' of '+cells+' columns | typical step shares: '+order.slice(0,5).map(function(k){return STEPS[k]+' '+Math.round(share[k]*100)+'%';}).join(', ')+' | timers cost about '+Math.round((med(RES.map(function(r){return r.prof/r.rel;}))-1)*100)+'% | took '+Math.round((performance.now()-T0)/1000)+' s');}
   show();pb.style.width=(stopped?cells/total*100:100)+'%';
