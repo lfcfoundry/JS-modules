@@ -39,7 +39,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
 .key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 </style></head><body>
-<header><div class="in"><div class="tag">LFC Foundry tester &middot; version 2026.11.29.0838</div><h1>Where memory-compression's pack time goes</h1>
+<header><div class="in"><div class="tag">LFC Foundry tester &middot; version 2026.11.29.0955</div><h1>Where memory-compression's pack time goes</h1>
 <p>Times each step of packing a number column on this device, next to Pcodec's whole pack time, so the biggest step to cut stands out. Measure only; nothing is sent anywhere.</p></div></header>
 <main><div class="in">
 <div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 2 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
@@ -107,7 +107,7 @@ function draw(){
 async function run(budget,label,maxR,nominal){
  var btns=['quick','go'].map($),bs=$('stop');btns.forEach(function(b){b.disabled=true;});bs.disabled=false;$('copy').disabled=true;$('copy').firstChild.nodeValue='Copy results';stopped=false;report=[];RES=[];draw();
  var ver='(version not read)',pv='(version not read)';try{var vm=/Version (\d+\.\d+\.\d+)/.exec(await (await fetch('../modules/memory-compression/memory-compression.js')).text());if(vm)ver=vm[1];var pm=/Version (\d+\.\d+\.\d+)/.exec(await (await fetch('../modules/pcodec-js/pcodec-js-pack.js')).text());if(pm)pv=pm[1];}catch(e){}
- report.push('PACK TIME PROFILE ('+label+') | tester 2026.11.29.0838 | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | memory-compression '+ver+' (balanced) | pcodec-js '+pv+' (Pcodec level 8)');
+ report.push('PACK TIME PROFILE ('+label+') | tester 2026.11.29.0955 | '+navigator.userAgent+' | cores '+(navigator.hardwareConcurrency||'?')+' | memory-compression '+ver+' (balanced) | pcodec-js '+pv+' (Pcodec level 8)');
  report.push('each line: column, values | Pcodec median ms, ours median ms, ratio (under 1.00 = ours faster), timed copy median ms | each step: ms and share of the timed pack');show();
  var cells=0,T0=performance.now(),total=CASES.length;
  try{
