@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.26.14 · API 0 · 2026-11-28
+- Text columns stored as a dictionary read faster: e-commerce text read 18% faster in Chromium, 12% in Firefox.
+
 ## 0.26.13 · API 0 · 2026-11-28
 - Saving columns that hold -0 is much quicker (one such value no longer sends the whole block down the slow text path); same values read back
 

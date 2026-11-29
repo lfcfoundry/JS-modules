@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.1 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.5 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 0.26.13 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 0.26.14 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.0.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -73,6 +73,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-11-28 · **memory-compression** 2.24.0 · API 2: Number columns pack smaller: timestamps and other columns that never go below 0 no longer pay a sign bit (up to 7% smaller on dates, 0.3 to 3.6% on the tester columns). Columns that use the recent-values way unpack 2 to 2.5 times faster. Files from 2.23 and older still open; files from 2.24.0 need 2.24.0 or newer.
 - 2026-11-28 · **memory-compression** 2.23.1 · API 2: Packing is faster with the same bytes: FHIR date columns up to 35% faster than 2.23.0 and other number columns up to 30% faster, none slower. Most FHIR date columns now pack faster than in 2.22.0 while staying 2 to 22% smaller.
 - 2026-11-28 · **memory-compression** 2.23.0 · API 2: Packing number columns is 20 to 50% faster in all three test browsers (SBA loan amounts about twice as fast); no column packs slower than in 2.22.0. Files are the same size (SBA 13 bytes bigger) and open in 2.22.0 too. Date and time columns where values come back later (such as FHIR medication and condition dates) pack 2 to 22% smaller, now under Pcodec, for slower packing on those columns (1.5 to 2.4 times).
+- 2026-11-28 · **lfc-pack** 0.26.14 · API 0: Text columns stored as a dictionary read faster: e-commerce text read 18% faster in Chromium, 12% in Firefox.
 - 2026-11-28 · **lfc-pack** 0.26.13 · API 0: Saving columns that hold -0 is much quicker (one such value no longer sends the whole block down the slow text path); same values read back
 - 2026-11-28 · **elias-fano** 3.1.5 · API 3: readPacked is 2-8% faster.
 - 2026-11-28 · **elias-fano** 3.1.4 · API 3: Batch lookups (nextGEQMany) on lists of 8 values or fewer are up to a third faster; same answers.
