@@ -20,6 +20,7 @@
   }
   var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
   var KIND_NUM = 0, KIND_TEXT = 1;
+  var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3;
   // encoding ids (design draft 1 registry)
   var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12;
   var te = new TextEncoder(), td = new TextDecoder();
@@ -826,11 +827,18 @@
         if (L.ne) { writeEnc({ kind: 0, enc: 0, params: [], ps: [L.ei] }); writeEnc(L.ev); }
       } else { idx.vu(0); writeEnc(enc[i]); }
     }
+    // parts (tail flag 8): more named tables (each a whole format 2 file inside this one, with its own head),
+    // documents (canonical JSON in one zstd piece) and raw files (stored as they are)
+    var parts = opts.parts || [], tflag = parts.length ? 8 : 0;
+    if (parts.length) {
+      idx.vu(parts.length);
+      for (i = 0; i < parts.length; i++) { var pt = parts[i], pn = te.encode(pt.name), pz = pt.kind === PART_DOC ? zpiece(pt.bytes) : { b: pt.bytes, raw: 0 }; idx.vu(pn.length); idx.bytes(pn); idx.vu(pt.kind); var po = put(pz); idx.vu(po); idx.vu(pz.b.length); idx.vu(pz.raw); }
+    }
     var raw = idx.out(), zi = Z.compress(raw, LEVEL), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
     var head = new Uint8Array(24), dv = new DataView(head.buffer);
     var pad = (8 - (off & 7)) & 7; if (pad) { out.push(new Uint8Array(pad)); off += pad; }
     out.push(ib); off += ib.length;
-    dv.setUint32(0, ib.length, true); dv.setUint32(4, useZ ? raw.length : 0, true); dv.setUint32(8, Z.crc32(ib) >>> 0, true); dv.setUint32(12, 0, true);
+    dv.setUint32(0, ib.length, true); dv.setUint32(4, useZ ? raw.length : 0, true); dv.setUint32(8, Z.crc32(ib) >>> 0, true); dv.setUint32(12, tflag, true);
     dv.setUint16(16, MAJOR, true); dv.setUint16(18, 0, true); dv.setUint32(20, MAGIC, true);
     out.push(head); off += 24;
     var file = new Uint8Array(off), p2 = 0; for (i = 0; i < out.length; i++) { file.set(out[i], p2); p2 += out[i].length; }
@@ -867,8 +875,10 @@
     // end section (tail flag 2, written by edit saves): dead bytes, then the newest head body
     var dead = 0, headBody = null;
     if (tflags & 2) { dead = r.vu(); var hl2 = r.vu(); headBody = r.b.subarray(r.p, r.p + hl2); r.p += hl2; }
+    var parts = [];
+    if (tflags & 8) { var np2 = r.vu(); for (i = 0; i < np2; i++) parts.push({ name: r.str(), kind: r.vu(), off: r.vu(), len: r.vu(), raw: r.vu() }); }
     var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
-    return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, headBody: headBody, indexStart: n - 24 - ilen, flags: tflags };
+    return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, headBody: headBody, parts: parts, indexStart: n - 24 - ilen, flags: tflags };
   }
   // read arena: pieces decompress into one reused buffer (8-byte steps), so a read makes no garbage for them. Decoders
   // copy out of pieces, so the arena is reset at the start of each read() / readAll().
@@ -973,6 +983,42 @@
     for (i = 0; i < h.cols.length; i++) out[h.cols[i].name] = readCol(h, i, memo);
     return out;
   }
+  // ---------- one file, many parts (Workbench tables, Netflow nodes and links, Story Editor documents, fonts) ----------
+  // packFile({ tables: { name: cols }, docs: { name: JSON value }, blobs: { name: bytes } }, opts): the first table is the
+  // file's main table (read with open/read/readAll as usual); the others are whole format 2 files inside this one.
+  function packFile(spec, opts) {
+    opts = opts || {}; var tn = Object.keys(spec.tables || {}), parts = [], k;
+    for (var i = 1; i < tn.length; i++) parts.push({ name: tn[i], kind: PART_TABLE, bytes: pack(spec.tables[tn[i]], { pairs: opts.pairs, facts: opts.facts }) });
+    for (k in spec.docs || {}) parts.push({ name: k, kind: PART_DOC, bytes: te.encode(JSON.stringify(spec.docs[k])) });
+    for (k in spec.blobs || {}) { var bb = spec.blobs[k]; parts.push({ name: k, kind: PART_BLOB, bytes: bb instanceof Uint8Array ? bb : new Uint8Array(bb.buffer || bb, bb.byteOffset || 0, bb.byteLength) }); }
+    var o = {}; for (k in opts) o[k] = opts[k]; o.parts = parts;
+    return pack(tn.length ? spec.tables[tn[0]] : {}, o);
+  }
+  // openFile(bytes): { main, tables(), table(name), docs(), doc(name), blobs(), blob(name) }
+  function openFile(file) {
+    var h = open(file), by = {};
+    h.parts.forEach(function (p) { by[p.name] = p; });
+    function bytesOf(p) { var b = file.subarray(p.off, p.off + p.len); return p.raw ? Z.decompress(b, p.raw) : b; }
+    function names(kind) { return h.parts.filter(function (p) { return p.kind === kind; }).map(function (p) { return p.name; }); }
+    function part(name, kind) { var p = by[name]; if (!p || p.kind !== kind) throw new Error('LFCP: no ' + ['', 'table', 'document', 'file'][kind] + ' named ' + name); return p; }
+    return {
+      main: h,
+      tables: function () { return names(PART_TABLE); },
+      table: function (name) { return bytesOf(part(name, PART_TABLE)); },   // a format 2 file: open / read / readAll / head work on it
+      docs: function () { return names(PART_DOC); },
+      doc: function (name) { return JSON.parse(td.decode(bytesOf(part(name, PART_DOC)))); },
+      blobs: function () { return names(PART_BLOB); },
+      blob: function (name) { return bytesOf(part(name, PART_BLOB)); }
+    };
+  }
+  // links of a graph as a table sorted by source (2 to 14% smaller than in their original order); keepOrder adds the
+  // original position of each link so the app can restore it
+  function graphTable(from, to, keepOrder) {
+    var m = from.length, ord = new Uint32Array(m), i; for (i = 0; i < m; i++) ord[i] = i;
+    ord.sort(function (a, b) { return from[a] - from[b] || to[a] - to[b] || a - b; });
+    var f = new Float64Array(m), t = new Float64Array(m); for (i = 0; i < m; i++) { f[i] = from[ord[i]]; t[i] = to[ord[i]]; }
+    var cols = { from: f, to: t }; if (keepOrder) cols.order = Float64Array.from(ord); return cols;
+  }
   function init() { return Promise.resolve(Z.init ? Z.init() : 0).then(function () { return M.ready ? M.ready() : 0; }); }
   function describe(file) {
     var h = open(file); return h.cols.map(function (c) {
@@ -981,5 +1027,5 @@
     });
   }
   var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
-  return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, graphTable: graphTable, PAGE: PAGE };
 });

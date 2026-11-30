@@ -87,7 +87,8 @@
       var nc = h.cols.length, n = h.rows, i;
       if (opts.compact) {
         var all = {}; for (i = 0; i < nc; i++) all[h.cols[i].name] = column(h.cols[i].name);
-        var out = C.pack(all, { pairs: true, app: opts.app !== undefined ? opts.app : appState() });
+        var Zc = I.Z(), keepParts = h.parts.map(function (pt) { var pb = f.subarray(pt.off, pt.off + pt.len); return { name: pt.name, kind: pt.kind, bytes: pt.raw ? Zc.decompress(pb, pt.raw) : pb }; });
+        var out = C.pack(all, { pairs: true, app: opts.app !== undefined ? opts.app : appState(), parts: keepParts });
         rebase(out); return out;
       }
       // an edited column keeps its encoding and lists its changed rows as patches (links read through the unpatched
@@ -142,6 +143,8 @@
       var app = opts.app !== undefined ? opts.app : oh.app, ab = app ? I.te.encode(JSON.stringify(app)) : new Uint8Array(0); hb.vu(ab.length); hb.bytes(ab);
       var hbody = hb.out(); ix.vu(dead); ix.vu(hbody.length); ix.bytes(hbody);
       tailFlags = 2 | 4;
+      // other tables, documents and files stay where they are
+      if (h.parts.length) { tailFlags |= 8; ix.vu(h.parts.length); h.parts.forEach(function (pt) { var pn = I.te.encode(pt.name); ix.vu(pn.length); ix.bytes(pn); ix.vu(pt.kind); ix.vu(pt.off); ix.vu(pt.len); ix.vu(pt.raw); }); }
       var Z = I.Z(), raw = ix.out(), zi = Z.compress(raw, 3), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
       var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; }
       parts.push(ib); off += ib.length;
