@@ -76,6 +76,22 @@ function streamFile(cols, spec) {
     const pp = table(70000), pn = Object.keys(pp), ix = (k) => pn.indexOf(k);
     const plan = { names: pn.join('\u0000'), links: [[ix('pd'), ix('pa'), ix('pb')], [ix('pc'), ix('pd')], [ix('gname'), ix('grp')], [ix('region'), ix('zip')], [ix('city'), ix('region')], [ix('state'), ix('region'), ix('pa')]] };
     files.pairs = [T.pack(pp, { plan }), pp];
+    // 2c) row templates (format 2.1): text made from other text columns of the same row, over two pages, with rows that
+    //     keep their own text, nulls, non-ASCII text, a source used twice in one row, the marks the writer avoids, and an
+    //     edit that changes a source cell and a templated cell
+    const tn = 70000, tt = { code: [], id: [], name: [], url: [], key: [], raw: [] };
+    for (let i = 0; i < tn; i++) {
+      const id = 'A' + (100000 + i * 7), code = ['\u00e9t\u00e9', 'XY', 'ZQ'][i % 3], nm = 'Firm ' + (i % 997) + (i % 5 ? '' : ' \u4e2d');
+      tt.code.push(code); tt.id.push(i % 301 === 0 ? null : id); tt.name.push(nm);
+      tt.url.push(i % 401 === 0 ? null : i % 97 === 0 ? 'https://example.org/other/' + i : 'https://example.org/award/' + (tt.id[i] || 'none') + '/');
+      tt.key.push(i % 211 === 0 ? 'K\u0001' + i : 'K_' + (tt.id[i] || 'x') + '_' + code + (i % 2 ? '_' + code : ''));
+      tt.raw.push(i % 89 === 0 ? nm.toUpperCase() : nm);
+    }
+    const ft = T.pack(tt, { templates: true });
+    if (!T.describe(ft).some((d) => /^template/.test(d.enc))) throw new Error('vectors: no row template was made');
+    files.templates = [ft, tt];
+    const te2 = T.edit(ft), tw = {}; for (const k in tt) tw[k] = tt[k].slice();
+    te2.set('id', 3, 'B999'); tw.id[3] = 'B999'; te2.set('url', 5, 'changed'); tw.url[5] = 'changed'; files.tedited = [te2.save(), tw];
     // 3) edits saved in the packed state (patched rows, a source column changed)
     const c = table(5000), f0 = T.pack(c), ed = T.edit(f0), cw = {}; for (const k in c) cw[k] = ArrayBuffer.isView(c[k]) ? Float64Array.from(c[k]) : c[k].slice();
     ed.set('zip', 7, '99999'); cw.zip[7] = '99999'; ed.set('price', 0, 123.5); cw.price[0] = 123.5; ed.set('note', 1, null); cw.note[1] = null; ed.set('city', 9, 'Brand New Town'); cw.city[9] = 'Brand New Town'; ed.set('odd', 4999, -7); cw.odd[4999] = -7;

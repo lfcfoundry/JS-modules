@@ -66,7 +66,7 @@
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      return api.init().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, workers: opts && opts.workers }); });
+      return api.init().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers }); });
     };
     // the column readers read both formats; a format 2 table comes back as one block holding every row
     api.unpackColumns = function (bytes, opts) {

@@ -17,7 +17,7 @@ function v2Core(root, Z, M) {
   var FRONT_BLOCK = 1024;
   var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3;
   // encoding ids (design draft 1 registry)
-  var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12;
+  var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12, E_TMPL = 13, MINOR = 1;
   var te = new TextEncoder(), td = new TextDecoder();
   // wasm/v2-text.wasm (wasm/v2-text.c, rebuilt by wasm/build-v2-text.sh): word finding and sorting on bytes
   var TEXT_WASM = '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';
@@ -461,6 +461,189 @@ function v2Core(root, Z, M) {
     return { kind: isNum ? KIND_NUM : KIND_TEXT, enc: E_LINK, sz: sz, t: t, ei: ei, ev: ev, ne: exc.length, kA: kA };
   }
 
+  // ---------- row templates (1.1.0) ----------
+  // A text column made from other text columns of the same row (a web address around an id, a key built from two
+  // codes, a name copied from another column) is stored as a short pattern per row: literal text and "the value of
+  // source column j in this row". Patterns are kept as parts (never as marked text), rows that fit no pattern used twice
+  // keep their own text, and nulls stay null. Sources are plain or linked text columns; a templated column is never a
+  // source, so there are no loops. Idea credit: Corra, correlation-aware column compression (arxiv.org/abs/2403.17229).
+  // like pair links, templates are looked for when asked (opts.templates: true) or in an idle repack (opts.pairs: true):
+  // the search costs 10-38% of a first Save on tables that have them (cloud, 3 browsers, 11.30)
+  function useTemplates(opts) { return opts.templates === true || (opts.templates !== false && opts.pairs === true); }
+  function strOf(v) { return v === null || v === undefined ? null : typeof v === 'string' ? v : String(v); }
+  // parts of one row: [lit0, slot, lit1, slot, lit2, ...] (always starts and ends with literal text, maybe empty)
+  function rowParts(s, vals) {
+    var parts = [s], j, k, q;
+    for (j = 0; j < vals.length; j++) {
+      var v = vals[j][0]; if (s.indexOf(v) < 0) continue;
+      var np = [];
+      for (k = 0; k < parts.length; k++) {
+        if (k & 1) { np.push(parts[k]); continue; }
+        var lit = parts[k], from = 0;
+        while ((q = lit.indexOf(v, from)) >= 0) { np.push(lit.substring(from, q), vals[j][1]); from = q + v.length; }
+        np.push(lit.substring(from));
+      }
+      parts = np;
+    }
+    return parts;
+  }
+  // template one column over every row: { pats: [parts], codes (pattern id; P = own text, P + 1 = null), ev: [own text] }
+  // Sources come longest first (by their sample lengths), so a long value is matched before a short one inside it.
+  function templateRows(colB, srcCols, n) {
+    var P = new Map(), pats = [], cnt = [], codes = new Uint32Array(n), i, j, vals = [], s, v, q, key, parts, id, ns = srcCols.length, s0 = srcCols[0];
+    var last = -1, lp = null, la = 0, lb = 0;   // the pattern of the last templated row, tried first (rows come in runs)
+    for (i = 0; i < n; i++) {
+      s = colB[i]; if (s === null || s === undefined) { codes[i] = 0xffffffff; continue; }
+      if (typeof s !== 'string') s = String(s);
+      if (last >= 0) {
+        // any pattern that rebuilds this row exactly will do: check the last one without building anything new
+        var ok = false;
+        if (lp.length === 3) {
+          v = srcCols[lp[1]][i]; if (v !== null && v !== undefined && typeof v !== 'string') v = String(v);
+          ok = v !== null && v !== undefined && v.length >= 2 && s.length === la + v.length + lb && (la === 0 || s.startsWith(lp[0])) && (lb === 0 || s.endsWith(lp[2])) && s.startsWith(v, la);
+        } else {
+          var rb = lp[0], okp = true;
+          for (j = 1; j < lp.length; j += 2) { v = srcCols[lp[j]][i]; if (v === null || v === undefined) { okp = false; break; } rb += (typeof v === 'string' ? v : String(v)) + lp[j + 1]; }
+          ok = okp && rb === s;
+        }
+        if (ok) { cnt[last]++; codes[i] = last; continue; }
+      }
+      parts = null;
+      if (ns === 1) {
+        // one source, found once (the common case): the key is made straight from the two literal ends
+        v = s0[i]; if (v !== null && v !== undefined && typeof v !== 'string') v = String(v);
+        if (v === null || v === undefined || v.length < 2 || (q = s.indexOf(v)) < 0) { codes[i] = 0xfffffffe; continue; }
+        if (s.indexOf(v, q + v.length) < 0) {
+          if (q === 0 && v.length === s.length) key = '\u00010';
+          else key = s.substring(0, q) + '\u00010\u0001' + s.substring(q + v.length);
+          if (key.indexOf('\u0001') !== key.lastIndexOf('\u0001') - 2 && key !== '\u00010') { codes[i] = 0xfffffffe; continue; }   // the text holds the mark itself
+          id = P.get(key);
+          if (id === undefined) { id = pats.length; P.set(key, id); pats.push(q === 0 && v.length === s.length ? ['', 0, ''] : [s.substring(0, q), 0, s.substring(q + v.length)]); cnt.push(0); }
+          cnt[id]++; codes[i] = id; last = id; lp = pats[id]; la = lp[0].length; lb = lp[2].length; continue;
+        }
+      }
+      if (s.indexOf('\u0000') >= 0 || s.indexOf('\u0001') >= 0) { codes[i] = 0xfffffffe; continue; }
+      vals.length = 0;
+      for (j = 0; j < ns; j++) { v = srcCols[j][i]; if (v === null || v === undefined) continue; if (typeof v !== 'string') v = String(v); if (v.length >= 2) vals.push([v, j]); }
+      if (!vals.length) { codes[i] = 0xfffffffe; continue; }
+      parts = rowParts(s, vals);
+      if (parts.length === 1) { codes[i] = 0xfffffffe; continue; }
+      key = parts[0]; for (j = 1; j < parts.length; j += 2) key += '\u0000' + parts[j] + '\u0002' + parts[j + 1];
+      id = P.get(key);
+      if (id === undefined) { id = pats.length; P.set(key, id); pats.push(parts); cnt.push(0); }
+      cnt[id]++; codes[i] = id; last = id; lp = parts; if (lp.length === 3) { la = lp[0].length; lb = lp[2].length; }
+    }
+    // patterns used once cost more than the text they save: those rows keep their own text
+    var keep = new Int32Array(pats.length).fill(-1), kp = [], ev = [];
+    for (j = 0; j < pats.length; j++) if (cnt[j] >= 2) { keep[j] = kp.length; kp.push(pats[j]); }
+    var Pn = kp.length;
+    for (i = 0; i < n; i++) {
+      var c = codes[i];
+      if (c === 0xffffffff) codes[i] = Pn + 1;
+      else if (c === 0xfffffffe || keep[c] < 0) { codes[i] = Pn; ev.push(strOf(colB[i])); }
+      else codes[i] = keep[c];
+    }
+    return { pats: kp, codes: codes, ev: ev };
+  }
+  // the pattern list as two pieces: varints (per pattern: part count, then per part 2 x byte length for literal text or
+  // 2 x slot + 1 for a source) and the literal bytes, one after another
+  function patternPieces(pats) {
+    var nums = [], bytes = [], tot = 0, j, k;
+    for (j = 0; j < pats.length; j++) {
+      var p = pats[j]; nums.push(p.length);
+      for (k = 0; k < p.length; k++) {
+        if (k & 1) nums.push(p[k] * 2 + 1);
+        else { var b = te.encode(p[k]); nums.push(b.length * 2); bytes.push(b); tot += b.length; }
+      }
+    }
+    var lb = new Uint8Array(tot), q = 0; for (j = 0; j < bytes.length; j++) { lb.set(bytes[j], q); q += bytes[j].length; }
+    var f = new Float64Array(nums.length); for (j = 0; j < nums.length; j++) f[j] = nums[j];
+    return [zpiece(varints(f, nums.length)), zpiece(lb)];
+  }
+  function encTemplate(T, n) {
+    var P = T.pats.length, w = codeWidth(P + 2), cps = [], s;
+    for (s = 0; s < n; s += PAGE) cps.push(zpiece(codeBytes(T.codes, s, Math.min(n, s + PAGE), w)));
+    var pat = { kind: 0, enc: 0, params: [], ps: patternPieces(T.pats) }, cd = { kind: 0, enc: 0, params: [w], ps: cps };
+    var ev = T.ev.length ? encText(T.ev, T.ev.length) : null;
+    return { P: P, ne: T.ev.length, pat: pat, cd: cd, ev: ev, sz: sizeOf(pat.ps) + sizeOf(cd.ps) + (ev ? sizeOf(ev.ps) : 0) + 16 };
+  }
+  // the search, in two halves. templatePlan() needs only the columns (so Save can start it before the base encodings
+  // and run the full passes on helper threads): candidate sources from a 256-row sample (a source's value sits inside
+  // the target in at least 20% of the rows where both have one), then sources are chosen on the sample (a source that
+  // only matches by chance, like a short code inside a longer key, splits rows into many patterns: it is dropped when
+  // the sample has as few patterns and own-text rows without it). Sources go longest first.
+  function templatePlan(cols, names, isNum, n) {
+    var nc = names.length, i, j, r, S = sampleRows(n, 256), ns = S.length, text = [], list = [];
+    if (n < 64 || nc < 2) return list;
+    for (i = 0; i < nc; i++) if (!isNum[i]) text.push(i);
+    if (text.length < 2) return list;
+    var sv = new Array(nc), meanLen = new Float64Array(nc), full = new Float64Array(nc);
+    for (j = 0; j < text.length; j++) {
+      var c = text[j], col = cols[names[c]], a = new Array(ns), tl = 0, tc = 0;
+      for (r = 0; r < ns; r++) { a[r] = strOf(col[S[r]]); if (a[r] !== null) { tl += a[r].length; tc++; } }
+      sv[c] = a; meanLen[c] = tc ? tl / tc : 0; full[c] = tl / ns * n;
+    }
+    var score = function (b, srcs) { var R = templateRows(sv[b], srcs.map(function (A) { return sv[A]; }), ns), d = 0, P = R.pats.length; for (r = 0; r < ns; r++) if (R.codes[r] === P) d++; return d + P; };
+    for (var ti = 0; ti < text.length; ti++) {
+      var b = text[ti], vb = sv[b], cands = [];
+      if (full[b] < 16384) continue;   // too little text to save 2 KB
+      // few distinct values: the word list already stores the column in almost nothing (and links catch copies)
+      var dset = new Set(); for (r = 0; r < ns; r++) dset.add(vb[r]); if (dset.size < ns * 0.2) continue;
+      for (j = 0; j < text.length; j++) {
+        var A = text[j]; if (A === b) continue;
+        var va = sv[A], t = 0, h = 0, miss = 0;
+        for (r = 0; r < ns; r++) {
+          var x = va[r], y = vb[r]; if (x === null || y === null || x.length < 2) continue;
+          t++; if (y.indexOf(x) >= 0) h++; else if (++miss > 16 && h === 0) break;   // nothing in the first rows: not a source
+        }
+        if (t >= 16 && h >= t * 0.2) cands.push([h / t, A]);
+      }
+      if (!cands.length) continue;
+      cands.sort(function (x, y) { return y[0] - x[0]; });
+      var all = cands.slice(0, 4).map(function (x) { return x[1]; }).sort(function (x, y) { return meanLen[y] - meanLen[x]; }), cs = all, sc = score(b, cs);
+      for (var dq = cs.length - 1; dq >= 0 && cs.length > 1; dq--) { var less = cs.filter(function (A2, z) { return z !== dq; }), s2 = score(b, less); if (s2 <= sc) { cs = less; sc = s2; } }
+      if (sc > ns * 0.6) continue;   // most sample rows fit no shared pattern
+      // two columns that copy each other (a name and its raw form): one full pass, for the first of the two
+      if (cs.length === 1 && list.some(function (L2) { return L2.b === cs[0] && L2.cs.length === 1 && L2.cs[0] === b; })) continue;
+      list.push({ b: b, all: all, cs: cs });
+    }
+    return list;
+  }
+  // one target over every row with its chosen sources (on a helper thread or here)
+  function templateTry(colB, srcCols, n) {
+    var res = templateRows(colB, srcCols, n);
+    return res.ev.length > n * 0.8 ? null : encTemplate(res, n);
+  }
+  // the second half, after the base encodings and links: a template must save at least 10% of the column and 2 KB;
+  // linked columns and link sources are left alone; the biggest savings win, and a target whose source became
+  // templated is tried again (here) without that source
+  function findTemplates(cols, names, n, enc, link, isSrc, plan, tries, T) {
+    var nc = names.length, tm = new Array(nc), used = new Uint8Array(nc), isTm = new Uint8Array(nc), j, k = [];
+    for (j = 0; j < plan.length; j++) {
+      var b = plan[j].b; if (link[b] || isSrc[b] || enc[b].kind !== KIND_TEXT || enc[b].size < 4096) continue;
+      if (plan[j].cs.some(function (A) { return link[A] && link[A].kind !== KIND_TEXT; })) continue;
+      var e = tries[j] === undefined ? templateTry(cols[names[b]], plan[j].cs.map(function (A) { return cols[names[A]]; }), n) : tries[j];
+      if (!e) continue;
+      e.srcs = plan[j].cs; e.gain = enc[b].size - e.sz;
+      if (e.gain >= Math.max(2048, enc[b].size * 0.1)) k.push({ p: plan[j], e: e });
+    }
+    k.sort(function (x, y) { return y.e.gain - x.e.gain; });
+    for (j = 0; j < k.length; j++) {
+      var bj = k[j].p.b; if (used[bj]) continue;
+      var e1 = k[j].e;
+      if (e1.srcs.some(function (A) { return isTm[A]; })) {
+        var c2 = k[j].p.all.filter(function (A) { return !isTm[A]; });
+        e1 = c2.length ? templateTry(cols[names[bj]], c2.map(function (A) { return cols[names[A]]; }), n) : null;
+        if (e1) { e1.srcs = c2; e1.gain = enc[bj].size - e1.sz; if (e1.gain < Math.max(2048, enc[bj].size * 0.1)) e1 = null; }
+      }
+      if (!e1) continue;
+      tm[bj] = e1; isTm[bj] = 1; used[bj] = 1;
+      for (var q = 0; q < e1.srcs.length; q++) used[e1.srcs[q]] = 1;   // a source is never templated
+    }
+    if (T) T.tmTries = k.length;
+    return tm;
+  }
+
   // FD check on a sample: share of sample rows where B is not decided by A
   function sampleRows(n, want) {
     if (n <= want) { var a = new Uint32Array(n); for (var i = 0; i < n; i++) a[i] = i; return a; }
@@ -548,7 +731,7 @@ function v2Core(root, Z, M) {
       h.vu(m.type || 0); h.vu(m.type === T_WHOLE ? m.bits : m.type === T_DEC ? m.scale : 0);
       var flags = (m.nulls ? 1 : 0) | (m.ascii ? 2 : 0) | (m.unique ? 4 : 0) | (m.wordsSorted ? 8 : 0) | (m.unsigned ? 16 : 0) | (L ? 32 : 0) | (L && L.src2 !== undefined ? 64 : 0);
       h.vu(flags); h.vu(m.sorted || 0); h.vu(m.nulls || 0); h.vu(m.distinct || 0); h.vu(m.longest || 0);
-      h.vu(L ? L.src : 0); h.vu(L && L.src2 !== undefined ? L.src2 : 0); h.vu(L ? E_LINK : enc[i].enc);
+      h.vu(L ? L.src : 0); h.vu(L && L.src2 !== undefined ? L.src2 : 0); h.vu(L ? E_LINK : enc[i].headEnc || enc[i].enc);
       if (m.kind === 0) { h.bytes(f64bytes(m.min)); h.bytes(f64bytes(m.max)); }
       var fm = m.fmt ? te.encode(m.fmt) : new Uint8Array(0); h.vu(fm.length); h.bytes(fm);
       // per-word counts for label columns, most frequent first, within the budget (1% of the file, shared by columns)
@@ -641,6 +824,20 @@ function v2Core(root, Z, M) {
       var job = P.isNum[ci] ? { col: cols[P.names[ci]], isNum: true, n: P.n } : (preText(cols[P.names[ci]], P.n) || flatText(cols[P.names[ci]], P.n));
       jobs.push(pl.run(job).then(function (r) { enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
+    // row templates: while the helpers make the base encodings, this thread is free: it runs the sample search and the
+    // full passes here, one target at a time, letting the helpers' messages in between (so their queue keeps moving)
+    if (useTemplates(opts)) {
+      jobs.push(later().then(function () {
+        P.tplan = templatePlan(cols, P.names, P.isNum, P.n); P.ttries = new Array(P.tplan.length);
+        var k = 0;
+        function next() {
+          if (k >= P.tplan.length) { if (T) T.plan = now() - T.t0; return null; }
+          var t = P.tplan[k]; P.ttries[k] = templateTry(cols[P.names[t.b]], t.cs.map(function (A) { return cols[P.names[A]]; }), P.n); k++;
+          return later().then(next);
+        }
+        return next();
+      }));
+    }
     return Promise.all(jobs).then(function () { return finish(cols, P, enc, groups, opts, T); });
   }
 
@@ -668,10 +865,21 @@ function v2Core(root, Z, M) {
     root.onmessage = function (ev) {
       var d = ev.data;
       init().then(function () {
-        try { var r = encodeColumn(d.joined !== undefined || d.pre ? d : d.col, d.isNum, d.n); root.postMessage({ id: d.id, r: r }, transferList(r)); }
+        try {
+          var r = encodeColumn(d.joined !== undefined || d.pre ? d : d.col, d.isNum, d.n); root.postMessage({ id: d.id, r: r }, transferList(r));
+        }
         catch (e) { root.postMessage({ id: d.id, err: String(e && e.message || e) }); }
       });
     };
+  }
+  // the next turn of the event loop (a MessageChannel message: no timer clamp), so helper replies are handled first
+  var LATER = null;
+  function later() {
+    return new Promise(function (ok) {
+      if (typeof MessageChannel === 'undefined') { setTimeout(ok, 0); return; }
+      if (!LATER) { LATER = { ch: new MessageChannel(), q: [] }; LATER.ch.port1.onmessage = function () { var f = LATER.q.shift(); if (f) f(); }; }
+      LATER.q.push(ok); LATER.ch.port2.postMessage(0);
+    });
   }
   function getPool(size) {
     if (POOL) return POOL;
@@ -824,13 +1032,16 @@ function v2Core(root, Z, M) {
       }
     }
     if (T) T.links = now() - T.t0;
+    var tplan = !useTemplates(opts) ? [] : P.tplan || templatePlan(cols, names, isNum, n), tmpl = tplan.length ? findTemplates(cols, names, n, enc, link, isSrc, tplan, P.ttries || [], T) : [], hasTm = 0;
+    for (i = 0; i < nc; i++) if (tmpl[i]) { hasTm = 1; enc[i].headEnc = E_TMPL; }
+    if (T) T.templates = now() - T.t0;
     if (opts.plan && typeof opts.plan === 'object') {
       opts.plan.names = names.join('\u0000'); opts.plan.links = [];
       for (i = 0; i < nc; i++) if (link[i]) opts.plan.links.push(link[i].src2 === undefined ? [i, link[i].src] : [i, link[i].src, link[i].src2]);
     }
     // 3) lay out: pieces, 8-byte aligned, then index, head, trailer
     var out = [], off = 0, idx = new Buf(4096);
-    var est = 0; for (i = 0; i < nc; i++) { est += link[i] ? link[i].sz : enc[i].size; if (enc[i].meta && !enc[i].meta.distinct && groups[i]) enc[i].meta.distinct = groups[i].groups; }
+    var est = 0; for (i = 0; i < nc; i++) { est += link[i] ? link[i].sz : tmpl[i] ? tmpl[i].sz : enc[i].size; if (enc[i].meta && !enc[i].meta.distinct && groups[i]) enc[i].meta.distinct = groups[i].groups; }
     var hb = writeHead(names, enc, link, n, opts.facts === false ? 0 : Math.floor(est * 0.01), opts.app);
     var partsIn = opts.parts || [], dirEst = 1; for (i = 0; i < partsIn.length; i++) dirEst += te.encode(partsIn[i].name).length + 24;
     var area = (hb.length + dirEst + headRoom(hb.length) + 7) & ~7;
@@ -843,8 +1054,12 @@ function v2Core(root, Z, M) {
     idx.vu(n); idx.vu(nc);
     for (i = 0; i < nc; i++) {
       var nb = te.encode(names[i]); idx.vu(nb.length); idx.bytes(nb);
-      var L = link[i];
-      if (L) {
+      var L = link[i], TM = tmpl[i];
+      if (TM) {
+        // a row template: 3, source count and sources, pattern count, own-text rows, then patterns, codes, own text
+        idx.vu(3); idx.vu(TM.srcs.length); for (j = 0; j < TM.srcs.length; j++) idx.vu(TM.srcs[j]);
+        idx.vu(TM.P); idx.vu(TM.ne); writeEnc(TM.pat); writeEnc(TM.cd); if (TM.ne) writeEnc(TM.ev);
+      } else if (L) {
         if (L.src2 !== undefined) { idx.vu(2); idx.vu(L.src); idx.vu(L.src2); } else { idx.vu(1); idx.vu(L.src); }
         idx.vu(L.kA); idx.vu(L.ne); writeEnc(L.t);
         if (L.ne) { writeEnc({ kind: 0, enc: 0, params: [], ps: [L.ei] }); writeEnc(L.ev); }
@@ -861,7 +1076,7 @@ function v2Core(root, Z, M) {
     var pad = (8 - (off & 7)) & 7; if (pad) { out.push(new Uint8Array(pad)); off += pad; }
     out.push(ib); off += ib.length;
     dv.setUint32(0, ib.length, true); dv.setUint32(4, useZ ? raw.length : 0, true); dv.setUint32(8, Z.crc32(ib) >>> 0, true); dv.setUint32(12, tflag, true);
-    dv.setUint16(16, MAJOR, true); dv.setUint16(18, 0, true); dv.setUint32(20, MAGIC, true);
+    dv.setUint16(16, MAJOR, true); dv.setUint16(18, hasTm ? 1 : 0, true); dv.setUint32(20, MAGIC, true);   // minor 1: row templates
     out.push(head); off += 24;
     var file = new Uint8Array(off), p2 = 0; for (i = 0; i < out.length; i++) { file.set(out[i], p2); p2 += out[i].length; }
     if (T) { T.total = now() - T.t0; opts.timing.push(T); }
@@ -875,6 +1090,7 @@ function v2Core(root, Z, M) {
     var dv = new DataView(file.buffer, file.byteOffset, n);
     if (dv.getUint32(n - 4, true) !== MAGIC) throw new Error('LFCP: not an LFCP file');
     if (dv.getUint16(n - 8, true) !== MAJOR) throw new Error('LFCP: not a format 2 file');
+    if (dv.getUint16(n - 6, true) > MINOR) throw new Error('LFCP: this file uses format 2.' + dv.getUint16(n - 6, true) + ' features; update lfc-pack to read it');
     var ilen = dv.getUint32(n - 24, true), iraw = dv.getUint32(n - 20, true), crc = dv.getUint32(n - 16, true);
     var ib = file.subarray(n - 24 - ilen, n - 24);
     if ((Z.crc32(ib) >>> 0) !== crc) throw new Error('LFCP: index check failed (damaged file)');
@@ -888,7 +1104,11 @@ function v2Core(root, Z, M) {
     var rows = r.vu(), nc = r.vu(), cols = [], byName = Object.create(null), i, tflags = dv.getUint32(n - 12, true);
     for (i = 0; i < nc; i++) {
       var name = r.str(), c = { name: name, link: r.vu() };
-      if (c.link) { c.src = r.vu(); if (c.link === 2) c.src2 = r.vu(); c.kA = r.vu(); c.ne = r.vu(); c.t = readEnc(); if (c.ne) { c.ei = readEnc(); c.ev = readEnc(); } c.kind = c.t.kind; }
+      if (c.link === 3) {
+        c.srcs = []; var nsr = r.vu(); for (var q3 = 0; q3 < nsr; q3++) c.srcs.push(r.vu());
+        c.P = r.vu(); c.ne = r.vu(); c.pat = readEnc(); c.cd = readEnc(); if (c.ne) c.ev = readEnc();
+        c.t = c.pat; c.ei = c.cd; c.kind = KIND_TEXT;   // t / ei / ev: the piece lists other code walks (sizes, dead bytes)
+      } else if (c.link) { c.src = r.vu(); if (c.link === 2) c.src2 = r.vu(); c.kA = r.vu(); c.ne = r.vu(); c.t = readEnc(); if (c.ne) { c.ei = readEnc(); c.ev = readEnc(); } c.kind = c.t.kind; }
       else { c.e = readEnc(); c.kind = c.e.kind; }
       // tail flag 4 (edit saves): each column then lists its patched rows (positions piece + values) after its encoding
       if (tflags & 4) { c.np = r.vu(); if (c.np) { c.pp = readEnc(); c.pv = readEnc(); } }
@@ -903,7 +1123,7 @@ function v2Core(root, Z, M) {
       var hl3 = dv.getUint32(8, true); headArea = HEAD_FIXED + dv.getUint32(16, true);
       var hr2 = new Rd(file.subarray(HEAD_FIXED, HEAD_FIXED + hl3)); if (hr2.vu() >= 2) { hr2.vu(); hr2.vu(); parts = readParts(hr2); }
     }
-    var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
+    var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link === 3) cols[i].srcs.forEach(function (x) { isSrc[x] = 1; }); else if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
     return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags };
   }
   // read arena: pieces decompress into one reused buffer (8-byte steps), so a read makes no garbage for them. Decoders
@@ -945,7 +1165,7 @@ function v2Core(root, Z, M) {
   function groupsOfCol(h, ci, memo) {
     var c = h.cols[ci], n = h.rows, i;
     if (!c.link && c.e.enc === E_DICT) { var v = memo['c' + ci] || decCodes(load(h, c.e), n); return firstSeen(v.codes, v.groups); }
-    if (c.link) {
+    if (c.link && c.link < 3) {
       // a linked column's groups come from its source's groups through the lookup table: work on small integers,
       // and look values up only for the table (kA entries) and the exceptions
       var P = linkParts(h, ci, memo), m = new Map(), tab = P.tab, kA = tab.length, tid = new Uint32Array(kA), next = 0, key, x, id;
@@ -988,6 +1208,7 @@ function v2Core(root, Z, M) {
         var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = decEnc(h, c.ev, c.ne, null), pp = 0;
         for (i = 0; i < c.ne; i++) { pp += d[i]; out[pp] = ev[i]; }
       }
+    } else if (c.link === 3) { out = readTemplate(h, c, c.srcs.map(function (x) { readCol(h, x, memo); return memo['b' + x] || memo[x]; }), n);
     } else if (!c.link) { var hold = c.e.enc === E_DICT && h.isSrc[ci] ? (memo['c' + ci] = {}) : null; out = decEnc(h, c.e, n, hold); }
     else {
       var P = linkParts(h, ci, memo), tab = P.tab, codes = P.codes;
@@ -996,6 +1217,37 @@ function v2Core(root, Z, M) {
     }
     if (c.np) { memo['b' + ci] = out; out = withPatches(h, ci, out); }   // links read through the unpatched values
     memo[ci] = out; return out;
+  }
+  // a templated column's first m rows from its sources' values: patterns parsed once, then one pass over the codes
+  function patternsOf(ps, P) {
+    var vb = ps[0], lb = ps[1], q = 0, lp = 0, out = new Array(P), j, k;
+    function vu() { var x = 0, m = 1, b; do { b = vb[q++]; x += (b & 127) * m; m *= 128; } while (b & 128); return x; }
+    for (j = 0; j < P; j++) {
+      var np = vu(), parts = new Array(np);
+      for (k = 0; k < np; k++) { var x = vu(); if (x & 1) parts[k] = (x - 1) / 2; else { parts[k] = td.decode(lb.subarray(lp, lp + x / 2)); lp += x / 2; } }
+      out[j] = parts;
+    }
+    return out;
+  }
+  function readTemplate(h, c, S, m) {
+    var P = c.P, pats = patternsOf(load(h, c.pat).ps, P), cd = load(h, c.cd), w = cd.params[0], ev = c.ne ? decEnc(h, c.ev, c.ne, null) : null;
+    var out = denseArray(m), q = 0, s, i, pg = 0;
+    var a0 = new Array(P), sl = new Int32Array(P), b0 = new Array(P), kind = new Uint8Array(P), j;
+    for (j = 0; j < P; j++) { var p = pats[j]; if (p.length === 3) { a0[j] = p[0]; sl[j] = p[1]; b0[j] = p[2]; kind[j] = p[0] === '' && p[2] === '' ? 1 : 2; } }
+    for (s = 0; s < m; s += PAGE, pg++) {
+      var cnt = Math.min(h.rows, s + PAGE) - s, arr = codeView(cd.ps[pg], w, cnt), e = Math.min(m, s + cnt);
+      for (i = s; i < e; i++) {
+        var x = arr[i - s];
+        if (x < P) {
+          var kd = kind[x];
+          if (kd === 1) out[i] = S[sl[x]][i];
+          else if (kd === 2) out[i] = a0[x] + S[sl[x]][i] + b0[x];
+          else { var pp = pats[x], str = pp[0]; for (j = 1; j < pp.length; j += 2) str += S[pp[j]][i] + pp[j + 1]; out[i] = str; }
+        } else if (x === P) out[i] = ev[q++];
+        else out[i] = null;
+      }
+    }
+    return out;
   }
   // sortKeys(file, name): integer sort keys for a word-list column, so an app sorts rows by small integers instead of
   // comparing strings. { keys: Uint32Array (one per row; nulls sort last), k }. When the words are stored in sort order
@@ -1044,6 +1296,8 @@ function v2Core(root, Z, M) {
         var to = from; for (i = a; i < b2; i++) to += lens[i - s];
         strsFrom(bb.subarray(from, to), lens.subarray(a - s, b2 - s), b2 - a, out, a - start);
       }
+    } else if (c.link === 3) {
+      var tv = readTemplate(h, c, c.srcs.map(function (x) { return readRowsBase(h, x, end); }), end); out = tv.slice(start, end);
     } else if (c.link) {
       // first-seen group ids of rows before `end` depend only on those rows, so a link needs its sources' first `end`
       // rows (through readRows again, unpatched), not whole columns
@@ -1157,9 +1411,9 @@ function v2Core(root, Z, M) {
   function describe(file) {
     var h = open(file); return h.cols.map(function (c) {
       var e = c.link ? c.t : c.e, sz = 0; (c.link ? [c.t, c.ei, c.ev] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { sz += rf[1]; }); });
-      return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
+      return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }

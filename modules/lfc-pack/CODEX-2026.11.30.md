@@ -171,3 +171,24 @@ Read this first. Older sections below are kept for history; where they say `modu
 - Bug-hunt leads: Python whole-number columns come back as int (head type 1), others float; Go rows print numbers JS-style. Text decode replaces invalid UTF-8 with U+FFFD in both (JS does the same).
 - Speed leads: the Python reader is pure Python (pages file 70k rows x 20 cols about 5 s); Go reads it in well under a second.
 - Apps (Workbench, Netflow Map) move to the new API Thu 12.3 through their owner threads.
+
+## Research measurements handed off (5:05 PM Detroit, Mon Nov 30; owner moved ideation to its own thread)
+Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-2026.11.30/ (need /tmp/claude-0/l2/h/*.cols held-out slices: sec_num, sec_pre, ecom, sba; runner tools/test-runner/runner.js).
+- Where time goes, lfc-pack 1.0.1, tables.packParallel Save / readAll ms (Chromium, Firefox, WebKitGTK):
+  - sec_num 200k x 10: Save 190/108/172, readAll 24/39/24. sec_pre 200k x 10: Save 182/147/176, readAll 29/58/27.
+  - ecom 100k x 8: Save 67/64/71, readAll 10/10/9. sba 25k x 116: Save 256/225/244, readAll 39/50/50.
+  - Open (head + index) is 0.1-0.2 ms everywhere. Save is 5-10x read: Save is where the user waits.
+- Read split (word-list columns): zstd inflate about 1/3, rebuilding the word list about 1/3 (plabel: 5.5-8.2 ms), filling the row array the rest (about 1 ms Chromium, 2 ms Firefox per 200k rows).
+- Chromium CPU profile, tables.pack sec_pre (one thread): encTextA 18%, analyzeMap (Map of strings) 13%, zstd compress (wasm) ~15%, encNumWith 7%, frontWords 6%, TextEncoder 5%, writeHead 3%, textMeta 3%.
+- Tried: word sort in wasm (byte order) instead of JS sort + Map lookups. Same bytes on all 4 tables. Save 0.86-0.96 in Chromium/Firefox on SEC, WebKitGTK 1.0-1.14, inside A/A noise of 5-8%. With an 8-byte key per word (sortw2 in v2-text.c here): Chromium sec_pre 0.90, sba 0.93; Firefox and WebKitGTK even. Not a clear win; sort is a small share of Save.
+- Tried: text read as word list plus codes ({words, codes}, linked text shares its source codes). Values checked (one patched-column mismatch on sba is the prototype skipping patches). readAll ratio: Chromium sec_num 1.46 (worse, needs a look), sec_pre 0.89, ecom 0.95, sba 0.99; Firefox 0.88-0.94; WebKitGTK 0.82-0.96 (sba 1.14, A/A 1.10). Memory for text columns: codes 2.0-2.4 MB vs 9.6 MB of row slots on SEC (about 4x less), ecom 0.7 vs 3.2, sba 1.7 vs 8.8. Needs a new read option, so a card before shipping.
+- Biggest remaining lever: Save (Map of strings + text encoding + zstd). Ideas not yet tried: hash words in wasm for mid-size columns, one TextEncoder pass per table, zstd level per piece size.
+
+## 1.1.0: row templates (owner tapped "Row templates first" 5:19 PM; PR opened about 6:10 PM Detroit, Mon Nov 30)
+- What: index link kind 3. A text column built from other text columns plus fixed text (url = 'https://x/' + id) is stored as a pattern table, one code per row (code < P pattern, P own text, P+1 null) and the own-text rows as a normal text column. Tail minor 1 when present; 1.0.x JS, Python and Go readers refuse minor > 1 with a plain message. Head encoding 13. Code: src/v2/core.js templateRows, encTemplate, templatePlan, templateTry, findTemplates, readTemplate; edit.js keeps link 3 and redoes a target when a source is redone.
+- Decision: the search runs only in the idle repack (`pairs: true`, or `templates: true`; `templates: false` turns it off). In every Save it cost 10 to 38% of Save time in 3 browsers even after sample-first planning. Owner card "When should lfc-pack look for row templates?" was still open at PR time; if the owner picks "In every Save", flip `useTemplates` default and card the slowdown.
+- Sizes (bytes vs default Save): SBA 0.668; held out SEC sub 0.818 (0.635 of Parquet), SBA late 0.702 (0.517 of Parquet); ecom, SEC num, SEC pre unchanged (no templates found).
+- Read every column: within A/A noise of 1.0.1 in 3 browsers. Eager rebuild is fast, so on-demand text was not built.
+- Default Save: same code path. Gate harness slows whichever library loads second (~25% on sec_num in Chromium); always combine swapped-order runs. Swapped-order result 0.96 to 1.02 on SEC num/pre; ecom noisy both ways (A/A 0.94 to 1.12).
+- Tests: test/v2/vectors.cjs `templates` and `tedited`; tests/lfc-pack-v2-browser.js templates section (pack one thread and helpers, readAll, readRows, read, size, edit) passes in 3 browsers; Python and Go: 15 files, 0 bad.
+- Leads: (1) cheaper search so templates can join the default Save (the full pass per target is the cost; a wasm or byte-level matcher may cut it); (2) templates over number sources (ids stored as numbers) are not tried; (3) two-source patterns with a separator inside a source value fall back to own text; (4) Python/Go 2.x number decoder port Thursday 12.3 is now 1.1.1.

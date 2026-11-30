@@ -2,6 +2,20 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.1.0 · API 1 · 2026-11-30
+
+### Quick
+Row templates (format 2.1) in the idle repack: 18 to 33% smaller files on tables with derived text columns; default Save unchanged; templated files need 1.1.0.
+
+### Details
+New option templates (on with pairs: true; templates: true or false overrides). A text column that repeats other text columns' values with fixed literals (for example url = 'https://x/' + id) is stored as patterns plus a small code per row; rows that fit no pattern keep their own text.
+Size (bytes against the default Save): SBA awards 0.668, SEC submissions held out 0.818 (0.635 of Parquet zstd 3), SBA late awards held out 0.702 (0.517 of Parquet); online retail, SEC numbers and SEC pre unchanged.
+Read every column: within A/A noise of 1.0.1 in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.52.6. Default Save takes the same code path; swapped-order gate 0.96 to 1.02 on SEC numbers and pre.
+Files with templates set tail minor 1; 1.0.x readers refuse them with 'this file uses format 2.N features'. Python and Go readers read them.
+
+### Deep
+Row templates, built on the research thread's 'Row templates first' card. Index link kind 3: sources, pattern table (part counts, literal or source slot), one code per row (pattern, own text, null), own text encoded as a normal text column. Search: 256-row sample finds candidate sources (value inside target in 20% of rows), skips small or low-distinct columns, up to 4 sources, one full pass per target, greedy by gain, needs at least max(2048 bytes, 10%) saving. In every Save the search cost 10 to 38% of Save time in 3 browsers, so it runs only in the idle repack (with pairs) unless templates: true; owner card open on that choice. Sizes: SBA 1,800,697 to 1,202,128 bytes; SEC sub 480,214 to 392,806; SBA late 1,750,709 to 1,228,332; ecom, SEC num, SEC pre unchanged. Reads even within A/A noise. Default Save unchanged (same code path; swapped-order gate). On-demand text building was not needed: eager rebuild reads as fast as plain text.
+
 ## 1.0.1 · API 1 · 2026-11-30
 
 ### Quick

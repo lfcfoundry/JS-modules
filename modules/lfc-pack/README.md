@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 1.0.1 · API 1**
+**Version 1.1.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (browser test set and Save/read A/B with A/A noise); Python and Go readers on fresh format 2 files
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 
@@ -52,6 +52,7 @@ Call `await LfcPack.init()` first. All of these take and return plain `Uint8Arra
   - Keep one `plan` object per table between saves, so re-saves only check the column links found before.
   - `app` is any JSON (view, sort, column widths). It is stored in the start head.
   - `{ pairs: true }` also searches two-column links. It is slower, so run it as an idle repack: SBA awards drop from 0.72 to 0.66 of Parquet's size.
+  - Since 1.1.0 the same idle repack also looks for row templates: a text column built from other text columns plus fixed text (such as a link holding an id) is stored as a few patterns and one small code per row. SBA awards files are 33% smaller; two tables it was never tuned on are 18% and 30% smaller (0.64 and 0.52 of Parquet's size). Reads take about the same time. `{ templates: true }` searches in every Save (10 to 38% slower Save), `{ templates: false }` turns it off. Files with templates need 1.1.0 or later.
   - `LfcPack.tables.pack(cols, opts)` does the same on the calling thread.
 - **Open and read:**
   - `open(file)` reads only the index.
@@ -425,7 +426,7 @@ Speed: measured results, each labeled with its browser and machine (the real lap
 - Memory: the writer's wasm instance reserves about 400 MB of address space (not all touched) for a 21 MB block; since 0.4.0 `trim()` gives grown memory back after a job, and idle `packParallel` helpers keep theirs until they close, 3 s after the last call (giving it back at once made each call grow it again, 7 to 25% slower); the packer also gives its memory back by itself after 30 s without packing. Blocks are capped at 48 MB, 4 million numbers and 262,144 rows; a block that exceeds the caps is split.
 - `rows: 'lazy'` and `'lazycols'` rows are not plain objects: `Object.keys`, spread, `structuredClone` and `postMessage` lose the values (see "Lazy rows").
 - Rows are objects; a file of bare numbers or arrays works (nested layout) but gains little.
-- **Format 1 files from 0.x keep opening in 1.0.0.** Format 2 files need 1.0.0 or later in JavaScript; the Python and Go readers read them since 1.0.1, except number columns stored as memory-compression 2.x blocks (columns of mostly non-decimal numbers, such as computed or noisy values), which they refuse with a plain message until that decoder is ported (planned for 1.0.2).
+- **Format 1 files from 0.x keep opening in 1.0.0.** Format 2 files need 1.0.0 or later in JavaScript; the Python and Go readers read them since 1.0.1, except number columns stored as memory-compression 2.x blocks (columns of mostly non-decimal numbers, such as computed or noisy values), which they refuse with a plain message until that decoder is ported (planned for 1.1.1). Files with row templates (since 1.1.0) need 1.1.0 or later in all three readers; 1.0.x refuses them with a plain message.
 - Format 2 in 1.0.0 holds flat tables (numbers, text, dates as text), documents and files. Nested JSON rows, exact copies, and the `geo`, `views`, `graph`, `sortBy` and chart-bin extras still write format 1 until 1.1.
 - Not built yet: the number-spelling section (smaller `exact` files), a streaming reader, the SQL subset, Parquet and CSV converters, and a command-line tool.
 

@@ -467,6 +467,9 @@ type v2ColIdx struct {
 	name                              string
 	link, src, src2, kA, ne, kind, np int
 	e, t, ei, ev, pp, pv              *v2Enc
+	srcs                              []int // row templates (link 3): source columns
+	P                                 int   // row templates: pattern count
+	pat, cd                           *v2Enc
 }
 
 type v2File struct {
@@ -486,6 +489,9 @@ func v2Open(b []byte) *v2File {
 	ilen, iraw, crc, tfl := int(binary.LittleEndian.Uint32(b[n-24:])), int(binary.LittleEndian.Uint32(b[n-20:])), binary.LittleEndian.Uint32(b[n-16:]), binary.LittleEndian.Uint32(b[n-12:])
 	if tfl&1 != 0 {
 		fail("LFCP: this is a stream file")
+	}
+	if minor := int(binary.LittleEndian.Uint16(b[n-6:])); minor > 1 {
+		fail("LFCP: this file uses format 2.%d features; update the reader", minor)
 	}
 	if ilen > n-24 {
 		fail("LFCP: damaged file (index out of range)")
@@ -521,7 +527,19 @@ func v2Open(b []byte) *v2File {
 	nc := r.vu()
 	for i := 0; i < nc; i++ {
 		c := v2ColIdx{name: r.str(), link: r.vu()}
-		if c.link != 0 {
+		if c.link == 3 {
+			// row template (format 2.1): sources, pattern count, own-text rows, patterns, codes, own text
+			ns := r.vu()
+			for j := 0; j < ns; j++ {
+				c.srcs = append(c.srcs, r.vu())
+			}
+			c.P, c.ne = r.vu(), r.vu()
+			c.pat, c.cd = enc(), enc()
+			if c.ne > 0 {
+				c.ev = enc()
+			}
+			c.kind = 1
+		} else if c.link != 0 {
 			c.src = r.vu()
 			if c.link == 2 {
 				c.src2 = r.vu()
@@ -544,6 +562,14 @@ func v2Open(b []byte) *v2File {
 		f.cols = append(f.cols, c)
 	}
 	for _, c := range f.cols {
+		if c.link == 3 {
+			for _, x := range c.srcs {
+				if x >= nc || f.cols[x].link == 3 {
+					fail("LFCP: damaged file (template source)")
+				}
+			}
+			continue
+		}
 		if c.link != 0 && (c.src >= nc || c.src2 >= nc) {
 			fail("LFCP: damaged file (link source)")
 		}
@@ -808,6 +834,8 @@ func (f *v2File) base(ci int) *V2Col {
 	var out *V2Col
 	if c.link == 0 {
 		out = f.dec(c.e, n)
+	} else if c.link == 3 {
+		out = f.template(c, n)
 	} else {
 		ga := groupsOf(f.base(c.src))
 		g := ga
@@ -862,6 +890,97 @@ func (f *v2File) base(ci int) *V2Col {
 	}
 	f.busy[ci] = false
 	f.memo[ci] = out
+	return out
+}
+
+// template: a templated text column; per row a pattern (literal text and source values of the same row), own text,
+// or null
+func (f *v2File) template(c v2ColIdx, n int) *V2Col {
+	S := make([]*V2Col, len(c.srcs))
+	for j, x := range c.srcs {
+		S[j] = f.base(x)
+		if !S[j].IsText || S[j].length() != n {
+			fail("LFCP: damaged file (template source)")
+		}
+	}
+	pp := f.pieces(c.pat)
+	vb, lb := need(pp, 0), need(pp, 1)
+	r := &rd2{b: vb}
+	type part struct {
+		lit  string
+		slot int
+	}
+	pats := make([][]part, c.P)
+	lp := 0
+	for j := 0; j < c.P; j++ {
+		np := r.vu()
+		for k := 0; k < np; k++ {
+			x := r.vu()
+			if x&1 == 1 {
+				if (x-1)/2 >= len(S) {
+					fail("LFCP: damaged file (template slot)")
+				}
+				pats[j] = append(pats[j], part{slot: (x - 1) / 2})
+			} else {
+				l := x / 2
+				if lp+l > len(lb) {
+					fail("LFCP: damaged file (template text)")
+				}
+				pats[j] = append(pats[j], part{lit: strings.ToValidUTF8(string(lb[lp:lp+l]), "\xef\xbf\xbd"), slot: -1})
+				lp += l
+			}
+		}
+	}
+	var ev *V2Col
+	if c.ne > 0 {
+		ev = f.dec(c.ev, c.ne)
+		if !ev.IsText {
+			fail("LFCP: damaged file (template own text)")
+		}
+	}
+	w := 0
+	if len(c.cd.params) > 0 {
+		w = c.cd.params[0]
+	}
+	cps := f.pieces(c.cd)
+	out := &V2Col{IsText: true, Text: make([]*string, 0, n)}
+	q := 0
+	for pg, s := 0, 0; s < n; pg, s = pg+1, s+v2Page {
+		cnt := n - s
+		if cnt > v2Page {
+			cnt = v2Page
+		}
+		for _, x := range codesOf(need(cps, pg), w, cnt) {
+			i := len(out.Text)
+			switch {
+			case x < c.P:
+				var sb strings.Builder
+				for _, pt := range pats[x] {
+					if pt.slot < 0 {
+						sb.WriteString(pt.lit)
+					} else {
+						v := S[pt.slot].Text[i]
+						if v == nil {
+							fail("LFCP: damaged file (template source is empty)")
+						}
+						sb.WriteString(*v)
+					}
+				}
+				t := sb.String()
+				out.Text = append(out.Text, &t)
+			case x == c.P:
+				if q >= ev.length() {
+					fail("LFCP: damaged file (template own text)")
+				}
+				out.Text = append(out.Text, ev.Text[q])
+				q++
+			case x == c.P+1:
+				out.Text = append(out.Text, nil)
+			default:
+				fail("LFCP: damaged file (template code)")
+			}
+		}
+	}
 	return out
 }
 

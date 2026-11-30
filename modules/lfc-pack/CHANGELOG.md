@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.1.0 · API 1 · 2026-11-30
+- New row templates: in the idle repack (pairs: true, or templates: true), text columns built from other columns, such as links holding an id, are stored as patterns: SBA awards files 33% smaller, two never-seen tables 18% and 30% smaller.
+- Reading a templated file takes about the same time; the normal Save is unchanged. Files with templates need 1.1.0 or later (Python and Go readers included); older copies refuse them with a plain message.
+
 ## 1.0.1 · API 1 · 2026-11-30
 - Python and Go readers, the viewer and the Parquet tester read format 2 tables; a 3-browser test set for them.
 

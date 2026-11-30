@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// lfc-pack 1.0.0 format 2 tables in one real browser: pass/fail checks only (no timing). Copyright (c) 2026 LFC Foundry. MIT License.
+// lfc-pack format 2 tables in one real browser: pass/fail checks only (no timing). Copyright (c) 2026 LFC Foundry. MIT License.
 // Saves made-up tables (numbers, whole numbers, words, long text, nulls, -0, Infinity, non-ASCII text, a column decided by
-// another, more than one 65,536-row page) on helper threads with packColumnsParallel and on this thread with tables.pack,
+// another, more than one 65,536-row page, row templates) on helper threads with packColumnsParallel and on this thread with tables.pack,
 // then checks every value read back through tables.readAll, tables.read, tables.readRows, unpackColumns,
 // unpackColumnsParallel and unpackRows, the head facts, sortKeys, an edit save, a stream file (written in pieces, read whole
 // and fed in pieces), a file with extra parts, and that the format 1 readers refuse a format 2 file with a plain message.
@@ -71,7 +71,18 @@ T.main(async (b, which, outFile) => {
       for (let o = 0; o < sf.length; o += 77777) rd.feed(sf.subarray(o, Math.min(sf.length, o + 77777)));
       if (got !== n) bad.push('stream reader saw ' + got + ' rows');
       const fin = wr.finalHead(), sh = Tb.head(fin); if (sh.rows !== n || !sh.final) bad.push('stream final head');
-      // one file, several parts
+      // row templates (1.1.0): text made from other columns of the same row, found when asked (or in an idle repack)
+      const tc = cols(); tc.ref = Array.from(id, (x) => 'R' + x); tc.url = tc.ref.map((x, i) => i % 101 === 0 ? null : i % 53 === 0 ? 'own text ' + i : 'https://example.org/ref/' + x + '/' + city[i]); tc.key = tc.ref.map((x, i) => 'K_' + x + '_' + zip[i]);
+      const ft = Tb.pack(tc, { templates: true }), ftp = await J.packColumnsParallel(tc, { templates: true }), tmd = Tb.describe(ftp).filter((d) => /^template/.test(d.enc));
+      if (!tmd.length) bad.push('no row template was made'); log.push('templates: ' + tmd.map((d) => d.name + ' ' + d.enc).join('; '));
+      for (const [label, f] of [['templates one thread', ft], ['templates helpers', ftp]]) {
+        const all = Tb.readAll(f); for (const k in tc) check(label + ' readAll ' + k, all[k], tc[k]);
+        check(label + ' readRows url', Tb.readRows(f, 'url', 65530, 65600), tc.url, 65530); check(label + ' read url', Tb.read(f, 'url'), tc.url);
+      }
+      if (Tb.pack(tc).length <= ft.length) bad.push('templates did not make the file smaller');
+      const te = Tb.edit(ftp); te.set('zip', 2, '00000'); te.set('url', 4, 'edited url'); const tf = te.save(), tw = tc.url.slice(); tw[4] = 'edited url';
+      const ta = Tb.readAll(tf); check('templates edit url', ta.url, tw); if (ta.zip[2] !== '00000') bad.push('templates edit zip');
+            // one file, several parts
       const pf = Tb.packFile({ tables: { main: { a: Float64Array.from([1, 2, 3]), t: ['x', null, 'z'] }, extra: { b: ['p', 'q'] } }, docs: { cfg: { zoom: 2, names: ['a', 'é'] } }, blobs: { raw: new Uint8Array([9, 8, 7]) } });
       const of = Tb.openFile(pf); if (JSON.stringify(of.tables()) !== '["extra"]' || of.doc('cfg').names[1] !== 'é' || of.blob('raw')[2] !== 7 || Tb.readAll(of.table('extra')).b[1] !== 'q' || Tb.readAll(pf).t[2] !== 'z') bad.push('packFile / openFile');
       // format 1 readers refuse a format 2 file with a plain message; format 1 still works
