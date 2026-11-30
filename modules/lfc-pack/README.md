@@ -38,6 +38,7 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 
 ## What changed in 1.0.0 (API 1)
 - `packColumnsParallel(cols)` now writes format 2. lfc-pack 0.x, the Python reader and the Go reader cannot open these files: they refuse them with a clear message. Pass `{ format: 1 }`, or any format 1 option (`sortBy`, `keepOrder`, `scramble`, `geo`, `views`, `graph`, `summary`, `pyramids`, `base`), to keep writing format 1.
+- Columns given as text bytes, dictionary ids or timestamp holders still save as format 1. Other typed number arrays, such as `Int32Array`, save as format 2 numbers. Bad inputs are rejected as before.
 - `unpackColumns`, `unpackColumnsParallel` and `unpackRows` read both formats. A format 2 table comes back as one block holding every row.
 - `open`, `unpack`, `summary`, `pyramids`, `geo`, `views`, `aggregate` and the other format 1 readers refuse a format 2 file with a plain message. Use `LfcPack.tables` for those files instead.
 - `init()` also gets the format 2 code ready.

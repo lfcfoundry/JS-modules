@@ -15177,9 +15177,18 @@ function v2Stream(C) {
     // packColumnsParallel(cols, opts): since 1.0.0 a format 2 file, unless opts uses a format 1 option (above) or format: 1.
     // opts.plan (one object kept per table between saves), opts.app (any JSON, kept in the start head) and opts.pairs
     // (true: the slower two-column link search, for an idle repack) are format 2 options.
+    // Columns given as text bytes, dictionary ids or timestamp holders are format 1 inputs: those saves stay format 1 too.
+    // Other typed number arrays (Int32Array and so on) are copied to Float64Array, which format 2 reads.
     api.packColumnsParallel = function (obj, opts) {
       if (wantsV1(opts)) return old.packColumnsParallel(obj, opts);
-      return api.init().then(function () { return V2C.packParallel(obj, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, workers: opts && opts.workers }); });
+      var t = colTable(obj, 'packColumnsParallel'); if (t instanceof Error) return Promise.reject(t);
+      var cols = {}, k, a;
+      for (k in obj) {
+        a = obj[k];
+        if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
+        cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
+      }
+      return api.init().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, workers: opts && opts.workers }); });
     };
     // the column readers read both formats; a format 2 table comes back as one block holding every row
     api.unpackColumns = function (bytes, opts) {

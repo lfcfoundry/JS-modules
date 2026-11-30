@@ -10,6 +10,10 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   assert.ok(!LP.tables.isTableFile(f1), 'format: 1 keeps format 1');
   const fs1 = await LP.packColumnsParallel(src, { sortBy: 'n' });
   assert.ok(!LP.tables.isTableFile(fs1), 'a format 1 option keeps format 1');
+  // other typed number arrays are saved as numbers; bad inputs are rejected as before; text given as bytes keeps format 1
+  const fi = await LP.packColumnsParallel({ a: Int32Array.from([3, -4, 5]) }); assert.ok(LP.tables.isTableFile(fi)); assert.deepStrictEqual(Array.from(LP.tables.read(fi, 'a')), [3, -4, 5]);
+  await assert.rejects(LP.packColumnsParallel({ a: 5 })); await assert.rejects(LP.packColumnsParallel({ a: [1, 2], b: [1] }));
+  const fb = await LP.packColumnsParallel({ t: { bytes: new TextEncoder().encode('ab'), start: Int32Array.from([0, 1]), end: Int32Array.from([1, 2]) } }); assert.ok(!LP.tables.isTableFile(fb));
   // the column readers read both formats
   for (const f of [f1, f2]) {
     const b = LP.unpackColumns(f, { nulls: 'NaN' }); const cols = b[0].cols;

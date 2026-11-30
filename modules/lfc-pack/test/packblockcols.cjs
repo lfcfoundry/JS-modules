@@ -4,6 +4,7 @@
 // packColumnsParallel takes the same text columns. Pass/fail only. Run: node modules/lfc-pack/test/packblockcols.cjs
 'use strict';
 const JF = require('../lfc-pack.js');
+{ const p0 = JF.packColumnsParallel; JF.packColumnsParallel = (c, o) => p0(c, Object.assign({ format: 1 }, o)); }   // these checks are for format 1 (since 1.0.0 a plain save writes format 2)
 (async () => {
   await JF.init(); let bad = 0, n = 0;
   const ok = (c, m) => { n++; if (!c) { bad++; if (bad < 20) console.log('FAIL', m); } };
