@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 11:07 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 11:08 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -81,6 +81,22 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
   - sg1 (1 round): write faster by 15 to 56% except SEC pre; read faster except e-commerce, which is within A/A noise (A/A up to +18% in Firefox).
   - After commit `0b265d9` (end rank maps merged from sorted page runs instead of a full re-sort: WebKitGTK finish 103 to 28 ms, same bytes), sg3 at 4x: SEC pre write Chromium -0.4%, WebKitGTK +3.3% (even); SBA write -32 to -47%.
   - SEC num stream read-all in Firefox: +13.8% at 4x, with A/A +1.5% (gate sg4). After commit "number pages unpack straight into the whole column" it is **+8.9% (sg5; rounds +7/+17/+3), still open.** SBA in Firefox -5.9%.
+  - Same-page comparison, Firefox SEC num (ms; stream page / static read; static includes its output array, stream made its arrays first, about 1.6 ms per text column):
+
+    | Column | Stream | Static |
+    |---|---|---|
+    | adsh | 1.8 | 2.7 |
+    | tag | 3.0 | 4.0 |
+    | version | 1.3 | 2.6 |
+    | ddate | 2.2 | 2.1 |
+    | qtrs | 2.3 | 2.4 |
+    | uom | 1.0 | 2.6 |
+    | segments | 7.7 | 8.3 |
+    | coreg | 0.7 | 2.8 |
+    | value | 3.6 | 3.1 |
+    | footnote | 0.9 | 2.3 |
+
+    The stream is about static + 2 to 3 ms: page checks (CRC, 1.1 ms), `value` (+0.5 ms) and page headers. The next candidates are a lighter page check and `value` pages.
   - Firefox SEC num stream read-all costs: about 11 ms making 7 text columns of 200k rows (`new Array(rows).fill(null)`; plain `new Array(rows)` made no difference), 7.4 ms `segments`, about 2.6 ms per number column, 1.1 ms page checks.
 - Still to do:
   - SEC pre stream write in WebKitGTK (the per-page sort of new words is the next cost: 86 ms in Chromium).
