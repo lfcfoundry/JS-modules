@@ -164,7 +164,7 @@
   function unFront(pb, lb, bb, k, out) {
     var pre = unvarints(pb, k, new Float64Array(k)), sl = unvarints(lb, k, new Float64Array(k)), lens = new Float64Array(k), tot = 0, i;
     for (i = 0; i < k; i++) { lens[i] = pre[i] + sl[i]; tot += lens[i]; }
-    var W = tot > 65536 ? tw() : null;
+    var W = tot > 16384 ? tw() : null;
     if (W) {
       // big word lists: rebuild the bytes in wasm (one memory copy per piece instead of two typed-array calls per word)
       var x = W.x, oPre = W.base, oSl = oPre + k * 4, oSuf = oSl + k * 4, oOut = (oSuf + bb.length + 15) & ~15, end = oOut + tot;
