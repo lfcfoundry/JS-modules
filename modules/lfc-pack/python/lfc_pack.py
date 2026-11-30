@@ -999,6 +999,8 @@ def _v2_open(b):
     if not is_table_file(b): raise ValueError('LFCP: not a format 2 file')
     ilen, iraw, crc, tfl = struct.unpack_from('<IIII', b, n - 24)
     if tfl & 1: raise ValueError('LFCP: this is a stream file')
+    minor = struct.unpack_from('<H', b, n - 6)[0]
+    if minor > 1: raise ValueError('LFCP: this file uses format 2.%d features; update lfc_pack.py to read it' % minor)
     if ilen > n - 24: raise ValueError('LFCP: damaged file (index out of range)')
     ib = b[n - 24 - ilen:n - 24]
     if zlib.crc32(ib) != crc: raise ValueError('LFCP: index check failed (damaged file)')
@@ -1013,7 +1015,10 @@ def _v2_open(b):
     rows = r.vu(); nc = r.vu(); cols = []
     for _ in range(nc):
         c = {'name': r.str(), 'link': r.vu()}
-        if c['link']:
+        if c['link'] == 3:   # row template (format 2.1): sources, pattern count, own-text rows, patterns, codes, own text
+            c['srcs'] = [r.vu() for _ in range(r.vu())]; c['P'] = r.vu(); c['ne'] = r.vu()
+            c['pat'] = enc(); c['cd'] = enc(); c['ev'] = enc() if c['ne'] else None; c['kind'] = 1
+        elif c['link']:
             c['src'] = r.vu()
             if c['link'] == 2: c['src2'] = r.vu()
             c['kA'] = r.vu(); c['ne'] = r.vu(); c['t'] = enc()
@@ -1026,7 +1031,9 @@ def _v2_open(b):
             if c['np']: c['pp'] = enc(); c['pv'] = enc()
         cols.append(c)
     for c in cols:
-        if c['link'] and (c['src'] >= nc or c.get('src2', 0) >= nc): raise ValueError('LFCP: damaged file (link source)')
+        if c['link'] == 3:
+            if any(x >= nc or cols[x]['link'] == 3 for x in c['srcs']): raise ValueError('LFCP: damaged file (template source)')
+        elif c['link'] and (c['src'] >= nc or c.get('src2', 0) >= nc): raise ValueError('LFCP: damaged file (link source)')
     parts = []
     if b[:4] == _V2_HEAD:
         hl = struct.unpack_from('<I', b, 8)[0]; hr = _R2(b[24:24 + hl])
@@ -1139,6 +1146,7 @@ def _v2_base(h, ci, memo):
     memo.setdefault('busy', set()).add(ci)
     c = h['cols'][ci]; n = h['rows']
     if not c['link']: out = _v2_dec(h, c['e'], n)
+    elif c['link'] == 3: out = _v2_template(h, c, [_v2_base(h, x, memo) for x in c['srcs']], n)
     else:
         ga = _v2_groups(_v2_base(h, c['src'], memo))
         if c['link'] == 2:
@@ -1158,6 +1166,38 @@ def _v2_base(h, ci, memo):
                 if p >= n: raise ValueError('LFCP: damaged file (link exception row)')
                 out[p] = ev[i]
     memo['busy'].discard(ci); memo[ci] = out
+    return out
+
+
+def _v2_template(h, c, S, n):
+    """a templated text column: per row a pattern (literal text and source values of the same row), own text, or null"""
+    vb, lb = _v2_pieces(h, c['pat']); P = c['P']; r = _R2(vb); pats = []; lp = 0
+    for _ in range(P):
+        parts = []
+        for k in range(r.vu()):
+            x = r.vu()
+            if x & 1:
+                if (x - 1) // 2 >= len(S): raise ValueError('LFCP: damaged file (template slot)')
+                parts.append((x - 1) // 2)
+            else: parts.append(lb[lp:lp + x // 2].decode('utf-8', 'replace')); lp += x // 2
+        pats.append(parts)
+    ev = _v2_dec(h, c['ev'], c['ne']) if c['ne'] else []
+    w = c['cd']['params'][0]; ps = _v2_pieces(h, c['cd']); out = []; q = 0
+    for pg, s in enumerate(range(0, n, _V2_PAGE)):
+        for x in _v2_codes(ps[pg], w, min(n, s + _V2_PAGE) - s):
+            i = len(out)
+            if x < P:
+                p = pats[x]; t = p[0]
+                for j in range(1, len(p), 2):
+                    v = S[p[j]][i]
+                    if v is None: raise ValueError('LFCP: damaged file (template source is empty)')
+                    t += v + p[j + 1]
+                out.append(t)
+            elif x == P:
+                if q >= len(ev): raise ValueError('LFCP: damaged file (template own text)')
+                out.append(ev[q]); q += 1
+            elif x == P + 1: out.append(None)
+            else: raise ValueError('LFCP: damaged file (template code)')
     return out
 
 
