@@ -890,7 +890,19 @@
     memo = memo || {};
     if (memo[ci]) return memo[ci];
     var c = h.cols[ci], n = h.rows, out, i;
-    if (!c.link) { var hold = c.e.enc === E_DICT && h.isSrc[ci] ? (memo['c' + ci] = {}) : null; out = decEnc(h, c.e, n, hold); }
+    if (c.link === 1 && !h.isSrc[ci] && !h.cols[c.src].link && h.cols[c.src].e.enc === E_DICT) {
+      // fast path: a single link on a word-list column. Map each source code to its table entry once (the first-seen
+      // order is found by scanning codes only until every code has been seen), then gather straight from the codes.
+      var sc = memo['c' + c.src] || (memo['c' + c.src] = decCodes(load(h, h.cols[c.src].e), n)), K = sc.groups, codes = sc.codes;
+      var tab = decEnc(h, c.t, c.kA, null), byCode = c.kind === KIND_NUM ? new Float64Array(K) : new Array(K), seen = new Uint8Array(K), m = 0, cd;
+      for (i = 0; i < n && m < K; i++) { cd = codes[i]; if (!seen[cd]) { seen[cd] = 1; byCode[cd] = tab[m++]; } }
+      out = c.kind === KIND_NUM ? new Float64Array(n) : new Array(n);
+      for (i = 0; i < n; i++) out[i] = byCode[codes[i]];
+      if (c.ne) {
+        var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = decEnc(h, c.ev, c.ne, null), pp = 0;
+        for (i = 0; i < c.ne; i++) { pp += d[i]; out[pp] = ev[i]; }
+      }
+    } else if (!c.link) { var hold = c.e.enc === E_DICT && h.isSrc[ci] ? (memo['c' + ci] = {}) : null; out = decEnc(h, c.e, n, hold); }
     else {
       var P = linkParts(h, ci, memo), tab = P.tab, codes = P.codes;
       if (c.kind === KIND_NUM) { out = new Float64Array(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
