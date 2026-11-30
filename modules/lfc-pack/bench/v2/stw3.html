@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><script src="lfcp2.js"></script><script src="lfcp2-stream.js"></script><script>
+(async()=>{const C=Lfcp2Core,S=Lfcp2Stream;await C.init();const res={};const nm=new URLSearchParams(location.search).get('s')||'sec_pre';
+ const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const names=Object.keys(cols),spec={columns:names.map(k=>({name:k,kind:cols[k] instanceof Float64Array?'num':'text'}))};
+ const t={push:[],finish:[],pack:[]};for(let r=0;r<6;r++){let s=performance.now();const w=S.writer(spec);w.push(cols);t.push.push(performance.now()-s);s=performance.now();w.finish();t.finish.push(performance.now()-s);s=performance.now();C.pack(cols);t.pack.push(performance.now()-s);}
+ for(const k in t)res[k]=+t[k].sort((a,b)=>a-b)[3].toFixed(1);
+window.__res=res;})().catch(e=>window.__res={err:String(e.stack)});</script>

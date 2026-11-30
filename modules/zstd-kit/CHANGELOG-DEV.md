@@ -1,5 +1,16 @@
 # zstd-kit developer changelog
 
+## 1.1.0 · API 1 · 2026-11-30
+
+### Quick
+Adds decompressInto(frame, size, dst). Additive; old code unchanged.
+
+### Details
+decompressInto(frame, size, dst): dst must be a Uint8Array of exactly size bytes; returns dst. Used by lfc-pack 1.0.0 format 2 reads (read arena, no garbage per piece).
+
+### Deep
+Adds decompressInto(frame, size, dst), which writes the original bytes into a buffer the caller keeps (dst must be exactly size bytes). Additive: nothing else changed. Used by the lfc-pack 1.0.0 format 2 reader so one reused buffer serves every piece of a read. Speed is measured as part of lfc-pack 1.0.0 (fast gate, 3 browsers, 2026-11-30).
+
 ## 1.0.1 · API 1 · 2026-11-22
 
 ### Quick

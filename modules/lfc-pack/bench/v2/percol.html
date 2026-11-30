@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><script src="lfcp1.js"></script><script>const L1=LFCP_CODEC;</script><script src="lfcp2.js"></script><script>
+(async()=>{const L2=LFCP_CODEC;await L1.init();await L2.init();const nm=new URLSearchParams(location.search).get('s')||'sec_num';
+ const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const f1=await L1.write(cols),f2=await L2.write(cols);const r={};const desc=Lfcp2Core.describe(f2);
+ for(const k in cols){const t=[0,0];for(let rep=0;rep<12;rep++){let s=performance.now();await L1.readOne(f1,k);t[0]+=performance.now()-s;s=performance.now();await L2.readOne(f2,k);t[1]+=performance.now()-s;}
+  r[k]=[+(t[0]/12).toFixed(2),+(t[1]/12).toFixed(2),desc.find(d=>d.name===k).enc];}
+ window.__res=r;})().catch(e=>window.__res={err:String(e)});</script>

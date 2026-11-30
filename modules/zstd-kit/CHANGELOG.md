@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.1.0 · API 1 · 2026-11-30
+- New decompressInto(frame, size, dst) unpacks into a buffer you keep, so a reader can reuse one buffer for many frames; lfc-pack 1.0.0's table reader uses it.
+
 ## 1.0.1 · API 1 · 2026-11-22
 - The encoder's setting search is smaller and quicker to run.
 

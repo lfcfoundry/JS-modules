@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><script src="lfcp2.js"></script><script>
+// per-column Save (base encoding alone) and read times by encoding, plus link and pair phases (format 2 build)
+(async()=>{await Lfcp2Core.init();const res={};
+for(const nm of ['sec_num','sec_pre','ecom','sba']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);
+ const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const f=Lfcp2Core.pack(cols);const desc=Lfcp2Core.describe(f);const agg={};
+ for(const d of desc){const k=d.name;const kind=d.enc.startsWith('link')?(d.enc.includes('+')?'link-pair':'link-single'):d.enc;
+  let s=performance.now();for(let r=0;r<3;r++)Lfcp2Core.pack({[k]:cols[k]},{links:false});const save=(performance.now()-s)/3;
+  s=performance.now();for(let r=0;r<5;r++)Lfcp2Core.read(f,k);const read=(performance.now()-s)/5;
+  const a=agg[kind]=agg[kind]||{cols:0,save:0,read:0,bytes:0};a.cols++;a.save+=save;a.read+=read;a.bytes+=d.bytes;}
+ for(const k in agg){agg[k].save=+agg[k].save.toFixed(1);agg[k].read=+agg[k].read.toFixed(1);}
+ const tm=[];for(let r=0;r<3;r++)Lfcp2Core.pack(cols,{timing:tm});const t=tm[2];agg.phases={base:+t.base.toFixed(0),single:+(t.single-t.base).toFixed(0),pairs:+(t.links-t.single).toFixed(0),layout:+(t.total-t.links).toFixed(0)};
+ res[nm]=agg;}
+window.__res=res;})().catch(e=>window.__res={err:String(e.stack)});</script>

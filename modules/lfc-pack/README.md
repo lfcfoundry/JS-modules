@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 0.27.2 · API 0**
+**Version 1.0.0 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -16,6 +16,14 @@ LFC-pack is a compact file format for rows of JSON (logs, events, API exports), 
 
 Reading gives back what `JSON.parse` would, or the exact original bytes with `exact: true`. Readers in Python and Go open the same files.
 
+Since 1.0.0 it has a second layout for tables, **format 2**. A table saved from columns (`packColumnsParallel`, or the new `LfcPack.tables`) is stored in it. It has these properties:
+- **Metadata first.** Every file and stream starts with its metadata: exact column types, nulls, min and max, distinct counts, sort flags and the app's own state. A reader knows the table from the first bytes.
+- **Smaller.** Text is stored as one sorted word list plus small codes. A column that follows another column (a city that follows a zip code) is stored as a lookup table plus the few rows that break the rule.
+- **Editable while packed.** Changed cells save as small patches.
+- **Streamable.** A stream can be written and read page by page as it arrives.
+
+JSON rows (nested values, exact copies) and the extras (`geo`, `views`, `graph`, `sortBy`, chart bins) still use format 1 in 1.0.0; 1.1 moves them to format 2. One `lfc-pack.js` reads both formats.
+
 ## Why it exists
 
 JSON repeats every key on every row and stores numbers as text, and getting one field means parsing the whole file. gzip shrinks it but still needs a full parse; Parquet wants a fixed schema and a large reader. LFC-pack keeps JSON's flexibility and aims to be smaller than Parquet and at least as fast to read as `JSON.parse`.
@@ -27,6 +35,49 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 - App state with several tables, saved as one file.
 
 **Not for:** data already in a Parquet pipeline, or small files where JSON with gzip is simpler. The format is not frozen until a formal release.
+
+## What changed in 1.0.0 (API 1)
+- `packColumnsParallel(cols)` now writes format 2. lfc-pack 0.x, the Python reader and the Go reader cannot open these files: they refuse them with a clear message. Pass `{ format: 1 }`, or any format 1 option (`sortBy`, `keepOrder`, `scramble`, `geo`, `views`, `graph`, `summary`, `pyramids`, `base`), to keep writing format 1.
+- Columns given as text bytes, dictionary ids or timestamp holders still save as format 1. Other typed number arrays, such as `Int32Array`, save as format 2 numbers. Bad inputs are rejected as before.
+- `unpackColumns`, `unpackColumnsParallel` and `unpackRows` read both formats. A format 2 table comes back as one block holding every row.
+- `open`, `unpack`, `summary`, `pyramids`, `geo`, `views`, `aggregate` and the other format 1 readers refuse a format 2 file with a plain message. Use `LfcPack.tables` for those files instead.
+- `init()` also gets the format 2 code ready.
+- `lfc-pack.js` is larger: 1.86 MB, against 1.00 MB for 0.27.2. It now carries memory-compression, which format 2 uses for number columns.
+- Folded in from 0.27.3 (never released): if the optional M number encoding fails on a column, the save keeps the layout it already had instead of throwing.
+
+## Tables (format 2, since 1.0.0)
+Call `await LfcPack.init()` first. All of these take and return plain `Uint8Array` files.
+
+- **Save:** `await LfcPack.tables.packParallel(cols, { plan, app })` saves `{ name: Float64Array | Array }` on helper threads. Numbers use NaN for empty; text uses null.
+  - Keep one `plan` object per table between saves, so re-saves only check the column links found before.
+  - `app` is any JSON (view, sort, column widths). It is stored in the start head.
+  - `{ pairs: true }` also searches two-column links. It is slower, so run it as an idle repack: SBA awards drop from 0.72 to 0.66 of Parquet's size.
+  - `LfcPack.tables.pack(cols, opts)` does the same on the calling thread.
+- **Open and read:**
+  - `open(file)` reads only the index.
+  - `read(file, name, h)` reads one column.
+  - `readAll(file, h)` reads every column.
+  - `readRows(file, name, from, to)` reads a range of rows.
+  - `sortKeys(file, name)` gives integer sort keys for a text column whose codes follow sort order.
+- **Metadata from the first bytes:** `head(bytes)` works on the first bytes of any file or stream, edited or not, and `head(bytes).headBytes` says how many bytes it needs. It returns, for each column:
+  - the exact type: whole number with bit width, decimal with scale, double, date kept as text with its format, text, or label;
+  - nulls, distinct count, longest value, min and max, the sorted flag, whether codes follow sort order, the top word counts and link sources.
+
+  It also returns `app` and `parts`.
+- **Edit while packed:**
+  - Start with `ed = LfcPack.tables.edit(file)`.
+  - Change and read cells with `ed.set(name, row, value)`, `ed.get(name, row)` and `ed.column(name)`.
+  - `ed.save()` rewrites the metadata in place and appends patches. Only bytes 0 to `ed.head()` and from `ed.kept()` to the end change, so a store can write just those.
+  - When `ed.needsRepack()` is true, call `ed.save({ compact: true })` when idle.
+  - Cell edits only. Inserting or deleting rows is a full save.
+- **Streams:**
+  - Write: `w = LfcPack.tables.writer({ columns: [{ name, kind: 'num' | 'text', type, scale, bits, format }], app })`. `w.push(cols)` returns full page groups (65,536 rows each) as they fill, and `w.finish()` returns the rest. `w.finalHead()` gives the start head again with the whole stream's facts, for a writer that can rewrite its first bytes.
+  - Read as bytes arrive: `LfcPack.tables.reader(onGroup).feed(bytes)` calls `onGroup(cols, rowStart, facts)` once per page group.
+  - Read a whole stream file: `readStream(file)`. `isStream(file)` tells the two kinds apart.
+- **Several tables, documents and files in one file:** `packFile({ tables, docs, blobs }, opts)` writes them, and `openFile(file)` reads them back.
+- `isTableFile(bytes)` is true for any format 2 file.
+
+On four tables it was never tuned on (below), format 2 files are 0.61 to 0.68 of the Parquet zstd 3 size; format 1 files are 0.93 to 0.96. All 48 speed measures (4 tables; save, open, read one column, read every column; 3 browsers) are faster than or even with 0.27 (details under "How it compares").
 
 ## Use
 
@@ -276,6 +327,35 @@ The sets above are ones lfc-pack was developed on. On data it was never tuned on
 
 (each cell is the lfc-pack file size over the Parquet zstd 3 size; under 1.00 is smaller. 0.27.1 gives the same three figures.)
 
+**Format 2 (1.0.0) on held-out tables** (measured 2026-11-30; the same SEC numbers, online retail and SBA awards slices as above, plus 200,000 rows of SEC filings text; Parquet by pyarrow at zstd level 3; exact byte counts in `bench/v2/`):
+
+| Data | Parquet zstd 3 | 0.27 (format 1) | 1.0.0 (format 2) |
+|---|---|---|---|
+| SEC numbers, 200,000 x 10 | 1.00 | 0.93 | **0.66** |
+| SEC filings text, 200,000 x 10 | 1.00 | 0.95 | **0.68** |
+| Online retail, 100,000 x 8 | 1.00 | 0.96 | **0.61** |
+| SBA awards, 25,000 x 116 | 1.00 | 0.95 | **0.66** (0.72 before the idle repack) |
+
+Speed on the same four tables, ms, average of Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.52.6. Each cell is the fast gate (3 rounds, both orders on one page, 2026-11-30). Parquet is read with hyparquet 1.33.2. No browser Parquet writer was timed, and DuckDB-WASM was not run on these tables.
+
+| Task | Data | hyparquet | 0.27 | **1.0.0** |
+|---|---|---|---|---|
+| Save | SEC numbers | | 220 | **121** |
+| | SEC filings text | | 248 | **195** |
+| | Online retail | | 88 | **66** |
+| | SBA awards | | 485 | **278** |
+| Open | all four | 0.05 to 0.69 | 0.58 to 3.7 | **0.01 to 0.11** |
+| Read one column | SEC numbers | 11 | 2.6 | **2.5** |
+| | SEC filings text | 11 | 3.3 | **1.8** |
+| | Online retail | 6.3 | 1.8 | **1.3** |
+| | SBA awards | 3.4 | 5.8 | **1.4** |
+| Read every column | SEC numbers | 151 | 37 | **28** |
+| | SEC filings text | 222 | 54 | **36** |
+| | Online retail | 44 | 10 | **9.9** |
+| | SBA awards | 227 | 66 | **52** |
+
+Per-browser figures for every cell are in the same run's files. Streams (format 2 written page group by page group) save as fast as or faster than a 0.27 save, and read within noise of it.
+
 Rows as plain JavaScript objects, median of 7 warm reads, ms (lower is better; lfc-pack takes 0.24 to 0.62 of the time of the faster reader, hyparquet, and 0.10 to 0.45 of parquet-wasm's):
 
 | Data | Browser | lfc-pack | parquet-wasm + Arrow JS | hyparquet |
@@ -326,7 +406,8 @@ Speed: measured results, each labeled with its browser and machine (the real lap
 - Memory: the writer's wasm instance reserves about 400 MB of address space (not all touched) for a 21 MB block; since 0.4.0 `trim()` gives grown memory back after a job, and idle `packParallel` helpers keep theirs until they close, 3 s after the last call (giving it back at once made each call grow it again, 7 to 25% slower); the packer also gives its memory back by itself after 30 s without packing. Blocks are capped at 48 MB, 4 million numbers and 262,144 rows; a block that exceeds the caps is split.
 - `rows: 'lazy'` and `'lazycols'` rows are not plain objects: `Object.keys`, spread, `structuredClone` and `postMessage` lose the values (see "Lazy rows").
 - Rows are objects; a file of bare numbers or arrays works (nested layout) but gains little.
-- **The format is not frozen until a formal release**: files written by 0.x versions may not open in later ones.
+- **Format 1 files from 0.x keep opening in 1.0.0.** Format 2 files need 1.0.0 or later; the Python and Go readers do not read format 2 yet.
+- Format 2 in 1.0.0 holds flat tables (numbers, text, dates as text), documents and files. Nested JSON rows, exact copies, and the `geo`, `views`, `graph`, `sortBy` and chart-bin extras still write format 1 until 1.1.
 - Not built yet: the number-spelling section (smaller `exact` files), a streaming reader, the SQL subset, Parquet and CSV converters, and a command-line tool.
 
 ## See it in action
@@ -351,7 +432,7 @@ Zstandard (Yann Collet and Meta Platforms, BSD-3-Clause) does the compression; t
 - Log templates: He, Zhu, Zheng and Lyu, ["Drain: An Online Log Parsing Approach with Fixed Depth Tree"](https://doi.org/10.1109/ICWS.2017.13), ICWS 2017; test samples from LogHub by the Logpai group ([github.com/logpai/loghub](https://github.com/logpai/loghub))
 
 ## For AI agents
-Load `lfc-pack.js` (global `LfcPack`) or `require` it; call `init()` first and wait for it. Pack once with `pack(text)` and keep the `Uint8Array`. Read with `unpack(file, { keys, range })` when you need a few fields or a time slice (blocks outside the range are never decoded), and with `pool()` for files over a few blocks. Use `exact: true` only when the original bytes must come back. For big saves from row arrays use `packRowsParallel(rows)`, or `packColumnsParallel({ key: array })` when you already hold columns; for big reads of flat tables use `await unpackColumnsParallel(bytes, { keys })`, which gives `{ key: array }` without row objects (all three keep the page responsive and need `init()` first). WebAssembly memory only grows, so after a big job call `trim()` to give back what it grew: the next call starts with fresh, small memory and gives the same results. The sources are `src/*.js` joined by `build.py`; the wasm sources are in `wasm/` (zstd and its JavaScript wrapper come from `../zstd-kit/` (`wasm/build.sh`, `src/zstd-core.js`), `build-core.sh` for the tokenizer and string dictionary); `python/lfc_pack.py` reads files in Python. Run `node test/roundtrip.cjs`, `node test/exact.cjs`, `node test/query.cjs`, `node test/pool.cjs` and `python3 -I test/pyread.py <file.lfc>=<source.ndjson>` after any change.
+Load `lfc-pack.js` (global `LfcPack`) or `require` it; call `init()` first and wait for it. For tables you hold as columns, use format 2: `LfcPack.tables.packParallel(cols, { plan, app })`, `tables.open`, `tables.read`, `tables.readAll` and `tables.head` (metadata from the first bytes), `tables.edit` for cell edits and `tables.writer`/`tables.reader` for streams; `packColumnsParallel` writes format 2 too unless a format 1 option is passed. Pack once with `pack(text)` and keep the `Uint8Array`. Read with `unpack(file, { keys, range })` when you need a few fields or a time slice (blocks outside the range are never decoded), and with `pool()` for files over a few blocks. Use `exact: true` only when the original bytes must come back. For big saves from row arrays use `packRowsParallel(rows)`, or `packColumnsParallel({ key: array })` when you already hold columns; for big reads of flat tables use `await unpackColumnsParallel(bytes, { keys })`, which gives `{ key: array }` without row objects (all three keep the page responsive and need `init()` first). WebAssembly memory only grows, so after a big job call `trim()` to give back what it grew: the next call starts with fresh, small memory and gives the same results. The sources are `src/*.js` joined by `build.py`; the wasm sources are in `wasm/` (zstd and its JavaScript wrapper come from `../zstd-kit/` (`wasm/build.sh`, `src/zstd-core.js`), `build-core.sh` for the tokenizer and string dictionary); `python/lfc_pack.py` reads files in Python. Run `node test/roundtrip.cjs`, `node test/exact.cjs`, `node test/query.cjs`, `node test/pool.cjs` and `python3 -I test/pyread.py <file.lfc>=<source.ndjson>` after any change.
 
 ## Decoder-only build
 

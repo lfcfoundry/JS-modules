@@ -1,6 +1,7 @@
 // Copyright (c) 2026 LFC Foundry. MIT License. since 0.15.0: reads into arrays the caller keeps: unpackColumnsParallel { into } (numbers and dates), unpackColumns { text: 'bytes', into: { key: { bytes, start, end } } }.
 'use strict';
 const J = require('../lfc-pack.js'), assert = require('assert');
+{ const p0 = J.packColumnsParallel; J.packColumnsParallel = (c, o) => p0(c, Object.assign({ format: 1 }, o)); }   // these checks are for format 1 (since 1.0.0 a plain save writes format 2)
 (async () => {
   await J.init();
   await (async () => {const N=120000;const id=new Int32Array(N),fare=new Float64Array(N),nn=new Float64Array(N),ts=new Array(N),cat=new Array(N);

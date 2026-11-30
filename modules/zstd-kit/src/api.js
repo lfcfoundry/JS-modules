@@ -20,7 +20,7 @@
   }
   function hex64(h) { return (h[1] + 4294967296).toString(16).slice(1) + (h[0] + 4294967296).toString(16).slice(1); }
   return {
-    version: '1.0.1',
+    version: '1.1.0',
     decodeOnly: DEC_ONLY,
     init: init,
     ready: function () { return !!Z; },
@@ -32,6 +32,9 @@
       return z.compress(bytes(data), level);
     },
     // decompress(frame, size): the original bytes. size is needed only when the frame does not record its content size
+    // decompressInto(frame, size, dst): the original bytes written into dst (a Uint8Array of exactly size bytes), so a
+    // reader can reuse one buffer for many frames and make no garbage. Returns dst.
+    decompressInto: function (frame, size, dst) { var z = need(); if (!(dst instanceof Uint8Array) || dst.length !== size) throw new TypeError('ZstdKit: dst must be a Uint8Array of exactly size bytes'); dst.set(z.decompressView(bytes(frame), size)); return dst; },
     decompress: function (frame, size) { var z = need(), b = bytes(frame); if (size == null && z.contentSize(b) < 0) throw new Error('ZstdKit: this frame does not record its size; pass the size as the second argument'); return z.decompress(b, size); },
     // contentSize(frame): the size the frame records, or -1 when it records none
     contentSize: function (frame) { return need().contentSize(bytes(frame)); },

@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.0.0 · API 1 · 2026-11-30
+- Tables saved from columns now use format 2: files are 0.61 to 0.68 of Parquet zstd 3 size (format 1: 0.93 to 0.96) on four held-out tables, and saves take 6 to 58% less time than 0.27.
+- Opening a table file takes about 0.01 ms, reading every column is even with or up to 36% faster than 0.27, and 4 to 7 times faster than reading Parquet with hyparquet.
+- New LfcPack.tables: metadata at the start of every file and stream, cell edits saved as small patches (8 to 17 ms for 20 cells), streams, and several tables in one file.
+- JSON rows and the geo, views, graph and sortBy extras keep format 1 until 1.1; 0.x, Python and Go readers cannot open format 2 files.
+
 ## 0.27.2 · API 0 · 2026-11-29
 - Saves of wide tables use the helper threads: SBA awards (116 columns) saves 12 to 19% faster in three browsers; same bytes.
 

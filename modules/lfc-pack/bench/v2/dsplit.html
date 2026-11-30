@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><script src="lfcp2.js"></script><script>
+(async()=>{await Lfcp2Core.init();const I=Lfcp2Core._i,out={};
+for(const nm of ['sec_pre','sec_num']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);
+ const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;
+ for(const c of h.cols){if(c.kind==='num')continue;const col=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));const n=col.length;
+  const T={};const t=(k,f)=>{let s=performance.now(),r;for(let i=0;i<3;i++)r=f();T[k]=+((performance.now()-s)/3).toFixed(1);return r;};
+  const A=t('map',()=>I.analyzeMap(col,n));T.k=A.k;if(A.k>=(n-A.nulls)*0.9)continue;
+  t('sortJS',()=>A.words.slice().sort());
+  t('total',()=>I.encTextA(A,n,null,null));const ord=new Uint32Array(A.k);const sw=A.words.slice().sort();for(let i=0;i<A.k;i++)ord[i]=A.map.get(sw[i]);t('front',()=>I.frontWords(A,ord));t('plainw',()=>I.wordBytes(A,null));
+  out[nm+'.'+c.name]=T;}}
+window.__res=out;})().catch(e=>window.__res={err:String(e.stack)});</script>

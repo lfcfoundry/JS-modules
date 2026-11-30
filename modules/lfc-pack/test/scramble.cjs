@@ -2,6 +2,7 @@
 // scramble (since 0.18.0): rows saved in a seeded random order (every block a uniform sample), saved-order column hidden, original order back; open().progressive gives running totals.
 'use strict';
 const J = require('../lfc-pack.js');
+{ const p0 = J.packColumnsParallel; J.packColumnsParallel = (c, o) => p0(c, Object.assign({ format: 1 }, o)); }   // these checks are for format 1 (since 1.0.0 a plain save writes format 2)
 (async () => {
   await J.init(); let bad = 0, n = 0;
   const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };

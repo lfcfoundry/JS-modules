@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><script src="lfcp2.js.next.js"></script><script>
+// one-off phase timing of the format 2 writer (inside the browser)
+(async()=>{await Lfcp2Core.init();const out={};
+for(const nm of ['sec_num','ecom','sba']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);
+ const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const tm=[];for(let i=0;i<4;i++)await Lfcp2Core.packParallel(cols,{timing:tm});out[nm]=tm.slice(1).map(t=>[t.base,t.single,t.links,t.total].map(x=>+(x||0).toFixed(0)));}
+window.__res=out;})().catch(e=>window.__res={err:String(e)});</script>

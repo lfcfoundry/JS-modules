@@ -1,0 +1,105 @@
+// Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
+  // ================================================================ format 2 tables (since 1.0.0)
+  // The format 2 code (src/v2/core.js, edit.js, stream.js) runs on the same Zstandard build as the rest of this file
+  // (ZK below wraps it with zstd-kit's API) and on memory-compression (MC, joined in by build.py). It is made when the
+  // file loads, so a helper worker that loads this file starts its format 2 job loop at once.
+  var V2_ROOT = typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : {};
+  var V2C = v2Core(V2_ROOT, ZK, MC), V2E = v2Edit(V2C), V2S = v2Stream(V2C);
+  function v2Bytes(b) {
+    if (b instanceof Uint8Array) return b;
+    if (b instanceof ArrayBuffer) return new Uint8Array(b);
+    if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    return null;
+  }
+  // isTableFile(bytes): true for a format 2 file (major 2 in the last 8 bytes, the "LFC1" mark kept so older readers refuse it cleanly)
+  function isV2(b) {
+    b = v2Bytes(b); if (!b || b.length < 16) return false;
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength), n = b.length;
+    return dv.getUint32(n - 4, true) === 0x3143464c && dv.getUint16(n - 8, true) === 2;
+  }
+  // options only the format 1 table writer has; a save that uses one keeps writing format 1 until 1.1 moves it over
+  var V1_ONLY = ['views', 'geo', 'graph', 'sortBy', 'keepOrder', 'scramble', 'summary', 'pyramids', 'base'];
+  function wantsV1(opts) {
+    if (!opts) return false;
+    if (opts.format === 1) return true;
+    for (var i = 0; i < V1_ONLY.length; i++) if (opts[V1_ONLY[i]] != null && opts[V1_ONLY[i]] !== false) return true;
+    return false;
+  }
+  // a stream file (written page group by page group) has tail flag bit 0 set; it is read by the stream reader
+  function v2IsStream(b) { b = v2Bytes(b); return !!b && b.length >= 16 && (new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(b.length - 12, true) & 1) === 1; }
+  function v2Keys(b, keys) {
+    if (v2IsStream(b)) { var ks = V2C.head(b).cols.map(function (c) { return c.name; }); return keys ? keys.filter(function (k) { return ks.indexOf(k) >= 0; }) : ks; }
+    var h = V2C.open(b); return keys ? keys.filter(function (k) { return h.cols.some(function (c) { return c.name === k; }); }) : h.cols.map(function (c) { return c.name; }); }
+  function v2Cols(b, keys) {
+    if (v2IsStream(b)) { var all = V2S.readAll(b), sel = {}, k0 = Object.keys(all); (keys || k0).forEach(function (k) { sel[k] = all[k]; }); return { n: k0.length ? all[k0[0]].length : 0, cols: sel }; }
+    var h = V2C.open(b);
+    if (!keys) return { n: h.rows, cols: V2C.readAll(b, h) };
+    var cols = {}; for (var i = 0; i < keys.length; i++) cols[keys[i]] = V2C.read(b, keys[i], h);
+    return { n: h.rows, cols: cols };
+  }
+  function v2Into(cols, into) {
+    if (!into) return cols;
+    for (var k in into) {
+      var dst = into[k], src = cols[k]; if (!src || !ArrayBuffer.isView(dst) || !ArrayBuffer.isView(src)) continue;
+      if (dst.length < src.length) throw new Error('LfcPack: into.' + k + ' holds ' + dst.length + ' values but the file needs ' + src.length);
+      dst.set(src); cols[k] = dst.length === src.length ? dst : dst.subarray(0, src.length);
+    }
+    return cols;
+  }
+  function v2Refuse(name) { return function () { throw new Error('LfcPack: ' + name + '() reads format 1 files; this is a format 2 table file. Use LfcPack.tables (open, read, readAll, head).'); }; }
+  (function () {
+    var old = {}, k, names = ['init', 'packColumnsParallel', 'unpackColumns', 'unpackColumnsParallel', 'unpackRows'];
+    for (var i = 0; i < names.length; i++) old[names[i]] = api[names[i]];
+    // init() also gets the format 2 code ready (memory-compression's WebAssembly; Zstandard is shared)
+    api.init = function (opts) { return Promise.all([old.init(opts), V2C.init()]).then(function () { return api; }); };
+    // packColumnsParallel(cols, opts): since 1.0.0 a format 2 file, unless opts uses a format 1 option (above) or format: 1.
+    // opts.plan (one object kept per table between saves), opts.app (any JSON, kept in the start head) and opts.pairs
+    // (true: the slower two-column link search, for an idle repack) are format 2 options.
+    // Columns given as text bytes, dictionary ids or timestamp holders are format 1 inputs: those saves stay format 1 too.
+    // Other typed number arrays (Int32Array and so on) are copied to Float64Array, which format 2 reads.
+    api.packColumnsParallel = function (obj, opts) {
+      if (wantsV1(opts)) return old.packColumnsParallel(obj, opts);
+      var t = colTable(obj, 'packColumnsParallel'); if (t instanceof Error) return Promise.reject(t);
+      var cols = {}, k, a;
+      for (k in obj) {
+        a = obj[k];
+        if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
+        cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
+      }
+      return api.init().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, workers: opts && opts.workers }); });
+    };
+    // the column readers read both formats; a format 2 table comes back as one block holding every row
+    api.unpackColumns = function (bytes, opts) {
+      if (!isV2(bytes)) return old.unpackColumns(bytes, opts);
+      var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys);
+      return [{ n: r.n, keys: keys, cols: v2Into(r.cols, opts && opts.into) }];
+    };
+    api.unpackColumnsParallel = function (bytes, opts) {
+      if (!isV2(bytes)) return old.unpackColumnsParallel(bytes, opts);
+      return api.init().then(function () {
+        var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), cols = v2Into(r.cols, opts && opts.into);
+        if (opts && typeof opts.onBlock === 'function') opts.onBlock({ n: r.n, keys: keys, cols: cols }, 0, 1);
+        return cols;
+      });
+    };
+    api.unpackRows = function (bytes, opts) {
+      if (!isV2(bytes)) return old.unpackRows(bytes, opts);
+      var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), out = new Array(r.n), i, j, o;
+      for (i = 0; i < r.n; i++) { o = {}; for (j = 0; j < keys.length; j++) { var v = r.cols[keys[j]][i]; o[keys[j]] = v !== v ? null : v; } out[i] = o; }
+      return out;
+    };
+    // format 1 only readers refuse a format 2 file with a plain message instead of a damaged-file error
+    ['open', 'unpack', 'info', 'metadata', 'stats', 'summary', 'pyramids', 'graph', 'geo', 'view', 'views', 'aggregate', 'unpackText', 'unpackTables', 'unpackRowsParallel'].forEach(function (nm) {
+      var f = api[nm]; if (typeof f !== 'function') return;
+      api[nm] = function (bytes) { if (isV2(bytes)) return v2Refuse(nm)(); return f.apply(this, arguments); };
+    });
+    // the format 2 table API (see README "Tables (format 2)")
+    api.tables = {
+      isTableFile: isV2, isStream: v2IsStream,
+      head: V2C.head, open: V2C.open, read: V2C.read, readAll: V2C.readAll, readRows: V2C.readRows, describe: V2C.describe, sortKeys: V2C.sortKeys,
+      pack: V2C.pack, packParallel: function (cols, opts) { return api.init().then(function () { return V2C.packParallel(cols, opts); }); },
+      packFile: V2C.packFile, openFile: V2C.openFile, graphTable: V2C.graphTable, closePool: V2C.closePool,
+      edit: V2E.edit, writer: V2S.writer, reader: V2S.reader, readStream: V2S.readAll, _core: V2C
+    };
+    api.apiVersion = 1;
+  })();

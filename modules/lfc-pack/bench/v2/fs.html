@@ -1,0 +1,10 @@
+<!doctype html><meta charset=utf-8><script src="lfcp1.js"></script><script>const L1=LFCP_CODEC;</script><script src="lfcp2.js"></script><script>
+// first screen: the first 50 rows of every column, from file bytes
+(async()=>{const C=Lfcp2Core;await L1.init();await C.init();const res={};
+for(const nm of ['sec_num','sec_pre','ecom','sba']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const f1=await L1.write(cols),f2=C.pack(cols,{pairs:true});const names=Object.keys(cols);
+ const V={today:async()=>{await L1.readAll(f1);},newAll:()=>{C.readAll(f2);},newFirst:()=>{const hh=C.open(f2);C.head(f2);for(const k of names)C.readRows(f2,k,0,50,hh);}};
+ const t={};for(const k in V)t[k]=[];for(let r=0;r<9;r++)for(const k of (r&1?Object.keys(V).reverse():Object.keys(V))){const s=performance.now();await V[k]();t[k].push(performance.now()-s);}
+ const md=a=>+a.sort((x,y)=>x-y)[4].toFixed(2);res[nm]={todayReadAll:md(t.today),newReadAll:md(t.newAll),newFirstScreen:md(t.newFirst)};res[nm].firstScreenVsToday=+(res[nm].newFirstScreen/res[nm].todayReadAll).toFixed(2);}
+window.__res=res;})().catch(e=>window.__res={err:String(e.stack)});</script>

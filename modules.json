@@ -375,10 +375,10 @@
     },
     {
       "id": "lfc-pack",
-      "version": "0.27.2",
-      "api": 0,
+      "version": "1.0.0",
+      "api": 1,
       "global": "LfcPack",
-      "summary": "Packs newline-delimited JSON (logs, events, API dumps) into LFC-pack (.json.lfc): every field becomes a typed column inside zstd blocks, with a footer of per-block number ranges. Reads back the same rows as JSON.parse (or the exact original bytes), only some keys, or only a time range, with helper workers for big files. WebAssembly is required; a Python reader is included.",
+      "summary": "Saves tables as LFCP format 2 (since 1.0.0): metadata at the start of every file and stream, files about two thirds the size of Parquet, cell edits saved as small patches, streams. Also packs newline-delimited JSON (logs, events, API dumps) into LFC-pack (.json.lfc): every field becomes a typed column inside zstd blocks, with a footer of per-block number ranges. Reads back the same rows as JSON.parse (or the exact original bytes), only some keys, or only a time range, with helper workers for big files. WebAssembly is required; a Python reader is included.",
       "short": "Packs NDJSON into small column files and reads the rows back, exactly if you ask.",
       "file": "modules/lfc-pack/lfc-pack.js",
       "readme": "modules/lfc-pack/README.md",
@@ -389,7 +389,7 @@
     },
     {
       "id": "zstd-kit",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "api": 1,
       "global": "ZstdKit",
       "summary": "Zstandard compression and decompression in the browser and Node, plus XXH64 and CRC-32, from one WebAssembly build of the official library (the one inside lfc-pack). Decompresses 2.4 to 3.5 times faster than fzstd and the browser's own gzip; a decode-only file is 34 KB gzipped.",
