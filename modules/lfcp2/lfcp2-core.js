@@ -615,8 +615,20 @@
     return { names: names, nc: nc, n: n, isNum: isNum };
   }
   // one column's base encoding plus its link groups (text only; number groups are made when needed)
+  // a text column analyzed on the main thread (Map codes on the original strings plus the sorted order): only typed arrays
+  // cross to the helper, which does the encoding (helpers would otherwise hash every string again, about 2x slower)
+  // Columns with many distinct words (over 40% of the first 4,096 rows) stay on the helper's byte path, and big word
+  // lists (over 16,384) are sorted on the helper, so this thread's share stays small.
+  function preText(col, n) {
+    var m = Math.min(n, 4096), seen = new Set(), i; for (i = 0; i < m; i++) seen.add(col[i]);
+    if (seen.size > m * 0.4) return null;
+    var A = analyzeMap(col, n); if (A.k >= (n - A.nulls) * 0.9) return null;
+    var pre = { codes: A.codes, k: A.k, nulls: A.nulls, wOff: A.wOff, wLen: A.wLen, all: A.all };
+    if (A.k <= 16384) { var sw = A.words.slice().sort(), ord = new Uint32Array(A.k); for (i = 0; i < A.k; i++) ord[i] = A.map.get(sw[i]); pre.ord = ord; }
+    return { pre: pre, isNum: false, n: n };
+  }
   function encodeColumn(col, isNum, n) {
-    var e = isNum ? encNum(col, n) : (col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
+    var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);
     e.size = sizeOf(e.ps); delete e.A; delete e.rc;
     return { e: e, g: g };
@@ -637,7 +649,8 @@
     var order = P.names.map(function (k, i2) { return i2; });
     order.sort(function (a, b) { return (P.isNum[a] ? 1 : 4) - (P.isNum[b] ? 1 : 4); }).reverse();
     for (i = 0; i < order.length; i++) (function (ci) {
-      jobs.push(pl.run(P.isNum[ci] ? { col: cols[P.names[ci]], isNum: true, n: P.n } : flatText(cols[P.names[ci]], P.n)).then(function (r) { enc[ci] = r.e; groups[ci] = r.g; }));
+      var job = P.isNum[ci] ? { col: cols[P.names[ci]], isNum: true, n: P.n } : (preText(cols[P.names[ci]], P.n) || flatText(cols[P.names[ci]], P.n));
+      jobs.push(pl.run(job).then(function (r) { enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
     return Promise.all(jobs).then(function () { return finish(cols, P, enc, groups, opts, T); });
   }
@@ -666,7 +679,7 @@
     root.onmessage = function (ev) {
       var d = ev.data;
       init().then(function () {
-        try { var r = encodeColumn(d.joined !== undefined ? d : d.col, d.isNum, d.n); root.postMessage({ id: d.id, r: r }, transferList(r)); }
+        try { var r = encodeColumn(d.joined !== undefined || d.pre ? d : d.col, d.isNum, d.n); root.postMessage({ id: d.id, r: r }, transferList(r)); }
         catch (e) { root.postMessage({ id: d.id, err: String(e && e.message || e) }); }
       });
     };
