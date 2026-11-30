@@ -1,7 +1,7 @@
 /* text.c: word finding and sorting for LFCP format 2 text columns (wasm32, no libc).
  * Copyright (c) 2026 LFC Foundry. MIT License.
  * dedup(): rows are byte ranges in one buffer (len 0xFFFFFFFF = null). Writes a code per row (first-seen word ids;
- * null = k) and each word's offset and length; returns k. sortw(): orders word ids by their bytes (merge sort). */
+ * null = k) and each word's offset and length; returns k. sortw(): orders word ids by their bytes (merge sort). unfront(): rebuilds front-coded words. */
 typedef unsigned int u32; typedef unsigned char u8; typedef unsigned long long u64;
 #define NUL 0xFFFFFFFFu
 static u32 grow(u32 end){ u32 have=(u32)__builtin_wasm_memory_size(0)*65536u; if(end<=have) return 1; return __builtin_wasm_memory_grow(0,(end-have+65535u)/65536u)!=(__SIZE_TYPE__)-1; }
@@ -48,4 +48,11 @@ __attribute__((export_name("sortw"))) void sortw(u32 k,const u8*all,const u32*wO
     u32*t=a;a=b;b=t;
   }
   if(a!=ids) for(u32 i=0;i<k;i++) ids[i]=a[i];
+}
+/* unfront(): rebuilds front-coded words. pre[i] bytes are shared with the word before, then sl[i] new bytes come from
+ * suf. Writes the words one after another at out; returns the total length. */
+__attribute__((export_name("unfront"))) u32 unfront(u32 k,const u32*pre,const u32*sl,const u8*suf,u8*out){
+  u32 p=0,q=0,last=0;
+  for(u32 i=0;i<k;i++){ u32 a=pre[i],b=sl[i]; if(a) __builtin_memcpy(out+p,out+last,a); __builtin_memcpy(out+p+a,suf+q,b); q+=b; last=p; p+=a+b; }
+  return p;
 }
