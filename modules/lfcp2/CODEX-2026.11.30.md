@@ -107,6 +107,11 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
 - Tried and dropped: one packed piece per text column per page (codes plus new words) to cut small zstd calls. No clear speed change in Firefox, SBA file 3.2% bigger.
 - Next: the Typeface Studio layout (list kind) once the design has it; page-level stats for static files.
 
+## Shipping plan and owner orders (12:03 PM)
+- Owner 11.30: the rewrite is NOT its own module. It replaces lfc-pack as **1.0.0 · API 1** (AGENTS.md label rule: major when an existing user could trip). The old writer is retired; old files stay readable. Shipping waits for the owner's tap on the "Ship as lfc-pack 1.0.0" card.
+- Owner card 12:00 PM: this thread owns modules/lfc-pack from now on (part 5 closed). Open PR 976 (lfc-pack 0.27.3, a try/catch fallback when the optional M encoding fails) is ours to settle: merge if 3 browsers pass and nothing is over 5% slower, otherwise fold the fix in and close it.
+- Owner 12:03 PM: once 1.0.0 ships, make sure all testing, apps and modules handle the new LFCP API. As part of shipping, write a .md list of everything that uses lfc-pack or LFCP files today (testers, shared test tools, each app repo, other modules, the Python and Go readers) and what each needs, and send it to the orchestrater. Push only to JS-modules; other repos go through their owner threads.
+
 ## What Codex could pick up next (in order)
 1. Whatever the dense-array gate leaves: cut WebKitGTK time in the link fast path (`readCol`, `c.link === 1` branch) and `decText` (dict branch).
 2. Full gate after the metadata change. Hot paths are unchanged, but it is not gated yet.
