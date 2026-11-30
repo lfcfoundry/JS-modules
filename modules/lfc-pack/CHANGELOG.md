@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.2 · API 0 · 2026-11-29
+- Saves of wide tables use the helper threads: SBA awards (116 columns) saves 12 to 19% faster in three browsers; same bytes.
+
+## 0.27.1 · API 0 · 2026-11-29
+- Built with memory-compression 3.0.5 (number bins from a sample on large pages). Same file format and sizes; README size claim now uses held-out data.
+
 ## 0.27.0 · API 0 · 2026-11-29
 - New number column type M (memory-compression's number format): files smaller than Parquet zstd 3 on all three held-out sets; saves of wide number tables up to 13% slower. Files need 0.27.0 or later to open.
 

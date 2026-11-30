@@ -2,6 +2,22 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.6 · API 3 · 2026-11-29
+
+### Quick
+3.0.6: three packer cuts: a finer second-level table in binIdx, bin widths up to the next bin's start on pages over 8,192 values (no largest value tracked per bin), and a direct last-place table for lookback when the values span under 4n. Same format; no API change.
+
+### Deep
+3.0.6: (1) binIdx's second level now splits a crowded power-of-2 bucket into up to 2^14 parts (was about 4 per bound, at most 2^12), so bins crowded around one center (money and count columns) no longer fall back to a search: on COVID confirmed 65% of values searched, now none (same bytes). (2) Pages over 8,192 values give each bin the width up to the next bin's start (the last up to the page maximum from sampleBins), so binIdx tracks no largest value; small pages keep exact widths. Sizes vs 3.0.5: training +0.015% (93 bytes in 617,755), held-out +0.001% (63 in 5,536,397), edge cases +2 bytes. JavaScript mirrors it (sampleBins returns the maximum). (3) Lookback: when the page's values span under 4n (one consecutive step that long rules it out without a pass), the last place of each value comes from a direct table instead of the hash (same answers, same bytes). WebAssembly = JavaScript bytes on 246 cases. Browser A/B (3.0.5, identical copy, new; 36 interleaved rounds x 3 repeats, medians), Chromium/Firefox/WebKit: held-out COVID confirmed 0.89/0.88/0.86 (identical copy 1.00/1.01/1.01), SEC 0.93/0.93/0.93 (0.98/1.01/1.02), COVID deaths 0.95/0.97/0.96 (0.96/1.01/1.03), SBA ZIP 0.98/0.95/0.96 (1.01/1.00/1.02), SBA 1.01/0.99/0.98, sorted SEC 0.99/0.99/0.96; training proc.end 1.00/1.03/0.99, enc.end 1.01/1.04/1.00, sorted obs.value 1.00/1.00/0.99. Tried and dropped: reusing the page before's bins (the check cost more than it saved), widths to the next bin on every page (+1.4% training).
+
+## 3.0.5 · API 3 · 2026-11-29
+
+### Quick
+3.0.5: pages over 8,192 values take their bins from the 4,096-value cut sample (sampleBins) instead of exact unit counts; each value's bin, the counts and each bin's largest value come from one pass (binIdx). Same format; packed bytes differ slightly from 3.0.4. No API change.
+
+### Deep
+3.0.5 (owner card "Redesign the bins back end"): sampleBins builds units from the sorted sample (counts scaled to n), keeps a zero-width unit for a frequent value with an empty unit after it, stretches every other unit up to the next unit's start, starts the first at the page minimum and ends the last at its maximum, then runs the same bins search (dpBins). Bin widths come from the values each bin really holds; empty bins are dropped. binIdx: a table from v minus the second bound when that span is under 4n, otherwise a table per power of 2 with a second level (the old cut-unit lookup). The old full-count units path, its unit-to-bin map and the lookup in the tANS pass are removed (bt3e.wasm 49,649 -> 46,604 bytes); JavaScript mirrors it (sampleBins in src/v3.js), WebAssembly = JavaScript bytes on 246 cases. Sizes vs 3.0.4: training +0.027% (167 bytes in 617,588); held-out +0.027% (1,489 in 5,534,908; largest h-sec-sorted +0.2%); 71 edge-case files +0.01%. Browser A/B (3.0.4, identical copy, new; 36 interleaved rounds x 3 repeats, medians), Chromium/Firefox/WebKit: held-out COVID deaths 0.86/0.85/0.86 (identical copy 1.02/1.01/1.03), SBA ZIP 0.96/0.95/0.95 (1.01/0.99/1.00), SEC 0.97/0.93/0.93 (0.99/0.94/0.98), SBA 1.03/0.99/1.04 (1.02/0.95/1.01), sorted SEC 0.99/1.00/0.98; training sorted FHIR obs.value 0.98/1.01/1.01, cond.onset 1.02/1.01/1.04 (0.99/0.99/0.94). Tried and dropped: bins from the unscaled sample (+2 to +8% size), sample widths without stretching (+2% on ZIP), a shortcut search assuming monotone splits (+0.9%), an exact early stop of the search (no gain), a count table in binIdx (slower in all 3 browsers), log-spaced and fixed-depth tables (slow on SEC values crowded around one center).
+
 ## 3.0.4 · API 3 · 2026-11-29
 
 ### Quick

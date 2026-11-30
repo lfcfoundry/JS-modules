@@ -2,7 +2,7 @@
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.27.0 (API 0)
+ * Version 0.27.2 (API 0)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -114,47 +114,15 @@
       for (var k = 0; k < m; k++) { var b0 = k * st, bs = Math.min(st, n - b0); s[k] = lat[b0 + (Math.imul(k + 1, 0x9E3779B1) >>> 0) % bs]; }
       return s;
     }
-    function units(lat, UU) {                    // { lo, hi, c } per unit. Small inputs: from the sorted values. Larger: cut points from a sorted sample, then exact counts and ranges in one pass
+    function units(lat, UU) {                    // { lo, hi, c } per unit, from the sorted values (small inputs only: larger pages take their bins from a sample, sampleBins)
       var n = lat.length, us = [];
-      if (n <= 2 * S) {
-        var s = Float64Array.from(lat).sort(), U = Math.min(UU, n), heavy = n / (2 * U); var i = 0, cur = null;
-        while (i < n) {
-          var j = i + 1; while (j < n && s[j] === s[i]) j++;
-          if (j - i >= heavy) { us.push({ lo: s[i], hi: s[i], c: j - i }); cur = null; }        // a heavy value gets a unit of its own
-          else if (cur && cur.c < n / U) { cur.hi = s[i]; cur.c += j - i; }
-          else { cur = { lo: s[i], hi: s[i], c: j - i }; us.push(cur); }
-          i = j;
-        }
-        return us;
-      }
-      var s = sample(lat, S); s.sort(); var m = s.length;
-      var U = UU, heavy = m / (2 * U), cuts = []; var i = 0, open = false, cc = 0;
-      while (i < m) {
-        var j = i + 1; while (j < m && s[j] === s[i]) j++;
-        if (j - i >= heavy) { cuts.push(s[i], s[i] + 1); open = false; }
-        else if (open && cc < m / U) cc += j - i;
-        else { cuts.push(s[i]); open = true; cc = j - i; }
+      var s = Float64Array.from(lat).sort(), U = Math.min(UU, n), heavy = n / (2 * U); var i = 0, cur = null;
+      while (i < n) {
+        var j = i + 1; while (j < n && s[j] === s[i]) j++;
+        if (j - i >= heavy) { us.push({ lo: s[i], hi: s[i], c: j - i }); cur = null; }        // a heavy value gets a unit of its own
+        else if (cur && cur.c < n / U) { cur.hi = s[i]; cur.c += j - i; }
+        else { cur = { lo: s[i], hi: s[i], c: j - i }; us.push(cur); }
         i = j;
-      }
-      var c = []; for (q = 0; q < cuts.length; q++) if (!c.length || cuts[q] > c[c.length - 1]) c.push(cuts[q]);       // rising cuts (a heavy value's v + 1 can equal the next cut)
-      var K = c.length, lo = new Float64Array(K).fill(Infinity), hi = new Float64Array(K).fill(-1), cn = new Float64Array(K);
-      var ui = new Uint16Array(n);
-      for (var q = 0; q < n; q++) { var v = lat[q]; var a = 0, b = K - 1; while (a < b) { var md = (a + b + 1) >> 1; if (c[md] <= v) a = md; else b = md - 1; } ui[q] = a; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; cn[a]++; }
-      // a unit holding much more than its share (the sample missed a frequent value) is rebuilt from its own sorted values, as for small inputs
-      var big = 4 * n / U, over = new Uint8Array(K); var no = 0;
-      for (var k = 0; k < K; k++) if (cn[k] > big && hi[k] > lo[k]) { over[k] = 1; no += cn[k]; }
-      for (var k = 0; k < K; k++) {
-        if (!cn[k]) continue;
-        if (!over[k]) { us.push({ lo: lo[k], hi: hi[k], c: cn[k] }); continue; }
-        var t = new Float64Array(cn[k]); var j = 0; for (var q = 0; q < n; q++) if (ui[q] === k) t[j++] = lat[q];
-        t.sort(); var hv = n / (2 * U); var i = 0, cur = null;
-        while (i < t.length) {
-          var e = i + 1; while (e < t.length && t[e] === t[i]) e++;
-          if (e - i >= hv) { us.push({ lo: t[i], hi: t[i], c: e - i }); cur = null; }
-          else if (cur && cur.c < n / U) { cur.hi = t[i]; cur.c += e - i; }
-          else { cur = { lo: t[i], hi: t[i], c: e - i }; us.push(cur); }
-          i = e;
-        }
       }
       return us;
     }
@@ -173,6 +141,43 @@
       var bins = []; for (var b = K; b > 0; b = from[b]) { var a = from[b]; bins.push({ lo: us[a].lo, ob: bl(us[b - 1].hi - us[a].lo) }); }
       bins.reverse();
       return { bins: bins, L: L, cost: best[K] };
+    }
+    // final bins for a large page, from the cut sample alone (no pass that counts every value): sample units with counts scaled to n,
+    // a heavy value keeps a zero-width unit (with an empty unit after it), and every other unit reaches up to the next unit's start
+    function sampleBins(lat) {
+      var n = lat.length, mn = lat[0], mx = lat[0];
+      for (var q = 1; q < n; q++) { var v = lat[q]; if (v < mn) mn = v; if (v > mx) mx = v; }
+      var s = sample(lat, S); s.sort(); var m = s.length, heavy = m / 512, cap = m / 256, us = [], i = 0, cur = null;
+      while (i < m) {
+        var j = i + 1; while (j < m && s[j] === s[i]) j++;
+        if (j - i >= heavy) { us.push({ lo: s[i], hi: s[i], c: j - i }); cur = null; }
+        else if (cur && cur.c < cap) { cur.hi = s[i]; cur.c += j - i; }
+        else { cur = { lo: s[i], hi: s[i], c: j - i }; us.push(cur); }
+        i = j;
+      }
+      var u2 = []; if (mn < us[0].lo) u2.push({ lo: mn, hi: us[0].lo - 1, c: 0 });
+      for (var q = 0; q < us.length; q++) {
+        var u = us[q]; u2.push(u);
+        if (u.lo === u.hi && u.c >= heavy && (q + 1 === us.length ? u.hi < mx : us[q + 1].lo > u.hi + 1)) u2.push({ lo: u.hi + 1, hi: u.hi + 1, c: 0 });
+      }
+      us = u2; var K = us.length;
+      for (var q = 0; q + 1 < K; q++) if (us[q].c === 0 || us[q].lo !== us[q].hi || us[q].c < heavy) us[q].hi = us[q + 1].lo - 1;
+      if (mx > us[K - 1].hi) us[K - 1].hi = mx;
+      for (var q = 0; q < K; q++) us[q].c = Math.floor((us[q].c * n + Math.floor(m / 2)) / m);
+      var best = new Float64Array(K + 1).fill(Infinity), from = new Int32Array(K + 1);
+      var L = Math.min(LMAX, Math.max(4, bl(n) - 1)), binCost = (24 + L) * 256, ln = lg(n);
+      best[0] = 0;
+      for (var b = 1; b <= K; b++) {
+        var c = 0;
+        for (var a = b - 1; a >= 0; a--) {
+          c += us[a].c;
+          var cost = best[a] + (c ? c * (ln - lg(c) + bl(us[b - 1].hi - us[a].lo) * 256) : 0) + binCost;
+          if (cost < best[b]) { best[b] = cost; from[b] = a; }
+        }
+      }
+      var bins = []; for (var b = K; b > 0; b = from[b]) bins.push({ lo: us[from[b]].lo, ob: 0 });
+      bins.reverse();
+      return { bins: bins, L: L };
     }
     // estimated bytes of encode(lat), from the bins cost of an evenly spaced sample of at most S values (to choose between ways, then encode only the winner)
     function est(lat) {
@@ -229,11 +234,17 @@
     // ---------------------------------------------------------------- encode / decode one page of latents
     function encode(lat) {
       var n = lat.length, w = new Wr(); w.vi(n); if (!n) return w.out();
-      var cb = chooseBins(lat), bins = cb.bins, K = bins.length; var L = cb.L;
-      var idx = new Uint16Array(n), cnt = new Uint32Array(K);
+      var big = n > 2 * S, cb = big ? sampleBins(lat) : chooseBins(lat), bins = cb.bins, K = bins.length; var L = cb.L;
+      var idx = new Uint16Array(n), cnt = new Uint32Array(K), mx = big ? new Float64Array(K) : null;
+      if (big) for (var k = 0; k < K; k++) mx[k] = bins[k].lo;
       for (var i = 0; i < n; i++) {          // bin of each value: the last bin whose lower bound is at most the value (binary search)
         var a = 0, b = K - 1; var v = lat[i]; while (a < b) { var m = (a + b + 1) >> 1; if (bins[m].lo <= v) a = m; else b = m - 1; }
-        idx[i] = a; cnt[a]++;
+        idx[i] = a; cnt[a]++; if (big && v > mx[a]) mx[a] = v;
+      }
+      if (big) {                             // bins chosen from the sample: widths from the values each bin really holds; empty bins dropped
+        var mp = new Uint16Array(K), j = 0;
+        for (var k = 0; k < K; k++) { mp[k] = j; if (cnt[k]) { bins[j] = { lo: bins[k].lo, ob: bl(mx[k] - bins[k].lo) }; cnt[j] = cnt[k]; j++; } }
+        if (j < K) { K = j; bins.length = K; cnt = cnt.subarray(0, K); for (var i = 0; i < n; i++) idx[i] = mp[idx[i]]; }
       }
       var wt = null, pl; if (K > 1) { pl = pickL(cnt, n, L, K); L = pl.L; wt = pl.wt; }
       var T = 1 << L;
@@ -2584,7 +2595,7 @@
     }
     return true;
   }
-  var B28_MIN = 8192;
+  var B28_MIN = 2048;   // 0.27.2: was 8192. Wide tables get blocks of a few thousand rows (SBA awards, 116 columns: about 4,200 rows a block), so no column reached 8,192 and every helper sat idle during the save; same bytes
   // B74p6: a Float64Array column with NaN (an empty cell) becomes the numbers-and-nulls state the row loop builds ({ nb: the numbers, np: null plane, m, c }), in one pass: the same bytes as a plain array with nulls, without the generic path (7-9x slower in Chromium and Firefox)
   var NANFL = null;   // the flags the kernel computed for the column nanSplit just found free of NaN (so b28Col does not read the column again)
   function nanSplit(v, n, pb) { var i, m = 0, np = null, o; NANFL = null; if (n >= NK_MIN && v instanceof Float64Array) { var f0 = nkFlags(v, n); if (!f0.nf) { NANFL = f0; return null; } } for (i = 0; i < n; i++) if (v[i] !== v[i]) break; if (i === n) return null; o = new Float64Array(n); np = new Uint8Array(pb); for (i = 0; i < n; i++) { if (v[i] !== v[i]) np[i >> 3] |= 1 << (i & 7); else o[m++] = v[i]; } return { a: null, nb: o, np: np, m: m, c: n }; }
@@ -5501,7 +5512,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '0.27.0', apiVersion: 0 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '0.27.2', apiVersion: 0 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })

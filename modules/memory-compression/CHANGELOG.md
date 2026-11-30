@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.6 · API 3 · 2026-11-29
+- Packing is faster again on held-out columns: COVID confirmed 11 to 14%, SEC 7%, COVID deaths 3 to 5%, ZIP codes 2 to 5% (Chromium, Firefox, WebKitGTK). FHIR training columns unchanged.
+- Files are within 0.02% of 3.0.5 (training 93 bytes larger in 618 KB). Same format: 3.0.0 and newer open them.
+
+## 3.0.5 · API 3 · 2026-11-29
+- Large number pages choose their value bins from a 4,096-value sample instead of counting every value: held-out COVID deaths pack 14% faster, ZIP codes 5%, SEC 3 to 5% (Chromium, Firefox, WebKitGTK). FHIR training columns unchanged.
+- Files are 0.03% larger (held-out 1.5 KB in 5.5 MB). Same format: 3.0.0 and newer open them.
+
 ## 3.0.4 · API 3 · 2026-11-29
 - Sorted columns pack faster: sorted FHIR values 24%, held-out sorted SEC 28%. Large pages of repeated values skip a plan that cannot win. Held-out total 22 bytes larger in 6.6 MB.
 

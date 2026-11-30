@@ -1,0 +1,136 @@
+# CODEX 2026.11.29: memory-compression (how Codex can help until Thursday 12.3)
+
+Written 10:36 AM Detroit (Sun Nov 29) by the memory-compression thread. Plain notes for Codex. Nothing here needs Claude.
+
+## 1. What the module is
+- `lfcfoundry/JS-modules`, folder `modules/memory-compression/`. A one-file browser library: `pack()` and `unpack()` for typed arrays, bytes and lists of objects.
+- Number columns use the **V3 format**. A column is cut into pages of up to 65,536 numbers. Each page is stored the smallest of several ways:
+  - runs;
+  - dictionary;
+  - plain whole numbers or decimals ("latents");
+  - multiples;
+  - lookback (kind 5).
+- The values of a page are then packed with value **bins** and a **tANS** coder.
+- The packer exists twice and must give **the same bytes**:
+  - C compiled to WebAssembly: `wasm/v3/bt3e.c`, which builds `bt3e.wasm`;
+  - plain JavaScript: `src/v3.js`.
+- The reader is `wasm/v3/bt3.c` plus `decodePage` in `src/v3.js`. Other projects port the reader (lfc-pack's Python and Go readers, the LFCP rewrite threads), so **never change the V3 byte format** without the owner.
+- Version on main: **3.0.5** (PR 970). **3.0.6** is built on branch `claude/project-thread-8nnxlx` but not yet merged; see section 6.
+
+## 2. Build and check (commands from the repo root)
+- Rebuild after editing `bt3e.c` (needs clang with the wasm32 target):
+  `sh modules/memory-compression/wasm/v3/build.sh && python3 modules/memory-compression/wasm/v3/embed.py && python3 modules/memory-compression/build.py`
+- Rebuild after editing `src/*.js`: `python3 modules/memory-compression/build.py`
+- Timed tester build: `sh testers/mc-profile/build.sh`. It rebuilds `testers/mc-profile/bt3e-prof.wasm`; do this after any `bt3e.c` change.
+- Min files, about 6 minutes: `NODE_PATH=<folder with esbuild, terser, acorn> node modules/memory-compression/min/build.js`. Run it before every release; `test/min.js` fails when they are stale.
+- Tests, under a minute (from `modules/memory-compression/`):
+  - `for t in core run router min packcolumns timestamps shapedrows ascii hexsmall; do node test/$t.js; done`
+  - `node test/core.js memory-compression.js --js-only`
+  - `node test/run.js memory-compression.js --js-only`
+  - `FULL=1` gives 10 times more random cases. That is a good long Codex run.
+- Every change to the packer needs:
+  - **JavaScript = WebAssembly bytes**: pack each file with `{mode:'balanced'}` and `{mode:'small'}`, with and without `wasm:false`, compare the bytes, and unpack both ways.
+  - **Sizes**, checked on three sets: training, held-out and edge cases.
+- Release checklist:
+  - Set the version in `src/header.txt`, `build.py`, the module `README.md` and `index.html`, and in the root `CHANGELOG.md`, `README.md` (size row), `demos.html`, `llms.txt` and `modules.json`.
+  - Add the `CHANGELOG.md` and `CHANGELOG-DEV.md` entries.
+  - Build the min files, then run the tests.
+
+## 3. Speed: measured in browsers only
+- **Owner rule: no Node speed figures, anywhere.** Speed counts only in the 3 test browsers: Chromium, Firefox and WebKitGTK.
+- Each speed run has three arms: old build, an identical copy of the old build (the A/A noise arm), and the new build. 36 interleaved rounds, medians, repeated 3 times.
+- The win must show on held-out data, reported next to the training number.
+- Pack-profile tester:
+  - live at https://lfcfoundry.github.io/JS-modules/testers/memory-compression-pack-profile.html (file `testers/memory-compression-pack-profile.html`);
+  - it times each step against Pcodec and 2.27.0 on 14 real columns;
+  - run it headless with `?auto=quick`.
+
+## 4. Open tasks, in priority order (goal: ZIP codes pack as fast as 2.27.0; now 1.67 times slower on the owner's laptop)
+1. **Writing step**: 25% of ZIP pack time, 41-42% on unsorted SEC and COVID confirmed.
+   - In the profile, "Writing" is everything in `writePlan()` and `encode()` (`bt3e.c`) outside the timed Bins and tANS steps:
+     - `binIdx()`, the value-to-bin pass, which was the largest part;
+     - the table build;
+     - the batched bit writer (the `PUT` macro loop);
+     - the final `wbytes` copies.
+   - Same-bytes ideas:
+     - write straight into the output instead of `bw.b` then `wbytes`;
+     - merge the state-bits loop and the offsets loop;
+     - make `binIdx`'s short-span path cheaper (one table lookup plus one count per value now).
+2. **Lookback**: 16-20% on ZIP. The `LBSTEP`/`LBDIR` loop in `plan0()`.
+   - 3.0.6 adds a direct table when values span under 4n.
+   - Next: `dist` and `nv` are 64-bit arrays, so try 32-bit dist (needs `encode()` to take u32, or a copy).
+   - Also: a smaller first-prefix test (`LBP` = 8192).
+3. **Bins**: 15-17% on ZIP. `sampleBins()` plus `dpBins()`.
+   - `dpBins()` is O(K^2) with K about 230 on ZIP. An exact speedup that gives the same bins is welcome.
+   - A shortcut that assumes the best split moves monotonically was NOT exact (+0.9% size).
+4. **Outside the packer**: 27-61% on sorted columns. This is the JavaScript in `src/picker.js` and `src/v3.js` around the WebAssembly: page cutting, copies and `encW`.
+
+## 5. Long, compute-heavy runs Codex could do
+- `FULL=1` for all tests, both with WebAssembly and `--js-only`, repeated with different seeds if the test allows it.
+- A JavaScript = WebAssembly byte sweep over many generated columns, especially:
+  - pages of exactly 8,192, 8,193, 16,384 and 65,536 values (the 2 x S_ border for sampleBins);
+  - huge spans near 2^53;
+  - negative decimals, NaN mixes, Infinity;
+  - one value repeated; two far values;
+  - a frequent first or last value;
+  - values crowded around one center.
+- Round trips through the read-only min file (`memory-compression-read.min.js`) on those same columns.
+- Fuzzing `decodePage` with truncated or flipped bytes. It must throw a clear error, never hang or return wrong values silently.
+
+## 6. Bug hunting: where and what a bug looks like
+- A bug is any of these:
+  - `unpack(pack(x))` is not bit-identical to x;
+  - JavaScript and WebAssembly bytes differ;
+  - a crash or out-of-memory on a valid column;
+  - the WebAssembly silently falls back to JavaScript (slower, same bytes; look for `encW` returning null).
+- Hot spots:
+  - `sampleBins()` (3.0.5): the first unit must start at the page minimum; a frequent value keeps a zero-width unit plus an empty unit after it; counts are scaled.
+  - `binIdx()`: the padded `lo` array (K + 4 entries of ~0), the second-level pool size (`cap2`) and the empty-bin compaction in `encode()`.
+  - `dpBins()`: `lg(0)` must never be called. Zero-count units are guarded; keep it that way.
+  - 3.0.6 width change: on pages over 8,192 values a bin's width reaches the next bin's start (or the page maximum `SBMX`).
+  - Lookback `LBDIR` (3.0.6): uses `sd.mn` and the page maximum; the table index is `d[i] - sd.mn`.
+- Edge-case column files the thread used: `syn/*` (60 files) and a small generated set (constant, two far values, heavy first/last, center-crowded, NaN, Infinity, 8192/8193).
+
+## 7. Tried and rejected (don't repeat)
+- Bins from the unscaled sample (+2 to +8% size).
+- Sample widths without stretching (+2% on ZIP).
+- The monotone-split DP shortcut (+0.9% size).
+- An exact early stop of the DP (no gain).
+- A count table in `binIdx` (slower in all 3 browsers).
+- Log-spaced and fixed-depth bin tables (slow on SEC values crowded around one center).
+- Reusing the previous page's bins (the check costs more than it saves).
+- Widths to the next bin on small pages too (+1.4% training size).
+- From earlier logs: memory reuse in reading (no gain); fused 4-state decode (slower).
+
+## 8. State of 3.0.6 (parked)
+- Branch `claude/project-thread-8nnxlx` has 3.0.6 changes, not yet pushed at this writing; the memory-compression thread will push or park them:
+  - a finer second-level table in `binIdx`;
+  - widths up to the next bin on large pages;
+  - the lookback direct table.
+- Results in the 3 browsers vs 3.0.5 (3 repeats; identical copy 0.96-1.03):
+  - COVID confirmed 11-14% faster;
+  - SEC 7%;
+  - COVID deaths 3-5%;
+  - ZIP 2-5%;
+  - the rest flat.
+- Sizes: training +0.015%, held-out +0.001%. JavaScript = WebAssembly on 246 cases; all tests pass.
+
+## 9. Owner rules
+- 3 test browsers only for speed. No Node speed figures in any report.
+- Tune only on the FHIR training set: `/mnt/project-files/test-data/fhir-bulk-100/`. Confirm on held-out data: SBA (ZIP codes, amounts), SEC, COVID, retail.
+- The owner's uploads are for testing only.
+- Never write the owner's real name. Commits are authored by JNFoo (`45110762+JNFoo@users.noreply.github.com`).
+- PR bodies start with "_Requested by the owner_".
+- Shipped files: no characters above U+00FF; module code in ES5.
+- Plain American English.
+- Every time comes from `sh /mnt/project-files/project-rules/tools/now.sh`.
+
+## 10. How to report back
+- Write a dated .md in `/mnt/project-files/memory-compression/codex-runs/`. Include:
+  - what you ran (commands);
+  - the data sets;
+  - pass/fail counts;
+  - any failing input, saved as a file next to the report.
+- For speed, give browser ratios with the A/A arm, never Node times.
+- Open PRs only on a branch of your own. Leave merging to the owner's rules.
+- Handoff for Claude: `/mnt/project-files/memory-compression/v3-dev/PLAN-bins-redesign-2026.11.29.md`.
