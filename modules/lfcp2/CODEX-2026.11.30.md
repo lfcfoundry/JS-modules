@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 9:35 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 9:57 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -40,11 +40,19 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
 
   A/A noise is up to 8%.
 
-## In flight (9:35 AM)
-- **e-commerce "read every column" in WebKitGTK**: 1.38x today's (14.5 vs 10.5 ms). Firefox is now 1.03 (noise).
-  - Per column in WebKitGTK (ms): Description link 2.96, StockCode 2.26, InvoiceNo 1.86, CustomerID link 1.72, InvoiceDate 1.60, Quantity 1.34, UnitPrice 1.32, Country 1.00.
-  - Microbench `bench/harness` page `arrb.html`: `new Array(n)` filled in order beats `new Array(n).fill(null)` in all 3 browsers (WebKitGTK at 540k rows: 1.14 vs 3.52 ms).
-  - A fast gate is running on `denseArray` = `new Array(n)` (build `lfcp2bare.js`, output `gate-bare1.txt`, read cells only). Keep it only if no read cell gets slower.
+## In flight (9:57 AM)
+- Read speed. Commits `4b8235c` and `f897460` moved hot read loops into small functions, with one word-fill loop per code width; a shared loop ran slower in WebKitGTK and Firefox. Fast gates against the previous build: WebKitGTK e-commerce read-all -17%; Firefox read-all -9 to -16%; Chromium -2 to -17%. No cell got slower beyond its same-build (A/A) noise, which measured up to 6.6% this morning.
+- Read every column, as a share of today's format's time (single runs, 9:57 AM):
+
+  | Browser | e-commerce | SBA | SEC num | SEC pre |
+  |---|---|---|---|---|
+  | Chromium | 0.93 | 0.86 | 0.69 | 0.72 |
+  | Firefox | 0.88 | 0.86 | 1.09 | 0.71 |
+  | WebKitGTK | 1.10 | 0.71 | 0.62 | 0.62 |
+
+  Earlier WebKitGTK e-commerce runs gave 1.04. Both open gaps are within about 10%.
+- Next on the Firefox SEC num gap: `segments` (19,732 words, 85k nulls in 200k rows) is 7.6 ms. Its word list takes 3.2 ms (`unFront`, then wasm, then `strsFrom`) and filling the rows 3.8 ms.
+- Tried and dropped: `denseArray` as plain `new Array(n)`. No gain in the gate, although a microbench showed one.
 
 ## What Codex could pick up next (in order)
 1. Whatever the dense-array gate leaves: cut WebKitGTK time in the link fast path (`readCol`, `c.link === 1` branch) and `decText` (dict branch).
