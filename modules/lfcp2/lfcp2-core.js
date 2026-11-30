@@ -347,7 +347,7 @@
         for (i = 0; i < cnt; i++) out[s + i] = words[arr[i]];
         if (codes) codes.set(arr.subarray(0, cnt), s);
       }
-      if (wantCodes) { out.codes = codes; out.groups = k + (hasNull ? 1 : 0); }
+      if (wantCodes) { wantCodes.codes = codes; wantCodes.groups = k + (hasNull ? 1 : 0); }   // codes go to the caller's holder, not onto the array
       return out;
     }
     var hasNulls = c.params[0], nn = c.params[1], nm = hasNulls ? ps[pi++] : null, list = nm ? new Array(nn) : out;
@@ -728,7 +728,9 @@
       }
       if (T) T.single = now() - T.t0;
       // two-column links for what is still unlinked: rank sources by rule-breaking rows on the sample, try pairs of the best 6
-      if (opts.pairs !== false) {
+      // pair links are found only when asked (opts.pairs: true), as in an idle repack: they cost 25-35% of a first Save
+      // and the app finds them later while the user is idle (design 1.10); remembered pairs (opts.plan) are always checked
+      if (opts.pairs === true) {
         for (b = 0; b < nc; b++) {
           // (tried 11.29: limiting pairs to 1%-20% rule-breaks, the best 3 sources, or columns over 2% of the file
           // cost 1.8% to 4.8% on SBA, so the search stays wide and is priced on the sample instead)
@@ -826,7 +828,8 @@
       else { c.e = readEnc(); c.kind = c.e.kind; }
       cols.push(c); byName[name] = i;
     }
-    return { file: file, rows: rows, cols: cols, byName: byName };
+    var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
+    return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc };
   }
   function load(h, e) {
     var ps = new Array(e.refs.length), i, rf;
@@ -842,7 +845,7 @@
   }
   function groupsOfCol(h, ci, memo) {
     var c = h.cols[ci], n = h.rows, i;
-    if (!c.link && c.e.enc === E_DICT) { var v = memo[ci] && memo[ci].codes ? memo[ci] : decCodes(load(h, c.e), n); return firstSeen(v.codes, v.groups); }
+    if (!c.link && c.e.enc === E_DICT) { var v = memo['c' + ci] || decCodes(load(h, c.e), n); return firstSeen(v.codes, v.groups); }
     if (c.link) {
       // a linked column's groups come from its source's groups through the lookup table: work on small integers,
       // and look values up only for the table (kA entries) and the exceptions
@@ -863,11 +866,11 @@
     if (memo['L' + ci]) return memo['L' + ci];
     var c = h.cols[ci], n = h.rows, i;
     var G = c.link === 2 ? pairGroups(groupsFor(h, c.src, memo), groupsFor(h, c.src2, memo), n) : groupsFor(h, c.src, memo);
-    var P = { codes: G.codes, tab: decEnc(h, c.t, c.kA, false), ne: c.ne, pos: null, ev: null };
+    var P = { codes: G.codes, tab: decEnc(h, c.t, c.kA, null), ne: c.ne, pos: null, ev: null };
     if (c.ne) {
       var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), pos = new Uint32Array(c.ne), p = 0;
       for (i = 0; i < c.ne; i++) { p += d[i]; pos[i] = p; }
-      P.pos = pos; P.ev = decEnc(h, c.ev, c.ne, false);
+      P.pos = pos; P.ev = decEnc(h, c.ev, c.ne, null);
     }
     return (memo['L' + ci] = P);
   }
@@ -875,7 +878,7 @@
     memo = memo || {};
     if (memo[ci]) return memo[ci];
     var c = h.cols[ci], n = h.rows, out, i;
-    if (!c.link) out = decEnc(h, c.e, n, c.e.enc === E_DICT);
+    if (!c.link) { var hold = c.e.enc === E_DICT && h.isSrc[ci] ? (memo['c' + ci] = {}) : null; out = decEnc(h, c.e, n, hold); }
     else {
       var P = linkParts(h, ci, memo), tab = P.tab, codes = P.codes;
       if (c.kind === KIND_NUM) { out = new Float64Array(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
@@ -886,12 +889,11 @@
   }
   function read(file, name, h) {
     h = h || open(file); var ci = h.byName[name]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
-    var v = readCol(h, ci, {}); if (v.codes) { delete v.codes; delete v.groups; } return v;
+    return readCol(h, ci, {});
   }
   function readAll(file, h) {
     h = h || open(file); var memo = {}, out = {}, i;
     for (i = 0; i < h.cols.length; i++) out[h.cols[i].name] = readCol(h, i, memo);
-    for (var k in out) if (out[k].codes) { delete out[k].codes; delete out[k].groups; }
     return out;
   }
   function init() { return Promise.resolve(Z.init ? Z.init() : 0).then(function () { return M.ready ? M.ready() : 0; }); }
@@ -901,6 +903,6 @@
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
 });
