@@ -363,10 +363,11 @@
       var k = c.params[0], hasNull = c.params[1], w = c.params[2], srt = c.params[3], words = srt ? unFront(ps[0], ps[1], ps[2], k, new Array(k + 1)) : unStr(ps[0], ps[1], k, new Array(k + 1), 0);
       words[k] = null; pi = srt ? 3 : 2;
       var codes = wantCodes ? new Uint32Array(n) : null;
+      var fw = w === 1 ? fillWords1 : w === 2 ? fillWords2 : fillWords4;
       for (s = 0; s < n; s += PAGE) {
         var p = ps[pi++], e = Math.min(n, s + PAGE), cnt = e - s;
         var arr = codeView(p, w, cnt);
-        fillWords(out, s, words, arr, cnt);
+        fw(out, s, words, arr, cnt);
         if (codes) codes.set(arr.subarray(0, cnt), s);
       }
       if (wantCodes) { wantCodes.codes = codes; wantCodes.groups = k + (hasNull ? 1 : 0); }   // codes go to the caller's holder, not onto the array
@@ -926,7 +927,10 @@
     var seen = new Uint8Array(K), m = 0, i, cd;
     for (i = 0; i < n && m < K; i++) { cd = codes[i]; if (!seen[cd]) { seen[cd] = 1; byCode[cd] = tab[m++]; } }
   }
-  function fillWords(out, s, words, arr, cnt) { for (var i = 0; i < cnt; i++) out[s + i] = words[arr[i]]; }
+  // one copy per code width, so each loop sees one array type (a loop shared by Uint8/16/32 codes ran slower in Firefox)
+  function fillWords1(out, s, words, arr, cnt) { for (var i = 0; i < cnt; i++) out[s + i] = words[arr[i]]; }
+  function fillWords2(out, s, words, arr, cnt) { for (var i = 0; i < cnt; i++) out[s + i] = words[arr[i]]; }
+  function fillWords4(out, s, words, arr, cnt) { for (var i = 0; i < cnt; i++) out[s + i] = words[arr[i]]; }
   function gatherF(by, codes, n) { var out = new Float64Array(n); for (var i = 0; i < n; i++) out[i] = by[codes[i]]; return out; }
   function gatherA(by, codes, n) { var out = denseArray(n); for (var i = 0; i < n; i++) out[i] = by[codes[i]]; return out; }
   function decEnc(h, e, n, wantCodes) { var c = load(h, e); return c.kind === KIND_NUM ? decNum(c, n) : decText(c, n, wantCodes); }
