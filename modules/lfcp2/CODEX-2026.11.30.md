@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:42 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 11:02 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -77,8 +77,11 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
   - **Read**: mostly even or faster. Possible small losses still to confirm with a gate:
     - e-commerce in Chromium (13.6 vs 11.9) and WebKitGTK (11.7 vs 10.3);
     - SBA in Chromium (91 vs 63). This page is order-biased; side by side it read 74 vs 92 ms before the change.
+- Stream gates (`bench/harness/adapter-stream.js` makes a build whose write/readAll are the stream; build = zstd-kit + memory-compression + core + stream + adapter). Results against today's format:
+  - sg1 (1 round): write faster by 15 to 56% except SEC pre; read faster except e-commerce, which is within A/A noise (A/A up to +18% in Firefox).
+  - After commit `0b265d9` (end rank maps merged from sorted page runs instead of a full re-sort: WebKitGTK finish 103 to 28 ms, same bytes), sg3 at 4x: SEC pre write Chromium -0.4%, WebKitGTK +3.3% (even); SBA write -32 to -47%.
+  - **Open: SEC num stream read-all in Firefox +14% (rounds +34/+1/+7, noisy).**
 - Still to do:
-  - a cells page so streams go through the fast gate;
   - SEC pre stream write in WebKitGTK (the per-page sort of new words is the next cost: 86 ms in Chromium).
 
 ## What Codex could pick up next (in order)
