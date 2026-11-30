@@ -366,7 +366,7 @@
       for (s = 0; s < n; s += PAGE) {
         var p = ps[pi++], e = Math.min(n, s + PAGE), cnt = e - s;
         var arr = codeView(p, w, cnt);
-        for (i = 0; i < cnt; i++) out[s + i] = words[arr[i]];
+        fillWords(out, s, words, arr, cnt);
         if (codes) codes.set(arr.subarray(0, cnt), s);
       }
       if (wantCodes) { wantCodes.codes = codes; wantCodes.groups = k + (hasNull ? 1 : 0); }   // codes go to the caller's holder, not onto the array
@@ -921,6 +921,14 @@
     for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps[i] = rf[2] ? inflate(b, rf[2]) : b; }
     return { kind: e.kind, enc: e.enc, params: e.params, ps: ps };
   }
+  // small loops in their own functions: engines optimize them on their own (inside readCol they ran 3-10x slower in WebKitGTK)
+  function byFirstSeen(codes, n, K, tab, byCode) {
+    var seen = new Uint8Array(K), m = 0, i, cd;
+    for (i = 0; i < n && m < K; i++) { cd = codes[i]; if (!seen[cd]) { seen[cd] = 1; byCode[cd] = tab[m++]; } }
+  }
+  function fillWords(out, s, words, arr, cnt) { for (var i = 0; i < cnt; i++) out[s + i] = words[arr[i]]; }
+  function gatherF(by, codes, n) { var out = new Float64Array(n); for (var i = 0; i < n; i++) out[i] = by[codes[i]]; return out; }
+  function gatherA(by, codes, n) { var out = denseArray(n); for (var i = 0; i < n; i++) out[i] = by[codes[i]]; return out; }
   function decEnc(h, e, n, wantCodes) { var c = load(h, e); return c.kind === KIND_NUM ? decNum(c, n) : decText(c, n, wantCodes); }
   // groups of a column, as the writer computed them (codes for word-list text, first-appearance ids otherwise)
   function groupsFor(h, ci, memo) {
@@ -967,10 +975,9 @@
       // fast path: a single link on a word-list column. Map each source code to its table entry once (the first-seen
       // order is found by scanning codes only until every code has been seen), then gather straight from the codes.
       var sc = memo['c' + c.src] || (memo['c' + c.src] = decCodes(load(h, h.cols[c.src].e), n)), K = sc.groups, codes = sc.codes;
-      var tab = decEnc(h, c.t, c.kA, null), byCode = c.kind === KIND_NUM ? new Float64Array(K) : new Array(K), seen = new Uint8Array(K), m = 0, cd;
-      for (i = 0; i < n && m < K; i++) { cd = codes[i]; if (!seen[cd]) { seen[cd] = 1; byCode[cd] = tab[m++]; } }
-      out = c.kind === KIND_NUM ? new Float64Array(n) : denseArray(n);
-      for (i = 0; i < n; i++) out[i] = byCode[codes[i]];
+      var tab = decEnc(h, c.t, c.kA, null), byCode = c.kind === KIND_NUM ? new Float64Array(K) : new Array(K);
+      byFirstSeen(codes, n, K, tab, byCode);
+      if (c.kind === KIND_NUM) out = gatherF(byCode, codes, n); else out = gatherA(byCode, codes, n);
       if (c.ne) {
         var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = decEnc(h, c.ev, c.ne, null), pp = 0;
         for (i = 0; i < c.ne; i++) { pp += d[i]; out[pp] = ev[i]; }
@@ -978,8 +985,7 @@
     } else if (!c.link) { var hold = c.e.enc === E_DICT && h.isSrc[ci] ? (memo['c' + ci] = {}) : null; out = decEnc(h, c.e, n, hold); }
     else {
       var P = linkParts(h, ci, memo), tab = P.tab, codes = P.codes;
-      if (c.kind === KIND_NUM) { out = new Float64Array(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
-      else { out = denseArray(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
+      out = c.kind === KIND_NUM ? gatherF(tab, codes, n) : gatherA(tab, codes, n);
       for (i = 0; i < P.ne; i++) out[P.pos[i]] = P.ev[i];
     }
     if (c.np) { memo['b' + ci] = out; out = withPatches(h, ci, out); }   // links read through the unpatched values
