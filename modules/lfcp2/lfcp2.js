@@ -4,7 +4,7 @@
  * when an old file is opened. Unknown majors and non-LFCP bytes are refused with a plain message.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.0.1 (work in progress: the major 2 reader is not in yet)
+ * Version 0.1.0
  */
 (function (root, factory) {
   var api = factory(root);
@@ -94,8 +94,46 @@
   function open(input) {
     var b = bytesOf(input), f = formatOf(b);
     if (f.major === 1) return loadLegacy().then(function (L) { return (L.init ? Promise.resolve(L.init()) : Promise.resolve()).then(function () { return openMajor1(L, b); }); });
-    return Promise.reject(new Error('LFCP: the format 2 reader is not built yet'));
+    return loadMajor2().then(function (C) { return openMajor2(C, b); });
   }
 
-  return { version: '0.0.1', formatOf: formatOf, open: open, setLegacy: setLegacy, NEWEST: NEWEST };
+  // Major 2: the static reader (lfcp2-core.js), or the stream reader (lfcp2-stream.js) when tail flag bit 0 is set.
+  var core = null, stream = null;
+  function setMajor2(c, s) { if (c) core = c; if (s) stream = s; }
+  function loadMajor2() {
+    core = core || root.Lfcp2Core || null; stream = stream || root.Lfcp2Stream || null;
+    if (!core && typeof require === 'function' && typeof module === 'object') {
+      try { core = require('./lfcp2-core.js'); stream = stream || require('./lfcp2-stream.js'); } catch (e) { /* fall through */ }
+    }
+    if (!core) return Promise.reject(new Error('LFCP: load lfcp2-core.js (and lfcp2-stream.js for stream files) before opening a format 2 file'));
+    return Promise.resolve(core.init()).then(function () { return core; });
+  }
+  function openMajor2(C, b) {
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    // every format 2 file starts with the "LFCP" start head (major 2); anything else is damaged or mislabeled
+    if (dv.getUint32(0, true) !== 0x5043464c || dv.getUint16(4, true) !== 2) throw new Error('LFCP: damaged format 2 file (no start head)');
+    var isStream = (dv.getUint32(b.length - 12, true) & 1) === 1;
+    if (isStream) {
+      if (!stream) throw new Error('LFCP: this is a stream file; load lfcp2-stream.js to read it');
+      var all = null, get = function () { return all || (all = stream.readAll(b)); };
+      return {
+        major: 2, stream: true,
+        names: function () { return Object.keys(get()); },
+        rows: function () { var k = Object.keys(get()); return k.length ? get()[k[0]].length : 0; },
+        read: function (name) { var v = get()[name]; if (!v) throw new Error('LFCP: no column ' + name); return v; },
+        readAll: get
+      };
+    }
+    var h = C.open(b);
+    return {
+      major: 2, stream: false,
+      names: function () { return h.cols.map(function (c) { return c.name; }); },
+      rows: function () { return h.rows; },
+      read: function (name) { return C.read(b, name, h); },
+      readAll: function () { return C.readAll(b, h); },
+      head: function () { return C.head(b); }
+    };
+  }
+
+  return { version: '0.1.0', formatOf: formatOf, open: open, setLegacy: setLegacy, setMajor2: setMajor2, NEWEST: NEWEST };
 });

@@ -100,7 +100,8 @@
     for (i = 0; i < n; i++) { x = f[i]; if (x === x && (x !== Math.floor(x) || Math.abs(x) >= 1125899906842624 || (x === 0 && 1 / x < 0))) { intOk = false; break; } }
     var hows = [E_MC, E_F64]; if (intOk) hows.push(E_IDELTA);
     var sp = n > PAGE * 2 ? samplePages(n) : null, best = null, bs = Infinity;
-    for (i = 0; i < hows.length; i++) { var r = encNumWith(hows[i], f, n, sp), sz = sizeOf(r.ps); if (sz < bs) { bs = sz; best = hows[i]; if (!sp) best = r; } }
+    // memory-compression must beat the plain choices by more than 5% (design 1.10: costs nothing; they decode faster)
+    for (i = 0; i < hows.length; i++) { var r = encNumWith(hows[i], f, n, sp), sz = sizeOf(r.ps) * (hows[i] === E_MC ? 1.0 / 0.95 : 1); if (sz < bs) { bs = sz; best = hows[i]; if (!sp) best = r; } }
     var out = sp ? encNumWith(best, f, n, null) : best;
     out.kind = KIND_NUM; return out;
   }
@@ -703,7 +704,7 @@
         link[b] = L; isSrc[L.src] = 1; if (L.src2 !== undefined) isSrc[L.src2] = 1;
       };
       for (var b = 0; b < nc; b++) {
-        if (enc[b].size < 64) continue;
+        if (enc[b].size < 2048) continue;
         var cands = [], ci;
         for (var ri = 0; ri < roots.length; ri++) {
           var aa = roots[ri]; if (aa === b || reaches(aa, b)) continue;
@@ -721,8 +722,9 @@
           var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size);
           if (r) { r.src = A; best = r; }
         }
-        // a link must pay for the reads it costs: at least 2% of the column and 64 bytes smaller
-        if (best && enc[b].size - best.sz >= Math.max(64, enc[b].size * 0.02)) setLinked(b, best);
+        // a link must pay for the reads it costs: at least 10% of the column and 2 KB smaller (design 1.10: costs at most
+        // 1.2% of the file and drops the links that cost the most read time per byte saved)
+        if (best && enc[b].size - best.sz >= Math.max(2048, enc[b].size * 0.1)) setLinked(b, best);
       }
       if (T) T.single = now() - T.t0;
       // two-column links for what is still unlinked: rank sources by rule-breaking rows on the sample, try pairs of the best 6
@@ -730,7 +732,7 @@
         for (b = 0; b < nc; b++) {
           // (tried 11.29: limiting pairs to 1%-20% rule-breaks, the best 3 sources, or columns over 2% of the file
           // cost 1.8% to 4.8% on SBA, so the search stays wide and is priced on the sample instead)
-          if (link[b] || enc[b].size < 256) continue;
+          if (link[b] || enc[b].size < 2048) continue;
           if (T) T.tb = now();
           var rk = [];
           for (ri = 0; ri < roots.length; ri++) { aa = roots[ri]; if (aa === b || reaches(aa, b)) continue; rk.push([breaks(aa, b, ns), aa]); }
@@ -758,7 +760,7 @@
           }
           if (T) T.pairFull = (T.pairFull || 0) + (now() - tq);
           // a pair link reads two sources: it must save at least 10% of the column and a byte per 16 rows
-          if (best && enc[b].size - best.sz >= Math.max(n / 16, enc[b].size * 0.1)) setLinked(b, best);
+          if (best && enc[b].size - best.sz >= Math.max(2048, n / 16, enc[b].size * 0.1)) setLinked(b, best);
         }
       }
     }
