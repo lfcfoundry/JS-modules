@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 9:57 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:13 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -52,7 +52,17 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
 
   Earlier WebKitGTK e-commerce runs gave 1.04. Both open gaps are within about 10%.
 - Next on the Firefox SEC num gap: `segments` (19,732 words, 85k nulls in 200k rows) is 7.6 ms. Its word list takes 3.2 ms (`unFront`, then wasm, then `strsFrom`) and filling the rows 3.8 ms.
-- Tried and dropped: `denseArray` as plain `new Array(n)`. No gain in the gate, although a microbench showed one.
+- Tried and dropped:
+  - `denseArray` as plain `new Array(n)`: no gain in the gate, although a microbench showed one.
+  - Skipping null writes (since the output array starts all null): gate nul1 came out worse, +10 to 15% on some read-all cells in Chromium and WebKitGTK.
+  - Making the output array after the words: no change.
+  - Main thread packing the smallest columns during a helper-thread Save: +7 to 29% slower Save (gate mt1). The helpers wait for new jobs while the main thread is busy.
+- Full gate ab13 (10:04 AM), new vs today's format, plus a 4x recheck (ab13r):
+  - Open: 96 to 100% faster.
+  - Save: 11 to 48% faster, except e-commerce in Chromium (+13.6%, about 10 ms of 70 ms).
+  - Read one column: up to 81% faster.
+  - Read all: 15 to 43% faster, except e-commerce in WebKitGTK (+9.3%). Firefox SEC num is now even (+0.6%).
+- e-commerce Save in Chromium: about 10 ms goes to encoding Description in full (9.6 ms), which is then replaced by its link to StockCode. The link trials themselves cost 8 to 10 ms. Idea: find links on the sample before the full encode, and skip the full dictionary for columns that will be linked.
 
 ## What Codex could pick up next (in order)
 1. Whatever the dense-array gate leaves: cut WebKitGTK time in the link fast path (`readCol`, `c.link === 1` branch) and `decText` (dict branch).
