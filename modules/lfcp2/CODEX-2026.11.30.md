@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:32 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:38 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -63,6 +63,19 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
   - making the output array after the words;
   - the main thread packing columns during a helper-thread Save (+7 to 29%);
   - rebuilding strings on the helper (`unflatText` + `analyzeMap`: slower).
+
+## Streams (10:38 AM)
+- Commit after `b9de1a3`: `lfcp2-stream.js` loops moved into small functions; whole-page slices are passed without copying; `readAll` decodes straight into whole columns; word code 0 = null in `words(i)`. Harness page `bench/harness/st.html`. Browser round trip passes (`meta.html`, 3 browsers).
+- Single-run times, new stream vs today's format, in ms (written by `st.html`):
+
+  | Table | Write | Read |
+  |---|---|---|
+  | e-commerce | stream faster in all 3 browsers (54-72 vs 80-106) | about even (10 vs 9-18) |
+  | SBA | Firefox/Chromium slower (529-674 vs 377-618); WebKitGTK faster | faster (46-74 vs 52-122) |
+  | SEC pre | slower (361-444 vs 246-293) | Firefox/WebKitGTK faster (40-42 vs 54-63); Chromium slower (89-98 vs 58-63) |
+
+- Chromium SEC pre stream read: `plabel` (66k distinct words, new words front-coded per page) spends 11.5 ms in `unFront`. The rest is unpacking, page checks (CRC) and number pages.
+- Stream write slow parts to look at: per-page Map work, per-page sort and `te.encode` of new words, and memory-compression per page.
 
 ## What Codex could pick up next (in order)
 1. Whatever the dense-array gate leaves: cut WebKitGTK time in the link fast path (`readCol`, `c.link === 1` branch) and `decText` (dict branch).
