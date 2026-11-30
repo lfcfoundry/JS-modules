@@ -158,3 +158,7 @@ Read this first. Older sections below are kept for history; where they say `modu
 3. Streams: link tables that grow page by page.
 4. A list kind for Typeface Studio outlines; page-level stats for static files.
 5. Ship plan: a JS-modules PR. Fetch origin main first and check `git merge-base --is-ancestor origin/main HEAD`. Keep the diff to `modules/lfcp2`, `modules/zstd-kit`, plus the shared CHANGELOG.md, README.md, demos.html, llms.txt and modules.json. Run `tools/module-pages/build.py --all` if the README changes. At most 3 open JS-modules PRs. Nothing ships while any measure is over ~1.05 of today's format without an owner card.
+
+## Shipped (3:58 PM Detroit, Mon Nov 30)
+- PR 977 merged (squash 6b892e4): lfc-pack 1.0.0 · API 1, zstd-kit 1.1.0. CI green on 19c39dc.
+- Next: the 1.1 list under "What Codex could pick up next"; app moves go through each app's owner thread (users list in project files lfc-pack-1.0.0/).

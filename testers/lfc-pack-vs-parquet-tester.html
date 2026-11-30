@@ -40,7 +40,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 .key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 </style></head><body>
 <header><div class="in"><div class="tag">LFC Foundry tester</div><h1>lfc-pack against Parquet</h1>
-<p>Races lfc-pack against two Parquet libraries on three public data sets it was never tuned on: file size, save time and read time, on this device. Measure only; nothing is sent anywhere.</p></div></header>
+<p>Races lfc-pack 1.0 (its new table format, LFCP format 2) against two Parquet libraries on three public data sets it was never tuned on: file size, save time and read time, on this device. Measure only; nothing is sent anywhere.</p></div></header>
 <main><div class="in">
 <div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 3 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
 <div class="card"><div id="plan" style="font-weight:600">Reading this device...</div><div id="prev" style="display:none;color:var(--bad);font-weight:600"></div><div class="note" style="margin:0">The line above only says what this device reports. The page downloads about 5 MB of data and the two Parquet libraries.</div></div>
@@ -49,7 +49,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 <div class="card"><h2 id="head">Share of the best Parquet library, by race</h2><p class="note">Shorter is better. The grey line is the better of the two Parquet libraries in each race (for size, the smaller Parquet file).</p>
 <div class="key"><span><i style="background:var(--us)"></i>lfc-pack</span><span><i style="background:var(--rival);width:4px;height:14px"></i>best Parquet library = 1</span></div>
 <div class="panels" id="panels"></div></div>
-<details><summary>What is measured</summary><p class="note">Three public data sets the lfc-pack code was never tuned on: SEC financial statement numbers (200,000 rows, 10 columns), UCI online retail orders (100,000 rows, 8 columns) and SBA loan records (25,000 rows, 116 columns). Each arrives as a Parquet file written by pyarrow 26.0.1 at zstd level 3, and is read once with hyparquet into plain JavaScript columns before the races start (not timed). <b>File size</b>: lfc-pack's file, saved here from those columns, against the pyarrow file and the file parquet-wasm writes (zstd); the smaller Parquet file is the line. <b>Save</b>: from the same JavaScript columns to file bytes: lfc-pack packColumnsParallel against parquet-wasm (Arrow tableFromArrays, the Arrow stream, then writeParquet with zstd). <b>Read as columns</b>: file bytes to one array per column: lfc-pack unpackColumnsParallel against hyparquet parquetRead (column chunks) and parquet-wasm readParquet plus Arrow toArray. <b>Read as rows</b>: file bytes to plain row objects: lfc-pack unpackRows against hyparquet parquetReadObjects (parquet-wasm has no plain-row read, so it is not in this race). Every reader reads the file its own library makes (lfc-pack its own file, the Parquet readers the pyarrow file). Libraries take turns; each race is the median of its rounds. lfc-pack is loaded from this site; hyparquet 1.33.2, hyparquet-compressors 1.1.3, parquet-wasm 0.9.0 and apache-arrow 21.2.0 from jsDelivr. DuckDB-WASM is not in this tester. Times include each library's own helper threads where it has them (lfc-pack's save and column read use helper workers; the Parquet libraries here run on one thread).</p></details>
+<details><summary>What is measured</summary><p class="note">Three public data sets the lfc-pack code was never tuned on: SEC financial statement numbers (200,000 rows, 10 columns), UCI online retail orders (100,000 rows, 8 columns) and SBA loan records (25,000 rows, 116 columns). Each arrives as a Parquet file written by pyarrow 26.0.1 at zstd level 3, and is read once with hyparquet into plain JavaScript columns before the races start (not timed). Date columns go to lfc-pack as numbers (milliseconds), the way Parquet stores them, so every lfc-pack file here is the new table format (format 2, since lfc-pack 1.0.0). <b>File size</b>: lfc-pack's file, saved here from those columns, against the pyarrow file and the file parquet-wasm writes (zstd); the smaller Parquet file is the line. <b>Save</b>: from the same JavaScript columns to file bytes: lfc-pack packColumnsParallel against parquet-wasm (Arrow tableFromArrays, the Arrow stream, then writeParquet with zstd). <b>Read as columns</b>: file bytes to one array per column: lfc-pack unpackColumnsParallel against hyparquet parquetRead (column chunks) and parquet-wasm readParquet plus Arrow toArray. <b>Read as rows</b>: file bytes to plain row objects: lfc-pack unpackRows against hyparquet parquetReadObjects (parquet-wasm has no plain-row read, so it is not in this race). Every reader reads the file its own library makes (lfc-pack its own file, the Parquet readers the pyarrow file). Libraries take turns; each race is the median of its rounds. lfc-pack is loaded from this site; hyparquet 1.33.2, hyparquet-compressors 1.1.3, parquet-wasm 0.9.0 and apache-arrow 21.2.0 from jsDelivr. DuckDB-WASM is not in this tester. Times include each library's own helper threads where it has them (lfc-pack's save and column read use helper workers; the Parquet libraries here run on one thread).</p></details>
 <details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
 </div></main>
 <script src="../modules/lfc-pack/lfc-pack.js"></script>
@@ -115,21 +115,21 @@ async function run(rounds,label,nominal){
  report.push('size lines: bytes; time lines: median ms lfc-pack, then each Parquet library; ratio = lfc-pack over the best Parquet library (under 1.00 = lfc-pack better)');show();
  var T0=performance.now(),done=0,total=SETS.length*4;
  try{
-  var J=window.LfcPack;if(!J)throw new Error('lfc-pack did not load');await J.init();
+  var J=window.LfcPack;if(!J)throw new Error('lfc-pack did not load');await J.init();if(!J.tables)throw new Error('this page needs lfc-pack 1.0.0 or later');
   st.textContent='Loading the Parquet libraries...';await tick();try{await loadLibs();}catch(e){throw new Error('could not load the Parquet libraries from '+CDN+' ('+(e&&e.message||e)+'). Check the connection, then reload the page');}
   for(var si=0;si<SETS.length&&!stopped;si++){var S=SETS[si];
    var eta=function(){var el=(performance.now()-T0)/1000;return done<2?Math.max(0,nominal-el):el/done*(total-done);};
    if(PLAN)LfcCorePlan.lastRun.step(S.name);st.textContent='Loading '+S.name+' ('+S.rows+')';sub.textContent='About '+clock(eta())+' left';pb.style.width=(done/total*100)+'%';await tick();
    var pq=new Uint8Array(await (await fetch('lfcp-rivals/'+S.id+'.parquet')).arrayBuffer()),ab=pq.buffer;
    var C=toCols(await parquetReadObjects({file:ab,compressors}));
-   var lf=await J.packColumnsParallel(C),pwFile=writeParquet(PwTable.fromIPCStream(tableToIPC(tableFromArrays(arrowIn(C)),'stream')),pwProps());
+   var LC=arrowIn(C),lf=await J.packColumnsParallel(LC),pwFile=writeParquet(PwTable.fromIPCStream(tableToIPC(tableFromArrays(arrowIn(C)),'stream')),pwProps());
    var line=[];
    /* file size */
    var best=Math.min(pq.length,pwFile.length),r0=lf.length/best;RES.push({set:S.id,ri:0,ratio:r0});done++;draw();
-   line.push('size: lfc-pack '+lf.length+', pyarrow '+pq.length+', parquet-wasm '+pwFile.length+', ratio '+r0.toFixed(3));
+   line.push('size: lfc-pack '+(J.tables.isTableFile(lf)?'(format 2) ':'(format 1) ')+lf.length+', pyarrow '+pq.length+', parquet-wasm '+pwFile.length+', ratio '+r0.toFixed(3));
    /* save */
    st.textContent=S.name+': Save';await tick();
-   var sv=await race([function(){return J.packColumnsParallel(C);},function(){return writeParquet(PwTable.fromIPCStream(tableToIPC(tableFromArrays(arrowIn(C)),'stream')),pwProps());}],rounds,1);
+   var sv=await race([function(){return J.packColumnsParallel(LC);},function(){return writeParquet(PwTable.fromIPCStream(tableToIPC(tableFromArrays(arrowIn(C)),'stream')),pwProps());}],rounds,1);
    if(stopped)break;var r1=sv[0]/sv[1];RES.push({set:S.id,ri:1,ratio:r1});done++;draw();line.push('save: '+sv[0].toFixed(1)+', parquet-wasm '+sv[1].toFixed(1)+', ratio '+r1.toFixed(2));
    /* read as columns */
    st.textContent=S.name+': Read as columns';await tick();
