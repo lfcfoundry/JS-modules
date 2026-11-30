@@ -843,9 +843,22 @@
     var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
     return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc };
   }
+  // read arena: pieces decompress into one reused buffer (8-byte steps), so a read makes no garbage for them. Decoders
+  // copy out of pieces, so the arena is reset at the start of each read() / readAll().
+  var AR = { buf: null, at: 0, on: true };
+  function arenaStart(h) {
+    if (!AR.on || !Z.decompressInto) return;
+    if (!h.rawTotal) { var t = 0; h.cols.forEach(function (c) { (c.link ? [c.t, c.ei, c.ev] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { t += ((rf[2] || 0) + 7) & ~7; }); }); }); h.rawTotal = t; }
+    if (!AR.buf || AR.buf.byteLength < h.rawTotal) AR.buf = new ArrayBuffer(Math.ceil(h.rawTotal * 1.25 / 65536) * 65536);
+    AR.at = 0;
+  }
+  function inflate(b, raw) {
+    if (AR.buf && AR.at + raw <= AR.buf.byteLength) { var o = new Uint8Array(AR.buf, AR.at, raw); AR.at = (AR.at + raw + 7) & ~7; return Z.decompressInto(b, raw, o); }
+    return Z.decompress(b, raw);
+  }
   function load(h, e) {
     var ps = new Array(e.refs.length), i, rf;
-    for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps[i] = rf[2] ? Z.decompress(b, rf[2]) : b; }
+    for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps[i] = rf[2] ? inflate(b, rf[2]) : b; }
     return { kind: e.kind, enc: e.enc, params: e.params, ps: ps };
   }
   function decEnc(h, e, n, wantCodes) { var c = load(h, e); return c.kind === KIND_NUM ? decNum(c, n) : decText(c, n, wantCodes); }
@@ -913,10 +926,10 @@
   }
   function read(file, name, h) {
     h = h || open(file); var ci = h.byName[name]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
-    return readCol(h, ci, {});
+    arenaStart(h); return readCol(h, ci, {});
   }
   function readAll(file, h) {
-    h = h || open(file); var memo = {}, out = {}, i;
+    h = h || open(file); var memo = {}, out = {}, i; arenaStart(h);
     for (i = 0; i < h.cols.length; i++) out[h.cols[i].name] = readCol(h, i, memo);
     return out;
   }
