@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:13 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:28 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -40,29 +40,20 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
 
   A/A noise is up to 8%.
 
-## In flight (9:57 AM)
-- Read speed. Commits `4b8235c` and `f897460` moved hot read loops into small functions, with one word-fill loop per code width; a shared loop ran slower in WebKitGTK and Firefox. Fast gates against the previous build: WebKitGTK e-commerce read-all -17%; Firefox read-all -9 to -16%; Chromium -2 to -17%. No cell got slower beyond its same-build (A/A) noise, which measured up to 6.6% this morning.
-- Read every column, as a share of today's format's time (single runs, 9:57 AM):
-
-  | Browser | e-commerce | SBA | SEC num | SEC pre |
-  |---|---|---|---|---|
-  | Chromium | 0.93 | 0.86 | 0.69 | 0.72 |
-  | Firefox | 0.88 | 0.86 | 1.09 | 0.71 |
-  | WebKitGTK | 1.10 | 0.71 | 0.62 | 0.62 |
-
-  Earlier WebKitGTK e-commerce runs gave 1.04. Both open gaps are within about 10%.
-- Next on the Firefox SEC num gap: `segments` (19,732 words, 85k nulls in 200k rows) is 7.6 ms. Its word list takes 3.2 ms (`unFront`, then wasm, then `strsFrom`) and filling the rows 3.8 ms.
+## In flight (10:27 AM)
+- Read speed: commits `4b8235c` and `f897460` put the hot read loops in small functions, with one word-fill loop per code width.
+- Save speed: commit `b9de1a3`. For text columns with repeats (40% or fewer distinct in the first 4,096 rows), the main thread finds the words (`analyzeMap` on the original strings) and sends the helper threads typed arrays plus the sorted order (`preText`). Helpers used to hash every string again (`encTextFlat`), about 2x slower. Gate pre3 against the previous build: Save 2 to 33% faster in all 3 browsers.
+- Against today's format (gates ab13 and ab14 at 4x):
+  - Faster or even on everything except one measure: Open 96 to 100% faster; Save 5 to 48% faster (e-commerce Save now 19 to 20% faster in Chromium and WebKitGTK); Read one column up to 81% faster; Read all 15 to 43% faster.
+  - Firefox SEC num read-all is now even (+0.6%).
+- **Last gap: e-commerce Read all in WebKitGTK, +10.8%** (about 1 ms of 10 ms).
+  - Per column in WebKitGTK (ms): Description 1.9, StockCode 2.0, InvoiceNo 1.6, Quantity 1.5, UnitPrice 1.4, InvoiceDate 1.4, CustomerID 1.0, Country 0.7.
 - Tried and dropped:
-  - `denseArray` as plain `new Array(n)`: no gain in the gate, although a microbench showed one.
-  - Skipping null writes (since the output array starts all null): gate nul1 came out worse, +10 to 15% on some read-all cells in Chromium and WebKitGTK.
-  - Making the output array after the words: no change.
-  - Main thread packing the smallest columns during a helper-thread Save: +7 to 29% slower Save (gate mt1). The helpers wait for new jobs while the main thread is busy.
-- Full gate ab13 (10:04 AM), new vs today's format, plus a 4x recheck (ab13r):
-  - Open: 96 to 100% faster.
-  - Save: 11 to 48% faster, except e-commerce in Chromium (+13.6%, about 10 ms of 70 ms).
-  - Read one column: up to 81% faster.
-  - Read all: 15 to 43% faster, except e-commerce in WebKitGTK (+9.3%). Firefox SEC num is now even (+0.6%).
-- e-commerce Save in Chromium: about 10 ms goes to encoding Description in full (9.6 ms), which is then replaced by its link to StockCode. The link trials themselves cost 8 to 10 ms. Idea: find links on the sample before the full encode, and skip the full dictionary for columns that will be linked.
+  - `denseArray` as plain `new Array(n)`;
+  - skipping null writes (gate nul1: worse);
+  - making the output array after the words;
+  - the main thread packing columns during a helper-thread Save (+7 to 29%);
+  - rebuilding strings on the helper (`unflatText` + `analyzeMap`: slower).
 
 ## What Codex could pick up next (in order)
 1. Whatever the dense-array gate leaves: cut WebKitGTK time in the link fast path (`readCol`, `c.link === 1` branch) and `decText` (dict branch).
