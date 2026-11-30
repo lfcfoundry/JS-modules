@@ -1,0 +1,115 @@
+// Copyright (c) 2026 LFC Foundry. MIT License.
+// Format 2 test files for the Python and Go readers: writes <dir>/<name>.lfc and <name>.want.json (what every reader
+// must give back), and checks this copy of lfc-pack reads them back the same. A wanted column is
+// { kind: 'num' | 'text', v: [...] } with numbers as the 16 hex digits of their float64 bits (null = empty, which is NaN
+// in a number column) and text as strings (null = empty). mj-*.bin are memory-compression containers of one Float64Array
+// (the number pages of format 2), with mj-*.want.json { v: [...] } in the same number form.
+// The files are made fresh on each run (about 30 MB with the wanted values), so nothing large sits in the repository.
+// node modules/lfc-pack/test/v2/vectors.cjs <dir>          write the files, then check this copy reads them back
+// node modules/lfc-pack/test/v2/vectors.cjs <dir> check    only check the files already in <dir>
+'use strict';
+const fs = require('fs'), path = require('path');
+const LP = require('../../lfc-pack.js'), T = LP.tables;
+const DIR = process.argv[2], CHECK = process.argv[3] === 'check';
+const hex = (x) => { const b = Buffer.alloc(8); b.writeDoubleLE(x); return Buffer.from(b).reverse().toString('hex'); };
+function wantOf(cols) {
+  const o = {};
+  for (const k in cols) {
+    const c = cols[k], num = ArrayBuffer.isView(c);
+    o[k] = { kind: num ? 'num' : 'text', v: Array.from(c, (x) => num ? (x !== x ? null : hex(x)) : (x === undefined ? null : x)) };
+  }
+  return o;
+}
+let s = 3; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+function table(n, opts) {
+  opts = opts || {};
+  const CITY = ['Detroit', 'Lansing', 'Flint', 'Grand Rapids', 'Ann Arbor', 'Traverse City', 'Kalamazoo', 'Marquette', 'Saginaw', 'Muskegon'];
+  const c = { raw: new Float64Array(n), pa: [], pb: [], pc: [], pd: new Float64Array(n), grp: new Float64Array(n), gname: [], id: new Float64Array(n), price: new Float64Array(n), temp: new Float64Array(n), odd: new Float64Array(n), zip: [], city: [], state: [], region: [], note: [], tag: [], sorted: [] };
+  for (let i = 0; i < n; i++) {
+    c.raw[i] = i % 23 === 0 ? NaN : r() * r() * 1e300 * (r() < 0.5 ? -1 : 1);
+    const pa = (r() * 12) | 0, pb = (r() * 9) | 0; c.pa.push('color-' + pa); c.pb.push('size-' + pb); c.pc.push(i % 211 === 7 ? 'odd one' : 'Product line ' + ((pa * 3 + pb * 5) % 11) + ' ' + 'xyzw'.repeat(1 + (pa + pb) % 5)); const g = (r() * 500) | 0; c.grp[i] = i % 307 === 4 ? NaN : g; c.gname.push(i % 307 === 4 ? null : 'Group ' + g + ' of the made-up catalog, shelf ' + (g * 31 % 97)); c.pd[i] = i % 211 === 9 ? 0.5 : Math.round(Math.sin(((pa * 3 + pb * 5) % 11) * 13.37 + 0.1) * 123456789) / 1000;
+    c.id[i] = 5000000000 + i * 7 - (i % 3);
+    c.price[i] = i % 53 === 0 ? NaN : Math.round(r() * 1e7) / 100;
+    c.temp[i] = Math.round((20 + 10 * Math.sin(i / 300) + r()) * 10) / 10;
+    c.odd[i] = i === 1 ? -0 : i === 2 ? Infinity : i === 3 ? -Infinity : i === 4 ? 2 ** 60 + 2048 : i % 41 === 0 ? NaN : Math.round((r() - 0.5) * 1e12) / 100;
+    const z = (r() * 700) | 0; c.zip.push(String(48100 + z)); c.city.push(CITY[z % 10]);
+    const st = ['MI', 'OH', 'IN', 'WI'][(z >> 2) % 4]; c.state.push(i % 997 === 5 ? 'ON' : st);
+    c.region.push(st + '-' + CITY[z % 10].slice(0, 3));
+    c.note.push(i % 11 === 0 ? null : i % 17 === 0 ? '' : 'Note ' + i + (i % 5 === 0 ? ' caf\u00e9 \u4e2d\u6587 \ud83d\ude00 \u00ff' : ' ref ' + ((r() * 1e9) | 0)));
+    c.tag.push(i % 19 === 0 ? null : 'tag-' + ((r() * (opts.manyWords || 300)) | 0));
+    c.sorted.push('k' + String((i * 2654435761 >>> 0) % 5000).padStart(5, '0'));
+  }
+  return c;
+}
+function mjVectors() {
+  const M = T._core._i.M(), out = {};
+  const smooth = Float64Array.from({ length: 1000 }, (_, i) => i * 1.25 + (i % 7));
+  const dec = Float64Array.from({ length: 70000 }, (_, i) => i % 97 === 0 ? NaN : Math.round(Math.sin(i / 50) * 100000) / 100);
+  const tiny = Float64Array.from([1.5, NaN, -0, 3]);
+  const rnd = Float64Array.from({ length: 3000 }, () => r() * 1e9);
+  out['mj-smooth'] = [M.pack(smooth, { mode: 'balanced' }), smooth];
+  out['mj-decimals'] = [M.pack(dec, { mode: 'balanced' }), dec];
+  out['mj-tiny'] = [M.pack(tiny, { mode: 'balanced' }), tiny];
+  out['mj-random'] = [M.pack(rnd, { mode: 'balanced' }), rnd];
+  out['mj-small-mode'] = [M.pack(smooth, { mode: 'small' }), smooth];
+  out['mj-ints'] = [M.pack(Float64Array.from({ length: 5000 }, (_, i) => (i * 37) % 1000), { mode: 'balanced' }), null];
+  out['mj-ints'][1] = Float64Array.from({ length: 5000 }, (_, i) => (i * 37) % 1000);
+  return out;
+}
+function streamFile(cols, spec) {
+  const w = T.writer(spec), parts = [], n = cols[spec.columns[0].name].length;
+  for (let o = 0; o < n; o += 25000) { const ch = {}; for (const c of spec.columns) ch[c.name] = ArrayBuffer.isView(cols[c.name]) ? cols[c.name].subarray(o, Math.min(n, o + 25000)) : cols[c.name].slice(o, Math.min(n, o + 25000)); parts.push(...w.push(ch)); }
+  parts.push(...w.finish());
+  return Buffer.concat(parts.map((x) => Buffer.from(x.buffer, x.byteOffset, x.length)));
+}
+(async () => {
+  await LP.init();
+  const files = {};
+  if (!CHECK) {
+    // 1) one page, every encoding: numbers (plain, whole-number differences, memory-compression), word lists (sorted and
+    //    first-seen), plain text, single and pair links with rule-breaking rows, -0, Infinity, NaN, non-ASCII text
+    const a = table(3000); files.basic = [T.pack(a, { pairs: true, app: { title: 'basic', n: 1 } }), a];
+    // 2) more than one 65,536-row page in every column
+    const b = table(70000, { manyWords: 2000 }); files.pages = [T.pack(b, { pairs: true }), b];
+    // 2b) pair links and chains, asked for through a remembered plan: pd and pc from (pa, pb), region from zip, city
+    //     from region (a linked source), state from (region, pa)
+    const pp = table(70000), pn = Object.keys(pp), ix = (k) => pn.indexOf(k);
+    const plan = { names: pn.join('\u0000'), links: [[ix('pd'), ix('pa'), ix('pb')], [ix('pc'), ix('pd')], [ix('gname'), ix('grp')], [ix('region'), ix('zip')], [ix('city'), ix('region')], [ix('state'), ix('region'), ix('pa')]] };
+    files.pairs = [T.pack(pp, { plan }), pp];
+    // 3) edits saved in the packed state (patched rows, a source column changed)
+    const c = table(5000), f0 = T.pack(c), ed = T.edit(f0), cw = {}; for (const k in c) cw[k] = ArrayBuffer.isView(c[k]) ? Float64Array.from(c[k]) : c[k].slice();
+    ed.set('zip', 7, '99999'); cw.zip[7] = '99999'; ed.set('price', 0, 123.5); cw.price[0] = 123.5; ed.set('note', 1, null); cw.note[1] = null; ed.set('city', 9, 'Brand New Town'); cw.city[9] = 'Brand New Town'; ed.set('odd', 4999, -7); cw.odd[4999] = -7;
+    let f1 = ed.save(); ed.set('tag', 20, 'tag-new'); cw.tag[20] = 'tag-new'; f1 = ed.save(); files.edited = [f1, cw];
+    // 4) a stream file (pages written as they fill)
+    const d = table(70000), spec = { columns: [{ name: 'id', type: 'whole', bits: 53 }, { name: 'price', type: 'decimal', scale: 2 }, { name: 'city', type: 'label' }, { name: 'note', kind: 'text' }, { name: 'temp', kind: 'num' }], app: { stream: true } };
+    const dc = { id: d.id, price: d.price, city: d.city, note: d.note, temp: d.temp }; files.stream = [streamFile(dc, spec), dc];
+    // 5) one file, several parts
+    const e = { a: Float64Array.from([1, 2, 3]), t: ['x', null, '\u00e9'] }, e2 = { b: ['p', 'q', 'p'], n: Float64Array.from([NaN, -0, 5]) };
+    files.parts = [T.packFile({ tables: { main: e, extra: e2 }, docs: { cfg: { zoom: 2, names: ['a', '\u00e9'], nested: { ok: true, n: null } } }, blobs: { raw: new Uint8Array([9, 8, 7, 0, 255]) } }), e];
+    fs.mkdirSync(DIR, { recursive: true });
+    for (const k in files) {
+      fs.writeFileSync(path.join(DIR, k + '.lfc'), files[k][0]);
+      const w = { columns: wantOf(files[k][1]) };
+      if (k === 'parts') w.parts = { tables: { extra: wantOf(e2) }, docs: { cfg: { zoom: 2, names: ['a', '\u00e9'], nested: { ok: true, n: null } } }, blobs: { raw: '09080700ff' } };
+      fs.writeFileSync(path.join(DIR, k + '.want.json'), JSON.stringify(w));
+      console.log(k, files[k][0].length + ' bytes', T.isStream(files[k][0]) ? 'stream' : T.describe(files[k][0]).map((x) => x.name + ':' + x.enc).join(' '), T.isStream(files[k][0]) ? '' : 'sorted word lists: ' + T.open(files[k][0]).cols.filter((x) => !x.link && x.e.enc === 8).map((x) => x.name + '=' + x.e.params[3]).join(' '));
+    }
+    const mj = mjVectors();
+    for (const k in mj) { fs.writeFileSync(path.join(DIR, k + '.bin'), mj[k][0]); fs.writeFileSync(path.join(DIR, k + '.want.json'), JSON.stringify({ v: Array.from(mj[k][1], (x) => x !== x ? null : hex(x)) })); console.log(k, mj[k][0].length + ' bytes', String.fromCharCode(mj[k][0][0], mj[k][0][1]), 'tag', mj[k][0][6] === 14 || mj[k][0][6] === 20 ? mj[k][0][6] : '?'); }
+  }
+  // check: this copy reads every file back as wanted
+  let bad = 0, n = 0;
+  for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.lfc')).sort()) {
+    const b = new Uint8Array(fs.readFileSync(path.join(DIR, f))), want = JSON.parse(fs.readFileSync(path.join(DIR, f.replace(/\.lfc$/, '.want.json')), 'utf8'));
+    const got = wantOf(T.isStream(b) ? T.readStream(b) : T.readAll(b)); n++;
+    if (JSON.stringify(got) !== JSON.stringify(want.columns)) { bad++; console.log('DIFF', f); }
+    if (want.parts) { const of = T.openFile(b); if (JSON.stringify(wantOf(T.readAll(of.table('extra')))) !== JSON.stringify(want.parts.tables.extra) || JSON.stringify(of.doc('cfg')) !== JSON.stringify(want.parts.docs.cfg) || Buffer.from(of.blob('raw')).toString('hex') !== want.parts.blobs.raw) { bad++; console.log('DIFF parts', f); } }
+  }
+  const M = T._core._i.M();
+  for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.bin')).sort()) {
+    const got = Array.from(M.unpack(new Uint8Array(fs.readFileSync(path.join(DIR, f)))), (x) => x !== x ? null : hex(x)); n++;
+    if (JSON.stringify(got) !== JSON.stringify(JSON.parse(fs.readFileSync(path.join(DIR, f.replace(/\.bin$/, '.want.json')), 'utf8')).v)) { bad++; console.log('DIFF', f); }
+  }
+  console.log('format 2 vectors: checked ' + n + ' files, bad ' + bad);
+  process.exit(bad ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

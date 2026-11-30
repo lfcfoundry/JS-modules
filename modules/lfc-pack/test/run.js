@@ -108,6 +108,9 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('python reader', 'python3', ['-I', 'pycases.py', dir]);
   step('python writer', 'python3', ['-I', 'pywriter.py', dir]);
   step('python writer files in JS', 'node', ['pywriter.cjs', dir]);
+  const v2dir = path.join(dir, 'v2'); fs.mkdirSync(v2dir);
+  step('format 2 test files (made fresh, read back here)', 'node', ['v2/vectors.cjs', v2dir]);
+  step('python reader, format 2 tables', 'python3', ['-I', 'pyv2.py', v2dir]);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(fail ? fail + ' step(s) failed' : 'all lfc-pack checks passed'); process.exit(fail ? 1 : 0);
 })();
