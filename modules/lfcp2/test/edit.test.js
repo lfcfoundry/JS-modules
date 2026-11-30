@@ -26,11 +26,11 @@ function check(file, want, label) {
   const f1 = ed.save();
   check(f1, want, 'append save 1');
   assert.ok(ed.kept() > 16 && ed.dead() === 0 && f1.length < f0.length * 1.05, 'a few edits are saved as patches: old pieces kept, no dead bytes, small growth');
-  for (let i = 8; i < ed.kept(); i++) if (f1[i] !== f0[i]) throw new Error('kept bytes changed at ' + i);
-  // newest facts come from the end; the start head says so
-  const hd = C.head(f1); assert.strictEqual(hd.rows, n); assert.deepStrictEqual(hd.app, { view: 'grid' });
+  for (let i = ed.head(); i < ed.kept(); i++) if (f1[i] !== f0[i]) throw new Error('kept bytes changed at ' + i);
+  // the newest facts are at the start, rewritten in place: the first head() bytes are enough
+  assert.strictEqual(ed.head(), C.head(f0).headBytes, 'head rewritten in its own room');
+  const hd = C.head(f1.subarray(0, ed.head())); assert.strictEqual(hd.rows, n); assert.deepStrictEqual(hd.app, { view: 'grid' });
   assert.ok(hd.cols.find(c => c.name === 'amt').max >= 123.5, 'head max updated');
-  assert.throws(() => C.head(f1.subarray(0, 64)), /edited/);
   // a second round of edits on the saved file
   ed.set('city', 100, null); want.city[100] = null;
   ed.set('amt', 39999, -1); want.amt[39999] = -1;
@@ -42,8 +42,13 @@ function check(file, want, label) {
   const f3 = ed.save(); check(f3, want, 'append save 3');
   assert.ok(ed.dead() > 0, 'past 5% of rows the column is re-packed and its old pieces count as dead');
   assert.strictEqual(ed.needsRepack(), ed.dead() > f3.length * 0.2);
-  const f4 = ed.save({ compact: true }); check(f4, want, 'compact');
+  // a head that outgrows its room: the file is rewritten with more room, every piece moved, nothing re-packed
+  const big = { view: 'grid', notes: 'x'.repeat(5000) }, before = ed.head();
+  const f3b = ed.save({ app: big }); check(f3b, want, 'grown head'); assert.ok(ed.head() > before && ed.kept() === 0, 'head room grew');
+  assert.deepStrictEqual(C.head(f3b.subarray(0, C.head(f3b).headBytes)).app, big);
+  ed.set('amt', 2, 7); want.amt[2] = 7; const f3c = ed.save(); check(f3c, want, 'after grown head');
+  const f4 = ed.save({ compact: true, app: { view: 'grid' } }); check(f4, want, 'compact');
   assert.strictEqual(ed.dead(), 0); assert.ok(f4.length < f3.length);
   assert.deepStrictEqual(C.head(f4).app, { view: 'grid' });
-  console.log('edit: all checks passed (sizes ' + [f0, f1, f2, f3, f4].map(x => x.length).join(', ') + ')'); process.exit(0);
+  console.log('edit: all checks passed (sizes ' + [f0, f1, f2, f3, f3b, f3c, f4].map(x => x.length).join(', ') + ')'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1,11 +1,12 @@
 /*!
  * lfcp2-edit.js: edit an LFCP format 2 file while it stays packed, and save only what changed.
  * Edits wait in a change list per column; reads merge them on the fly. save() keeps every unchanged piece byte for
- * byte, appends the re-packed columns, a new index and a new head, and counts the bytes left dead. Once dead bytes
+ * byte, rewrites the head in place at the start of the file (in the room the writer left after it), appends patches,
+ * re-packed columns and a new index, and counts the bytes left dead. Once dead bytes
  * pass 20% of the file, needsRepack() says so, and save({ compact: true }) repacks the whole file at full size.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.1.0
+ * Version 0.2.0
  */
 (function (root, factory) {
   var core = root.Lfcp2Core || (typeof require === 'function' ? require('./lfcp2-core.js') : null);
@@ -76,8 +77,7 @@
     }
     function names() { return h.cols.map(function (c) { return c.name; }); }
     function headBody() {
-      if (h.headBody) return h.headBody;
-      var dv = new DataView(f.buffer, f.byteOffset, f.byteLength); return f.subarray(16, 16 + dv.getUint32(8, true));
+      var dv = new DataView(f.buffer, f.byteOffset, f.byteLength); return f.subarray(I.HEAD_FIXED, I.HEAD_FIXED + dv.getUint32(8, true));
     }
     function appState() { return I.readHeadBody2(headBody()).app; }
     function needsRepack() { return h.dead > f.length * LIMIT; }
@@ -110,10 +110,31 @@
         var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev] : [c2.e]).concat(c2.np ? [c2.pp, c2.pv] : []).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
       }
       for (i = 0; i < nc; i++) if (patch[i] && h.cols[i].np) [h.cols[i].pp, h.cols[i].pv].forEach(function (x) { x.refs.forEach(function (rf) { dead += rf[1]; }); });
-      // kept bytes: the start head and every piece, up to the old index (the old index and tail are replaced)
-      var kept = h.indexStart, parts = [f.subarray(0, kept)], off = kept, ix = new I.Buf(4096);
+      // newest head: unchanged columns' entries copied, patched and re-packed columns' entries written fresh
+      var ob = headBody(), oh = I.readHeadBody2(ob), cb = new I.Buf(ob.length + 256);
+      for (i = 0; i < nc; i++) {
+        if (patch[i]) { headEntry(cb, oh.cols[i], h.cols[i].kind === KIND_NUM, patch[i], base(i), n); continue; }
+        if (!redo[i]) { var sp = oh.cols[i].span; cb.bytes(ob.subarray(sp[0], sp[1])); continue; }
+        var one = I.writeHead([h.cols[i].name], [enc[i]], [null], n, 0, null), rd = new I.Rd(one); rd.vu(); rd.vu(); rd.vu(); rd.vu();
+        cb.bytes(one.subarray(rd.p, one.length - 1));
+      }
+      var app = opts.app !== undefined ? opts.app : oh.app, ab = app ? I.te.encode(JSON.stringify(app)) : new Uint8Array(0); cb.vu(ab.length); cb.bytes(ab);
+      var colsApp = cb.out();
+      function headWith(shift) {
+        var hb = new I.Buf(colsApp.length + 64); hb.vu(2); hb.vu(n); hb.vu(nc);
+        I.writeParts(hb, h.parts.map(function (pt) { return { name: pt.name, kind: pt.kind, off: pt.off + shift, len: pt.len, raw: pt.raw }; }));
+        hb.bytes(colsApp); return hb.out();
+      }
+      // the head is rewritten at the start, in place. If it outgrew its room, the file is rewritten with a bigger room
+      // (every piece moves by the same amount; nothing is re-packed).
+      var area = h.headArea, shift = 0, hbody = headWith(0);
+      if (I.HEAD_FIXED + hbody.length > area) {
+        var na = (hbody.length + 32 + I.headRoom(hbody.length) + 7) & ~7; shift = I.HEAD_FIXED + na - area; area = I.HEAD_FIXED + na; hbody = headWith(shift);
+      }
+      // kept bytes: every piece, from the end of the head area up to the old index (the old index and tail are replaced)
+      var kept = h.indexStart, parts = [I.startHead(hbody, area - I.HEAD_FIXED, 0), f.subarray(h.headArea, kept)], off = kept + shift, ix = new I.Buf(4096);
       function put(p) { var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; } parts.push(p.b); var o = off; off += p.b.length; return o; }
-      function oldEnc(e) { ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0]); ix.vu(rf[1]); ix.vu(rf[2]); }); }
+      function oldEnc(e) { ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0] + shift); ix.vu(rf[1]); ix.vu(rf[2]); }); }
       function newEnc(e) { ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.ps.length); e.ps.forEach(function (p) { var o = put(p); ix.vu(o); ix.vu(p.b.length); ix.vu(p.raw); }); }
       ix.vu(n); ix.vu(nc);
       for (i = 0; i < nc; i++) {
@@ -131,20 +152,8 @@
         } else if (c3.np) { ix.vu(c3.np); oldEnc(c3.pp); oldEnc(c3.pv); }
         else ix.vu(0);
       }
-      // newest head: unchanged columns' entries copied, re-packed columns' entries written fresh
-      var ob = headBody(), oh = I.readHeadBody2(ob), hb = new I.Buf(ob.length + 256);
-      hb.vu(1); hb.vu(n); hb.vu(nc);
-      for (i = 0; i < nc; i++) {
-        if (patch[i]) { headEntry(hb, oh.cols[i], h.cols[i].kind === KIND_NUM, patch[i], base(i), n); continue; }
-        if (!redo[i]) { var sp = oh.cols[i].span; hb.bytes(ob.subarray(sp[0], sp[1])); continue; }
-        var one = I.writeHead([h.cols[i].name], [enc[i]], [null], n, 0, null), rd = new I.Rd(one); rd.vu(); rd.vu(); rd.vu();
-        hb.bytes(one.subarray(rd.p, one.length - 1));
-      }
-      var app = opts.app !== undefined ? opts.app : oh.app, ab = app ? I.te.encode(JSON.stringify(app)) : new Uint8Array(0); hb.vu(ab.length); hb.bytes(ab);
-      var hbody = hb.out(); ix.vu(dead); ix.vu(hbody.length); ix.bytes(hbody);
-      tailFlags = 2 | 4;
-      // other tables, documents and files stay where they are
-      if (h.parts.length) { tailFlags |= 8; ix.vu(h.parts.length); h.parts.forEach(function (pt) { var pn = I.te.encode(pt.name); ix.vu(pn.length); ix.bytes(pn); ix.vu(pt.kind); ix.vu(pt.off); ix.vu(pt.len); ix.vu(pt.raw); }); }
+      ix.vu(dead);
+      tailFlags = 2 | 4;   // other tables, documents and files stay where they are; their directory is in the start head
       var Z = I.Z(), raw = ix.out(), zi = Z.compress(raw, 3), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
       var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; }
       parts.push(ib); off += ib.length;
@@ -153,16 +162,15 @@
       dv.setUint16(16, MAJOR, true); dv.setUint16(18, 0, true); dv.setUint32(20, MAGIC, true);
       parts.push(tail); off += 24;
       var file = new Uint8Array(off), p = 0; for (i = 0; i < parts.length; i++) { file.set(parts[i], p); p += parts[i].length; }
-      // the start head stays for first-bytes readers, marked "newer head at the end" (flags bit 1)
-      var sdv = new DataView(file.buffer); sdv.setUint16(6, sdv.getUint16(6, true) | 2, true);
       rebase(file);
-      save.kept = kept;   // bytes 8 to kept are unchanged from the previous file: storage can write only the rest
+      // storage can write only what changed: bytes 0 to head() and kept() to the end. With a shift, the whole file changed.
+      save.head = shift ? file.length : area; save.kept = shift ? 0 : kept;
       return file;
     }
     return {
       names: names, rows: function () { return h.rows; }, get: get, set: set, column: column,
       changes: function () { return nChanges; }, dead: function () { return h.dead; }, needsRepack: needsRepack,
-      save: save, kept: function () { return save.kept || 0; }, bytes: function () { return f; }
+      save: save, kept: function () { return save.kept || 0; }, head: function () { return save.head || 0; }, bytes: function () { return f; }
     };
   }
   return { version: '0.1.0', edit: edit };

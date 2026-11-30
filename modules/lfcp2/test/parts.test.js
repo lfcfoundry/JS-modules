@@ -8,6 +8,8 @@ const assert = require('assert'), C = require('../lfcp2-core.js'), E = require('
   const story = { title: 'T', passages: [{ id: 1, text: 'Hello é' }] }, font = new Uint8Array([0, 1, 0, 0, 9, 8, 7]);
   const f = C.packFile({ tables: { nodes, links: g }, docs: { story }, blobs: { 'font.ttf': font } }, { app: { v: 1 } });
   const o = C.openFile(f);
+  // the parts directory is in the start head: the first bytes list every table, document and file with where it is
+  { const hd = C.head(f); const first = C.head(f.subarray(0, hd.headBytes)); assert.deepStrictEqual(first.parts.map(p => p.name), ["links", "story", "font.ttf"]); const p0 = first.parts[0]; assert.deepStrictEqual(Array.from(C.read(f.subarray(p0.off, p0.off + p0.len), "from")), [0, 0, 1, 2]); }
   assert.deepStrictEqual(Array.from(C.read(f, 'label')), ['a', 'b', null, 'd']);   // the first table is the main table
   assert.deepStrictEqual(o.tables(), ['links']); assert.deepStrictEqual(o.docs(), ['story']); assert.deepStrictEqual(o.blobs(), ['font.ttf']);
   const lk = o.table('links'); assert.deepStrictEqual(Array.from(C.read(lk, 'to')), [1, 2, 2, 3]); assert.strictEqual(C.head(lk).rows, 4);

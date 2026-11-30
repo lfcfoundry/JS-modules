@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><script src="lfcp2.js"></script><script src="lfcp2-edit.js"></script><script src="lfcp2-stream.js"></script><script>
+// Pass/fail: metadata at the start (held-out slices). Edit saves rewrite the start head in place; streams carry page facts and a final head.
+(async()=>{const C=Lfcp2Core,S=Lfcp2Stream;await C.init();const res={ok:true,notes:[]};const same=(a,b)=>a===b||((a==null||a!==a)&&(b==null||b!==b));
+ const fail=m=>{res.ok=false;res.notes.push(m);};
+ try{for(const nm of ['ecom','sba','sec_pre']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+  for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+  const names=Object.keys(cols),n=cols[names[0]].length;const f=C.pack(cols,{app:{v:1}});const hb=C.head(f).headBytes;
+  const ed=Lfcp2Edit.edit(f);let seed=7;const rnd=m=>{seed=(Math.imul(seed,1103515245)+12345)>>>0;return seed%m;};const want={};
+  for(let e=0;e<20;e++){const k=names[rnd(names.length)],r=rnd(n),num=cols[k] instanceof Float64Array,v=num?rnd(1000)+0.5:'edited '+e;ed.set(k,r,v);(want[k]=want[k]||new Map()).set(r,v);}
+  const f1=ed.save();if(ed.head()!==hb)fail(nm+': head not rewritten in place');const first=C.head(f1.subarray(0,ed.head()));if(first.rows!==n||first.app.v!==1)fail(nm+': first-bytes head');
+  for(const k in want){const c=first.cols.find(c=>c.name===k);if(cols[k] instanceof Float64Array){let mx=-Infinity;want[k].forEach(v=>{if(v>mx)mx=v;});if(!(c.max>=mx))fail(nm+': max not updated '+k);}}
+  const back=C.readAll(f1);for(const k of names){const a=cols[k],b=back[k],m=want[k];for(let i=0;i<n;i++){const x=m&&m.has(i)?m.get(i):a[i];if(!same(x,b[i])){fail(nm+': value '+k+'['+i+']');break;}}}
+  // stream the same table in 3 pushes; final head fits the start
+  const spec={columns:names.map(k=>({name:k,kind:cols[k] instanceof Float64Array?'num':'text'}))},w=S.writer(spec),ch=[];const step=Math.ceil(n/3);
+  for(let s=0;s<n;s+=step){const part={};for(const k of names)part[k]=cols[k].slice(s,s+step);ch.push(...w.push(part));}ch.push(...w.finish());
+  const fs=new Uint8Array(ch.reduce((x,c)=>x+c.length,0));let o=0;for(const c of ch){fs.set(c,o);o+=c.length;}const fh=w.finalHead();fs.set(fh,0);
+  const hs=C.head(fs.subarray(0,fh.length));if(!hs.final||hs.rows!==n)fail(nm+': stream final head');
+  const bs=S.readAll(fs);for(const k of names){const a=cols[k],b=bs[k];for(let i=0;i<n;i++)if(!same(a[i],b[i])){fail(nm+': stream value '+k+'['+i+']');break;}}
+  res.notes.push(nm+' ok: head '+hb+' bytes of '+f.length+'; stream head '+fh.length);}
+ }catch(e){fail(String(e&&e.stack||e));}window.__res=res;})();
+</script>

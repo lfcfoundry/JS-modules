@@ -4,6 +4,9 @@
  * memory-compression 3.x pages, whole-number differences or plain doubles; text as a shared word list plus small
  * codes, or plain lengths plus bytes. A column that is decided by another column ("link") stores only a lookup
  * table from the source column's groups plus the rows that break the rule (at most 1%).
+ * Layout: every file starts with its metadata. The start head (24 bytes, then the head body and empty room) holds the
+ * exact type and facts of every column, the app state and the directory of extra parts; edit saves rewrite it in
+ * place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
  * Needs ZstdKit (zstd-kit.js) and MemoryCompression (memory-compression.js) loaded first.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
@@ -20,6 +23,9 @@
   }
   var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
   var KIND_NUM = 0, KIND_TEXT = 1;
+  // sorted word lists restart their shared-start chain every FRONT_BLOCK words, so a reader can rebuild only the words
+  // it needs (first screens, readRows) without rebuilding the whole list
+  var FRONT_BLOCK = 1024;
   var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3;
   // encoding ids (design draft 1 registry)
   var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12;
@@ -253,7 +259,7 @@
   }
   function frontWords(A, ord, cnt) {
     var k = cnt || A.k, pre = new Float64Array(k), sl = new Float64Array(k), tot = 0, i, j, po = 0, pl = 0, all = A.all;
-    for (i = 0; i < k; i++) { var o = A.wOff[ord[i]], l = A.wLen[ord[i]], m = Math.min(pl, l); j = 0; while (j < m && all[po + j] === all[o + j]) j++; pre[i] = j; sl[i] = l - j; tot += l - j; po = o; pl = l; }
+    for (i = 0; i < k; i++) { var o = A.wOff[ord[i]], l = A.wLen[ord[i]], m = i & (FRONT_BLOCK - 1) ? Math.min(pl, l) : 0; j = 0; while (j < m && all[po + j] === all[o + j]) j++; pre[i] = j; sl[i] = l - j; tot += l - j; po = o; pl = l; }
     var sb = new Uint8Array(tot), p = 0; for (i = 0; i < k; i++) { var o2 = A.wOff[ord[i]] + pre[i]; sb.set(all.subarray(o2, o2 + sl[i]), p); p += sl[i]; }
     return [zpiece(varints(pre, k)), zpiece(varints(sl, k)), zpiece(sb)];
   }
@@ -526,9 +532,26 @@
   }
   function f64bytes(x) { var b = new Uint8Array(8); new DataView(b.buffer).setFloat64(0, x, true); return b; }
   // start head: what a reader needs before the first page (types, facts, encodings, links), plain binary
-  function writeHead(names, enc, link, n, fileBudget, appState) {
+  // start head: "LFCP", u16 major, u16 flags (1 stream, 4 stream facts final), u32 body length, u32 body check,
+  // u32 area (body plus empty room, 8-aligned), u32 0; then the body and the room. Data starts at 24 + area, so an edit
+  // save rewrites the head in place at the start of the file (the room absorbs growth).
+  var HEAD_FIXED = 24;
+  function headRoom(len) { return Math.max(256, Math.ceil(len / 16)); }
+  function startHead(body, area, flags) {
+    var o = new Uint8Array(HEAD_FIXED + area), dv = new DataView(o.buffer);
+    dv.setUint32(0, HEAD_MAGIC, true); dv.setUint16(4, MAJOR, true); dv.setUint16(6, flags, true); dv.setUint32(8, body.length, true);
+    dv.setUint32(12, Z.crc32(body) >>> 0, true); dv.setUint32(16, area, true); o.set(body, HEAD_FIXED); return o;
+  }
+  // the parts directory (other tables, documents, files): name, kind, offset, length, unpacked length
+  function writeParts(h, list) {
+    h.vu(list.length);
+    for (var i = 0; i < list.length; i++) { var pn = te.encode(list[i].name); h.vu(pn.length); h.bytes(pn); h.vu(list[i].kind); h.vu(list[i].off); h.vu(list[i].len); h.vu(list[i].raw); }
+  }
+  function readParts(r) { var np = r.vu(), out = []; for (var i = 0; i < np; i++) out.push({ name: r.str(), kind: r.vu(), off: r.vu(), len: r.vu(), raw: r.vu() }); return out; }
+  function writeHead(names, enc, link, n, fileBudget, appState, partsDir) {
     var h = new Buf(1024), i, j;
-    h.vu(1); h.vu(n); h.vu(names.length);   // head version 1, rows, columns
+    h.vu(2); h.vu(n); h.vu(names.length);   // head version 2, rows, columns, then the parts directory
+    writeParts(h, partsDir || []);
     for (i = 0; i < names.length; i++) {
       var m = enc[i].meta || {}, nb = te.encode(names[i]), L = link[i];
       h.vu(nb.length); h.bytes(nb);
@@ -550,7 +573,7 @@
     return h.out();
   }
   function readHeadBody(b) {
-    var r = new Rd(b), v = r.vu(), rows = r.vu(), nc = r.vu(), cols = [], i, j;
+    var r = new Rd(b), v = r.vu(), rows = r.vu(), nc = r.vu(), cols = [], i, j, parts = v >= 2 ? readParts(r) : [];
     for (i = 0; i < nc; i++) {
       var at = r.p, c = { name: r.str(), type: r.vu(), param: r.vu() }, fl = r.vu();
       c.nullable = !!(fl & 1); c.ascii = !!(fl & 2); c.unique = !!(fl & 4); c.wordsSorted = !!(fl & 8); c.unsigned = !!(fl & 16);
@@ -565,25 +588,21 @@
       cols.push(c);
     }
     var al = r.vu(), app = al ? JSON.parse(td.decode(r.b.subarray(r.p, r.p + al))) : null;
-    return { version: v, rows: rows, cols: cols, app: app };
+    return { version: v, rows: rows, cols: cols, app: app, parts: parts };
   }
   // reads only the start of a file (works on the first bytes of a stream): { mode, rows, cols: [...], app }
   function head(bytes) {
     var b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    if (b.length < 16) throw new Error('LFCP: need at least 16 bytes for the head');
+    if (b.length < HEAD_FIXED) throw new Error('LFCP: need at least 24 bytes for the head');
     var dv = new DataView(b.buffer, b.byteOffset, b.length);
     if (dv.getUint32(0, true) !== HEAD_MAGIC) throw new Error('LFCP: no format 2 head at the start');
-    var major = dv.getUint16(4, true), flags = dv.getUint16(6, true), hl = dv.getUint32(8, true), crc = dv.getUint32(12, true);
+    var major = dv.getUint16(4, true), flags = dv.getUint16(6, true), hl = dv.getUint32(8, true), crc = dv.getUint32(12, true), area = dv.getUint32(16, true);
     if (major !== MAJOR) throw new Error('LFCP: unsupported format major ' + major);
-    // bit 1: an edit save appended a newer head at the end; with the whole file, read that one
-    if (flags & 2) {
-      var n = b.length, tv = n >= 24 ? new DataView(b.buffer, b.byteOffset + n - 24, 24) : null;
-      if (tv && tv.getUint32(20, true) === MAGIC && tv.getUint16(16, true) === MAJOR) { var hx = open(b); if (hx.headBody) { var o2 = readHeadBody(hx.headBody); o2.mode = flags & 1 ? 'stream' : 'static'; o2.headBytes = 16 + hl; o2.dead = hx.dead; return o2; } }
-      throw new Error('LFCP: this file was edited; its newest facts are at the end, so give the whole file');
-    }
-    if (b.length < 16 + hl) throw new Error('LFCP: head needs ' + (16 + hl) + ' bytes, have ' + b.length);
-    var body = b.subarray(16, 16 + hl); if ((Z.crc32(body) >>> 0) !== crc) throw new Error('LFCP: head check failed (damaged file)');
-    var o = readHeadBody(body); o.mode = flags & 1 ? 'stream' : 'static'; o.headBytes = 16 + hl; return o;
+    if (b.length < HEAD_FIXED + hl) throw new Error('LFCP: head needs ' + (HEAD_FIXED + hl) + ' bytes, have ' + b.length);
+    var body = b.subarray(HEAD_FIXED, HEAD_FIXED + hl); if ((Z.crc32(body) >>> 0) !== crc) throw new Error('LFCP: head check failed (damaged file)');
+    var o = readHeadBody(body); o.mode = flags & 1 ? 'stream' : 'static'; o.headBytes = HEAD_FIXED + area;
+    if (flags & 1) o.final = !!(flags & 4);   // a stream's start head is final once the writer rewrote it with the whole stream's facts
+    return o;
   }
 
   // ---------- writer ----------
@@ -809,9 +828,10 @@
     // 3) lay out: pieces, 8-byte aligned, then index, head, trailer
     var out = [], off = 0, idx = new Buf(4096);
     var est = 0; for (i = 0; i < nc; i++) { est += link[i] ? link[i].sz : enc[i].size; if (enc[i].meta && !enc[i].meta.distinct && groups[i]) enc[i].meta.distinct = groups[i].groups; }
-    var hb = writeHead(names, enc, link, n, opts.facts === false ? 0 : Math.floor(est * 0.01), opts.app), hh = new Uint8Array(16), hdv = new DataView(hh.buffer);
-    hdv.setUint32(0, HEAD_MAGIC, true); hdv.setUint16(4, MAJOR, true); hdv.setUint16(6, 0, true); hdv.setUint32(8, hb.length, true); hdv.setUint32(12, Z.crc32(hb) >>> 0, true);
-    out.push(hh, hb); off = 16 + hb.length;
+    var hb = writeHead(names, enc, link, n, opts.facts === false ? 0 : Math.floor(est * 0.01), opts.app);
+    var partsIn = opts.parts || [], dirEst = 1; for (i = 0; i < partsIn.length; i++) dirEst += te.encode(partsIn[i].name).length + 24;
+    var area = (hb.length + dirEst + headRoom(hb.length) + 7) & ~7;
+    out.push(null); off = HEAD_FIXED + area;   // the start head goes here once the parts directory is known
     function put(p) { var pad = (8 - (off & 7)) & 7; if (pad) { out.push(new Uint8Array(pad)); off += pad; } out.push(p.b); var o = off; off += p.b.length; return o; }
     function writeEnc(e) {
       idx.vu(e.kind); idx.vu(e.enc); idx.vu(e.params ? e.params.length : 0); if (e.params) for (var q = 0; q < e.params.length; q++) idx.vu(e.params[q]);
@@ -827,13 +847,12 @@
         if (L.ne) { writeEnc({ kind: 0, enc: 0, params: [], ps: [L.ei] }); writeEnc(L.ev); }
       } else { idx.vu(0); writeEnc(enc[i]); }
     }
-    // parts (tail flag 8): more named tables (each a whole format 2 file inside this one, with its own head),
-    // documents (canonical JSON in one zstd piece) and raw files (stored as they are)
-    var parts = opts.parts || [], tflag = parts.length ? 8 : 0;
-    if (parts.length) {
-      idx.vu(parts.length);
-      for (i = 0; i < parts.length; i++) { var pt = parts[i], pn = te.encode(pt.name), pz = pt.kind === PART_DOC ? zpiece(pt.bytes) : { b: pt.bytes, raw: 0 }; idx.vu(pn.length); idx.bytes(pn); idx.vu(pt.kind); var po = put(pz); idx.vu(po); idx.vu(pz.b.length); idx.vu(pz.raw); }
-    }
+    // parts: more named tables (each a whole format 2 file inside this one, with its own head), documents (canonical
+    // JSON in one zstd piece) and raw files (stored as they are). Their directory is in the start head.
+    var dir = [], tflag = 0;
+    for (i = 0; i < partsIn.length; i++) { var pt = partsIn[i], pz = pt.kind === PART_DOC ? zpiece(pt.bytes) : { b: pt.bytes, raw: 0 }, po = put(pz); dir.push({ name: pt.name, kind: pt.kind, off: po, len: pz.b.length, raw: pz.raw }); }
+    if (dir.length) { var hr = new Rd(hb); hr.vu(); hr.vu(); hr.vu(); var pre = hr.p, hb2 = new Buf(hb.length + dirEst); hb2.bytes(hb.subarray(0, pre)); writeParts(hb2, dir); hb2.bytes(hb.subarray(pre + 1)); hb = hb2.out(); }
+    out[0] = startHead(hb, area, 0);
     var raw = idx.out(), zi = Z.compress(raw, LEVEL), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
     var head = new Uint8Array(24), dv = new DataView(head.buffer);
     var pad = (8 - (off & 7)) & 7; if (pad) { out.push(new Uint8Array(pad)); off += pad; }
@@ -873,12 +892,16 @@
       cols.push(c); byName[name] = i;
     }
     // end section (tail flag 2, written by edit saves): dead bytes, then the newest head body
-    var dead = 0, headBody = null;
-    if (tflags & 2) { dead = r.vu(); var hl2 = r.vu(); headBody = r.b.subarray(r.p, r.p + hl2); r.p += hl2; }
-    var parts = [];
-    if (tflags & 8) { var np2 = r.vu(); for (i = 0; i < np2; i++) parts.push({ name: r.str(), kind: r.vu(), off: r.vu(), len: r.vu(), raw: r.vu() }); }
+    // tail flag 2 (edit saves): bytes left dead by re-packed columns
+    var dead = (tflags & 2) ? r.vu() : 0;
+    // the start head: its area (data starts after it) and the parts directory, which sits before the column facts
+    var parts = [], headArea = 0;
+    if (n >= HEAD_FIXED && dv.getUint32(0, true) === HEAD_MAGIC) {
+      var hl3 = dv.getUint32(8, true); headArea = HEAD_FIXED + dv.getUint32(16, true);
+      var hr2 = new Rd(file.subarray(HEAD_FIXED, HEAD_FIXED + hl3)); if (hr2.vu() >= 2) { hr2.vu(); hr2.vu(); parts = readParts(hr2); }
+    }
     var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
-    return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, headBody: headBody, parts: parts, indexStart: n - 24 - ilen, flags: tflags };
+    return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags };
   }
   // read arena: pieces decompress into one reused buffer (8-byte steps), so a read makes no garbage for them. Decoders
   // copy out of pieces, so the arena is reset at the start of each read() / readAll().
@@ -992,7 +1015,9 @@
       out = new Float64Array(m);
       for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; var cnt = Math.min(n, s + PAGE) - s, tmp = new Float64Array(cnt); M.unpack(piece(pg), { into: tmp }); a = Math.max(start, s); b2 = Math.min(end, s + cnt); out.set(tmp.subarray(a - s, b2 - s), a - start); }
     } else if (!c.link && e.enc === E_DICT) {
-      var k = e.params[0], w = e.params[2], srt = e.params[3], words = srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0), first = srt ? 3 : 2;
+      var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words;
+      if (srt && k > FRONT_BLOCK * 4) words = someWords(piece(0), piece(1), piece(2), k, codesIn(piece, first, w, n, start, end));
+      else words = srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0);
       words[k] = null; out = denseArray(m);
       for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; var cnt2 = Math.min(n, s + PAGE) - s, arr = codeView(piece(first + pg), w, cnt2); a = Math.max(start, s); b2 = Math.min(end, s + cnt2); for (i = a; i < b2; i++) out[i - start] = words[arr[i - s]]; }
     } else if (!c.link && e.enc === E_F64 && !e.params[0]) {
@@ -1027,6 +1052,28 @@
       var full = read(file, name, h); return full.slice(start, end);
     }
     if (c.np) { var P = patchesOf(h, ci); for (i = 0; i < P.pos.length; i++) if (P.pos[i] >= start && P.pos[i] < end) out[P.pos[i] - start] = P.vals[i]; }
+    return out;
+  }
+  // which word blocks the codes of rows start..end-1 use (one flag per FRONT_BLOCK words)
+  function codesIn(piece, first, w, n, start, end) {
+    var need = {}, pg, s, i, a, b;
+    for (pg = Math.floor(start / PAGE); pg * PAGE < end; pg++) {
+      s = pg * PAGE; var cnt = Math.min(n, s + PAGE) - s, arr = codeView(piece(first + pg), w, cnt); a = Math.max(start, s); b = Math.min(end, s + cnt);
+      for (i = a; i < b; i++) need[Math.floor(arr[i - s] / FRONT_BLOCK)] = 1;
+    }
+    return need;
+  }
+  // rebuilds only the needed blocks of a sorted, front-coded word list (other entries stay empty)
+  function someWords(pb, lb, bb, k, need) {
+    var pre = unvarints(pb, k, new Float64Array(k)), sl = unvarints(lb, k, new Float64Array(k)), out = new Array(k + 1), q = 0, i, blk, j;
+    for (blk = 0; blk * FRONT_BLOCK < k; blk++) {
+      var s = blk * FRONT_BLOCK, e = Math.min(k, s + FRONT_BLOCK);
+      if (!need[blk]) { for (i = s; i < e; i++) q += sl[i]; continue; }
+      var tot = 0, lens = new Float64Array(e - s); for (i = s; i < e; i++) { lens[i - s] = pre[i] + sl[i]; tot += lens[i - s]; }
+      var all = new Uint8Array(tot), p = 0, last = 0;
+      for (i = s; i < e; i++) { if (pre[i]) all.copyWithin(p, last, last + pre[i]); for (j = 0; j < sl[i]; j++) all[p + pre[i] + j] = bb[q + j]; q += sl[i]; last = p; p += lens[i - s]; }
+      strsFrom(all, lens, e - s, out, s);
+    }
     return out;
   }
   // a link source's first rows as the writer saw them (patches left out)
@@ -1101,6 +1148,6 @@
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 });
