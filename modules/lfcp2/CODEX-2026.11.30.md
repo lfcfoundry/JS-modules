@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:28 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 10:32 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -46,8 +46,17 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
 - Against today's format (gates ab13 and ab14 at 4x):
   - Faster or even on everything except one measure: Open 96 to 100% faster; Save 5 to 48% faster (e-commerce Save now 19 to 20% faster in Chromium and WebKitGTK); Read one column up to 81% faster; Read all 15 to 43% faster.
   - Firefox SEC num read-all is now even (+0.6%).
-- **Last gap: e-commerce Read all in WebKitGTK, +10.8%** (about 1 ms of 10 ms).
+- e-commerce Read all in WebKitGTK is now even. A 4x recheck with a same-build (A/A) run at 10:32 AM gave -1.1% against today's format, with A/A at +0.1% (round spread about ±9%). **All 48 measures are now faster than or even with today's format.**
   - Per column in WebKitGTK (ms): Description 1.9, StockCode 2.0, InvoiceNo 1.6, Quantity 1.5, UnitPrice 1.4, InvoiceDate 1.4, CustomerID 1.0, Country 0.7.
+- Where the last 1 ms goes (WebKitGTK, e-commerce read-all, about 11 ms):
+  - zstd unpacking of 840 KB raw takes 2.6 ms (Firefox 1.7 ms);
+  - the two memory-compression number columns take about 1.5 ms each;
+  - the rest is word lists and filling rows.
+  - StockCode's codes are 12-bit values stored as 2 bytes, then zstd'd to 71-77%. Storing them raw would grow the file 16%, so no.
+  - Ideas:
+    - bit-packed codes (12 bits = 150 KB, about the zstd size, unpacking cheaper than zstd);
+    - faster zstd decoding in WebKitGTK (zstd-kit, another thread's module);
+    - memory-compression decode speed (another thread's module).
 - Tried and dropped:
   - `denseArray` as plain `new Array(n)`;
   - skipping null writes (gate nul1: worse);
