@@ -36,6 +36,17 @@
     for (j = 0; j < n; j++) { x = v[j]; if (x === null || x === undefined) { ci[j] = 0; nulls++; continue; } if (typeof x !== 'string') x = String(x); id = map.get(x); if (id === undefined) { id = -1 - fresh.length; map.set(x, id); fresh.push(x); } ci[j] = id; }
     return nulls;
   }
+  function frontPage(ord, k) {
+    var joined = ord.join(''), all = te.encode(joined), ascii = all.length === joined.length, wl = new Uint32Array(k), j, q;
+    if (ascii) for (j = 0; j < k; j++) wl[j] = ord[j].length;
+    else for (j = 0; j < k; j++) { var w = ord[j], b = 0, c; for (q = 0; q < w.length; q++) { c = w.charCodeAt(q); b += c < 0x80 ? 1 : c < 0x800 ? 2 : (c >= 0xd800 && c < 0xdc00 && q + 1 < w.length) ? (q++, 4) : 3; } wl[j] = b; }
+    var pre = new Float64Array(k), sl = new Float64Array(k), sb = new Uint8Array(all.length), p = 0, po = 0, pl = 0, o = 0, longest = 0;
+    for (j = 0; j < k; j++) {
+      var l = wl[j], m = pl < l ? pl : l; q = 0; while (q < m && all[po + q] === all[o + q]) q++;
+      pre[j] = q; sl[j] = l - q; sb.set(all.subarray(o + q, o + l), p); p += l - q; if (l > longest) longest = l; po = o; pl = l; o += l;
+    }
+    return { pre: pre, sl: sl, sb: sb.subarray(0, p), longest: longest, ascii: ascii };
+  }
   function finalCodes(ci, fr, codes, n) { for (var j = 0; j < n; j++) { var c = ci[j]; codes[j] = c < 0 ? fr[-1 - c] : c; } }
   function numFacts(f, n) {
     var nulls = 0, mn = Infinity, mx = -Infinity, wh = 1, j, y;
@@ -83,13 +94,8 @@
           for (j = 0; j < k; j++) { rank.set(ord[j], before + j + 1); D.map.set(ord[j], before + j + 1); D.words.push(ord[j]); }
           var fr2 = new Uint32Array(fresh.length); for (j = 0; j < fresh.length; j++) fr2[j] = rank.get(fresh[j]);
           finalCodes(ci, fr2, codes, n);
-          var pre = new Float64Array(k), sl = new Float64Array(k), parts = [], prev = new Uint8Array(0), tot = 0, longNew = 0;
-          for (j = 0; j < k; j++) {
-            var w = te.encode(ord[j]), q = 0, m = Math.min(prev.length, w.length); while (q < m && prev[q] === w[q]) q++;
-            if (w.length > longNew) longNew = w.length; if (R.ascii) for (var b2 = q; b2 < w.length; b2++) if (w[b2] >= 128) { R.ascii = false; break; }
-            pre[j] = q; sl[j] = w.length - q; parts.push(w.subarray(q)); tot += w.length - q; prev = w;
-          }
-          var sb = new Uint8Array(tot), p = 0; for (j = 0; j < k; j++) { sb.set(parts[j], p); p += parts[j].length; }
+          // all new words encoded at once (one encode call per page instead of one per word), then front-coded on the bytes
+          var fc = frontPage(ord, k), pre = fc.pre, sl = fc.sl, sb = fc.sb, longNew = fc.longest; if (!fc.ascii) R.ascii = false;
           cb.vu(before); cb.vu(k); putPiece(cb, I.varints(pre, k)); putPiece(cb, I.varints(sl, k)); putPiece(cb, sb);
           var K = D.words.length + 1, wdt = I.codeWidth(K); cb.vu(wdt); putPiece(cb, I.codeBytes(codes, 0, n, wdt));
           if (longNew > R.longest) R.longest = longNew;
