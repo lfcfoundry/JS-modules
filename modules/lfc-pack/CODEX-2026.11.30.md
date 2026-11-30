@@ -158,3 +158,16 @@ Read this first. Older sections below are kept for history; where they say `modu
 3. Streams: link tables that grow page by page.
 4. A list kind for Typeface Studio outlines; page-level stats for static files.
 5. Ship plan: a JS-modules PR. Fetch origin main first and check `git merge-base --is-ancestor origin/main HEAD`. Keep the diff to `modules/lfcp2`, `modules/zstd-kit`, plus the shared CHANGELOG.md, README.md, demos.html, llms.txt and modules.json. Run `tools/module-pages/build.py --all` if the README changes. At most 3 open JS-modules PRs. Nothing ships while any measure is over ~1.05 of today's format without an owner card.
+
+## Shipped (3:58 PM Detroit, Mon Nov 30)
+- PR 977 merged (squash 6b892e4): lfc-pack 1.0.0 · API 1, zstd-kit 1.1.0. CI green on 19c39dc.
+- Next: the 1.1 list under "What Codex could pick up next"; app moves go through each app's owner thread (users list in project files lfc-pack-1.0.0/).
+
+## 1.0.1: readers catch up (owner card via orchestrater 11.30 4:04 PM: "JS-modules now, apps Thursday")
+- Python (`python/lfc_pack.py`: read_table, table_head, read_parts; read/read_text/info/metadata dispatch) and Go (`go-reader/v2.go`; lfcp-read head/exact/parts) read format 2 tables, streams, edits (patches), links (single, pair, chains, number sources) and parts.
+- Checked against files made fresh by `test/v2/vectors.cjs <dir>` (run.js steps; `test/pyv2.py`, `go-reader/check_v2.py`). Nothing large is committed.
+- Owner card 11.30 4:22 PM "Ship readers now, finish Thursday": both readers refuse number pages stored as memory-compression 2.x picker blocks (V3 mark absent; `notDecimals` = 2 or V3 over 6 bytes a number). Port `decChunk` (decInts, decALP, decRD, decFDict, decPlanes, rANS tables) from memory-compression/src/picker.js to both readers on Thu 12.3 (1.0.2). Vector `mj-random.bin` is the refusal case; turn it into a value check then.
+- Viewer opens format 2; tester feeds dates as numbers (all files format 2); `tests/lfc-pack-v2-browser.js` passes in 3 browsers.
+- Bug-hunt leads: Python whole-number columns come back as int (head type 1), others float; Go rows print numbers JS-style. Text decode replaces invalid UTF-8 with U+FFFD in both (JS does the same).
+- Speed leads: the Python reader is pure Python (pages file 70k rows x 20 cols about 5 s); Go reads it in well under a second.
+- Apps (Workbench, Netflow Map) move to the new API Thu 12.3 through their owner threads.

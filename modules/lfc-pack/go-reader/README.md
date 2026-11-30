@@ -9,6 +9,16 @@ lfcp-read rows FILE.json.lfc     # canonical JSON, one row per line
 lfcp-read text FILE.json.lfc     # the NDJSON text; the original bytes for a byte-exact file
 ```
 
+Format 2 tables and streams (lfc-pack 1.0.0 and later, `v2.go`) take `info`, `rows` and `text` (one JSON object per row) and three more commands:
+
+```
+lfcp-read head FILE.lfc      # the column facts at the start of the file (type, empty cells, distinct values, smallest, largest, order)
+lfcp-read exact FILE.lfc     # every column, numbers as the 16 hex digits of their bits
+lfcp-read parts FILE.lfc     # the extra tables, documents and files of a file written by LfcPack.tables.packFile
+python3 -I check_v2.py ./lfcp-read DIR    # DIR from: node ../test/v2/vectors.cjs DIR (format 2 files made fresh, every bit compared)
+```
+Not read yet: number columns stored as memory-compression 2.x blocks (mostly non-decimal numbers); they stop with a plain message.
+
 Checks (about 4 seconds in all, no browser needed because nothing here is timed):
 
 ```

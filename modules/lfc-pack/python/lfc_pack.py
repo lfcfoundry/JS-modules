@@ -6,11 +6,13 @@
     rows = lfc_pack.read('events.json.lfc')          # list of dicts, one per input line (value-exact)
     data = lfc_pack.read_text('events.json.lfc')     # bytes of the NDJSON text (byte-exact if the file was packed with exact=true)
     info = lfc_pack.info('events.json.lfc')
+    cols = lfc_pack.read_table('table.lfc')            # format 2 tables (lfc-pack 1.0.0+): {column name: list of values}
+    head = lfc_pack.table_head('table.lfc')            # format 2: column facts from the start of the file
 
 Needs the `zstandard` package (pip install zstandard) or Python 3.14's compression.zstd. Reads whole files; blocks are checked with CRC32.
 Whole numbers come back as int and numbers with decimals as float. Keys are in the order the writer kept (first seen per block, or the row's own order when packed with exact=true).
 """
-import json, re, struct, zlib
+import json, math, re, struct, zlib
 from decimal import Decimal
 
 try:
@@ -22,7 +24,8 @@ except ImportError:
 
 def _dz(b, n):
     # a frame must decode to exactly the length the block layout declares (LAYOUT-SPEC.md 1.1)
-    out = _decompress(b)
+    try: out = _decompress(b)
+    except Exception as e: raise ValueError('damaged zstd frame (%s)' % str(e)[:60])
     if len(out) != n: raise ValueError('zstd frame decodes to %d bytes, layout says %d' % (len(out), n))
     return out
 
@@ -136,6 +139,7 @@ def _respell(canon, spells):
 def read_footer(data):
     if len(data) < 17 or data[-4:] != MAGIC: raise ValueError('not an LFC-pack file')
     flen, fcrc, major, minor = struct.unpack('<IIHH', data[-16:-4])
+    if major == 2: raise ValueError('this is a format 2 table file (lfc-pack 1.0.0 or later): use read_table(), read() or table_head()')
     if major > 1: raise ValueError('unsupported format major %d' % major)
     if flen > len(data) - 16: raise ValueError('footer length out of range')
     f = data[len(data) - 16 - flen:len(data) - 16]
@@ -770,14 +774,501 @@ def _block(data, f, blocks, i):
     return kind, b
 
 
+# ---------------------------------------------------------------- format 2 tables (lfc-pack 1.0.0 and later)
+# A port of src/v2/core.js and src/v2/stream.js (reader side). A format 2 file starts with "LFCP" and a head of column
+# facts, and ends with the 24-byte tail whose last 4 bytes are "LFC1" and major 2. Numbers come back as float (None
+# for an empty cell; whole-number columns as int), text as str (None for empty).
+_V2_HEAD = b'LFCP'; _V2_PAGE = 65536; _V2_GROUP = 0x50474c32
+_E_F64, _E_IDELTA, _E_MC, _E_DICT, _E_TEXT = 1, 4, 7, 8, 12
+_V2_TYPES = {1: 'whole', 2: 'decimal', 3: 'double', 4: 'date-time text', 6: 'text', 7: 'label'}
+
+
+def is_table_file(data):
+    """True for a format 2 file (a table or a stream written by lfc-pack 1.0.0 or later)."""
+    return len(data) >= 24 and data[-4:] == MAGIC and struct.unpack_from('<H', data, len(data) - 8)[0] == 2
+
+
+class _R2:
+    __slots__ = ('b', 'p')
+
+    def __init__(self, b, p=0): self.b = b; self.p = p
+
+    def vu(self):
+        x = 0; m = 1
+        while True:
+            if self.p >= len(self.b): raise ValueError('LFCP: damaged file (cut off)')
+            c = self.b[self.p]; self.p += 1; x += (c & 127) * m; m *= 128
+            if not c & 128: return x
+
+    def str(self):
+        n = self.vu(); s = self.b[self.p:self.p + n]; self.p += n; return s.decode('utf-8', 'replace')
+
+    def take(self, n):
+        if self.p + n > len(self.b): raise ValueError('LFCP: damaged file (cut off)')
+        s = self.b[self.p:self.p + n]; self.p += n; return s
+
+
+def _uvarints(b, n):
+    out = [0] * n; p = 0
+    for i in range(n):
+        x = 0; m = 1
+        while True:
+            c = b[p]; p += 1; x += (c & 127) * m; m *= 128
+            if not c & 128: break
+        out[i] = x
+    return out
+
+
+# ---- memory-compression containers (the number pages): "MC" byte containers and "MJ" containers of one Float64Array
+def _lz4(src, n):
+    dst = bytearray(n); ip = 0; op = 0; se = len(src)
+    while ip < se:
+        tok = src[ip]; ip += 1; lit = tok >> 4
+        if lit == 15:
+            while True:
+                e = src[ip]; ip += 1; lit += e
+                if e != 255: break
+        if lit:
+            if ip + lit > se or op + lit > n: raise ValueError('LZ4 literal runs past its buffer')
+            dst[op:op + lit] = src[ip:ip + lit]; ip += lit; op += lit
+        if ip >= se: break
+        off = src[ip] | src[ip + 1] << 8; ip += 2; ml = tok & 15
+        if ml == 15:
+            while True:
+                e = src[ip]; ip += 1; ml += e
+                if e != 255: break
+        ml += 4; s = op - off
+        if off == 0 or s < 0 or op + ml > n: raise ValueError('LZ4 data is damaged')
+        if off >= ml: dst[op:op + ml] = dst[s:s + ml]
+        else:
+            for k in range(ml): dst[op + k] = dst[s + k]
+        op += ml
+    if op != n: raise ValueError('LZ4 data decodes to %d bytes, expected %d' % (op, n))
+    return dst
+
+
+def _mc_unpack(b):
+    """bytes of a memory-compression "MC" container (core.js unpack)"""
+    if len(b) < 8 or b[0] != 0x4D or b[1] != 0x43 or b[2] != 1: raise ValueError('not a memory-compression container')
+    engine, flags = b[3], b[5]
+    if engine not in (1, 2): raise ValueError('memory-compression: unknown coder')
+    r = _R2(b, 6); n = r.vu(); chunk = r.vu(); w = 0; mask = None
+    if flags & 1:
+        w = b[r.p]; r.p += 1; mb = (w + 7) >> 3; mask = b[r.p:r.p + mb]; r.p += mb
+        if not w or chunk % w: raise ValueError('memory-compression: damaged header')
+    out = bytearray(); off = 0
+    while off < n:
+        clen = min(chunk, n - off); mode = r.take(1)[0]; ln = r.vu(); d = r.take(ln)
+        if mode == 0:
+            if ln != clen: raise ValueError('memory-compression: damaged chunk')
+            out += d
+        elif mode == 1:
+            x = _lz4(d, clen) if engine == 1 else bytearray(zlib.decompress(bytes(d), -15))
+            if len(x) != clen: raise ValueError('memory-compression: damaged chunk')
+            if w:
+                N = clen // w
+                for p in range(w):
+                    if mask[p >> 3] >> (p & 7) & 1:
+                        a = p * N; acc = 0
+                        for i in range(a, a + N): acc = (acc + x[i]) & 255; x[i] = acc
+                y = bytearray(clen)
+                for p in range(w): y[p:N * w:w] = x[p * N:(p + 1) * N]
+                y[N * w:] = x[N * w:]; x = y
+            out += x
+        else: raise ValueError('memory-compression: damaged chunk')
+        off += clen
+    return bytes(out)
+
+
+def _f64s(b, n):
+    if len(b) < n * 8: raise ValueError('number page cut off')
+    return list(struct.unpack_from('<%dd' % n, b, 0))
+
+
+def _mj_numbers(b):
+    """the Float64Array in a memory-compression pack() result (an "MC" container, or "MJ" holding one typed array)"""
+    if b[:2] == b'MC':
+        raw = _mc_unpack(b); return _f64s(raw, len(raw) // 8)
+    if len(b) < 6 or b[:2] != b'MJ' or not 1 <= b[2] <= 5: raise ValueError('not a memory-compression number page')
+    flags = b[3]; end = len(b)
+    if flags & 1: raise ValueError('memory-compression: shared references are not used in number pages')
+    if flags & 4:
+        end -= 4
+        if zlib.crc32(b[:end]) != struct.unpack_from('<I', b, end)[0]: raise ValueError('memory-compression: checksum does not match')
+    r = _R2(b, 4); clen = r.vu(); slen = r.vu(); ctl = r.take(slen)
+    if flags & 2: ctl = _mc_unpack(ctl)
+    if len(ctl) != clen: raise ValueError('memory-compression: damaged control bytes')
+    c = _R2(ctl); bl = _R2(b[r.p:end]); tag = ctl[0]; c.p = 1
+    if tag == 14:   # T_TYPED: kind, count, then a blob (0/2 raw, 1 packed)
+        kind = ctl[c.p]; c.p += 1; n = c.vu()
+        if kind != 8: raise ValueError('memory-compression: not a Float64Array')
+        bk = bl.take(1)[0]
+        if bk in (0, 2): return _f64s(bl.take(n * 8), n)
+        if bk != 1: raise ValueError('memory-compression: bad blob')
+        return _f64s(_mc_unpack(bl.take(bl.vu())), n)
+    if tag == 20:   # T_TYPEDA: the number picker's column (memory-compression 3.x writes the V3 form)
+        z = ctl[c.p]; c.p += 1; n = c.vu(); tm = c.vu(); u = bl.take(tm)
+        if z: u = _mc_unpack(u)
+        m = _R2(u); m.vu()
+        if m.vu() != _V3_MARK: raise ValueError('LFCP: this number column is stored as memory-compression 2.x blocks (columns of mostly non-decimal numbers), which this reader does not read yet; lfc-pack.js reads it')
+        return [float(x) for x in _v3_column(u, n)]
+    raise ValueError('memory-compression: unexpected value tag %d in a number page' % tag)
+
+
+# ---- XXH64 (stream page checks use its low 32 bits)
+_P1, _P2, _P3, _P4, _P5 = 11400714785074694791, 14029467366897019727, 1609587929392839161, 9650029242287828579, 2870177450012600261
+_M64 = (1 << 64) - 1
+
+
+def _rotl(x, r): return ((x << r) | (x >> (64 - r))) & _M64
+
+
+def _xxh64(b, seed=0):
+    try:
+        import xxhash
+        return xxhash.xxh64_intdigest(bytes(b), seed)
+    except ImportError: pass
+    n = len(b); p = 0
+    if n >= 32:
+        v1 = (seed + _P1 + _P2) & _M64; v2 = (seed + _P2) & _M64; v3 = seed; v4 = (seed - _P1) & _M64
+        lanes = struct.unpack_from('<%dQ' % ((n // 32) * 4), b, 0); k = 0
+        for k in range(0, len(lanes), 4):
+            v1 = _rotl((v1 + lanes[k] * _P2) & _M64, 31) * _P1 & _M64
+            v2 = _rotl((v2 + lanes[k + 1] * _P2) & _M64, 31) * _P1 & _M64
+            v3 = _rotl((v3 + lanes[k + 2] * _P2) & _M64, 31) * _P1 & _M64
+            v4 = _rotl((v4 + lanes[k + 3] * _P2) & _M64, 31) * _P1 & _M64
+        p = (n // 32) * 32
+        h = (_rotl(v1, 1) + _rotl(v2, 7) + _rotl(v3, 12) + _rotl(v4, 18)) & _M64
+        for v in (v1, v2, v3, v4):
+            h ^= _rotl(v * _P2 & _M64, 31) * _P1 & _M64; h = (h * _P1 + _P4) & _M64
+    else: h = (seed + _P5) & _M64
+    h = (h + n) & _M64
+    while p + 8 <= n:
+        k1 = _rotl(struct.unpack_from('<Q', b, p)[0] * _P2 & _M64, 31) * _P1 & _M64
+        h ^= k1; h = (_rotl(h, 27) * _P1 + _P4) & _M64; p += 8
+    if p + 4 <= n:
+        h ^= struct.unpack_from('<I', b, p)[0] * _P1 & _M64; h = (_rotl(h, 23) * _P2 + _P3) & _M64; p += 4
+    while p < n:
+        h ^= b[p] * _P5 & _M64; h = _rotl(h, 11) * _P1 & _M64; p += 1
+    h ^= h >> 33; h = h * _P2 & _M64; h ^= h >> 29; h = h * _P3 & _M64; h ^= h >> 32
+    return h
+
+
+# ---- the start head
+def _v2_head_body(b):
+    r = _R2(b); v = r.vu(); rows = r.vu(); nc = r.vu(); parts = []
+    if v >= 2:
+        for _ in range(r.vu()): parts.append({'name': r.str(), 'kind': r.vu(), 'off': r.vu(), 'len': r.vu(), 'raw': r.vu()})
+    cols = []
+    for _ in range(nc):
+        c = {'name': r.str(), 'type': r.vu(), 'param': r.vu()}; fl = r.vu()
+        c['nullable'] = bool(fl & 1); c['ascii'] = bool(fl & 2); c['unique'] = bool(fl & 4); c['wordsSorted'] = bool(fl & 8); c['unsigned'] = bool(fl & 16)
+        so = r.vu(); c['sorted'] = ['', 'ascending', 'descending'][so] if so < 3 else ''
+        c['nulls'] = r.vu(); c['distinct'] = r.vu(); c['longest'] = r.vu()
+        s1 = r.vu(); s2 = r.vu()
+        if fl & 32: c['linkFrom'] = [s1, s2] if fl & 64 else [s1]
+        c['encoding'] = r.vu()
+        if c['type'] in (1, 2, 3): c['min'], c['max'] = struct.unpack('<dd', r.take(16))
+        fl2 = r.vu()
+        if fl2: c['format'] = r.take(fl2).decode('utf-8', 'replace')
+        tc = r.vu()
+        if tc: c['topWords'] = [[r.vu(), r.vu()] for _ in range(tc)]
+        c['typeName'] = _V2_TYPES.get(c['type'], 'unknown'); cols.append(c)
+    al = r.vu(); app = json.loads(r.take(al).decode('utf-8')) if al else None
+    return {'version': v, 'rows': rows, 'cols': cols, 'app': app, 'parts': parts}
+
+
+def table_head(path_or_bytes):
+    """The column facts at the start of a format 2 file (works on just the first bytes of a stream):
+    {'mode': 'static' | 'stream', 'rows', 'cols': [{name, typeName, nulls, distinct, min, max, sorted, ...}], 'app', 'parts', 'headBytes'}"""
+    b = _load(path_or_bytes)
+    if len(b) < 24 or b[:4] != _V2_HEAD: raise ValueError('LFCP: no format 2 head at the start')
+    major, flags, hl, crc, area = struct.unpack_from('<HHIII', b, 4)
+    if major != 2: raise ValueError('LFCP: unsupported format major %d' % major)
+    if len(b) < 24 + hl: raise ValueError('LFCP: head cut off')
+    body = b[24:24 + hl]
+    if zlib.crc32(body) != crc: raise ValueError('LFCP: head check failed (damaged file)')
+    o = _v2_head_body(body); o['mode'] = 'stream' if flags & 1 else 'static'; o['headBytes'] = 24 + area
+    if flags & 1: o['final'] = bool(flags & 4)
+    return o
+
+
+# ---- static tables
+def _v2_open(b):
+    n = len(b)
+    if not is_table_file(b): raise ValueError('LFCP: not a format 2 file')
+    ilen, iraw, crc, tfl = struct.unpack_from('<IIII', b, n - 24)
+    if tfl & 1: raise ValueError('LFCP: this is a stream file')
+    if ilen > n - 24: raise ValueError('LFCP: damaged file (index out of range)')
+    ib = b[n - 24 - ilen:n - 24]
+    if zlib.crc32(ib) != crc: raise ValueError('LFCP: index check failed (damaged file)')
+    r = _R2(_dz(ib, iraw) if iraw else ib)
+
+    def enc():
+        e = {'kind': r.vu(), 'enc': r.vu()}; e['params'] = [r.vu() for _ in range(r.vu())]
+        e['refs'] = [(r.vu(), r.vu(), r.vu()) for _ in range(r.vu())]
+        for off, ln, _ in e['refs']:
+            if off + ln > n: raise ValueError('LFCP: damaged file (piece out of range)')
+        return e
+    rows = r.vu(); nc = r.vu(); cols = []
+    for _ in range(nc):
+        c = {'name': r.str(), 'link': r.vu()}
+        if c['link']:
+            c['src'] = r.vu()
+            if c['link'] == 2: c['src2'] = r.vu()
+            c['kA'] = r.vu(); c['ne'] = r.vu(); c['t'] = enc()
+            if c['ne']: c['ei'] = enc(); c['ev'] = enc()
+            c['kind'] = c['t']['kind']
+        else: c['e'] = enc(); c['kind'] = c['e']['kind']
+        c['np'] = 0
+        if tfl & 4:
+            c['np'] = r.vu()
+            if c['np']: c['pp'] = enc(); c['pv'] = enc()
+        cols.append(c)
+    for c in cols:
+        if c['link'] and (c['src'] >= nc or c.get('src2', 0) >= nc): raise ValueError('LFCP: damaged file (link source)')
+    parts = []
+    if b[:4] == _V2_HEAD:
+        hl = struct.unpack_from('<I', b, 8)[0]; hr = _R2(b[24:24 + hl])
+        if hr.vu() >= 2:
+            hr.vu(); hr.vu()
+            for _ in range(hr.vu()): parts.append({'name': hr.str(), 'kind': hr.vu(), 'off': hr.vu(), 'len': hr.vu(), 'raw': hr.vu()})
+    return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts}
+
+
+def _v2_pieces(h, e):
+    out = []
+    for off, ln, raw in e['refs']:
+        p = h['file'][off:off + ln]; out.append(_dz(p, raw) if raw else p)
+    return out
+
+
+def _v2_strs(bb, lens):
+    out = []; p = 0
+    for l in lens: out.append(bb[p:p + l].decode('utf-8', 'replace')); p += l
+    if p > len(bb): raise ValueError('LFCP: damaged text piece')
+    return out
+
+
+def _v2_unfront(pb, lb, bb, k):
+    pre = _uvarints(pb, k); sl = _uvarints(lb, k); out = []; prev = b''; q = 0
+    for i in range(k):
+        w = prev[:pre[i]] + bb[q:q + sl[i]]; q += sl[i]; out.append(w); prev = w
+    return [w.decode('utf-8', 'replace') for w in out]
+
+
+def _v2_codes(p, w, cnt):
+    if len(p) < cnt * w: raise ValueError('LFCP: code page cut off')
+    return list(p[:cnt]) if w == 1 else list(struct.unpack_from('<%d%s' % (cnt, 'H' if w == 2 else 'I'), p, 0))
+
+
+def _v2_dec(h, e, n):
+    """values of one encoding: numbers as float (NaN for empty), text as str or None"""
+    ps = _v2_pieces(h, e); enc = e['enc']; P = e['params']
+    if e['kind'] == 0:
+        if enc == _E_MC:
+            out = []
+            for j, s in enumerate(range(0, n, _V2_PAGE)):
+                v = _mj_numbers(ps[j])
+                if len(v) != min(n, s + _V2_PAGE) - s: raise ValueError('LFCP: number page has the wrong count')
+                out.extend(v)
+            return out
+        has, nn = P[0], P[1]; pi = 0; nm = None
+        if has: nm = ps[0]; pi = 1
+        vals = []
+        for s in range(0, nn, _V2_PAGE):
+            cnt = min(nn, s + _V2_PAGE) - s; pg = ps[pi]; pi += 1
+            if enc == _E_IDELTA:
+                prev = 0
+                if vals: prev = vals[-1]
+                for u in _uvarints(pg, cnt):
+                    prev += -(u + 1) // 2 if u % 2 else u // 2; vals.append(prev)
+            elif enc == _E_F64: vals.extend(_f64s(pg, cnt))
+            else: raise ValueError('LFCP: unknown number encoding %d' % enc)
+        vals = [float(x) for x in vals]
+        if nm is None: return vals
+        out = []; k = 0
+        for i in range(n):
+            if (nm[i >> 3] >> (i & 7)) & 1: out.append(float('nan'))
+            else: out.append(vals[k]); k += 1
+        return out
+    if enc == _E_DICT:
+        k, has, w, srt = P[0], P[1], P[2], P[3]
+        words = _v2_unfront(ps[0], ps[1], ps[2], k) if srt else _v2_strs(ps[1], _uvarints(ps[0], k))
+        words.append(None); pi = 3 if srt else 2; out = []
+        for s in range(0, n, _V2_PAGE):
+            cnt = min(n, s + _V2_PAGE) - s
+            for c in _v2_codes(ps[pi], w, cnt):
+                if c > k: raise ValueError('LFCP: word code out of range')
+                out.append(words[c])
+            pi += 1
+        return out
+    if enc == _E_TEXT:
+        has, nn = P[0], P[1]; pi = 0; nm = None
+        if has: nm = ps[0]; pi = 1
+        vals = []
+        for s in range(0, nn, _V2_PAGE):
+            cnt = min(nn, s + _V2_PAGE) - s; vals.extend(_v2_strs(ps[pi + 1], _uvarints(ps[pi], cnt))); pi += 2
+        if nm is None: return vals
+        out = []; q = 0
+        for i in range(n):
+            if (nm[i >> 3] >> (i & 7)) & 1: out.append(None)
+            else: out.append(vals[q]); q += 1
+        return out
+    raise ValueError('LFCP: unknown text encoding %d' % enc)
+
+
+def _v2_key(v):
+    # first-seen groups: every empty cell is one group, and 0 and -0 are one group (Python's 0.0 == -0.0 does that)
+    return None if v is None or v != v else v
+
+
+def _v2_groups(vals):
+    seen = {}; out = [0] * len(vals)
+    for i, v in enumerate(vals):
+        k = _v2_key(v); g = seen.get(k)
+        if g is None: g = seen[k] = len(seen)
+        out[i] = g
+    return out
+
+
+def _v2_base(h, ci, memo):
+    """a column's values as the writer saw them (edits left out): what links look up by"""
+    if ci in memo: return memo[ci]
+    if memo.get('busy', set()) and ci in memo['busy']: raise ValueError('LFCP: damaged file (link loop)')
+    memo.setdefault('busy', set()).add(ci)
+    c = h['cols'][ci]; n = h['rows']
+    if not c['link']: out = _v2_dec(h, c['e'], n)
+    else:
+        ga = _v2_groups(_v2_base(h, c['src'], memo))
+        if c['link'] == 2:
+            gb = _v2_groups(_v2_base(h, c['src2'], memo)); seen = {}; g = [0] * n
+            for i in range(n):
+                key = (ga[i], gb[i]); x = seen.get(key)
+                if x is None: x = seen[key] = len(seen)
+                g[i] = x
+        else: g = ga
+        tab = _v2_dec(h, c['t'], c['kA'])
+        if g and max(g) >= len(tab): raise ValueError('LFCP: damaged file (link table)')
+        out = [tab[x] for x in g]
+        if c['ne']:
+            d = _uvarints(_v2_pieces(h, c['ei'])[0], c['ne']); ev = _v2_dec(h, c['ev'], c['ne']); p = 0
+            for i in range(c['ne']):
+                p += d[i]
+                if p >= n: raise ValueError('LFCP: damaged file (link exception row)')
+                out[p] = ev[i]
+    memo['busy'].discard(ci); memo[ci] = out
+    return out
+
+
+def _v2_col(h, ci, memo, head):
+    c = h['cols'][ci]; out = list(_v2_base(h, ci, memo))
+    if c['np']:
+        d = _uvarints(_v2_pieces(h, c['pp'])[0], c['np']); pv = _v2_dec(h, c['pv'], c['np']); p = 0
+        for i in range(c['np']):
+            p += d[i]
+            if p >= len(out): raise ValueError('LFCP: damaged file (edited row)')
+            out[p] = pv[i]
+    return _v2_finish(out, c['kind'], head)
+
+
+def _v2_finish(vals, kind, hc):
+    if kind != 0: return vals
+    whole = hc is not None and hc.get('type') == 1
+    out = []
+    for x in vals:
+        if x != x: out.append(None)
+        elif whole and x == int(x) and abs(x) < 9007199254740992 and not (x == 0 and math.copysign(1, x) < 0): out.append(int(x))
+        else: out.append(x)
+    return out
+
+
+# ---- streams
+def _v2_stream(b):
+    hd = table_head(b); n = len(b); cols = hd['cols']
+    ilen = struct.unpack_from('<I', b, n - 24)[0]
+    if ilen > n - 24 or zlib.crc32(b[n - 24 - ilen:n - 24]) != struct.unpack_from('<I', b, n - 16)[0]: raise ValueError('LFCP: stream end index check failed (damaged file)')
+    want_rows = _R2(b[n - 24 - ilen:n - 24]).vu()
+    out = {c['name']: [] for c in cols}; dicts = [[None] for _ in cols]; pos = hd['headBytes']; rows = 0
+
+    def piece(r):
+        ln = r.vu(); raw = r.vu(); p = r.take(ln); return _dz(p, raw) if raw else p
+    while pos + 12 <= n - 24 - ilen:
+        magic, ln, chk = struct.unpack_from('<III', b, pos)
+        if magic != _V2_GROUP: break
+        body = b[pos + 12:pos + 12 + ln]
+        if len(body) != ln or (_xxh64(body) & 0xffffffff) != chk: raise ValueError('LFCP: page group check failed (damaged file)')
+        pos += 12 + ln; r = _R2(body); m = r.vu(); fl = r.vu(); r.p += fl
+        for i, c in enumerate(cols):
+            cl = r.vu(); cr = _R2(r.take(cl))
+            if c['encoding'] == 8:
+                D = dicts[i]; before = cr.vu(); k = cr.vu()
+                if before != len(D) - 1: raise ValueError('LFCP: damaged stream (word count)')
+                pb = piece(cr); lb = piece(cr); bb = piece(cr); D.extend(_v2_unfront(pb, lb, bb, k))
+                w = cr.vu(); codes = _v2_codes(piece(cr), w, m)
+                if codes and max(codes) >= len(D): raise ValueError('LFCP: word code out of range')
+                out[c['name']].extend(D[x] for x in codes)
+            else:
+                v = _mj_numbers(piece(cr))
+                if len(v) != m: raise ValueError('LFCP: number page has the wrong count')
+                out[c['name']].extend(v)
+        rows += m
+    if rows != want_rows: raise ValueError('LFCP: stream holds %d rows, its end index says %d' % (rows, want_rows))
+    return {c['name']: _v2_finish(out[c['name']], 1 if c['encoding'] == 8 else 0, c) for c in cols}
+
+
+def read_table(path_or_bytes, columns=None):
+    """A format 2 table or stream as {column name: list of values}, in the file's column order.
+    columns: only these columns (a static table then decodes only them and the columns they are linked from)."""
+    b = _load(path_or_bytes)
+    if not is_table_file(b): raise ValueError('LFCP: not a format 2 file (read() reads format 1)')
+    if struct.unpack_from('<I', b, len(b) - 12)[0] & 1:
+        all_ = _v2_stream(b); return {k: v for k, v in all_.items() if columns is None or k in columns}
+    h = _v2_open(b); heads = {c['name']: c for c in table_head(b)['cols']} if b[:4] == _V2_HEAD else {}
+    memo = {}; out = {}
+    for ci, c in enumerate(h['cols']):
+        if columns is None or c['name'] in columns: out[c['name']] = _v2_col(h, ci, memo, heads.get(c['name']))
+    if columns is not None:
+        for k in columns:
+            if k not in out: raise ValueError('LFCP: no column %s' % k)
+    return out
+
+
+def read_parts(path_or_bytes):
+    """The extra parts of a format 2 file written by LfcPack.tables.packFile: {'tables': {name: columns},
+    'docs': {name: JSON value}, 'blobs': {name: bytes}}. The file's main table is read with read_table."""
+    b = _load(path_or_bytes); h = _v2_open(b); out = {'tables': {}, 'docs': {}, 'blobs': {}}
+    for p in h['parts']:
+        if p['off'] + p['len'] > len(b): raise ValueError('LFCP: damaged file (part out of range)')
+        x = b[p['off']:p['off'] + p['len']]
+        if p['raw']: x = _dz(x, p['raw'])
+        if p['kind'] == 1: out['tables'][p['name']] = read_table(x)
+        elif p['kind'] == 2: out['docs'][p['name']] = json.loads(x.decode('utf-8'))
+        elif p['kind'] == 3: out['blobs'][p['name']] = bytes(x)
+    return out
+
+
+def _v2_rows(b):
+    cols = read_table(b); keys = list(cols); n = len(cols[keys[0]]) if keys else 0
+    return [{k: cols[k][i] for k in keys} for i in range(n)]
+
+
 def info(path_or_bytes):
-    data = _load(path_or_bytes); f, blocks = _open(data); h = _json(f['sec'].get(1)) or {}
+    data = _load(path_or_bytes)
+    if is_table_file(data):
+        hd = table_head(data); fl = struct.unpack_from('<I', data, len(data) - 12)[0]
+        rows = hd['rows'] if hd['mode'] == 'static' or hd.get('final') else _R2(data[len(data) - 24 - struct.unpack_from('<I', data, len(data) - 24)[0]:]).vu()
+        return {'rows': rows, 'columns': len(hd['cols']), 'size': len(data), 'major': 2, 'minor': struct.unpack_from('<H', data, len(data) - 6)[0], 'mode': hd['mode'], 'edited': bool(fl & 4)}
+    f, blocks = _open(data); h = _json(f['sec'].get(1)) or {}
     return {'rows': h.get('rows'), 'blocks': len(blocks), 'size': len(data), 'major': f['major'], 'minor': f['minor']}
 
 
 def metadata(path_or_bytes):
-    """The metadata object the file was packed with (footer section 6), or None. Reads the footer only."""
-    data = _load(path_or_bytes); f, _ = _open(data)
+    """The metadata object the file was packed with (footer section 6), or None. Reads the footer only.
+    For a format 2 file: the app state kept in its start head (the app option), or None."""
+    data = _load(path_or_bytes)
+    if is_table_file(data): return table_head(data)['app']
+    f, _ = _open(data)
     return _json(f['sec'].get(6))
 
 
@@ -787,7 +1278,9 @@ def _load(x):
 
 
 def read(path_or_bytes):
-    data = _load(path_or_bytes); f, blocks = _open(data); out = []
+    data = _load(path_or_bytes)
+    if is_table_file(data): return _v2_rows(data)   # a format 2 table: one dict per row
+    f, blocks = _open(data); out = []
     for i in range(len(blocks)):
         kind, b = _block(data, f, blocks, i)
         if kind == 'r': out.extend(json.loads(l) for l in _read_raw(b).decode('utf-8').split('\n') if l.strip())
@@ -808,7 +1301,9 @@ def read_tables(path_or_bytes):
 
 
 def read_text(path_or_bytes):
-    data = _load(path_or_bytes); f, blocks = _open(data); flags = _json(f['sec'].get(12)) or {}
+    data = _load(path_or_bytes)
+    if is_table_file(data): return b''.join(_jsdumps(r).encode('utf-8') + b'\n' for r in _v2_rows(data))
+    f, blocks = _open(data); flags = _json(f['sec'].get(12)) or {}
     exc = {}
     raw = f['sec'].get(9)
     if raw:

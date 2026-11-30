@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.0.1 · API 1 · 2026-11-30
+- Python and Go readers, the viewer and the Parquet tester read format 2 tables; a 3-browser test set for them.
+
 ## 1.0.0 · API 1 · 2026-11-30
 - Tables saved from columns now use format 2: files are 0.61 to 0.68 of Parquet zstd 3 size (format 1: 0.93 to 0.96) on four held-out tables, and saves take 6 to 58% less time than 0.27.
 - Opening a table file takes about 0.01 ms, reading every column is even with or up to 36% faster than 0.27, and 4 to 7 times faster than reading Parquet with hyparquet.

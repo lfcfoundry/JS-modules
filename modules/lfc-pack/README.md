@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.0.0 · API 1**
+**Version 1.0.1 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -37,7 +37,7 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 **Not for:** data already in a Parquet pipeline, or small files where JSON with gzip is simpler. The format is not frozen until a formal release.
 
 ## What changed in 1.0.0 (API 1)
-- `packColumnsParallel(cols)` now writes format 2. lfc-pack 0.x, the Python reader and the Go reader cannot open these files: they refuse them with a clear message. Pass `{ format: 1 }`, or any format 1 option (`sortBy`, `keepOrder`, `scramble`, `geo`, `views`, `graph`, `summary`, `pyramids`, `base`), to keep writing format 1.
+- `packColumnsParallel(cols)` now writes format 2. lfc-pack 0.x cannot open these files: it refuses them with a clear message. The Python and Go readers read them since 1.0.1 (see below). Pass `{ format: 1 }`, or any format 1 option (`sortBy`, `keepOrder`, `scramble`, `geo`, `views`, `graph`, `summary`, `pyramids`, `base`), to keep writing format 1.
 - Columns given as text bytes, dictionary ids or timestamp holders still save as format 1. Other typed number arrays, such as `Int32Array`, save as format 2 numbers. Bad inputs are rejected as before.
 - `unpackColumns`, `unpackColumnsParallel` and `unpackRows` read both formats. A format 2 table comes back as one block holding every row.
 - `open`, `unpack`, `summary`, `pyramids`, `geo`, `views`, `aggregate` and the other format 1 readers refuse a format 2 file with a plain message. Use `LfcPack.tables` for those files instead.
@@ -244,7 +244,7 @@ Files too big to hold in memory (since 0.5.0): `const R = await LfcPack.open(fil
 
 Specs: `SPEC.md` (container), `LAYOUT-SPEC.md` (flat and nested block layouts) and `INTEROP.md` (what every reader must agree on, with test vectors in `vectors/`). The Go reader in `go-reader/` is built from them.
 
-Python (needs `pip install zstandard`, or Python 3.14): `python/lfc_pack.py` gives `read(path)`, `read_tables(path)`, `read_text(path)` and `info(path)`, with the same values.
+Python (needs `pip install zstandard`, or Python 3.14): `python/lfc_pack.py` gives `read(path)`, `read_tables(path)`, `read_text(path)` and `info(path)`, with the same values. Since 1.0.1 it reads format 2 tables and streams too: `read_table(path, columns=None)` gives `{name: list}` (numbers as float, whole-number columns as int, empty cells as None), `table_head(path)` the column facts from the start of the file, `read_parts(path)` the extra tables, documents and files of a `tables.packFile` file; `read`, `read_text`, `info` and `metadata` also take format 2 files. The Go reader (`go-reader/`) adds `lfcp-read head`, `exact` and `parts` for format 2. Both are checked against format 2 files made fresh by `test/v2/vectors.cjs` (`test/pyv2.py`, `go-reader/check_v2.py`). Not yet read by either: number columns stored as memory-compression 2.x blocks (see Limits).
 
 Python writer: `python/lfc_pack_write.py` has `write(src, dst, level=3, exact=False)`, `pack(ndjson_bytes)`, `pack_rows(list)` and `pack_exact(ndjson_bytes, level, mode)` (mode `"lines"` or `"spelling"`). It writes nested and flat blocks and link-list columns, values exact (numbers are doubles); files open in `lfc-pack.js` and `lfc_pack.py`. No log templates, no helper-worker splitting. A block never ends up larger than plain zstd of its lines.
 
@@ -406,7 +406,7 @@ Speed: measured results, each labeled with its browser and machine (the real lap
 - Memory: the writer's wasm instance reserves about 400 MB of address space (not all touched) for a 21 MB block; since 0.4.0 `trim()` gives grown memory back after a job, and idle `packParallel` helpers keep theirs until they close, 3 s after the last call (giving it back at once made each call grow it again, 7 to 25% slower); the packer also gives its memory back by itself after 30 s without packing. Blocks are capped at 48 MB, 4 million numbers and 262,144 rows; a block that exceeds the caps is split.
 - `rows: 'lazy'` and `'lazycols'` rows are not plain objects: `Object.keys`, spread, `structuredClone` and `postMessage` lose the values (see "Lazy rows").
 - Rows are objects; a file of bare numbers or arrays works (nested layout) but gains little.
-- **Format 1 files from 0.x keep opening in 1.0.0.** Format 2 files need 1.0.0 or later; the Python and Go readers do not read format 2 yet.
+- **Format 1 files from 0.x keep opening in 1.0.0.** Format 2 files need 1.0.0 or later in JavaScript; the Python and Go readers read them since 1.0.1, except number columns stored as memory-compression 2.x blocks (columns of mostly non-decimal numbers, such as computed or noisy values), which they refuse with a plain message until that decoder is ported (planned for 1.0.2).
 - Format 2 in 1.0.0 holds flat tables (numbers, text, dates as text), documents and files. Nested JSON rows, exact copies, and the `geo`, `views`, `graph`, `sortBy` and chart-bin extras still write format 1 until 1.1.
 - Not built yet: the number-spelling section (smaller `exact` files), a streaming reader, the SQL subset, Parquet and CSV converters, and a command-line tool.
 

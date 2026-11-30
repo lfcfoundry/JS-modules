@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.0.1 · API 1 · 2026-11-30
+
+### Quick
+- The Python reader (python/lfc_pack.py: read_table, table_head, read_parts; read, read_text, info and metadata also take format 2 files) and the Go reader (lfcp-read rows, text, info, head, exact, parts) read format 2 tables and streams:…
+
+### Deep
+- The Python reader (python/lfc_pack.py: read_table, table_head, read_parts; read, read_text, info and metadata also take format 2 files) and the Go reader (lfcp-read rows, text, info, head, exact, parts) read format 2 tables and streams: every encoding, links, edits, extra parts. Number columns of mostly non-decimal values stored as memory-compression 2.x blocks are refused with a plain message for now (owner card 11.30: finished Thursday 12.3); the four held-out tables never use them.
+- viewer.html opens format 2 tables and streams: column facts from the start head and the first 50 rows.
+- The lfc-pack vs Parquet tester gives date columns to lfc-pack as numbers, so every file it makes is format 2 (before, the retail and SBA sets fell back to format 1). Three browsers: 12 of 12 races won, files 0.61-0.72 of Parquet, Save 0.32-0.75 of parquet-wasm's time.
+- New checks: tests/lfc-pack-v2-browser.js (save, read, edit, stream, parts, refusals in a real browser) and test/v2/vectors.cjs (format 2 files made fresh for the Python and Go readers).
+
 ## 1.0.0 · API 1 · 2026-11-30
 
 ### Quick

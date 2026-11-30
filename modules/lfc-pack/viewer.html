@@ -61,11 +61,12 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
 .lfc-band a.lfc-brand{color:var(--lfc-hero-fg)}</style><!-- lfc-theme:end -->
 <!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">lfc-pack</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
 <h1>LFC-pack viewer</h1>
-<p class="mut">Opens a <code>.json.lfc</code> file on this device and shows what is in it. Nothing is sent anywhere: the page makes no network calls and keeps nothing after you close it.</p>
-<div id="drop"><p>Drop a <code>.json.lfc</code> file here, or</p><p><label class="btn" id="pick">Choose a file<input type="file" id="file" accept=".lfc,.json.lfc,application/octet-stream"></label></p></div>
+<p class="mut">Opens a <code>.lfc</code> or <code>.json.lfc</code> file on this device (old format 1 files and the format 2 tables lfc-pack writes since 1.0.0) and shows what is in it. Nothing is sent anywhere: the page makes no network calls and keeps nothing after you close it.</p>
+<div id="drop"><p>Drop a <code>.lfc</code> file here, or</p><p><label class="btn" id="pick">Choose a file<input type="file" id="file" accept=".lfc,.json.lfc,application/octet-stream"></label></p></div>
 <p id="err" role="alert"></p>
 <div id="out" hidden>
 <h2>File</h2><div class="cards" id="cards"></div>
+<div id="colsec" hidden><h2>Columns</h2><div class="wrap"><table id="ctbl"></table></div></div>
 <h2>Metadata</h2><pre id="meta"></pre>
 <div id="tabsec"><h2>Tables</h2><p id="tabs"></p></div>
 <h2>First rows <span class="mut" id="shown"></span></h2><div class="wrap"><table id="tbl"></table></div>
@@ -75,7 +76,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.0.0 (API 1)
+ * Version 1.0.1 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -5589,7 +5590,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.0.0', apiVersion: 1 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.0.1', apiVersion: 1 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -15246,9 +15247,30 @@ function v2Stream(C) {
     for (i = 0; i < n; i++) { b += '<tr>'; for (var j = 0; j < keys.length; j++) b += '<td>' + esc(cell(objs ? rows[i][keys[j]] : rows[i])) + '</td>'; b += '</tr>'; }
     $('tbl').innerHTML = h + '</tr></thead>' + b + '</tbody>'; $('shown').textContent = '(' + n + ' of ' + rows.length + (name ? ' in ' + name : '') + ')';
   }
+  // a format 2 table: the start head gives the column facts without reading data; the first rows come from those rows only
+  function open2(name, bytes) {
+    var t0 = performance.now(), T = window.LfcPack.tables, hd, rows, n, keys, i, j, k, o, cols = {};
+    try {
+      hd = T.head(bytes); keys = hd.cols.map(function (c) { return c.name; });
+      if (T.isStream(bytes)) { var all = T.readStream(bytes); n = keys.length ? all[keys[0]].length : 0; for (i = 0; i < keys.length; i++) cols[keys[i]] = all[keys[i]].slice(0, LIMIT); }
+      else { var h = T.open(bytes); n = h.rows; for (i = 0; i < keys.length; i++) cols[keys[i]] = T.readRows(bytes, keys[i], 0, Math.min(n, LIMIT), h); }
+    } catch (e) { return fail('This is not a readable LFC-pack file: ' + (e && e.message || e)); }
+    rows = []; for (i = 0; i < Math.min(n, LIMIT); i++) { o = {}; for (j = 0; j < keys.length; j++) { k = cols[keys[j]][i]; o[keys[j]] = k !== k ? null : k; } rows.push(o); }
+    cur = { name: name, bytes: bytes, rows: rows, tables: null, v2: true };
+    var ms = performance.now() - t0, c = [['File', esc(name)], ['Size', fmtBytes(bytes.length)], ['Rows', n.toLocaleString()], ['Columns', keys.length], ['Format', '2 (' + hd.mode + ')'], ['Opened in', ms.toFixed(0) + ' ms']];
+    $('cards').innerHTML = c.map(function (x) { return '<div class="card"><span class="mut">' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('');
+    var ch = '<thead><tr><th scope="col">Column</th><th scope="col">Type</th><th scope="col">Empty cells</th><th scope="col">Distinct values</th><th scope="col">Smallest</th><th scope="col">Largest</th><th scope="col">Order</th></tr></thead><tbody>';
+    hd.cols.forEach(function (x) { ch += '<tr><td>' + esc(x.name) + '</td><td>' + esc(x.typeName + (x.format ? ' (' + x.format + ')' : '')) + '</td><td>' + x.nulls.toLocaleString() + '</td><td>' + x.distinct.toLocaleString() + '</td><td>' + (x.min === undefined ? '' : esc(x.min)) + '</td><td>' + (x.max === undefined ? '' : esc(x.max)) + '</td><td>' + esc(x.sorted) + '</td></tr>'; });
+    $('ctbl').innerHTML = ch + '</tbody>'; $('colsec').hidden = false;
+    $('meta').textContent = hd.app != null ? JSON.stringify(hd.app, null, 2) : 'This file carries no app metadata.';
+    $('tabsec').hidden = true; show(rows, ''); $('shown').textContent = '(' + rows.length + ' of ' + n.toLocaleString() + ')';
+    $('dlnote').textContent = 'Saves the rows as text, one JSON value per line.'; $('out').hidden = false;
+  }
   function open(name, bytes) {
     $('err').textContent = '';
     ready.then(function () {
+      if (window.LfcPack.tables && window.LfcPack.tables.isTableFile(bytes)) return open2(name, bytes);
+      $('colsec').hidden = true;
       var t0 = performance.now(), J = window.LfcPack, info, meta, tables = null, rows, hdr;
       try { info = J.info(bytes); meta = J.metadata(bytes); rows = null;
         try { var all = J.unpackTables(bytes), nm = Object.keys(all); if (nm.length > 1 || (nm.length && nm[0] !== '')) tables = all; else if (Array.isArray(all[''])) rows = all['']; } catch (e) { tables = null; rows = null; }
@@ -15266,7 +15288,7 @@ function v2Stream(C) {
   function pick(n) { var v = cur.tables[n]; show(Array.isArray(v) ? v : [v], n || '(unnamed)'); }
   $('tabs').addEventListener('click', function (e) { var t = e.target.getAttribute && e.target.getAttribute('data-t'); if (t !== null && t !== undefined) pick(t); });
   $('dl').addEventListener('click', function () {
-    if (!cur) return; var txt = window.LfcPack.unpackText(cur.bytes), a = document.createElement('a');
+    if (!cur) return; var txt = cur.v2 ? window.LfcPack.unpackRows(cur.bytes).map(function (r) { return JSON.stringify(r); }).join('\n') + '\n' : window.LfcPack.unpackText(cur.bytes), a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([txt], { type: 'application/x-ndjson' })); a.download = cur.name.replace(/\.json\.lfc$|\.lfc$/, '') + '.ndjson'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
   function load(f) { if (!f) return; var r = new FileReader(); r.onload = function () { open(f.name, new Uint8Array(r.result)); }; r.onerror = function () { fail('Could not read that file.'); }; r.readAsArrayBuffer(f); }
