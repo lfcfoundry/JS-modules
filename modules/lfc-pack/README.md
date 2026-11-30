@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 0.27.2 · API 0**
+**Version 0.27.3 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
+**Tested in:** Node v26.13.1 targeted checks; native Go 1.25.14 source tests, vectors, refusals and 40-file JavaScript-writer comparison; Python reader, lfc-pack 0.27.2 JavaScript and Go WebAssembly readers; Firefox 158.0 (158.0b5), ungoogled Chromium 156.0.8078.79-1 and WebKitGTK 2.52.6 lfc-pack browser and targeted M checks; full repository suite and phone not run
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 

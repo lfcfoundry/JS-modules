@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.3 · API 0 · 2026-11-29
+
+### Quick
+Failed optional V3 M encoding keeps the valid layout already built. The embedded V3 writer is updated to memory-compression 3.0.6; the V3 format is unchanged.
+
+### Details
+The 3.0.6 V3 release reports the same format and decoder and JavaScript/WebAssembly byte equality on 246 cases. Targeted lfc-pack Node and cross-reader checks passed; lfc-pack browser suites were not run, and native Go source verification remains outstanding.
+
+### Deep
+When optional memory-compression V3 M encoding cannot represent a 257-bin tANS candidate, lfc-pack keeps the already-built valid V or B layout and finishes packing. Regression checks cover 255, 256 and 257 distinct safe integers through the general writer and all three typed M-candidate branches; an M-friendly numeric input still selects M. The checked-in numbers-v3 vector and fixed 257-row fallback file were read by the JavaScript, Python and Go WebAssembly readers. The bundle is rebuilt from memory-compression 3.0.6 current V3 source: a finer second-level bin lookup, bin widths reaching the next bin start on pages over 8,192 values, and a direct lookback table when the value span is under four times the page length. The source release keeps the V3 format and decoder unchanged, says 3.0.0 and newer readers open its files, and reports JavaScript/WebAssembly byte equality on 246 cases. We also generated a fresh minor-5 lfc-pack file and verified identical values with the lfc-pack 0.27.2 JavaScript reader, Python reader and existing Go WebAssembly reader. Upstream memory-compression browser ratios versus 3.0.5 (Chromium, Firefox, WebKitGTK) were COVID confirmed 0.89/0.88/0.86, SEC 0.93/0.93/0.93, COVID deaths 0.95/0.97/0.96 and SBA ZIP 0.98/0.95/0.96; these are memory-compression results, not lfc-pack measurements. Node v26.13.1 targeted checks only for lfc-pack; browser suites were not run. Native Go source verification remains outstanding.
+
 ## 0.27.2 · API 0 · 2026-11-29
 
 ### Quick

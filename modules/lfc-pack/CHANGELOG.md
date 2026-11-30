@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.27.3 · API 0 · 2026-11-29
+- Failed optional V3 M candidates keep the valid layout. The embedded V3 writer now uses memory-compression 3.0.6 with the same file format.
+
 ## 0.27.2 · API 0 · 2026-11-29
 - Saves of wide tables use the helper threads: SBA awards (116 columns) saves 12 to 19% faster in three browsers; same bytes.
 
