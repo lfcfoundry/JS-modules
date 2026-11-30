@@ -1,6 +1,6 @@
 # CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 11:02 AM Detroit, Mon Nov 30 2026.
+Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 11:07 AM Detroit, Mon Nov 30 2026.
 Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
 `CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
 
@@ -80,7 +80,8 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
 - Stream gates (`bench/harness/adapter-stream.js` makes a build whose write/readAll are the stream; build = zstd-kit + memory-compression + core + stream + adapter). Results against today's format:
   - sg1 (1 round): write faster by 15 to 56% except SEC pre; read faster except e-commerce, which is within A/A noise (A/A up to +18% in Firefox).
   - After commit `0b265d9` (end rank maps merged from sorted page runs instead of a full re-sort: WebKitGTK finish 103 to 28 ms, same bytes), sg3 at 4x: SEC pre write Chromium -0.4%, WebKitGTK +3.3% (even); SBA write -32 to -47%.
-  - **Open: SEC num stream read-all in Firefox +14% (rounds +34/+1/+7, noisy).**
+  - SEC num stream read-all in Firefox: +13.8% at 4x, with A/A +1.5% (gate sg4). After commit "number pages unpack straight into the whole column" it is **+8.9% (sg5; rounds +7/+17/+3), still open.** SBA in Firefox -5.9%.
+  - Firefox SEC num stream read-all costs: about 11 ms making 7 text columns of 200k rows (`new Array(rows).fill(null)`; plain `new Array(rows)` made no difference), 7.4 ms `segments`, about 2.6 ms per number column, 1.1 ms page checks.
 - Still to do:
   - SEC pre stream write in WebKitGTK (the per-page sort of new words is the next cost: 86 ms in Chromium).
 
