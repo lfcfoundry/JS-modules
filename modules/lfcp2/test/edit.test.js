@@ -25,7 +25,7 @@ function check(file, want, label) {
   assert.throws(() => ed.set('zip', n, '1'), /outside/);
   const f1 = ed.save();
   check(f1, want, 'append save 1');
-  assert.ok(ed.kept() > 16 && ed.dead() > 0, 'append save keeps old pieces and counts dead bytes');
+  assert.ok(ed.kept() > 16 && ed.dead() === 0 && f1.length < f0.length * 1.05, 'a few edits are saved as patches: old pieces kept, no dead bytes, small growth');
   for (let i = 8; i < ed.kept(); i++) if (f1[i] !== f0[i]) throw new Error('kept bytes changed at ' + i);
   // newest facts come from the end; the start head says so
   const hd = C.head(f1); assert.strictEqual(hd.rows, n); assert.deepStrictEqual(hd.app, { view: 'grid' });
@@ -39,7 +39,8 @@ function check(file, want, label) {
   // repack: full size again, no dead bytes, same values
   for (let i = 0; i < 30000; i++) { ed.set('note', i, 'x' + i); want.note[i] = 'x' + i; }
   const f3 = ed.save(); check(f3, want, 'append save 3');
-  assert.ok(ed.needsRepack(), 'large edits should ask for a repack');
+  assert.ok(ed.dead() > 0, 'past 5% of rows the column is re-packed and its old pieces count as dead');
+  assert.strictEqual(ed.needsRepack(), ed.dead() > f3.length * 0.2);
   const f4 = ed.save({ compact: true }); check(f4, want, 'compact');
   assert.strictEqual(ed.dead(), 0); assert.ok(f4.length < f3.length);
   assert.deepStrictEqual(C.head(f4).app, { view: 'grid' });

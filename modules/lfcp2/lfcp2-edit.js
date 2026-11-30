@@ -16,12 +16,39 @@
   'use strict';
   var I = C._i, KIND_NUM = 0, MAJOR = 2, MAGIC = 0x3143464c, LIMIT = 0.2;
 
+  // a patched column's head entry: the old facts, kept only where the patches cannot have made them wrong
+  // (sorted order, distinct count and top words are dropped; min, max, nulls, longest, types are updated)
+  var T_WHOLE = 1, T_DEC = 2, T_DBL = 3, T_DATE = 4, T_TEXT = 6, T_LABEL = 7;
+  function headEntry(hb, c, num, patch, base, n) {
+    var type = c.type, param = c.param, nulls = c.nulls, mn = c.min, mx = c.max, longest = c.longest, ascii = c.ascii, unsigned = c.unsigned, fmt = c.format || '';
+    var re = null; if (type === T_DATE) I.DATE_FORMATS.forEach(function (d) { if (d[1] === fmt) re = d[0]; });
+    patch.forEach(function (v, r) {
+      var old = base[r], wasNull = old === null || old === undefined || (num && old !== old);
+      if (wasNull) nulls--; if (v === null) { nulls++; return; }
+      if (num) {
+        if (!(v >= mn)) mn = v; if (!(v <= mx)) mx = v; if (v < 0) unsigned = false;
+        if (type === T_WHOLE && v !== Math.floor(v)) { type = T_DBL; param = 0; }
+        if (type === T_WHOLE) { var a = Math.max(Math.abs(mn), Math.abs(mx) + 1), bits = a <= 128 ? 8 : a <= 32768 ? 16 : a <= 2147483648 ? 32 : 53; if (bits > param) param = bits; }
+        if (type === T_DEC) { var p10 = Math.pow(10, param), y = Math.round(v * p10); if (y / p10 !== v) { type = T_DBL; param = 0; } }
+      } else {
+        var b = I.te.encode(v); if (b.length > longest) longest = b.length;
+        for (var j = 0; j < b.length; j++) if (b[j] >= 128) { ascii = false; break; }
+        if (type === T_DATE && !(re && re.test(v))) { type = T_TEXT; fmt = ''; }
+      }
+    });
+    var nb = I.te.encode(c.name), fl = (nulls ? 1 : 0) | (ascii ? 2 : 0) | (c.wordsSorted ? 8 : 0) | (unsigned ? 16 : 0) | (c.linkFrom ? 32 : 0) | (c.linkFrom && c.linkFrom.length > 1 ? 64 : 0);
+    hb.vu(nb.length); hb.bytes(nb); hb.vu(type); hb.vu(param); hb.vu(fl); hb.vu(0); hb.vu(nulls); hb.vu(0); hb.vu(longest);
+    hb.vu(c.linkFrom ? c.linkFrom[0] : 0); hb.vu(c.linkFrom && c.linkFrom.length > 1 ? c.linkFrom[1] : 0); hb.vu(c.encoding);
+    if (type === T_WHOLE || type === T_DEC || type === T_DBL) { var f8 = new Uint8Array(16), dv = new DataView(f8.buffer); dv.setFloat64(0, mn === undefined ? 0 : mn, true); dv.setFloat64(8, mx === undefined ? 0 : mx, true); hb.bytes(f8); }
+    var fm = I.te.encode(fmt); hb.vu(fm.length); hb.bytes(fm); hb.vu(0);
+  }
   function edit(file) {
-    var f = file instanceof Uint8Array ? file : new Uint8Array(file), h, cache, changes, nChanges;
+    var f = file instanceof Uint8Array ? file : new Uint8Array(file), h, cache, changes, nChanges, filePatches;
     function rebase(b) {
       f = b; h = C.open(f);
       if (h.flags & 1) throw new Error('LFCP: stream files are edited after a repack to a saved file (save({ compact: true }) on its columns)');
-      cache = {}; changes = {}; nChanges = 0;
+      cache = {}; changes = {}; nChanges = 0; filePatches = {};
+      for (var i = 0; i < h.cols.length; i++) if (h.cols[i].np) filePatches[i] = I.patchesOf(h, i);
     }
     rebase(f);
     function idx(name) { var i = h.byName[name]; if (i === undefined) throw new Error('LFCP: no column ' + name); return i; }
@@ -63,18 +90,25 @@
         var out = C.pack(all, { pairs: true, app: opts.app !== undefined ? opts.app : appState() });
         rebase(out); return out;
       }
-      // columns to re-pack: edited ones, plus every column that is read through one of them (links follow source groups)
-      var redo = new Uint8Array(nc), grew = true;
-      for (i = 0; i < nc; i++) if (changes[i]) redo[i] = 1;
+      // an edited column keeps its encoding and lists its changed rows as patches (links read through the unpatched
+      // values, so nothing that depends on it changes). Past 5% of the rows, the column is re-packed instead, and so is
+      // every column read through it (links follow source groups).
+      var patch = new Array(nc), redo = new Uint8Array(nc), grew = true;
+      for (i = 0; i < nc; i++) if (changes[i]) {
+        var all2 = new Map(); if (filePatches[i]) { var fp = filePatches[i]; for (var q = 0; q < fp.pos.length; q++) all2.set(fp.pos[q], h.cols[i].kind === KIND_NUM && fp.vals[q] !== fp.vals[q] ? null : fp.vals[q]); }
+        changes[i].forEach(function (v, r) { all2.set(r, v); });
+        if (all2.size > n * 0.05) redo[i] = 1; else patch[i] = all2;
+      }
       while (grew) {
         grew = false;
         for (i = 0; i < nc; i++) { var c = h.cols[i]; if (!redo[i] && c.link && (redo[c.src] || (c.src2 !== undefined && redo[c.src2]))) { redo[i] = 1; grew = true; } }
       }
-      var enc = new Array(nc), dead = h.dead;
+      var enc = new Array(nc), dead = h.dead, tailFlags;
       for (i = 0; i < nc; i++) if (redo[i]) {
         enc[i] = I.encodeColumn(column(h.cols[i].name), h.cols[i].kind === KIND_NUM, n).e;
-        var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev] : [c2.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
+        var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev] : [c2.e]).concat(c2.np ? [c2.pp, c2.pv] : []).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
       }
+      for (i = 0; i < nc; i++) if (patch[i] && h.cols[i].np) [h.cols[i].pp, h.cols[i].pv].forEach(function (x) { x.refs.forEach(function (rf) { dead += rf[1]; }); });
       // kept bytes: the start head and every piece, up to the old index (the old index and tail are replaced)
       var kept = h.indexStart, parts = [f.subarray(0, kept)], off = kept, ix = new I.Buf(4096);
       function put(p) { var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; } parts.push(p.b); var o = off; off += p.b.length; return o; }
@@ -83,27 +117,36 @@
       ix.vu(n); ix.vu(nc);
       for (i = 0; i < nc; i++) {
         var c3 = h.cols[i], nb = I.te.encode(c3.name); ix.vu(nb.length); ix.bytes(nb);
-        if (redo[i]) { ix.vu(0); newEnc(enc[i]); continue; }
+        if (redo[i]) { ix.vu(0); newEnc(enc[i]); ix.vu(0); continue; }
         if (c3.link) {
           ix.vu(c3.link); ix.vu(c3.src); if (c3.link === 2) ix.vu(c3.src2); ix.vu(c3.kA); ix.vu(c3.ne); oldEnc(c3.t);
           if (c3.ne) { oldEnc(c3.ei); oldEnc(c3.ev); }
         } else { ix.vu(0); oldEnc(c3.e); }
+        if (patch[i]) {
+          var rowsP = Array.from(patch[i].keys()).sort(function (x, y) { return x - y; }), np = rowsP.length, gaps = new Float64Array(np), last = 0, num = c3.kind === KIND_NUM;
+          var vals = num ? new Float64Array(np) : new Array(np);
+          for (var j = 0; j < np; j++) { gaps[j] = rowsP[j] - last; last = rowsP[j]; var v = patch[i].get(rowsP[j]); vals[j] = num && v === null ? NaN : v; }
+          ix.vu(np); newEnc({ kind: 0, enc: 0, params: [], ps: [I.zpiece(I.varints(gaps, np))] }); newEnc(I.encodeColumn(vals, num, np).e);
+        } else if (c3.np) { ix.vu(c3.np); oldEnc(c3.pp); oldEnc(c3.pv); }
+        else ix.vu(0);
       }
       // newest head: unchanged columns' entries copied, re-packed columns' entries written fresh
       var ob = headBody(), oh = I.readHeadBody2(ob), hb = new I.Buf(ob.length + 256);
       hb.vu(1); hb.vu(n); hb.vu(nc);
       for (i = 0; i < nc; i++) {
+        if (patch[i]) { headEntry(hb, oh.cols[i], h.cols[i].kind === KIND_NUM, patch[i], base(i), n); continue; }
         if (!redo[i]) { var sp = oh.cols[i].span; hb.bytes(ob.subarray(sp[0], sp[1])); continue; }
         var one = I.writeHead([h.cols[i].name], [enc[i]], [null], n, 0, null), rd = new I.Rd(one); rd.vu(); rd.vu(); rd.vu();
         hb.bytes(one.subarray(rd.p, one.length - 1));
       }
       var app = opts.app !== undefined ? opts.app : oh.app, ab = app ? I.te.encode(JSON.stringify(app)) : new Uint8Array(0); hb.vu(ab.length); hb.bytes(ab);
       var hbody = hb.out(); ix.vu(dead); ix.vu(hbody.length); ix.bytes(hbody);
+      tailFlags = 2 | 4;
       var Z = I.Z(), raw = ix.out(), zi = Z.compress(raw, 3), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
       var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; }
       parts.push(ib); off += ib.length;
       var tail = new Uint8Array(24), dv = new DataView(tail.buffer);
-      dv.setUint32(0, ib.length, true); dv.setUint32(4, useZ ? raw.length : 0, true); dv.setUint32(8, Z.crc32(ib) >>> 0, true); dv.setUint32(12, 2, true);
+      dv.setUint32(0, ib.length, true); dv.setUint32(4, useZ ? raw.length : 0, true); dv.setUint32(8, Z.crc32(ib) >>> 0, true); dv.setUint32(12, tailFlags, true);
       dv.setUint16(16, MAJOR, true); dv.setUint16(18, 0, true); dv.setUint32(20, MAGIC, true);
       parts.push(tail); off += 24;
       var file = new Uint8Array(off), p = 0; for (i = 0; i < parts.length; i++) { file.set(parts[i], p); p += parts[i].length; }

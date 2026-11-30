@@ -855,15 +855,17 @@
       var nps = r.vu(); for (q = 0; q < nps; q++) e.refs.push([r.vu(), r.vu(), r.vu()]);
       return e;
     }
-    var rows = r.vu(), nc = r.vu(), cols = [], byName = Object.create(null), i;
+    var rows = r.vu(), nc = r.vu(), cols = [], byName = Object.create(null), i, tflags = dv.getUint32(n - 12, true);
     for (i = 0; i < nc; i++) {
       var name = r.str(), c = { name: name, link: r.vu() };
       if (c.link) { c.src = r.vu(); if (c.link === 2) c.src2 = r.vu(); c.kA = r.vu(); c.ne = r.vu(); c.t = readEnc(); if (c.ne) { c.ei = readEnc(); c.ev = readEnc(); } c.kind = c.t.kind; }
       else { c.e = readEnc(); c.kind = c.e.kind; }
+      // tail flag 4 (edit saves): each column then lists its patched rows (positions piece + values) after its encoding
+      if (tflags & 4) { c.np = r.vu(); if (c.np) { c.pp = readEnc(); c.pv = readEnc(); } }
       cols.push(c); byName[name] = i;
     }
     // end section (tail flag 2, written by edit saves): dead bytes, then the newest head body
-    var dead = 0, headBody = null, tflags = dv.getUint32(n - 12, true);
+    var dead = 0, headBody = null;
     if (tflags & 2) { dead = r.vu(); var hl2 = r.vu(); headBody = r.b.subarray(r.p, r.p + hl2); r.p += hl2; }
     var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
     return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, headBody: headBody, indexStart: n - 24 - ilen, flags: tflags };
@@ -907,7 +909,7 @@
       for (i = 0; i < P.ne; i++) { key = kf(P.ev[i]); id = m.get(key); if (id === undefined) { id = next++; m.set(key, id); } ids[P.pos[i]] = id; }
       return firstSeen(ids, next);
     }
-    var vals = readCol(h, ci, memo);
+    var vals = readCol(h, ci, memo); if (memo['b' + ci]) vals = memo['b' + ci];
     if (c.kind === KIND_NUM) return numGroups(vals, n);
     return textGroups(vals, n);
   }
@@ -947,7 +949,20 @@
       else { out = denseArray(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
       for (i = 0; i < P.ne; i++) out[P.pos[i]] = P.ev[i];
     }
+    if (c.np) { memo['b' + ci] = out; out = withPatches(h, ci, out); }   // links read through the unpatched values
     memo[ci] = out; return out;
+  }
+  // a column's patched rows: { pos, vals } (positions ascending)
+  function patchesOf(h, ci) {
+    var c = h.cols[ci]; if (!c.np) return null;
+    var d = unvarints(load(h, c.pp).ps[0], c.np, new Float64Array(c.np)), pos = new Uint32Array(c.np), p = 0, i;
+    for (i = 0; i < c.np; i++) { p += d[i]; pos[i] = p; }
+    return { pos: pos, vals: decEnc(h, c.pv, c.np, null) };
+  }
+  function withPatches(h, ci, base) {
+    var P = patchesOf(h, ci), out = h.cols[ci].kind === KIND_NUM ? new Float64Array(base) : base.slice(), i;
+    for (i = 0; i < P.pos.length; i++) out[P.pos[i]] = P.vals[i];
+    return out;
   }
   function read(file, name, h) {
     h = h || open(file); var ci = h.byName[name]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
@@ -965,6 +980,6 @@
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
 });
