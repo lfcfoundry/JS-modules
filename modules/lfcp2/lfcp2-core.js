@@ -342,13 +342,16 @@
     return w === 2 ? new Uint16Array(p.buffer.slice(p.byteOffset, p.byteOffset + cnt * 2)) : new Uint32Array(p.buffer.slice(p.byteOffset, p.byteOffset + cnt * 4));
   }
   // only the codes of a word-list column (what a link needs from its source): no words, no strings
+  // output arrays for reads: made dense up front (faster to fill than new Array(n) in all 3 browsers: 0.42 vs 0.74 ms
+  // per 100,000 values in Firefox)
+  function denseArray(n) { return new Array(n).fill(null); }
   function decCodes(c, n) {
     var ps = c.ps, k = c.params[0], w = c.params[2], pi = c.params[3] ? 3 : 2, codes = new Uint32Array(n), s;
     for (s = 0; s < n; s += PAGE) { var cnt = Math.min(n, s + PAGE) - s; codes.set(codeView(ps[pi++], w, cnt).subarray(0, cnt), s); }
     return { codes: codes, groups: k + (c.params[1] ? 1 : 0) };
   }
   function decText(c, n, wantCodes) {
-    var ps = c.ps, out = new Array(n), s, i, j, pi = 0;
+    var ps = c.ps, out = denseArray(n), s, i, j, pi = 0;
     if (c.enc === E_DICT) {
       var k = c.params[0], hasNull = c.params[1], w = c.params[2], srt = c.params[3], words = srt ? unFront(ps[0], ps[1], ps[2], k, new Array(k + 1)) : unStr(ps[0], ps[1], k, new Array(k + 1), 0);
       words[k] = null; pi = srt ? 3 : 2;
@@ -921,7 +924,7 @@
       var sc = memo['c' + c.src] || (memo['c' + c.src] = decCodes(load(h, h.cols[c.src].e), n)), K = sc.groups, codes = sc.codes;
       var tab = decEnc(h, c.t, c.kA, null), byCode = c.kind === KIND_NUM ? new Float64Array(K) : new Array(K), seen = new Uint8Array(K), m = 0, cd;
       for (i = 0; i < n && m < K; i++) { cd = codes[i]; if (!seen[cd]) { seen[cd] = 1; byCode[cd] = tab[m++]; } }
-      out = c.kind === KIND_NUM ? new Float64Array(n) : new Array(n);
+      out = c.kind === KIND_NUM ? new Float64Array(n) : denseArray(n);
       for (i = 0; i < n; i++) out[i] = byCode[codes[i]];
       if (c.ne) {
         var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = decEnc(h, c.ev, c.ne, null), pp = 0;
@@ -931,7 +934,7 @@
     else {
       var P = linkParts(h, ci, memo), tab = P.tab, codes = P.codes;
       if (c.kind === KIND_NUM) { out = new Float64Array(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
-      else { out = new Array(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
+      else { out = denseArray(n); for (i = 0; i < n; i++) out[i] = tab[codes[i]]; }
       for (i = 0; i < P.ne; i++) out[P.pos[i]] = P.ev[i];
     }
     memo[ci] = out; return out;
@@ -952,6 +955,6 @@
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
 });
