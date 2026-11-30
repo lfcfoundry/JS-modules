@@ -35,6 +35,7 @@ function check(file, want, label) {
   ed.set('city', 100, null); want.city[100] = null;
   ed.set('amt', 39999, -1); want.amt[39999] = -1;
   const f2 = ed.save(); check(f2, want, 'append save 2');
+  for (const k in want) { const part = C.readRows(f2, k, 5, 120); for (let i = 0; i < part.length; i++) if (!same(part[i], want[k][5 + i])) throw new Error('readRows after edits: ' + k + '[' + (5 + i) + ']'); }
   const r = await F.open(f2); assert.strictEqual(r.read('city')[100], null);
   // repack: full size again, no dead bytes, same values
   for (let i = 0; i < 30000; i++) { ed.set('note', i, 'x' + i); want.note[i] = 'x' + i; }
