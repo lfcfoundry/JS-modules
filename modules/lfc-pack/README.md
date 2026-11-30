@@ -327,24 +327,24 @@ The sets above are ones lfc-pack was developed on. On data it was never tuned on
 
 (each cell is the lfc-pack file size over the Parquet zstd 3 size; under 1.00 is smaller. 0.27.1 gives the same three figures.)
 
-**Against the fastest rivals (1.0.1, measured 2026-11-30)** in cloud Chromium 156, Firefox 158 and WebKitGTK 2.52.6 (shared 4-core machine; median of 3 rounds; libraries take turns). Four public tables lfc-pack was never tuned on. Save is plain JavaScript columns to file bytes; read is file bytes back to one array per column. Rivals: parquet-wasm 0.9.0 (zstd, the fastest Parquet in a browser), apache-arrow 21.2.0 (Arrow IPC file) and DuckDB-WASM 1.33.1.
+**Against the fastest rivals (1.0.1, measured and rerun 2026-11-30)** in cloud Chromium 156, Firefox 158 and WebKitGTK 2.52.6 (shared 4-core machine; median of 3 rounds; libraries take turns). Four public tables lfc-pack was never tuned on. Save is plain JavaScript columns to file bytes; read is file bytes back to one array per column (each cell below is save / read in ms). Rivals: parquet-wasm 0.9.0 (zstd, the fastest Parquet in a browser); apache-arrow 21.2.0 (Arrow IPC file); DuckDB-WASM 1.33.1 with its Parquet add-on (one-thread build; the threaded build is a self-built extension, estimated performance, 2 threads, Chromium and Firefox only because WebKitGTK here has no shared memory). DuckDB saves by loading a table then writing a zstd Parquet file, and reads that file back.
 
-| Browser | Table | lfc-pack save / read (ms) | Parquet save / read (ms) | Arrow save / read (ms) | File size, Parquet / Arrow (x lfc-pack) |
-|---|---|---|---|---|---|
-| Chromium 156 | SEC numbers | **158.6 / 23.1** | 277.3 / 172.6 | 121.1 / 80.5 | 1.57x / 9.97x |
-| Chromium 156 | SEC statement lines | **204.9 / 31.7** | 436.3 / 233.3 | 236.1 / 127.2 | 1.57x / 10.91x |
-| Chromium 156 | Online retail | **72.8 / 13.1** | 112.6 / 46.6 | 48.9 / 33.4 | 1.68x / 13.77x |
-| Chromium 156 | SBA loans | **308.3 / 56.0** | 685.5 / 252.5 | 432.6 / 161.6 | 1.41x / 12.36x |
-| Firefox 158 | SEC numbers | **108.2 / 32.5** | 344.0 / 220.4 | 114.7 / 118.6 | 1.57x / 9.97x |
-| Firefox 158 | SEC statement lines | **145.3 / 38.4** | 393.9 / 270.2 | 183.7 / 154.4 | 1.57x / 10.91x |
-| Firefox 158 | Online retail | **60.3 / 9.3** | 120.8 / 53.7 | 60.6 / 32.3 | 1.68x / 13.77x |
-| Firefox 158 | SBA loans | **242.9 / 66.5** | 552.8 / 253.7 | 312.9 / 148.0 | 1.41x / 12.36x |
-| WebKitGTK 2.52.6 | SEC numbers | **214.7 / 25.9** | 294.5 / 174.9 | 110.6 / 99.4 | 1.57x / 9.97x |
-| WebKitGTK 2.52.6 | SEC statement lines | **201.7 / 25.0** | 381.4 / 206.8 | 157.6 / 136.8 | 1.57x / 10.91x |
-| WebKitGTK 2.52.6 | Online retail | **76.5 / 18.8** | 104.9 / 55.3 | 42.4 / 35.9 | 1.68x / 13.77x |
-| WebKitGTK 2.52.6 | SBA loans | **320.5 / 66.1** | 540.1 / 212.4 | 302.8 / 161.8 | 1.41x / 12.36x |
+| Browser | Table | lfc-pack save / read (ms) | Parquet (parquet-wasm) | Arrow IPC | DuckDB-WASM | DuckDB threaded (self-built extension, estimated performance) | File size vs lfc-pack: Parquet / Arrow / DuckDB |
+|---|---|---|---|---|---|---|---|
+| Chromium 156 | SEC numbers | **153.1 / 23.8** | 281.2 / 190.5 | 140.5 / 82.1 | 463.7 / 411.2 | 391.2 / 420.6 | 1.57x / 9.97x / 1.43x |
+| Chromium 156 | SEC statement lines | **194.7 / 45.5** | 397.0 / 228.5 | 230.6 / 110.1 | 636.3 / 514.1 | 494.6 / 512.9 | 1.57x / 10.91x / 1.48x |
+| Chromium 156 | Online retail | **72.9 / 13.2** | 104.4 / 50.1 | 51.6 / 39.5 | 190.8 / 221.1 | 202.1 / 187.5 | 1.68x / 13.77x / 1.74x |
+| Chromium 156 | SBA loans | **289.4 / 54.4** | 626.8 / 245.7 | 413.6 / 155.7 | 870.4 / 588.3 | 975.0 / 590.4 | 1.41x / 12.36x / 1.30x |
+| Firefox 158 | SEC numbers | **122.6 / 32.5** | 314.5 / 206.7 | 167.9 / 104.6 | 529.1 / 429.8 | 477.0 / 447.5 | 1.57x / 9.97x / 1.43x |
+| Firefox 158 | SEC statement lines | **151.6 / 43.1** | 397.0 / 257.6 | 236.2 / 128.4 | 594.6 / 465.7 | 496.4 / 539.5 | 1.57x / 10.91x / 1.48x |
+| Firefox 158 | Online retail | **68.9 / 12.5** | 123.3 / 54.5 | 62.4 / 31.8 | 217.9 / 199.5 | 233.6 / 234.3 | 1.68x / 13.77x / 1.74x |
+| Firefox 158 | SBA loans | **262.6 / 63.9** | 563.5 / 235.7 | 323.5 / 141.6 | 833.0 / 601.5 | 796.9 / 656.0 | 1.41x / 12.36x / 1.30x |
+| WebKitGTK 2.52.6 | SEC numbers | **222.3 / 35.7** | 271.8 / 180.3 | 126.8 / 84.2 | 702.5 / 563.1 | none (no shared memory) | 1.57x / 9.97x / 1.43x |
+| WebKitGTK 2.52.6 | SEC statement lines | **204.5 / 33.5** | 350.0 / 223.2 | 194.8 / 106.0 | 855.8 / 698.2 | none (no shared memory) | 1.57x / 10.91x / 1.48x |
+| WebKitGTK 2.52.6 | Online retail | **74.2 / 13.6** | 100.2 / 59.5 | 63.8 / 36.0 | 356.5 / 267.1 | none (no shared memory) | 1.68x / 13.77x / 1.74x |
+| WebKitGTK 2.52.6 | SBA loans | **316.1 / 74.0** | 520.3 / 232.9 | 289.7 / 155.0 | 1212.0 / 777.7 | none (no shared memory) | 1.41x / 12.36x / 1.30x |
 
-lfc-pack files are 0.60 to 0.71 of the Parquet size, save in 0.31 to 0.73 of parquet-wasm's time and read whole columns in 0.12 to 0.34 of it. **Where lfc-pack loses:** Arrow saves faster in 6 of the 12 races, because the Arrow JavaScript library does not compress (its files are 10 to 14 times bigger; lfc-pack reads faster than Arrow in all 12). **DuckDB-WASM: result pending.** DuckDB can only write Parquet with an add-on that this test machine could not download, so the first race timed loading the columns into a DuckDB table and reading the table back from memory, which favors DuckDB; a rerun with the real Parquet add-on is under way and this paragraph will be replaced with its numbers. Chart: [rivals-1.0.1.png](rivals-1.0.1.png). Raw data: the rivals report in the project files.
+lfc-pack files are 0.60 to 0.71 of the Parquet size and 0.57 to 0.77 of DuckDB's Parquet. It saves in 0.38 to 0.82 of parquet-wasm's time and reads whole columns in 0.13 to 0.32 of it. It beats DuckDB in all 20 DuckDB races: saves 2.5 to 4.8 times faster, reads 9 to 21 times faster. **Where lfc-pack loses:** Arrow saves faster in 7 of the 12 races (by 3 to 43 percent), because the Arrow JavaScript library does not compress; its files are 10 to 14 times bigger, and lfc-pack reads faster than Arrow in all 12. Chart: [rivals-1.0.1.png](rivals-1.0.1.png).
 
 **Format 2 (1.0.0) on held-out tables** (measured 2026-11-30; the same SEC numbers, online retail and SBA awards slices as above, plus 200,000 rows of SEC filings text; Parquet by pyarrow at zstd level 3; exact byte counts in `bench/v2/`):
 
