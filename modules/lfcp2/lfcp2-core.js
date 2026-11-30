@@ -122,7 +122,7 @@
         }
       }
     } else {
-      for (s = 0; s < nn; s += PAGE) { var p = ps[pi++], e2 = Math.min(nn, s + PAGE); vals.set(new Float64Array(p.buffer.slice(p.byteOffset, p.byteOffset + (e2 - s) * 8)), s); }
+      for (s = 0; s < nn; s += PAGE) { var p = ps[pi++], e2 = Math.min(nn, s + PAGE); vals.set((p.byteOffset & 7) === 0 ? new Float64Array(p.buffer, p.byteOffset, e2 - s) : new Float64Array(p.buffer.slice(p.byteOffset, p.byteOffset + (e2 - s) * 8)), s); }
     }
     if (nm) { for (i = 0, k = 0; i < n; i++) f[i] = (nm[i >> 3] >> (i & 7)) & 1 ? NaN : vals[k++]; }
     return f;
