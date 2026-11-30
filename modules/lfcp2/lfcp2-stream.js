@@ -47,6 +47,25 @@
     }
     return { pre: pre, sl: sl, sb: sb.subarray(0, p), longest: longest, ascii: ascii };
   }
+  // sort ranks of W, made of sorted runs starting at runs[0], runs[1], ... (last entry = W.length): merge two runs at a time
+  function mergeRanks(W, runs) {
+    var k = W.length, a = new Uint32Array(k), b = new Uint32Array(k), i, r, t;
+    for (i = 0; i < k; i++) a[i] = i;
+    var bounds = runs.slice();
+    while (bounds.length > 2) {
+      var nb = [0];
+      for (r = 0; r + 1 < bounds.length; r += 2) {
+        var lo = bounds[r], mid = bounds[r + 1], hi = r + 2 < bounds.length ? bounds[r + 2] : mid, p = lo, q = mid, o = lo;
+        while (p < mid && q < hi) b[o++] = W[a[q]] < W[a[p]] ? a[q++] : a[p++];
+        while (p < mid) b[o++] = a[p++]; while (q < hi) b[o++] = a[q++];
+        nb.push(hi);
+      }
+      if (nb[nb.length - 1] !== k) nb.push(k);
+      t = a; a = b; b = t; bounds = nb;
+    }
+    var rank = new Uint32Array(k); for (i = 0; i < k; i++) rank[a[i]] = i;
+    return rank;
+  }
   function finalCodes(ci, fr, codes, n) { for (var j = 0; j < n; j++) { var c = ci[j]; codes[j] = c < 0 ? fr[-1 - c] : c; } }
   function numFacts(f, n) {
     var nulls = 0, mn = Infinity, mx = -Infinity, wh = 1, j, y;
@@ -54,9 +73,9 @@
     return [nulls, mn, mx, wh];
   }
   function writer(spec) {
-    var cols = spec.columns, nc = cols.length, rows = 0, groups = [], off = 0, pend = cols.map(function () { return []; });
+    var cols = spec.columns, nc = cols.length, rows = 0, groups = [], off = 0, pend = cols.map(function () { return []; }), poff = new Float64Array(nc);
     var isText = cols.map(function (c) { var t = TYPES[c.type]; return t ? t >= 4 : c.kind === 'text'; });
-    var dict = cols.map(function (c, i) { return isText[i] ? { map: new Map(), words: [] } : null; });
+    var dict = cols.map(function (c, i) { return isText[i] ? { map: new Map(), words: [], runs: [] } : null; });
     // running facts per column (for finalHead)
     var F = cols.map(function () { return { nulls: 0, min: Infinity, max: -Infinity, whole: true, ascii: true, longest: 0 }; });
     var started = false, area = 0;
@@ -90,9 +109,11 @@
           var D = dict[i], before = D.words.length, fresh = [], ci = new Int32Array(n), codes = new Uint32Array(n);
           nulls = findWords(v, n, D.map, fresh, ci);
           // new words sorted inside the page and front-coded; ids continue from the words seen before
-          var ord = fresh.slice().sort(), rank = new Map(), k = ord.length;
-          for (j = 0; j < k; j++) { rank.set(ord[j], before + j + 1); D.map.set(ord[j], before + j + 1); D.words.push(ord[j]); }
-          var fr2 = new Uint32Array(fresh.length); for (j = 0; j < fresh.length; j++) fr2[j] = rank.get(fresh[j]);
+          var ord = fresh.slice().sort(), k = ord.length;
+          // the Map holds -1 - (index in fresh) for this page's new words: turn it into the final id, and keep the index -> id
+          if (k) D.runs.push(before);
+          var fr2 = new Uint32Array(k), mp = D.map;
+          for (j = 0; j < k; j++) { var wj = ord[j]; fr2[-1 - mp.get(wj)] = before + j + 1; mp.set(wj, before + j + 1); D.words.push(wj); }
           finalCodes(ci, fr2, codes, n);
           // all new words encoded at once (one encode call per page instead of one per word), then front-coded on the bytes
           var fc = frontPage(ord, k), pre = fc.pre, sl = fc.sl, sb = fc.sb, longNew = fc.longest; if (!fc.ascii) R.ascii = false;
@@ -120,12 +141,13 @@
     }
     function cut(p, a, b) { return ArrayBuffer.isView(p) ? p.subarray(a, b) : p.slice(a, b); }
     function drain(force) {
-      var out = [], have = pend[0].reduce(function (a, b) { return a + b.length; }, 0);
+      var out = [], have = pend[0].reduce(function (a, b) { return a + b.length; }, 0) - poff[0];
       while (have >= PAGE || (force && have > 0)) {
         var take = Math.min(PAGE, have), slices = [], i;
         for (i = 0; i < nc; i++) {
           var parts = pend[i], s = [], need = take;
-          while (need > 0) { var p = parts[0]; if (p.length <= need) { s.push(p); parts.shift(); need -= p.length; } else { s.push(cut(p, 0, need)); parts[0] = cut(p, need, p.length); need = 0; } }
+          // poff[i]: rows of the first pending part already sent (no copy of the rest of a big part per page)
+          while (need > 0) { var p = parts[0], left = p.length - poff[i]; if (left <= need) { s.push(poff[i] ? cut(p, poff[i], p.length) : p); parts.shift(); poff[i] = 0; need -= left; } else { s.push(cut(p, poff[i], poff[i] + need)); poff[i] += need; need = 0; } }
           var isF = !isText[i];
           if (s.length === 1 && (isF ? s[0] instanceof Float64Array : Array.isArray(s[0]))) { slices.push(s[0]); continue; }
           var joined = isF ? new Float64Array(take) : new Array(take), o = 0;
@@ -150,9 +172,8 @@
         for (i = 0; i < groups.length; i++) { x.vu(groups[i][0]); x.vu(groups[i][1]); }
         for (i = 0; i < nc; i++) {
           if (!isText[i]) { x.vu(0); continue; }
-          var W = dict[i].words, k = W.length, idx = new Array(k); for (j = 0; j < k; j++) idx[j] = j;
-          idx.sort(function (a, b) { return W[a] < W[b] ? -1 : W[a] > W[b] ? 1 : 0; });
-          var rank = new Uint32Array(k); for (j = 0; j < k; j++) rank[idx[j]] = j;
+          // each page's new words are already sorted: merge those runs (a full sort took 90 ms on 87k words in WebKitGTK)
+          var W = dict[i].words, k = W.length, rank = mergeRanks(W, dict[i].runs.concat([k]));
           x.vu(k); putPiece(x, new Uint8Array(rank.buffer));
         }
         var ib = x.out(), tail = new Uint8Array(24), dv = new DataView(tail.buffer);
