@@ -1,19 +1,11 @@
-/*!
- * lfcp2-edit.js: edit an LFCP format 2 file while it stays packed, and save only what changed.
- * Edits wait in a change list per column; reads merge them on the fly. save() keeps every unchanged piece byte for
- * byte, rewrites the head in place at the start of the file (in the room the writer left after it), appends patches,
- * re-packed columns and a new index, and counts the bytes left dead. Once dead bytes
- * pass 20% of the file, needsRepack() says so, and save({ compact: true }) repacks the whole file at full size.
- * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
- * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.2.0
- */
-(function (root, factory) {
-  var core = root.Lfcp2Core || (typeof require === 'function' ? require('./lfcp2-core.js') : null);
-  var api = factory(core);
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.Lfcp2Edit = api;
-})(typeof self !== 'undefined' ? self : this, function (C) {
+// Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
+// Format 2 tables: edit a file while it stays packed, and save only what changed.
+// edit an LFCP format 2 file while it stays packed, and save only what changed.
+// Edits wait in a change list per column; reads merge them on the fly. save() keeps every unchanged piece byte for
+// byte, rewrites the head in place at the start of the file (in the room the writer left after it), appends patches,
+// re-packed columns and a new index, and counts the bytes left dead. Once dead bytes
+// pass 20% of the file, needsRepack() says so, and save({ compact: true }) repacks the whole file at full size.
+function v2Edit(C) {
   'use strict';
   var I = C._i, KIND_NUM = 0, MAJOR = 2, MAGIC = 0x3143464c, LIMIT = 0.2;
 
@@ -174,4 +166,4 @@
     };
   }
   return { version: '0.1.0', edit: edit };
-});
+}

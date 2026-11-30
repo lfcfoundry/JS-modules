@@ -1,26 +1,15 @@
-/*!
- * lfcp2-core.js: LFCP format 2 writer and reader for flat tables (work in progress, design draft 1 of 2026.11.29).
- * Columns are cut into pages of 65,536 values. Each column picks its encoding on a sample: numbers through
- * memory-compression 3.x pages, whole-number differences or plain doubles; text as a shared word list plus small
- * codes, or plain lengths plus bytes. A column that is decided by another column ("link") stores only a lookup
- * table from the source column's groups plus the rows that break the rule (at most 1%).
- * Layout: every file starts with its metadata. The start head (24 bytes, then the head body and empty room) holds the
- * exact type and facts of every column, the app state and the directory of extra parts; edit saves rewrite it in
- * place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
- * Needs ZstdKit (zstd-kit.js) and MemoryCompression (memory-compression.js) loaded first.
- * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
- * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- */
-(function (root, factory) {
-  var api = factory(root);
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.Lfcp2Core = api;
-})(typeof self !== 'undefined' ? self : this, function (root) {
+// Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
+// Format 2 tables: writer and reader.
+// LFCP format 2 writer and reader for flat tables.
+// Columns are cut into pages of 65,536 values. Each column picks its encoding on a sample: numbers through
+// memory-compression 3.x pages, whole-number differences or plain doubles; text as a shared word list plus small
+// codes, or plain lengths plus bytes. A column that is decided by another column ("link") stores only a lookup
+// table from the source column's groups plus the rows that break the rule (at most 1%).
+// Layout: every file starts with its metadata. The start head (24 bytes, then the head body and empty room) holds the
+// exact type and facts of every column, the app state and the directory of extra parts; edit saves rewrite it in
+// place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
+function v2Core(root, Z, M) {
   'use strict';
-  var Z = root.ZstdKit, M = root.MemoryCompression;
-  if (typeof require === 'function' && (!Z || !M)) {
-    try { Z = Z || require('../zstd-kit/zstd-kit.js'); M = M || require('../memory-compression/memory-compression.js'); } catch (e) { /* page build */ }
-  }
   var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
   var KIND_NUM = 0, KIND_TEXT = 1;
   // sorted word lists restart their shared-start chain every FRONT_BLOCK words, so a reader can rebuild only the words
@@ -30,7 +19,7 @@
   // encoding ids (design draft 1 registry)
   var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12;
   var te = new TextEncoder(), td = new TextDecoder();
-  // text.wasm (wasm/text.c, rebuilt by wasm/build.sh): word finding and sorting on bytes
+  // wasm/v2-text.wasm (wasm/v2-text.c, rebuilt by wasm/build-v2-text.sh): word finding and sorting on bytes
   var TEXT_WASM = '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';
   var TW = null;
   function b64bytes(s) { if (typeof atob === 'function') { var b = atob(s), o = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; } return new Uint8Array(Buffer.from(s, 'base64')); }
@@ -1173,4 +1162,4 @@
   }
   var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
-});
+}

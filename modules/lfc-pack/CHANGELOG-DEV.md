@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.0.0 · API 1 · 2026-11-30
+
+### Quick
+packColumnsParallel now writes format 2 (major: older readers refuse these files). New LfcPack.tables API. unpackColumns, unpackColumnsParallel and unpackRows read both formats; format 1 only readers refuse format 2 with a plain message. Format 1 options or format: 1 keep format 1.
+
+### Details
+API: LfcPack.tables = { packParallel(cols, { plan, app, pairs }), pack, open, read, readAll, readRows, head, describe, sortKeys, packFile, openFile, graphTable, edit, writer, reader, readStream, isTableFile, isStream, closePool }. packColumnsParallel(cols, opts) writes format 2 unless opts has format: 1 or one of views, geo, graph, sortBy, keepOrder, scramble, summary, pyramids, base. Sizes over Parquet zstd 3 (held-out, 2026-11-30): SEC numbers 0.66, SEC filings text 0.68, online retail 0.61, SBA awards 0.66 (0.72 before the idle repack with pairs: true). Fast gate against 0.27 (3 rounds, both orders, all 3 browsers): save 6 to 58% less time, open 30x or more faster, read one column even to 5x faster, read every column even to 36% faster. lfc-pack.js 1.86 MB (0.27.2: 1.00 MB), lfc-pack-read.js 1.59 MB: memory-compression is joined in for format 2 number columns. Upgrade: code that only uses packColumnsParallel plus unpackColumns(Parallel) keeps working; code that calls open, summary, pyramids, geo, views or aggregate on a saved table must pass format: 1 or move to LfcPack.tables.
+
+### Deep
+lfc-pack 1.0.0 ships format 2 for tables (a ground-up rewrite built 11.29 to 11.30) inside the same module, per the owner: not a separate module, the previous version sunset under the API naming rule. packColumnsParallel writes format 2 unless a format 1 option or format: 1 is given; JSON rows and the format 1 extras move in 1.1 (owner card 2:57 PM). Folded in the never-released 0.27.3 fix (PR 976): a failing optional M encoding keeps the layout already built. Format 2: start head with every column type and facts at the front of every file and stream (rewritten in place by edit saves), sorted word lists so codes follow sort order, column links (a column decided by another stored as a lookup plus at most 1% exceptions), pages of 65,536 values, memory-compression 3.0.6 number pages, XXH64 page checks in streams. Held-out sizes over Parquet zstd 3 (pyarrow): SEC numbers 0.660, SEC filings text 0.676, online retail 0.607, SBA awards 0.662 (0.721 after the first save). Fast gate against 0.27.2 (2026-11-30, 11:57 AM to 12:13 PM Detroit, 3 rounds, both orders on one page): save 5.6 to 57.8% less time, open 96.6 to 99.6% less, read one column -0.8 to +79.9% less, read every column -0.6 to +36.5% less; against hyparquet 1.33.2 reading the Parquet files: 3.8 to 7.4x faster to read every column, 2.4 to 7.0x for one column. Shipped file against the tested build (3:04 to 3:45 PM): saves even or faster; WebKitGTK reads were 7 to 13% slower while format 2 shared the format 1 Zstandard instance, fixed by compiling its own (WebKitGTK +0.6 to +1.6% at 4x work). Streams: write beats or matches 0.27 save; Firefox SEC numbers stream read +2.5 to +5.2% at 4x (A/A -3.8%).
+
 ## 0.27.2 · API 0 · 2026-11-29
 
 ### Quick

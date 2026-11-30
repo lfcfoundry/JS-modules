@@ -1,5 +1,6 @@
-// Pass/fail checks for stream mode (no timing). node modules/lfcp2/test/stream.test.js
-const assert = require('assert'), C = require('../lfcp2-core.js'), S = require('../lfcp2-stream.js');
+// Pass/fail checks for stream mode (no timing). node modules/lfc-pack/test/v2/stream.test.js
+const assert = require('assert');
+const LP = require('../../lfc-pack.js'), C = Object.assign({}, LP.tables._core, { init: () => LP.init() }), E = { edit: LP.tables.edit }, S = { writer: LP.tables.writer, reader: LP.tables.reader, readAll: LP.tables.readStream }, F = { open: async (b) => ({ read: (k) => LP.tables.read(b, k) }) };
 (async () => {
   await C.init();
   const n = 150000, a = new Float64Array(n), t = new Array(n);

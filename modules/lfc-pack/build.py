@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 LFC Foundry. MIT License.
-# Version 0.27.2 (API 0)
+# Version 1.0.0 (API 1)
 # Concatenates src/*.js into lfc-pack.js and embeds the wasm modules (the four big ones deflated, then base64; lfc-pack-read.js keeps plain base64). Run from anywhere.
 import base64, os, struct, sys, zlib
 here = os.path.dirname(os.path.abspath(__file__))
-order = ['head', 'util', 'mcv3', 'wasm', 'zstd', 'shred', 'nested', 'flat', 'container', 'summary', 'sort', 'graph', 'geo', 'views', 'api', 'delta', 'pool', 'tail']
+order = ['head', 'util', 'mcv3', 'wasm', 'zstd', 'shred', 'nested', 'flat', 'container', 'summary', 'sort', 'graph', 'geo', 'views', 'api', 'delta', 'pool', 'v2', 'v2-api', 'tail']
 kit = os.path.join(here, '..', 'zstd-kit')   # zstd-kit holds the Zstandard WebAssembly build and its JavaScript wrapper (split out 0.10.32)
 import re
 def mcv3():   # 0.27.0: the number format of memory-compression (its src/v3.js, owned by that module) inside one closure, so both modules write and read the same 'M' column bytes
@@ -16,7 +16,21 @@ def mcv3():   # 0.27.0: the number format of memory-compression (its src/v3.js, 
             "  function idleSoon() { }   // memory-compression's buffer pool hint; lfc-pack keeps no pool\n"
             "  function b64bytes(t) { if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(t); var bin = atob(t), u = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }\n"
             + t + "\n  return V3;\n  })();\n")
-src = ''.join(mcv3() if n == 'mcv3' else open(os.path.join(kit, 'src', 'zstd-core.js') if n == 'zstd' else os.path.join(here, 'src', n + '.js'), encoding='utf-8').read() for n in order)
+def v2():   # 1.0.0: format 2 tables. zstd-kit's API over its own instance of this file's Zstandard build (no second copy of the bytes), memory-compression in a closure (no globals), then src/v2/*.js
+    zk = open(os.path.join(kit, 'src', 'api.js'), encoding='utf-8').read().rstrip()
+    assert zk.endswith('});'); zk = zk[:-3]
+    a = "if (!P) P = WebAssembly.instantiate(fromB64(B64), {}).then(function (r) { Z = makeZstd(r.instance); return true; }, function (e) { P = null; throw e; });"
+    assert a in zk; zk = zk.replace(a, "if (!P) P = WebAssembly.instantiate(wasmBytes(WASM['zstd-full'] ? 'zstd-full' : 'zstd-dec'), {}).then(function (r) { Z = makeZstd(r.instance); return true; }, function (e) { P = null; throw e; });   // its own compile of the Zstandard build above (sharing the format 1 instance, or a second instance of its module, made WebKitGTK reads 5 to 13% slower)")
+    zk = zk.replace('/*ZK:BEGIN*//*ZK:END*/', "''").replace('/*ZK-DEC*/false', "!WASM['zstd-full']")
+    mc = open(os.path.join(here, '..', 'memory-compression', 'memory-compression.js'), encoding='utf-8').read()
+    out = ("  // ================================================================ zstd-kit's API over the Zstandard build above (built from modules/zstd-kit/src/api.js; do not edit here)\n"
+           "  var ZK = (function () {\n" + zk + "\n  })();\n"
+           "  // ================================================================ memory-compression (modules/memory-compression/memory-compression.js, unchanged; its globals stay inside)\n"
+           "  var MC = (function () { var self = {}, module, define;\n" + mc + "\n  return self.MemoryCompression; })();\n")
+    for n in ('core', 'edit', 'stream'):
+        out += open(os.path.join(here, 'src', 'v2', n + '.js'), encoding='utf-8').read() + '\n'
+    return out
+src = ''.join(v2() if n == 'v2' else mcv3() if n == 'mcv3' else open(os.path.join(kit, 'src', 'zstd-core.js') if n == 'zstd' else os.path.join(here, 'src', n + '.js'), encoding='utf-8').read() for n in order)
 mods = {'zstd-dec': '../zstd-kit/wasm/zstd-dec.wasm', 'zstd-full': '../zstd-kit/wasm/zstd-full.wasm', 'core': 'wasm/core.wasm', 'core-plain': 'wasm/core-plain.wasm'}
 def packed(path):   # 4-byte size, then raw DEFLATE (level 9), then base64; src/wasm.js unpacks it
     raw = open(os.path.join(here, path), 'rb').read(); c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)

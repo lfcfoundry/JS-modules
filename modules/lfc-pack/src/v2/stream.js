@@ -1,21 +1,14 @@
-/*!
- * lfcp2-stream.js: LFCP format 2 stream mode (work in progress). A writer that sends out each 65,536-row page group
- * as soon as it is full, and a reader that uses page groups as they arrive. Text columns carry, in each page, only the
- * words first seen there (sorted and front-coded inside the page); the end of the file adds a rank map per text
- * column so codes still sort as integers. Needs lfcp2-core.js first.
- * Metadata at the front: the start head lists every column with its declared type (whole, decimal, double, date,
- * text, label) and leaves room after itself; each page group opens with a facts header (nulls, min and max, new words,
- * longest new word) before its data; finalHead() gives the start head again with the whole stream's facts, for a
- * writer that can go back and rewrite the first bytes of its file.
- * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
- * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- */
-(function (root, factory) {
-  var core = root.Lfcp2Core || (typeof require === 'function' ? require('./lfcp2-core.js') : null);
-  var api = factory(core);
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.Lfcp2Stream = api;
-})(typeof self !== 'undefined' ? self : this, function (C) {
+// Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
+// Format 2 tables: stream mode.
+// LFCP format 2 stream mode. A writer that sends out each 65,536-row page group
+// as soon as it is full, and a reader that uses page groups as they arrive. Text columns carry, in each page, only the
+// words first seen there (sorted and front-coded inside the page); the end of the file adds a rank map per text
+// column so codes still sort as integers.
+// Metadata at the front: the start head lists every column with its declared type (whole, decimal, double, date,
+// text, label) and leaves room after itself; each page group opens with a facts header (nulls, min and max, new words,
+// longest new word) before its data; finalHead() gives the start head again with the whole stream's facts, for a
+// writer that can go back and rewrite the first bytes of its file.
+function v2Stream(C) {
   'use strict';
   var I = C._i, Buf = I.Buf, Rd = I.Rd, te = I.te, td = I.td, PAGE = I.PAGE;
   var GROUP_MAGIC = 0x50474c32; // page group mark
@@ -251,4 +244,4 @@
     return out;
   }
   return { version: '0.2.0', writer: writer, reader: reader, readAll: readAll };
-});
+}

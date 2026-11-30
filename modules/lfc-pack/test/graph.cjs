@@ -2,6 +2,7 @@
 // Graph section (footer section 23, since 0.17.0): CSR arrays stored raw after the blocks; graph() and open().graph() give typed views equal to a CSR built from the link columns.
 'use strict';
 const J = require('../lfc-pack.js');
+{ const p0 = J.packColumnsParallel; J.packColumnsParallel = (c, o) => p0(c, Object.assign({ format: 1 }, o)); }   // these checks are for format 1 (since 1.0.0 a plain save writes format 2)
 (async () => {
   await J.init(); let bad = 0, n = 0;
   const ok = (c, m) => { n++; if (!c) { bad++; console.log('FAIL', m); } };

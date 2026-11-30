@@ -1,0 +1,39 @@
+// Pass/fail checks (no timing): one LfcPack reads format 1 and format 2 files, and refuses what it cannot read. node modules/lfc-pack/test/v2/front-door.test.js
+const assert = require('assert'), LP = require('../../lfc-pack.js');
+(async () => {
+  await LP.init();
+  const src = { n: Float64Array.from([1, 2.5, NaN, 4]), t: ['a', null, 'c', 'a'] };
+  // since 1.0.0 packColumnsParallel writes format 2; a format 1 option (or format: 1) keeps format 1
+  const f2 = await LP.packColumnsParallel(src);
+  assert.ok(LP.tables.isTableFile(f2) && !LP.tables.isStream(f2), 'plain save is format 2');
+  const f1 = await LP.packColumnsParallel(src, { format: 1 });
+  assert.ok(!LP.tables.isTableFile(f1), 'format: 1 keeps format 1');
+  const fs1 = await LP.packColumnsParallel(src, { sortBy: 'n' });
+  assert.ok(!LP.tables.isTableFile(fs1), 'a format 1 option keeps format 1');
+  // the column readers read both formats
+  for (const f of [f1, f2]) {
+    const b = LP.unpackColumns(f, { nulls: 'NaN' }); const cols = b[0].cols;
+    assert.strictEqual(b.length, 1); assert.strictEqual(b[0].n, 4);
+    assert.strictEqual(cols.n[1], 2.5); assert.ok(Number.isNaN(cols.n[2])); assert.deepStrictEqual(Array.from(cols.t), ['a', null, 'c', 'a']);
+    const p = await LP.unpackColumnsParallel(f, { nulls: 'NaN' }); assert.strictEqual(p.n[3], 4); assert.deepStrictEqual(Array.from(p.t), ['a', null, 'c', 'a']);
+    const one = LP.unpackColumns(f, { keys: ['t'], nulls: 'NaN' })[0].cols; assert.deepStrictEqual(Object.keys(one), ['t']);
+  }
+  const into = { n: new Float64Array(4) }; await LP.unpackColumnsParallel(f2, { into }); assert.strictEqual(into.n[1], 2.5);
+  const rows = LP.unpackRows(f2); assert.deepStrictEqual(rows[1], { n: 2.5, t: null }); assert.deepStrictEqual(rows[2], { n: null, t: 'c' });
+  // format 1 only readers refuse a format 2 file with a plain message
+  assert.throws(() => LP.summary(f2), /format 2 table file/);
+  // format 2 stream files read through the same calls
+  const w = LP.tables.writer({ columns: [{ name: 'n', kind: 'num' }, { name: 't', kind: 'text' }] });
+  const chunks = [].concat(w.push(src), w.finish()), fs2 = new Uint8Array(chunks.reduce((s, c) => s + c.length, 0));
+  let o = 0; for (const c of chunks) { fs2.set(c, o); o += c.length; }
+  assert.ok(LP.tables.isTableFile(fs2) && LP.tables.isStream(fs2));
+  assert.deepStrictEqual(Array.from(LP.unpackColumns(fs2)[0].cols.t), ['a', null, 'c', 'a']);
+  // the tables API itself
+  const h = LP.tables.head(f2); assert.strictEqual(h.rows, 4); assert.deepStrictEqual(Array.from(LP.tables.read(f2, 't')), ['a', null, 'c', 'a']);
+  // refusals: a format 1 body marked major 2, and an unknown major
+  const m2 = f1.slice(); new DataView(m2.buffer).setUint16(m2.length - 8, 2, true);
+  assert.throws(() => LP.unpackColumns(m2), /LFCP|damaged|head/i);
+  const m3 = f1.slice(); new DataView(m3.buffer).setUint16(m3.length - 8, 3, true);
+  assert.throws(() => LP.unpackColumns(m3), /major|version|unsupported/i);
+  console.log('both formats: all checks passed'); process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });

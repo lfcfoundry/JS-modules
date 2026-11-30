@@ -1,5 +1,6 @@
 // Pass/fail checks for files with several parts: tables, documents, raw files, graphs (no timing).
-const assert = require('assert'), C = require('../lfcp2-core.js'), E = require('../lfcp2-edit.js');
+const assert = require('assert');
+const LP = require('../../lfc-pack.js'), C = Object.assign({}, LP.tables._core, { init: () => LP.init() }), E = { edit: LP.tables.edit }, S = { writer: LP.tables.writer, reader: LP.tables.reader, readAll: LP.tables.readStream }, F = { open: async (b) => ({ read: (k) => LP.tables.read(b, k) }) };
 (async () => {
   await C.init();
   const nodes = { id: Float64Array.from([0, 1, 2, 3]), label: ['a', 'b', null, 'd'] };

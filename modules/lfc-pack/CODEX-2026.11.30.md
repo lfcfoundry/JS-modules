@@ -1,10 +1,50 @@
-# CODEX-2026.11.30: LFCP format 2 rewrite, current state for a handoff at any moment
+# CODEX-2026.11.30: lfc-pack 1.0.0 (format 2 tables), current state for a handoff at any moment
 
-Kept current by the "Rewrite LFCP from scratch" build thread at each finished step. Last update: 11:08 AM Detroit, Mon Nov 30 2026.
-Read this first. For harness commands, bug-hunting places, traps, rules and how to report back, sections 5-9 of
-`CODEX-2026.11.29.md` (same folder) still apply. Where the two files differ, this one wins.
+Kept current by the thread that owns lfc-pack ("Rewrite LFCP from scratch"; owner card 11.30 12:00 PM made it the lfc-pack owner). Last update: 3:05 PM Detroit, Mon Nov 30 2026.
+Read this first. Older sections below are kept for history; where they say `modules/lfcp2/`, the code now lives in `modules/lfc-pack/` (paths below).
 
-## Where things are
+## Decisions (owner, 11.30)
+- Format 2 is not its own module. It ships inside lfc-pack as **1.0.0 · API 1** (AGENTS.md label rule: major when an existing user could trip). Owner: "why have new format as it's own module when it is the new version of a current one? Sunset the previous version".
+- **Tables now, JSON in 1.1** (owner card 2:57 PM):
+  - `packColumnsParallel(cols)` writes format 2.
+  - JSON rows (nested, exact) and the extras (`geo`, `views`, `graph`, `sortBy`, `keepOrder`, `scramble`, `summary`, `pyramids`, `base`) keep writing format 1 until 1.1 moves them over. Any of those options, or `format: 1`, routes a save to format 1 (`V1_ONLY` in `src/v2-api.js`).
+- PR 976 (0.27.3, fallback when the optional M encoding throws) was closed; its fix is folded into 1.0.0 (`tryMCand` in `src/flat.js`, test `test/mcandidate.cjs`).
+- Metadata sits at the start of every format 2 file and stream (owner 9:16 AM): 24-byte start head plus room, rewritten in place by edit saves; stream page groups open with a facts header.
+- Python and Go readers do not read format 2 yet. They refuse it cleanly through the trailer (major 2, "LFC1" kept). Porting them is follow-up work.
+- After 1.0.0 ships, all testing, apps and modules must handle the new API (owner 12:03 PM). The list of users and what each needs goes to the orchestrater. Apps keep their own vendored copies (`netflow-map/vendor/lfc-pack.js`; LFCP Workbench `app/worker.js` uses `init`, `open`, `packBlock`, `packStream`, `unpack`, `unpackColumns(Parallel)`, `unpackRows`), so nothing breaks until each one updates.
+- Docs, websites and Codex files are kept current with decisions, bug-hunt leads and speed leads (owner 3:01 PM).
+
+## Where things are (1.0.0)
+- `modules/lfc-pack/src/v2/core.js`, `edit.js`, `stream.js`: format 2 (factories `v2Core(root, Z, M)`, `v2Edit(C)`, `v2Stream(C)`).
+- `src/v2-api.js`: glue. It makes `LfcPack.tables`, routes `packColumnsParallel`, lets `unpackColumns`, `unpackColumnsParallel` and `unpackRows` read both formats, and makes the format 1 only readers refuse format 2 with a plain message.
+- `build.py` `v2()` joins three things into the same closure:
+  - zstd-kit's `src/api.js`, wrapped over its own instance of lfc-pack's embedded Zstandard build (no second copy of the bytes; sharing the format 1 instance made WebKitGTK reads 5 to 13% slower);
+  - all of `memory-compression.js`, in a closure with a local `self`, so it sets no globals;
+  - `src/v2/*.js`.
+- `wasm/v2-text.c` and `wasm/v2-text.wasm` (word finding), rebuilt by `wasm/build-v2-text.sh`; the base64 is pasted into `TEXT_WASM` in `src/v2/core.js`.
+- Tests: `node modules/lfc-pack/test/run.js` (now with the 4 `test/v2/*.test.js`). The format 1 tests that check format 1 extras force `format: 1`.
+- Harness: `modules/lfc-pack/bench/v2/` (fast-gate cells; adapters for 0.27, format 2 and streams).
+- Exec summary with charts: `/mnt/project-files/js-modules-research/lfcp-redesign-2026.11.29/exec-summary-2026.11.30/`.
+
+## Bug-hunt leads (highest first)
+1. `src/v2-api.js` compat paths:
+   - `unpackColumns` on a format 2 file returns one block, and ignores `dates`, `text: 'bytes'` and byte holders in `into`;
+   - `unpackRows` turns NaN into null for number columns (a real NaN value is lost);
+   - check `keys` that name missing columns.
+2. Helper workers: format 2 `packParallel` workers run `importScripts(SELF_URL)` on the whole 1.86 MB `lfc-pack.js`. `SELF_URL` comes from `document.currentScript` at load. Pages that load lfc-pack from a bundle, a blob or an ES module fall back to the calling thread (slower Save, no error). Check that path.
+3. `memory-compression` inside the closure: its `pool()` workers use `workerSource()` (factory text); format 2 does not call `pool()`, but check that nothing in MC reads `self` expecting the real global.
+4. Edit saves: a head that outgrows its room moves every piece once (`ed.kept() === 0`); fuzz with many app-state sizes and many saves in a row.
+5. Streams: joining mid-stream throws on purpose; check `reader().feed` with chunk cuts inside the 12-byte page header and inside the start head.
+6. `init()` now also waits for memory-compression's wasm. JSON-only pages pay that start time (not yet timed).
+
+## Speed-up leads
+- Firefox SEC numbers stream read is +2.5 to +5.2% against 0.27 (noise -3.8%): the page facts header and per-page `M.unpack` calls are the remaining cost.
+- e-commerce read-all is even, not ahead. 840 KB of zstd text is about 2.6 ms in WebKitGTK. Bit-packed codes would close about half of 1 ms (about +1% size).
+- First Save on SEC filings text is only 6% faster in Chromium (182 against 193 ms): the per-page sort of new words is the main cost.
+- Bundle size: 1.86 MB. memory-compression's V3 code is in twice (once as `MCV3` for format 1 'M' columns, once inside MC). Sharing one copy would save about 130 KB.
+- `lfc-pack-read.js` (reader only) is 1.59 MB because it carries memory-compression. A decode-only MC build would shrink it.
+
+## Where things were (before 1.0.0)
 - Repo `lfcfoundry/JS-modules`, branch `claude/project-thread-lykxid`, folder `modules/lfcp2/`. Latest pushed commit: `ea6c9a8`.
 - Files: `lfcp2-core.js` (writer/reader), `lfcp2-edit.js` 0.2.0 (edit in place), `lfcp2-stream.js` 0.2.0, `lfcp2.js` (front door: opens format 1 and 2), `wasm/text.c`.
 - zstd-kit 1.1.0 on this branch adds `decompressInto` (additive).

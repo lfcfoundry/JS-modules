@@ -1,5 +1,6 @@
-// Pass/fail checks for editing format 2 files in the packed state (no timing). node modules/lfcp2/test/edit.test.js
-const assert = require('assert'), C = require('../lfcp2-core.js'), E = require('../lfcp2-edit.js'), F = require('../lfcp2.js');
+// Pass/fail checks for editing format 2 files in the packed state (no timing). node modules/lfc-pack/test/v2/edit.test.js
+const assert = require('assert');
+const LP = require('../../lfc-pack.js'), C = Object.assign({}, LP.tables._core, { init: () => LP.init() }), E = { edit: LP.tables.edit }, S = { writer: LP.tables.writer, reader: LP.tables.reader, readAll: LP.tables.readStream }, F = { open: async (b) => ({ read: (k) => LP.tables.read(b, k) }) };
 const same = (a, b) => a === b || ((a == null || a !== a) && (b == null || b !== b));
 function check(file, want, label) {
   const got = C.readAll(file);

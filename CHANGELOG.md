@@ -32,8 +32,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.6 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 0.27.2 · API 0 | [changelog](modules/lfc-pack/CHANGELOG.md) |
-| [zstd-kit](modules/zstd-kit/README.md) | 1.0.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.0.0 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
@@ -65,6 +65,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-11-30 · **zstd-kit** 1.1.0 · API 1: New decompressInto(frame, size, dst) unpacks into a buffer you keep, so a reader can reuse one buffer for many frames; lfc-pack 1.0.0's table reader uses it.
+- 2026-11-30 · **lfc-pack** 1.0.0 · API 1: Tables saved from columns now use format 2: files are 0.61 to 0.68 of Parquet zstd 3 size (format 1: 0.93 to 0.96) on four held-out tables, and saves take 6 to 58% less time than 0.27. Opening a table file takes about 0.01 ms, reading every column is even with or up to 36% faster than 0.27, and 4 to 7 times faster than reading Parquet with hyparquet. New LfcPack.tables: metadata at the start of every file and stream, cell edits saved as small patches (8 to 17 ms for 20 cells), streams, and several tables in one file. JSON rows and the geo, views, graph and sortBy extras keep format 1 until 1.1; 0.x, Python and Go readers cannot open format 2 files.
 - 2026-11-29 · **memory-compression** 3.0.6 · API 3: Packing is faster again on held-out columns: COVID confirmed 11 to 14%, SEC 7%, COVID deaths 3 to 5%, ZIP codes 2 to 5% (Chromium, Firefox, WebKitGTK). FHIR training columns unchanged. Files are within 0.02% of 3.0.5 (training 93 bytes larger in 618 KB). Same format: 3.0.0 and newer open them.
 - 2026-11-29 · **memory-compression** 3.0.5 · API 3: Large number pages choose their value bins from a 4,096-value sample instead of counting every value: held-out COVID deaths pack 14% faster, ZIP codes 5%, SEC 3 to 5% (Chromium, Firefox, WebKitGTK). FHIR training columns unchanged. Files are 0.03% larger (held-out 1.5 KB in 5.5 MB). Same format: 3.0.0 and newer open them.
 - 2026-11-29 · **memory-compression** 3.0.4 · API 3: Sorted columns pack faster: sorted FHIR values 24%, held-out sorted SEC 28%. Large pages of repeated values skip a plan that cannot win. Held-out total 22 bytes larger in 6.6 MB.
