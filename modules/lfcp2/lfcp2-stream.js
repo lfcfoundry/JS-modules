@@ -231,7 +231,8 @@
           var w = cr.vu(), cp = getPiece(cr), codes = I.codeView(cp, w, n), col = into ? into[c.name] : new Array(n), at = into ? o : 0;
           (w === 1 ? fill1 : w === 2 ? fill2 : fill4)(col, at, D, codes, n);
           if (!into) { col.codes = codes; out[c.name] = col; }
-        } else { var nv = I.M().unpack(getPiece(cr)); if (into) into[c.name].set(nv.subarray(0, n), o); else out[c.name] = nv; }
+        } else if (into) I.M().unpack(getPiece(cr), { into: into[c.name].subarray(o, o + n) });   // straight into the column
+        else out[c.name] = I.M().unpack(getPiece(cr));
         r.p = end;
       }
       return out;
