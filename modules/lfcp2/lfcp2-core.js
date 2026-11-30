@@ -962,6 +962,23 @@
     if (c.np) { memo['b' + ci] = out; out = withPatches(h, ci, out); }   // links read through the unpatched values
     memo[ci] = out; return out;
   }
+  // sortKeys(file, name): integer sort keys for a word-list column, so an app sorts rows by small integers instead of
+  // comparing strings. { keys: Uint32Array (one per row; nulls sort last), k }. When the words are stored in sort order
+  // (head flag wordsSorted) the keys are the stored codes themselves; otherwise only the k distinct words are sorted.
+  // Byte order (the same as JavaScript's < on strings outside surrogate pairs). null when the column is not a word list.
+  function sortKeys(file, name, h) {
+    h = h || open(file); var ci = h.byName[name], c = h.cols[ci];
+    if (ci === undefined) throw new Error('LFCP: no column ' + name);
+    if (c.link || c.np || c.e.enc !== E_DICT) return null;
+    var e = load(h, c.e), k = e.params[0], v = decCodes(e, h.rows), codes = v.codes, i;
+    if (e.params[3]) return { keys: codes, k: k };
+    var words = unStr(e.ps[0], e.ps[1], k, new Array(k), 0), ord = new Uint32Array(k), rank = new Uint32Array(k + 1);
+    for (i = 0; i < k; i++) ord[i] = i;
+    ord.sort(function (a, b) { return words[a] < words[b] ? -1 : words[a] > words[b] ? 1 : 0; });
+    for (i = 0; i < k; i++) rank[ord[i]] = i; rank[k] = k;
+    for (i = 0; i < codes.length; i++) codes[i] = rank[codes[i]];
+    return { keys: codes, k: k };
+  }
   // a column's patched rows: { pos, vals } (positions ascending)
   function patchesOf(h, ci) {
     var c = h.cols[ci]; if (!c.np) return null;
@@ -1027,5 +1044,5 @@
     });
   }
   var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
-  return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, graphTable: graphTable, PAGE: PAGE };
 });

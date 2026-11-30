@@ -19,5 +19,10 @@ const assert = require('assert'), C = require('../lfcp2-core.js'), E = require('
   const ed = E.edit(f); ed.set('label', 2, 'c'); const f3 = ed.save();
   assert.strictEqual(C.read(f3, 'label')[2], 'c'); assert.deepStrictEqual(C.openFile(f3).doc('story'), story); assert.deepStrictEqual(Array.from(C.read(C.openFile(f3).table('links'), 'from')), [0, 0, 1, 2]);
   const f4 = ed.save({ compact: true }); assert.deepStrictEqual(Array.from(C.openFile(f4).blob('font.ttf')), Array.from(font)); assert.strictEqual(C.read(f4, 'label')[2], 'c');
+  // sort keys: sorting rows by them gives the same order as sorting by the text (nulls last)
+  const words = ['pear', 'apple', null, 'fig', 'apple', 'kiwi'], tcol = []; for (let i = 0; i < 4000; i++) tcol.push(words[(i * 7) % 6]);
+  const sk = C.sortKeys(C.pack({ t: tcol }), 't'), byKey = [...tcol.keys()].sort((a, b) => sk.keys[a] - sk.keys[b] || a - b);
+  const byText = [...tcol.keys()].sort((a, b) => { const x = tcol[a], y = tcol[b]; if (x === y) return a - b; if (x == null) return 1; if (y == null) return -1; return x < y ? -1 : 1; });
+  assert.deepStrictEqual(byKey, byText);
   console.log('parts: all checks passed (' + f.length + ' bytes)'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

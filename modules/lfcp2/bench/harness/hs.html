@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><script src="lfcp2.js"></script><script>
+// headstart: "open a table and sort it by a text column", without and with the file's facts
+(async()=>{const C=Lfcp2Core;await C.init();const res={};const NUMRE=/^-?\d+(\.\d+)?$/,DATERE=/^\d{4}-\d{2}-\d{2}|^\d{1,2}\/\d{1,2}\/\d{4}|^\d{8}$/;
+for(const nm of ['sec_num','sec_pre','ecom','sba']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const f=C.pack(cols,{pairs:true});const hh=C.open(f);const n=hh.rows;
+ // the biggest word-list text column that is not linked
+ let best=null;for(const c of hh.cols){if(c.link||c.kind!==1||c.e.enc!==8)continue;const sz=c.e.refs.reduce((a,r)=>a+r[1],0);if(!best||sz>best.sz)best={name:c.name,sz};}
+ const name=best.name;
+ const A=()=>{const v=C.read(f,name);let num=0,date=0;for(let i=0;i<n;i++){const x=v[i];if(x==null)continue;if(NUMRE.test(x))num++;else if(DATERE.test(x))date++;}
+   const ord=new Uint32Array(n);for(let i=0;i<n;i++)ord[i]=i;ord.sort((a,b)=>{const x=v[a],y=v[b];if(x===y)return a-b;if(x==null)return 1;if(y==null)return -1;return x<y?-1:x>y?1:a-b;});return ord;};
+ const B=()=>{const hd=C.head(f);const t=hd.cols.find(c=>c.name===name).type;const s=C.sortKeys(f,name);const k=s.k,keys=s.keys,cnt=new Uint32Array(k+2);
+   for(let i=0;i<n;i++)cnt[keys[i]+1]++;for(let j=1;j<=k+1;j++)cnt[j]+=cnt[j-1];const ord=new Uint32Array(n);for(let i=0;i<n;i++)ord[cnt[keys[i]]++]=i;return ord;};
+ const oa=A(),ob=B();let same=true;for(let i=0;i<n;i++)if(oa[i]!==ob[i]){same=false;break;}
+ const t={A:[],B:[]};for(let r=0;r<7;r++){for(const [k,fn] of (r&1?[['B',B],['A',A]]:[['A',A],['B',B]])){const s=performance.now();fn();t[k].push(performance.now()-s);}}
+ const md=a=>+a.sort((x,y)=>x-y)[3].toFixed(1);res[nm]={column:name,rows:n,withoutHeadstart:md(t.A),withHeadstart:md(t.B),sameOrder:same,ratio:+(md(t.B)/md(t.A)).toFixed(2)};}
+window.__res=res;})().catch(e=>window.__res={err:String(e.stack)});</script>

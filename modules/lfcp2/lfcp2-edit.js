@@ -36,7 +36,7 @@
         if (type === T_DATE && !(re && re.test(v))) { type = T_TEXT; fmt = ''; }
       }
     });
-    var nb = I.te.encode(c.name), fl = (nulls ? 1 : 0) | (ascii ? 2 : 0) | (c.wordsSorted ? 8 : 0) | (unsigned ? 16 : 0) | (c.linkFrom ? 32 : 0) | (c.linkFrom && c.linkFrom.length > 1 ? 64 : 0);
+    var nb = I.te.encode(c.name), fl = (nulls ? 1 : 0) | (ascii ? 2 : 0) | (num && c.wordsSorted ? 8 : 0) | (unsigned ? 16 : 0) | (c.linkFrom ? 32 : 0) | (c.linkFrom && c.linkFrom.length > 1 ? 64 : 0);
     hb.vu(nb.length); hb.bytes(nb); hb.vu(type); hb.vu(param); hb.vu(fl); hb.vu(0); hb.vu(nulls); hb.vu(0); hb.vu(longest);
     hb.vu(c.linkFrom ? c.linkFrom[0] : 0); hb.vu(c.linkFrom && c.linkFrom.length > 1 ? c.linkFrom[1] : 0); hb.vu(c.encoding);
     if (type === T_WHOLE || type === T_DEC || type === T_DBL) { var f8 = new Uint8Array(16), dv = new DataView(f8.buffer); dv.setFloat64(0, mn === undefined ? 0 : mn, true); dv.setFloat64(8, mx === undefined ? 0 : mx, true); hb.bytes(f8); }
