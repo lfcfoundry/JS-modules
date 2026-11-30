@@ -30,6 +30,18 @@
   // type (optional) declares the column's exact type up front: 'whole' (bits), 'decimal' (scale), 'double', 'date'
   // (format, kept as text), 'text' or 'label'. Without it, numbers say 'double' and text says 'text' until finalHead().
   var TYPES = { whole: 1, decimal: 2, double: 3, date: 4, text: 6, label: 7 };
+  // small loops in their own functions (engines optimize these on their own; inside a big function they ran slower)
+  function findWords(v, n, map, fresh, ci) {
+    var nulls = 0, j, x, id;
+    for (j = 0; j < n; j++) { x = v[j]; if (x === null || x === undefined) { ci[j] = 0; nulls++; continue; } if (typeof x !== 'string') x = String(x); id = map.get(x); if (id === undefined) { id = -1 - fresh.length; map.set(x, id); fresh.push(x); } ci[j] = id; }
+    return nulls;
+  }
+  function finalCodes(ci, fr, codes, n) { for (var j = 0; j < n; j++) { var c = ci[j]; codes[j] = c < 0 ? fr[-1 - c] : c; } }
+  function numFacts(f, n) {
+    var nulls = 0, mn = Infinity, mx = -Infinity, wh = 1, j, y;
+    for (j = 0; j < n; j++) { y = f[j]; if (y !== y) { nulls++; continue; } if (y < mn) mn = y; if (y > mx) mx = y; if (wh && y !== Math.floor(y)) wh = 0; }
+    return [nulls, mn, mx, wh];
+  }
   function writer(spec) {
     var cols = spec.columns, nc = cols.length, rows = 0, groups = [], off = 0, pend = cols.map(function () { return []; });
     var isText = cols.map(function (c) { var t = TYPES[c.type]; return t ? t >= 4 : c.kind === 'text'; });
@@ -64,12 +76,13 @@
       for (i = 0; i < nc; i++) {
         var v = slices[i], cb = new Buf(1024), R = F[i], nulls = 0;
         if (isText[i]) {
-          var D = dict[i], before = D.words.length, fresh = [], ci = new Int32Array(n), codes = new Uint32Array(n), x, id;
-          for (j = 0; j < n; j++) { x = v[j]; if (isNull(x)) { ci[j] = 0; nulls++; continue; } if (typeof x !== 'string') x = String(x); id = D.map.get(x); if (id === undefined) { id = -1 - fresh.length; D.map.set(x, id); fresh.push(x); } ci[j] = id; }
+          var D = dict[i], before = D.words.length, fresh = [], ci = new Int32Array(n), codes = new Uint32Array(n);
+          nulls = findWords(v, n, D.map, fresh, ci);
           // new words sorted inside the page and front-coded; ids continue from the words seen before
           var ord = fresh.slice().sort(), rank = new Map(), k = ord.length;
           for (j = 0; j < k; j++) { rank.set(ord[j], before + j + 1); D.map.set(ord[j], before + j + 1); D.words.push(ord[j]); }
-          for (j = 0; j < n; j++) codes[j] = ci[j] < 0 ? rank.get(fresh[-1 - ci[j]]) : ci[j];
+          var fr2 = new Uint32Array(fresh.length); for (j = 0; j < fresh.length; j++) fr2[j] = rank.get(fresh[j]);
+          finalCodes(ci, fr2, codes, n);
           var pre = new Float64Array(k), sl = new Float64Array(k), parts = [], prev = new Uint8Array(0), tot = 0, longNew = 0;
           for (j = 0; j < k; j++) {
             var w = te.encode(ord[j]), q = 0, m = Math.min(prev.length, w.length); while (q < m && prev[q] === w[q]) q++;
@@ -83,8 +96,7 @@
           fx.vu(nulls); fx.vu(k); fx.vu(longNew);
         } else {
           var f = v instanceof Float64Array ? v : Float64Array.from(v, function (y) { return isNull(y) ? NaN : +y; });
-          var mn = Infinity, mx = -Infinity, wh = true;
-          for (j = 0; j < n; j++) { var y = f[j]; if (y !== y) { nulls++; continue; } if (y < mn) mn = y; if (y > mx) mx = y; if (wh && y !== Math.floor(y)) wh = false; }
+          var st = numFacts(f, n), mn = st[1], mx = st[2], wh = st[3] === 1; nulls = st[0];
           if (mn < R.min) R.min = mn; if (mx > R.max) R.max = mx; if (!wh) R.whole = false;
           putPiece(cb, I.M().pack(f, { mode: 'balanced' }));
           var mb = new Uint8Array(16), mdv = new DataView(mb.buffer); mdv.setFloat64(0, mn <= mx ? mn : NaN, true); mdv.setFloat64(8, mn <= mx ? mx : NaN, true);
@@ -100,14 +112,17 @@
       var out = new Uint8Array(12 + body.length); out.set(hd); out.set(body, 12);
       groups.push([off, n]); off += out.length; rows += n; return out;
     }
+    function cut(p, a, b) { return ArrayBuffer.isView(p) ? p.subarray(a, b) : p.slice(a, b); }
     function drain(force) {
       var out = [], have = pend[0].reduce(function (a, b) { return a + b.length; }, 0);
       while (have >= PAGE || (force && have > 0)) {
         var take = Math.min(PAGE, have), slices = [], i;
         for (i = 0; i < nc; i++) {
           var parts = pend[i], s = [], need = take;
-          while (need > 0) { var p = parts[0]; if (p.length <= need) { s.push(p); parts.shift(); need -= p.length; } else { s.push(p.slice(0, need)); parts[0] = p.slice(need); need = 0; } }
-          var isF = !isText[i], joined = isF ? new Float64Array(take) : new Array(take), o = 0;
+          while (need > 0) { var p = parts[0]; if (p.length <= need) { s.push(p); parts.shift(); need -= p.length; } else { s.push(cut(p, 0, need)); parts[0] = cut(p, need, p.length); need = 0; } }
+          var isF = !isText[i];
+          if (s.length === 1 && (isF ? s[0] instanceof Float64Array : Array.isArray(s[0]))) { slices.push(s[0]); continue; }
+          var joined = isF ? new Float64Array(take) : new Array(take), o = 0;
           for (var a = 0; a < s.length; a++) { for (var b = 0; b < s[a].length; b++) joined[o++] = isF ? (isNull(s[a][b]) ? NaN : +s[a][b]) : s[a][b]; }
           slices.push(joined);
         }
@@ -151,11 +166,16 @@
 
   // reader(): feed(bytes) as they arrive; onGroup(cols, rowStart, rowCount) is called for each complete page group.
   // Works without the end of the file. words(i) gives a text column's words seen so far (code c -> words[c - 1]).
-  function reader(onGroup) {
+  function fill1(col, o, D, codes, n) { for (var j = 0; j < n; j++) col[o + j] = D[codes[j]]; }
+  function fill2(col, o, D, codes, n) { for (var j = 0; j < n; j++) col[o + j] = D[codes[j]]; }
+  function fill4(col, o, D, codes, n) { for (var j = 0; j < n; j++) col[o + j] = D[codes[j]]; }
+  // into (optional, used by readAll): { name: whole column } to decode straight into, instead of one array per page
+  function reader(onGroup, into) {
     var buf = new Uint8Array(0), pos = 0, head = null, dict = null, rowsSeen = 0;
     function feed(chunk) {
-      var nb = new Uint8Array(buf.length - pos + chunk.length); nb.set(buf.subarray(pos)); nb.set(chunk, buf.length - pos); buf = nb; pos = 0;
-      if (!head) { if (buf.length < I.HEAD_FIXED) return; var dv0 = new DataView(buf.buffer, buf.byteOffset, buf.length); if (buf.length < I.HEAD_FIXED + dv0.getUint32(16, true)) return; head = C.head(buf); pos = head.headBytes; dict = head.cols.map(function () { return ['']; }); }
+      if (pos >= buf.length) { buf = chunk; pos = 0; }
+      else { var nb = new Uint8Array(buf.length - pos + chunk.length); nb.set(buf.subarray(pos)); nb.set(chunk, buf.length - pos); buf = nb; pos = 0; }
+      if (!head) { if (buf.length < I.HEAD_FIXED) return; var dv0 = new DataView(buf.buffer, buf.byteOffset, buf.length); if (buf.length < I.HEAD_FIXED + dv0.getUint32(16, true)) return; head = C.head(buf); pos = head.headBytes; dict = head.cols.map(function () { return [null]; }); }
       for (;;) {
         if (buf.length - pos < 12) return;
         var dv = new DataView(buf.buffer, buf.byteOffset + pos, 12);
@@ -167,7 +187,7 @@
     }
     // facts (filled in): per column { nulls, min, max } for numbers or { nulls, newWords, longestNew } for text
     function decodeGroup(body, facts) {
-      var r = new Rd(body), n = r.vu(), out = {}, i, j;
+      var r = new Rd(body), n = r.vu(), out = {}, i, j, o = rowsSeen;
       rowsSeen += n;
       var fl = r.vu(), fr = new Rd(body.subarray(r.p, r.p + fl)); r.p += fl;
       for (i = 0; i < head.cols.length; i++) {
@@ -181,26 +201,23 @@
           if (before !== D.length - 1) throw new Error('LFCP: joined mid-stream (column ' + c.name + ' had ' + before + ' words before this page; this reader saw ' + (D.length - 1) + ')');
           var pb = getPiece(cr), lb = getPiece(cr), bb = getPiece(cr), fresh = I.unFront(pb, lb, bb, k, new Array(k));
           for (j = 0; j < k; j++) D.push(fresh[j]);
-          var w = cr.vu(), cp = getPiece(cr), codes = I.codeView(cp, w, n), col = new Array(n);
-          for (j = 0; j < n; j++) col[j] = codes[j] === 0 ? null : D[codes[j]];
-          col.codes = codes; out[c.name] = col;
-        } else out[c.name] = I.M().unpack(getPiece(cr));
+          var w = cr.vu(), cp = getPiece(cr), codes = I.codeView(cp, w, n), col = into ? into[c.name] : new Array(n), at = into ? o : 0;
+          (w === 1 ? fill1 : w === 2 ? fill2 : fill4)(col, at, D, codes, n);
+          if (!into) { col.codes = codes; out[c.name] = col; }
+        } else { var nv = I.M().unpack(getPiece(cr)); if (into) into[c.name].set(nv.subarray(0, n), o); else out[c.name] = nv; }
         r.p = end;
       }
       return out;
     }
-    return { feed: feed, head: function () { return head; }, words: function (i) { return dict ? dict[i] : null; } };
+    return { feed: feed, head: function () { return head; }, words: function (i) { return dict ? dict[i] : null; } };   // words(i)[c] is code c's word (code 0 = null)
   }
   // whole stream file -> { name: column }
   function readAll(file) {
-    var parts = {}, n = 0, h;
-    var rd = reader(function (g) { for (var k in g) (parts[k] = parts[k] || []).push(g[k]); });
-    rd.feed(file); h = rd.head();
-    var out = {};
-    h.cols.forEach(function (c) {
-      var ps = parts[c.name] || [], tot = ps.reduce(function (a, p) { return a + p.length; }, 0), o = 0, a = c.encoding === 8 ? new Array(tot) : new Float64Array(tot);
-      ps.forEach(function (p) { for (var j = 0; j < p.length; j++) a[o++] = p[j]; }); out[c.name] = a;
-    });
+    // the row count is the end index's first number: make each whole column once and decode pages straight into it
+    var n = file.length, dv = new DataView(file.buffer, file.byteOffset, n), ilen = dv.getUint32(n - 24, true), h = C.head(file);
+    var rows = new Rd(file.subarray(n - 24 - ilen, n - 24)).vu(), out = {};
+    h.cols.forEach(function (c) { out[c.name] = c.encoding === 8 ? new Array(rows).fill(null) : new Float64Array(rows); });
+    reader(function () {}, out).feed(file);
     return out;
   }
   return { version: '0.2.0', writer: writer, reader: reader, readAll: readAll };

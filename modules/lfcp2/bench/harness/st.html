@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf-8><script src="lfcp1.js"></script><script>const L1=LFCP_CODEC;</script><script src="lfcp2.js"></script><script src="lfcp2-stream.js"></script><script>
+(async()=>{const C=Lfcp2Core,S=Lfcp2Stream;await L1.init();await C.init();const res={};
+for(const nm of (new URLSearchParams(location.search).get('s')||'ecom').split(',')){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const names=Object.keys(cols),spec={columns:names.map(k=>({name:k,kind:cols[k] instanceof Float64Array?'num':'text'}))};
+ const sw=()=>{const w=S.writer(spec),ch=[...w.push(cols),...w.finish()];const f=new Uint8Array(ch.reduce((x,c)=>x+c.length,0));let o=0;for(const c of ch){f.set(c,o);o+=c.length;}return f;};
+ const f1=await L1.write(cols),f2=C.pack(cols),fs=sw();
+ const V={w_today:()=>L1.write(cols),w_static:()=>C.pack(cols),w_stream:sw,r_today:()=>L1.readAll(f1),r_static:()=>C.readAll(f2),r_stream:()=>S.readAll(fs)};const t={};for(const k in V)t[k]=[];
+ for(let r=0;r<8;r++)for(const k in V){const s=performance.now();await V[k]();t[k].push(performance.now()-s);}
+ for(const k in t)res[nm+'_'+k]=+t[k].sort((a,b)=>a-b)[4].toFixed(1);res[nm+'_size']=[f1.length,f2.length,fs.length];}
+window.__res=res;})().catch(e=>window.__res={err:String(e.stack)});</script>
