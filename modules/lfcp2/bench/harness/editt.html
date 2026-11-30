@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><script src="lfcp1.js"></script><script>const L1=LFCP_CODEC;</script><script src="lfcp2.js"></script><script src="lfcp2-edit.js"></script><script>
+(async()=>{const C=Lfcp2Core;await L1.init();await C.init();const res={};const same=(a,b)=>a===b||((a==null||a!==a)&&(b==null||b!==b));
+for(const nm of ['ecom','sba','sec_pre']){const ab=await (await fetch(nm+'.cols')).arrayBuffer();const dv=new DataView(ab);const hl=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,4,hl)));const b0=(4+hl+7)&~7;const cols={};
+ for(const c of h.cols){cols[c.name]=c.kind==='num'?new Float64Array(ab.slice(b0+c.off,b0+c.off+c.len)):JSON.parse(new TextDecoder().decode(new Uint8Array(ab,b0+c.off,c.len)));}
+ const names=Object.keys(cols),n=cols[names[0]].length;let f=C.pack(cols,{pairs:true});const f0len=f.length;
+ // today's: a full Save after an edit (no edit-in-place in format 1)
+ const t1=[];for(let r=0;r<3;r++){const s=performance.now();await L1.write(cols);t1.push(performance.now()-s);}
+ let seed=12345;const rnd=m=>{seed=(Math.imul(seed,1103515245)+12345)>>>0;return seed%m;};
+ const tSave=[],tEdit=[];let ed=Lfcp2Edit.edit(f);
+ for(let round=0;round<3;round++){
+  // one "session": 20 edits in 3 random columns (the user types in a few cells), then Save
+  const s0=performance.now();const pick=[names[rnd(names.length)],names[rnd(names.length)],names[rnd(names.length)]];
+  for(let j=0;j<20;j++){const k=pick[j%3],r=rnd(n),num=ArrayBuffer.isView(cols[k]);const v=num?rnd(1000)/4:'edit '+rnd(50);ed.set(k,r,v);if(num)cols[k][r]=v;else cols[k][r]=v;}
+  tEdit.push(performance.now()-s0);
+  const s=performance.now();f=ed.save();tSave.push(performance.now()-s);}
+ const got=C.readAll(f);let bad=0;for(const k of names)for(let i=0;i<n;i++)if(!same(got[k][i],cols[k][i])){bad++;break;}
+ const med=a=>+a.sort((x,y)=>x-y)[a.length>>1].toFixed(1);
+ res[nm]={todayFullSave:med(t1),editMs:med(tEdit),appendSave:med(tSave),badCols:bad,sizeBefore:f0len,sizeAfter3Saves:f.length,deadShare:+(ed.dead()/f.length).toFixed(3)};}
+window.__res=res;})().catch(e=>window.__res={err:String(e.stack)});</script>

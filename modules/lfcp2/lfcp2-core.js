@@ -551,7 +551,7 @@
   function readHeadBody(b) {
     var r = new Rd(b), v = r.vu(), rows = r.vu(), nc = r.vu(), cols = [], i, j;
     for (i = 0; i < nc; i++) {
-      var c = { name: r.str(), type: r.vu(), param: r.vu() }, fl = r.vu();
+      var at = r.p, c = { name: r.str(), type: r.vu(), param: r.vu() }, fl = r.vu();
       c.nullable = !!(fl & 1); c.ascii = !!(fl & 2); c.unique = !!(fl & 4); c.wordsSorted = !!(fl & 8); c.unsigned = !!(fl & 16);
       c.sorted = ['', 'ascending', 'descending'][r.vu()] || ''; c.nulls = r.vu(); c.distinct = r.vu(); c.longest = r.vu();
       var s1 = r.vu(), s2 = r.vu(); if (fl & 32) { c.linkFrom = [s1]; if (fl & 64) c.linkFrom.push(s2); }
@@ -560,6 +560,7 @@
       var fl2 = r.vu(); if (fl2) { c.format = td.decode(r.b.subarray(r.p, r.p + fl2)); r.p += fl2; }
       var tc = r.vu(); if (tc) { c.topWords = []; for (j = 0; j < tc; j++) c.topWords.push([r.vu(), r.vu()]); }
       c.typeName = ({ 1: 'whole', 2: 'decimal', 3: 'double', 4: 'date-time text', 6: 'text', 7: 'label' })[c.type] || 'unknown';
+      Object.defineProperty(c, 'span', { value: [at, r.p] });   // this column's bytes in the head body (the editor copies unchanged ones)
       cols.push(c);
     }
     var al = r.vu(), app = al ? JSON.parse(td.decode(r.b.subarray(r.p, r.p + al))) : null;
@@ -573,6 +574,12 @@
     if (dv.getUint32(0, true) !== HEAD_MAGIC) throw new Error('LFCP: no format 2 head at the start');
     var major = dv.getUint16(4, true), flags = dv.getUint16(6, true), hl = dv.getUint32(8, true), crc = dv.getUint32(12, true);
     if (major !== MAJOR) throw new Error('LFCP: unsupported format major ' + major);
+    // bit 1: an edit save appended a newer head at the end; with the whole file, read that one
+    if (flags & 2) {
+      var n = b.length, tv = n >= 24 ? new DataView(b.buffer, b.byteOffset + n - 24, 24) : null;
+      if (tv && tv.getUint32(20, true) === MAGIC && tv.getUint16(16, true) === MAJOR) { var hx = open(b); if (hx.headBody) { var o2 = readHeadBody(hx.headBody); o2.mode = flags & 1 ? 'stream' : 'static'; o2.headBytes = 16 + hl; o2.dead = hx.dead; return o2; } }
+      throw new Error('LFCP: this file was edited; its newest facts are at the end, so give the whole file');
+    }
     if (b.length < 16 + hl) throw new Error('LFCP: head needs ' + (16 + hl) + ' bytes, have ' + b.length);
     var body = b.subarray(16, 16 + hl); if ((Z.crc32(body) >>> 0) !== crc) throw new Error('LFCP: head check failed (damaged file)');
     var o = readHeadBody(body); o.mode = flags & 1 ? 'stream' : 'static'; o.headBytes = 16 + hl; return o;
@@ -855,8 +862,11 @@
       else { c.e = readEnc(); c.kind = c.e.kind; }
       cols.push(c); byName[name] = i;
     }
+    // end section (tail flag 2, written by edit saves): dead bytes, then the newest head body
+    var dead = 0, headBody = null, tflags = dv.getUint32(n - 12, true);
+    if (tflags & 2) { dead = r.vu(); var hl2 = r.vu(); headBody = r.b.subarray(r.p, r.p + hl2); r.p += hl2; }
     var isSrc = new Uint8Array(nc); for (i = 0; i < nc; i++) if (cols[i].link) { isSrc[cols[i].src] = 1; if (cols[i].src2 !== undefined) isSrc[cols[i].src2] = 1; }
-    return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc };
+    return { file: file, rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, headBody: headBody, indexStart: n - 24 - ilen, flags: tflags };
   }
   // read arena: pieces decompress into one reused buffer (8-byte steps), so a read makes no garbage for them. Decoders
   // copy out of pieces, so the arena is reset at the start of each read() / readAll().
@@ -955,6 +965,6 @@
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, readHeadBody: readHeadBody, readCol: readCol, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes };
   return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, PAGE: PAGE };
 });

@@ -1,0 +1,47 @@
+// Pass/fail checks for editing format 2 files in the packed state (no timing). node modules/lfcp2/test/edit.test.js
+const assert = require('assert'), C = require('../lfcp2-core.js'), E = require('../lfcp2-edit.js'), F = require('../lfcp2.js');
+const same = (a, b) => a === b || ((a == null || a !== a) && (b == null || b !== b));
+function check(file, want, label) {
+  const got = C.readAll(file);
+  for (const k in want) for (let i = 0; i < want[k].length; i++) if (!same(got[k][i], want[k][i])) throw new Error(label + ': ' + k + '[' + i + '] ' + got[k][i] + ' != ' + want[k][i]);
+}
+(async () => {
+  await C.init();
+  // a table with a linked column (city follows zip) so that editing a source re-packs its dependents
+  const n = 40000, zip = [], city = [], amt = new Float64Array(n), note = [];
+  for (let i = 0; i < n; i++) { const z = 10000 + ((Math.imul(i + 1, 2654435761) >>> 7) % 3000); zip.push(String(z)); city.push('City of ' + ['North', 'South', 'East', 'West'][z % 4] + ' Lake Number ' + (z % 97)); amt[i] = (i % 50) * 1.25; note.push(i % 11 ? 'n' + (i % 400) : null); }
+  const want = { zip: zip.slice(), city: city.slice(), amt: Float64Array.from(amt), note: note.slice() };
+  const f0 = C.pack({ zip, city, amt, note }, { app: { view: 'grid' } });
+  assert.ok(C.describe(f0).some(d => d.enc.startsWith('link')), 'test table should have a link');
+  const ed = E.edit(f0);
+  assert.strictEqual(ed.get('city', 5), city[5]);
+  // edits: a source column, a number, text to null, a brand-new word
+  ed.set('zip', 7, '99999'); want.zip[7] = '99999';
+  ed.set('amt', 0, 123.5); want.amt[0] = 123.5;
+  ed.set('note', 1, null); want.note[1] = null;
+  ed.set('city', 9, 'Brand New Town'); want.city[9] = 'Brand New Town';
+  assert.strictEqual(ed.get('zip', 7), '99999'); assert.strictEqual(ed.changes(), 4);
+  assert.throws(() => ed.set('amt', 1, 'x'), /holds numbers/);
+  assert.throws(() => ed.set('zip', n, '1'), /outside/);
+  const f1 = ed.save();
+  check(f1, want, 'append save 1');
+  assert.ok(ed.kept() > 16 && ed.dead() > 0, 'append save keeps old pieces and counts dead bytes');
+  for (let i = 8; i < ed.kept(); i++) if (f1[i] !== f0[i]) throw new Error('kept bytes changed at ' + i);
+  // newest facts come from the end; the start head says so
+  const hd = C.head(f1); assert.strictEqual(hd.rows, n); assert.deepStrictEqual(hd.app, { view: 'grid' });
+  assert.ok(hd.cols.find(c => c.name === 'amt').max >= 123.5, 'head max updated');
+  assert.throws(() => C.head(f1.subarray(0, 64)), /edited/);
+  // a second round of edits on the saved file
+  ed.set('city', 100, null); want.city[100] = null;
+  ed.set('amt', 39999, -1); want.amt[39999] = -1;
+  const f2 = ed.save(); check(f2, want, 'append save 2');
+  const r = await F.open(f2); assert.strictEqual(r.read('city')[100], null);
+  // repack: full size again, no dead bytes, same values
+  for (let i = 0; i < 30000; i++) { ed.set('note', i, 'x' + i); want.note[i] = 'x' + i; }
+  const f3 = ed.save(); check(f3, want, 'append save 3');
+  assert.ok(ed.needsRepack(), 'large edits should ask for a repack');
+  const f4 = ed.save({ compact: true }); check(f4, want, 'compact');
+  assert.strictEqual(ed.dead(), 0); assert.ok(f4.length < f3.length);
+  assert.deepStrictEqual(C.head(f4).app, { view: 'grid' });
+  console.log('edit: all checks passed (sizes ' + [f0, f1, f2, f3, f4].map(x => x.length).join(', ') + ')'); process.exit(0);
+})().catch(e => { console.error(e); process.exit(1); });
