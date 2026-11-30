@@ -101,9 +101,15 @@ Read this first. For harness commands, bug-hunting places, traps, rules and how 
 - Still to do:
   - SEC pre stream write in WebKitGTK (the per-page sort of new words is the next cost: 86 ms in Chromium).
 
+## Stream page check (11:18 AM)
+- Commit `b7e92b4`: stream page groups are checked with the low 32 bits of XXH64 instead of CRC-32 (zstd-kit has both; XXH64 is about 6x faster in Firefox and Chromium: 256 KB in 0.027 ms against 0.16 ms). Same file size; all tests pass. Head and end index still use CRC-32.
+- Firefox SEC num stream read-all against today's format, 4x work: gate sg6 +5.2% (rounds +2.9/+5.2/+7.5), gate sg7 +2.5% (rounds +11.5/-0.9/-3.3), with a same-build A/A at -3.8%. Before the change it was +8.9% and +13.8%. Now within noise of even.
+- Tried and dropped: one packed piece per text column per page (codes plus new words) to cut small zstd calls. No clear speed change in Firefox, SBA file 3.2% bigger.
+- Next: the Typeface Studio layout (list kind) once the design has it; page-level stats for static files.
+
 ## What Codex could pick up next (in order)
 1. Whatever the dense-array gate leaves: cut WebKitGTK time in the link fast path (`readCol`, `c.link === 1` branch) and `decText` (dict branch).
 2. Full gate after the metadata change. Hot paths are unchanged, but it is not gated yet.
-3. Streams: time `lfcp2-stream.js` in the 3 browsers; link tables that grow page by page.
+3. Streams: link tables that grow page by page.
 4. A list kind for Typeface Studio outlines; page-level stats for static files.
 5. Ship plan: a JS-modules PR. Fetch origin main first and check `git merge-base --is-ancestor origin/main HEAD`. Keep the diff to `modules/lfcp2`, `modules/zstd-kit`, plus the shared CHANGELOG.md, README.md, demos.html, llms.txt and modules.json. Run `tools/module-pages/build.py --all` if the README changes. At most 3 open JS-modules PRs. Nothing ships while any measure is over ~1.05 of today's format without an owner card.
