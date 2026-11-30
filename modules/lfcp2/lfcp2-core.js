@@ -350,9 +350,21 @@
       if (wantCodes) { wantCodes.codes = codes; wantCodes.groups = k + (hasNull ? 1 : 0); }   // codes go to the caller's holder, not onto the array
       return out;
     }
-    var hasNulls = c.params[0], nn = c.params[1], nm = hasNulls ? ps[pi++] : null, list = nm ? new Array(nn) : out;
-    for (s = 0; s < nn; s += PAGE) { var e2 = Math.min(nn, s + PAGE); unStr(ps[pi], ps[pi + 1], e2 - s, list, s); pi += 2; }
-    if (nm) for (i = 0, j = 0; i < n; i++) out[i] = (nm[i >> 3] >> (i & 7)) & 1 ? null : list[j++];
+    var hasNulls = c.params[0], nn = c.params[1], nm = hasNulls ? ps[pi++] : null;
+    if (!nm) { for (s = 0; s < nn; s += PAGE) { var e2 = Math.min(nn, s + PAGE); unStr(ps[pi], ps[pi + 1], e2 - s, out, s); pi += 2; } return out; }
+    // with nulls: cut each page's strings straight into their rows (no second list)
+    var row = 0;
+    for (s = 0; s < nn; s += PAGE) {
+      var e3 = Math.min(nn, s + PAGE), cnt = e3 - s, lens = unvarints(ps[pi], cnt, new Float64Array(cnt)), bb = ps[pi + 1], all = td.decode(bb), p = 0, q = 0, x, l, cl, z;
+      var ascii = all.length === bb.length; pi += 2;
+      for (i = 0; i < cnt; i++) {
+        while ((nm[row >> 3] >> (row & 7)) & 1) out[row++] = null;
+        l = lens[i];
+        if (ascii) cl = l; else { cl = 0; for (z = p; z < p + l; z++) { x = bb[z]; if ((x & 0xc0) !== 0x80) cl += x >= 0xf0 ? 2 : 1; } }
+        out[row++] = all.substring(q, q + cl); p += l; q += cl;
+      }
+    }
+    while (row < n) out[row++] = null;
     return out;
   }
 
