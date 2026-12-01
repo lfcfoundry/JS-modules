@@ -535,6 +535,25 @@ static int planRunsP(const double *x, const i64 *di, u32 n, PLAN *p, u32 q, doub
 #endif
 /* b divides v (|v| below 2^54): the remainder from a quotient guessed with one multiply, off by at most 1, without a 64-bit division */
 static inline int divisible(i64 v, i64 b, double ib) { i64 t = toi((double)v * ib), r = v - t * b; r += r < 0 ? b : 0; r -= r >= b ? b : 0; return r == 0; }
+static __attribute__((noinline)) void lookbackPass(const i64 *d, u32 first, u32 end, u32 n, u32 mask, i64 mn, int mono, int dir, u16 *le, u64 *dist, i64 *nv, u32 *hits, u32 *nn) {
+  u32 i;
+  if (mono) {
+    for (i = first; i < end; i++) { if (i && d[i] == d[i - 1]) { dist[i] = 1; (*hits)++; } else { dist[i] = 0; nv[(*nn)++] = d[i]; } }
+  }
+  else if (dir) {
+    for (i = first; i < end; i++) { u64 key = (u64)(d[i] - mn); u32 e = le[key];
+      if (e != 0xFFFF && i - e <= 65535) { dist[i] = i - e; (*hits)++; } else { dist[i] = 0; nv[(*nn)++] = d[i]; }
+      if (i + 1 < n) le[key] = (u16)i;
+    }
+  }
+  else {
+    for (i = first; i < end; i++) { u64 key = (u64)d[i], z = key * 0x9E3779B97F4A7C15ull; u32 pos = (u32)(z >> 40) & mask, e;
+      while ((e = le[pos]) != 0xFFFF && (u64)d[e] != key) pos = (pos + 1) & mask;
+      if (e != 0xFFFF && i - e <= 65535) { dist[i] = i - e; (*hits)++; } else { dist[i] = 0; nv[(*nn)++] = d[i]; }
+      if (i + 1 < n) le[pos] = (u16)i;
+    }
+  }
+}
 static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* known: the latents of these values, already chosen (the multiples of kind 7) */
   u32 i, e0n = ~0u; i64 *d; double tot, xc; ST sd = ST_INIT; int sdok = 0; i64 st_mn, st_dm, st_dX, st_m2, st_p1, st_pf; double cap = PCAP, capT; int shr = SH.x == x && SH.n == n; PCAP = 1e300; SH.x = 0;
   p->x = x; p->xi = known ? known->src : 0; p->n = n; p->ints = 1; p->e = p->f = p->dv = 0; p->npos = 0; p->mb = 0; p->nn = 0; p->kind = 0;
@@ -601,25 +620,17 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
     int dir = 0; while (c < n * 2) c <<= 1; mask = c - 1;
     if (sdok && !(sd.dm >= 0 || sd.dX <= 0) && sd.dX < 4ll * n && -sd.dm < 4ll * n) { i64 mx = d[0]; for (i = 1; i < n; i++) mx = d[i] > mx ? d[i] : mx; if ((u64)(mx - sd.mn) < 4ull * n) { dir = 1; c = (u32)(mx - sd.mn) + 1; } }      /* a value span under 4n (a step that long rules it out without the pass) */
     le = (u16 *)al((u64)c * 2);      /* per slot, 2 bytes: last place (0xFFFF: empty); the key itself is d[place]; the last value is never stored */
-#define LBSTEP for (; i < e3; i++) { u64 key = (u64)d[i], z = key * 0x9E3779B97F4A7C15ull; u32 p = (u32)(z >> 40) & mask, e; \
-      while ((e = le[p]) != 0xFFFF && (u64)d[e] != key) p = (p + 1) & mask; \
-      if (e != 0xFFFF && i - e <= 65535) { dist[i] = i - e; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } \
-      if (i + 1 < n) le[p] = (u16)i; }
-#define LBMONO for (; i < e3; i++) { if (i && d[i] == d[i - 1]) { dist[i] = 1; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } }      /* d never falls (or never rises): a value seen before is the one just before */
-#define LBDIR for (; i < e3; i++) { u64 key = (u64)(d[i] - sd.mn); u32 e = le[key]; \
-      if (e != 0xFFFF && i - e <= 65535) { dist[i] = i - e; hits++; } else { dist[i] = 0; nv[nn++] = d[i]; } \
-      if (i + 1 < n) le[key] = (u16)i; }      /* short value span: the last place of each value straight from a table (the same answers as the hash) */
     if (dist && nv && le && n <= 65536) {
-      int skip = 0, mono = sdok && (sd.dm >= 0 || sd.dX <= 0); u32 e3;
+      int skip = 0, mono = sdok && (sd.dm >= 0 || sd.dX <= 0);
       if (!mono) memset(le, 0xFF, (u64)c * 2);
       if (n >= 2 * LBP) {      /* large page: the first LBP values first (as v3.js); the full pass then goes on from there */
-        i = 0; e3 = LBP; if (mono) LBMONO else if (dir) LBDIR else LBSTEP
+        lookbackPass(d, 0, LBP, n, mask, sd.mn, mono, dir, le, dist, nv, &hits, &nn);
         if (hits * 8 < LBP) skip = 1;
         else { LAT Lp = latc(nv, nn); double sp = (Lp.est + est(dist, LBP) + 30) * n / LBP; skip = sp > LIMT * 1.05; }
         i0 = LBP;
       }
       if (!skip) {
-        i = i0; e3 = n; if (mono) LBMONO else if (dir) LBDIR else LBSTEP
+        lookbackPass(d, i0, n, n, mask, sd.mn, mono, dir, le, dist, nv, &hits, &nn);
         if ((u64)hits * 8 >= n && nn) {
           LAT Ln = latc(nv, nn); double de = est(dist, n), sz = Ln.est + de + 30;
           if (sz < LIMT) { p->Ln = Ln; p->dist = dist; p->nn = nn; tot = sz; p->kind = 5; }
@@ -627,9 +638,6 @@ static void plan0(const double *x, u32 n, PLAN *p, const LAT *known) {      /* k
       }
       if (p->kind != 5) AP = mk3;
     }
-#undef LBSTEP
-#undef LBMONO
-#undef LBDIR
   }
   if (tot + xc >= 1 + 8.0 * n) { p->kind = 2; p->est = 1 + 8.0 * n; return; }
   p->est = tot + xc;
