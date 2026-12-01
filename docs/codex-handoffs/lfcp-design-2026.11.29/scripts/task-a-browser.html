@@ -1,0 +1,125 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : LFCP Task A Browser Decode Timing
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and
+    associated project identities are reserved. If you fork, significantly modify,
+    or commercially redistribute this software, you must change the external public
+    product name and branding.
+    ===================================================================================
+    -->
+
+<meta charset="utf-8">
+<title>LFCP Task A browser decode timing</title>
+<script src="/modules/zstd-kit/zstd-kit-dec.js"></script>
+<script src="/modules/ppmd-decode/ppmd-decode-with-wasm.js"></script>
+<body>LFCP Task A browser decode timing</body>
+<script>
+(async function () {
+  var dataset = new URLSearchParams(location.search).get("dataset") || "wiki";
+  var result = { dataset:dataset, userAgent: navigator.userAgent, variants: [], error: null };
+  try {
+    await ZstdKit.init();
+    var raw = new Uint8Array(await (await fetch("/raw/" + dataset)).arrayBuffer());
+    var z = await (await fetch("/data/variants.json")).json();
+    var p = await (await fetch("/data/ppmd-variants.json")).json();
+    var all = [];
+    var want = dataset === "wiki" ? [
+      "whole-zstd3",
+      "whole-zstd19",
+      "pages-4m-zstd3",
+      "pages-16m-zstd3-ldm",
+      "hybrid-first1m-zstd3-rest4m-zstd19",
+      "pages-1m-ppmd8",
+      "pages-4m-ppmd8",
+      "hybrid-first1m-zstd3-rest4m-ppmd8"
+    ] : [
+      "whole-zstd3",
+      "whole-zstd19",
+      "pages-4m-zstd3-ldm",
+      "hybrid-first1m-zstd3-rest4m-zstd19",
+      "pages-4m-ppmd8",
+      "hybrid-first1m-zstd3-rest4m-ppmd8"
+    ];
+    z.variants.filter(function (s) { return s.dataset === dataset; }).forEach(function (s) {
+      s.variants.forEach(function (v) {
+        if (want.indexOf(v.name) >= 0) all.push({name:v.name, frames:v.frames.map(function (f) { return {url:f.url, rawBytes:f.rawBytes, codec:"zstd"}; })});
+      });
+    });
+    p.variants.filter(function (v) { return v.dataset === dataset && want.indexOf(v.name) >= 0 && !v.roundTrip.startsWith("FAILED:"); }).forEach(function (v) {
+      all.push({name:v.name, frames:v.frames.map(function (f) { return {url:f.url, rawBytes:f.rawBytes, codec:f.codec || "ppmd"}; })});
+    });
+    async function fetchFrames(v) {
+      var out = [];
+      for (var i = 0; i < v.frames.length; i++) {
+        out.push(new Uint8Array(await (await fetch(v.frames[i].url)).arrayBuffer()));
+      }
+      return out;
+    }
+    function decode(v, packed) {
+      var outs = [];
+      for (var i = 0; i < packed.length; i++) {
+        if (v.frames[i].codec === "ppmd") outs.push(ppmd7Decode(packed[i], v.frames[i].rawBytes, p.order, p.memoryBytes));
+        else outs.push(ZstdKit.decompress(packed[i]));
+      }
+      return outs;
+    }
+    function verify(outs) {
+      var at = 0;
+      for (var i = 0; i < outs.length; i++) {
+        var b = outs[i];
+        if (at + b.length > raw.length) return false;
+        for (var j = 0; j < b.length; j++) if (b[j] !== raw[at + j]) return false;
+        at += b.length;
+      }
+      return at === raw.length;
+    }
+    var packedByName = {};
+    for (var a = 0; a < all.length; a++) {
+      packedByName[all[a].name] = await fetchFrames(all[a]);
+    }
+    // One untimed warm and byte comparison per variant catches incompatible encoders first.
+    for (var b = 0; b < all.length; b++) {
+      var warm = decode(all[b], packedByName[all[b].name]);
+      if (!verify(warm)) throw new Error(all[b].name + " byte comparison failed");
+    }
+    for (var round = 0; round < 3; round++) {
+      var list = round % 2 ? all.slice().reverse() : all;
+      for (var c = 0; c < list.length; c++) {
+        var v = list[c], data = packedByName[v.name], t0 = performance.now();
+        decode(v, data);
+        var elapsed = performance.now() - t0;
+        var row = result.variants.find(function (r) { return r.name === v.name; });
+        if (!row) { row = {name:v.name, rawBytes:raw.length, samplesMs:[]}; result.variants.push(row); }
+        row.samplesMs.push(+elapsed.toFixed(2));
+      }
+    }
+    result.variants.forEach(function (v) {
+      var times = v.samplesMs.slice().sort(function (a,b) { return a-b; });
+      v.medianMs = times[1];
+      v.msPerMiB = +(v.medianMs / (v.rawBytes / 1048576)).toFixed(3);
+      v.roundTrip = "byte-identical";
+    });
+    result.ppmdEngine = ppmd7Decode.engine;
+    result.zstdVersion = ZstdKit.version;
+  } catch (e) {
+    result.error = String(e && e.stack || e);
+  }
+  await fetch("/result", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(result)});
+})();
+</script>
