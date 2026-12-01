@@ -113,7 +113,7 @@ static UN *units(const u64 *lat, u32 n, u32 UU, u32 *K) {      /* units from the
   *K = mkunits(s, n, (double)n / (2.0 * U), (double)n / U, us, 0);
   return us;
 }
-static i64 dpBins(const UN *us, u32 K, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {      /* the best bins over the units (bins when asked: their lower bounds, widths left to the caller) and the cost in 1/256 bit */
+static __attribute__((noinline)) i64 dpBins(const UN *us, u32 K, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {      /* the best bins over the units (bins when asked: their lower bounds, widths left to the caller) and the cost in 1/256 bit */
   u8 *mark = AP; u32 b, a, L; i64 *best, binCost, ln, res; u32 *from;
   best = (i64 *)al((u64)(K + 1) * 8); from = (u32 *)al((u64)(K + 1) * 4); if (!best || !from) return 0;
   L = bl(n) - 1; if (L < 4) L = 4; if (L > LMAX) L = LMAX;
@@ -146,7 +146,7 @@ static i64 chooseBins(const u64 *lat, u32 n, u32 UU, BIN *bins, u32 *Ko, u32 *Lo
    A frequent value keeps a unit of zero width, followed by an empty unit when values may lie just above it; every other unit reaches up to the next
    unit's start (the values between sampled ones fall there); the first unit starts at the minimum and the last ends at the maximum */
 static u64 SBMX;      /* the page maximum, from sampleBins */
-static int sampleBins(const u64 *lat, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {
+static __attribute__((noinline)) int sampleBins(const u64 *lat, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {
   u8 *mark = AP; u32 m, q, nu, j = 0; u64 mn = lat[0], mx = lat[0], *sm = sample(lat, n, S_, &m); UN *us, *u2; double heavy = (double)m / 512.0;
   if (!sm) return 1;
   for (q = 1; q < n; q++) { u64 v = lat[q]; mn = v < mn ? v : mn; mx = v > mx ? v : mx; }
@@ -160,7 +160,7 @@ static int sampleBins(const u64 *lat, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {
   for (q = 0; q < nu; q++) u2[q].c = (u32)(((u64)u2[q].c * n + m / 2) / m);
   SBMX = mx; dpBins(u2, nu, n, bins, Ko, Lo); AP = mark; return OOM;
 }
-static double est(const u64 *lat, u32 n) {
+static __attribute__((noinline)) double est(const u64 *lat, u32 n) {
   u8 *mark = AP; double r; u32 m; u64 *s;
   if (n <= 1) return 4;
   if (n <= SE) { r = (double)chooseBins(lat, n, UE, 0, 0, 0) / 2048 + 4; AP = mark; return r; }
@@ -185,7 +185,7 @@ static u32 bflush(BWR *b) { while (b->na > 0) { if (b->n < b->cap) b->b[b->n] = 
 
 /* ------------------------------------------------ bt.js encode: one stream of latents */
 /* the tANS pass, last value first: per value the bits that leave the state and their count; 4 interleaved states (xs: in T, out the final states) */
-static void tans(u32 n, const u16 *idx, const u64 *E, const u16 *slm, u32 T, u16 *ebits, u8 *enb, u32 *xs) {
+static __attribute__((noinline)) void tans(u32 n, const u16 *idx, const u64 *E, const u16 *slm, u32 T, u16 *ebits, u8 *enb, u32 *xs) {
   u32 x0 = T, x1 = T, x2 = T, x3 = T, i = n;
 #define TSTEP(I, X) { u64 e_ = E[idx[I]]; u32 nb_ = ((u32)(e_ >> 32) & 255) + ((X) >= (u32)e_); ebits[I] = (u16)((X) & ((1u << nb_) - 1)); enb[I] = (u8)nb_; X = slm[(u32)(e_ >> 40) + ((X) >> nb_)] + T; }
   while (i & 3) { i--; if ((i & 3) == 0) TSTEP(i, x0) else if ((i & 3) == 1) TSTEP(i, x1) else TSTEP(i, x2) }
@@ -210,7 +210,7 @@ static i64 wcost(const u32 *cnt, const int *wt, u32 K, u32 L) {
 /* each value's bin (the last bin lower bound c[a] at most v, c[0] at most every value) with the count and the largest value per bin (two sets, even and odd
    places, merged after, so repeated bins do not wait on each other). Short span: a table straight from v - c0. Otherwise a table per power of 2 of v - c0
    with about 2 to 4 steps per bound in that power of 2, a second level for buckets still holding many bounds, then up to 3 compares or a search */
-static int binIdx(const u64 *lat, u32 n, const u64 *c, u32 K2, u16 *idx, u32 *cnt, u64 *mx) {
+static __attribute__((noinline)) int binIdx(const u64 *lat, u32 n, const u64 *c, u32 K2, u16 *idx, u32 *cnt, u64 *mx) {
   u8 *mark = AP; u64 c0 = c[0], *m2 = (u64 *)al((u64)K2 * 16); u32 *c2 = (u32 *)al((u64)K2 * 8), a, q, k; if (!m2 || !c2) return 1;
   for (k = 0; k < 2 * K2; k++) { m2[k] = 0; c2[k] = 0; }
   if (K2 > 1 && c[K2 - 1] - c[1] < 4ull * n) {      /* from the second bound on (the first bin holds every value below it, often a far minimum) */
