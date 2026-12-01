@@ -253,6 +253,35 @@ static __attribute__((noinline)) int binIdx(const u64 *lat, u32 n, const u64 *c,
   for (k = 0; k < K2; k++) { u64 h0 = m2[2 * k], h1 = m2[2 * k + 1]; if (mx) mx[k] = h0 > h1 ? h0 : h1; cnt[k] = c2[2 * k] + c2[2 * k + 1]; }
   AP = mark; return 0;
 }
+static __attribute__((noinline)) void writeEncodedBits(BWR *bw, u32 n, u32 K, u32 L, const BIN *bins, const u16 *idx, const u64 *lat, const u16 *ebits, const u8 *enb) {
+  u64 acc = bw->acc; u32 na = bw->na, i, k, mob = 0; u8 *op = bw->b + bw->n, *oe = bw->b + bw->cap;
+  for (k = 0; k < K; k++) if (bins[k].ob > mob) mob = bins[k].ob;
+#define PUT(V, NB) { u32 nb2_ = (NB), adv_; acc |= (u64)(V) << na; na += nb2_; __builtin_memcpy(op, &acc, 8); adv_ = na >> 3; op += adv_; acc >>= adv_ * 8; na &= 7; }
+  for (i = 0; i < n; i += 256) {
+    u32 e = n - i < 256 ? n : i + 256, q;
+    if (op + (((u64)(e - i) * (L + 1 + mob) + 7) >> 3) + 8 > oe) { OOM = 1; break; }      /* at most L + 1 + the widest offset bits a value, and the 8-byte store */
+    for (q = i; q + 4 <= e; q += 4) {      /* 4 state bit groups at once (at most 4 * 13 bits): the same bits, fewer steps */
+      u32 n0 = enb[q], n1 = enb[q + 1], n2 = enb[q + 2], n3 = enb[q + 3];
+      u64 v = (u64)ebits[q] | (u64)ebits[q + 1] << n0 | (u64)ebits[q + 2] << (n0 + n1) | (u64)ebits[q + 3] << (n0 + n1 + n2);
+      PUT(v, n0 + n1 + n2 + n3)
+    }
+    for (; q < e; q++) PUT(ebits[q], enb[q])
+    if (mob <= 14) for (q = i; q + 4 <= e; q += 4) {      /* narrow offsets: 4 at once */
+      const BIN *b0 = &bins[idx[q]], *b1 = &bins[idx[q + 1]], *b2 = &bins[idx[q + 2]], *b3 = &bins[idx[q + 3]]; u32 o0 = b0->ob, o1 = b1->ob, o2 = b2->ob;
+      u64 v = (lat[q] - b0->lo) | (lat[q + 1] - b1->lo) << o0 | (lat[q + 2] - b2->lo) << (o0 + o1) | (lat[q + 3] - b3->lo) << (o0 + o1 + o2);
+      PUT(v, o0 + o1 + o2 + b3->ob)
+    }
+    else if (mob <= 28) for (q = i; q + 2 <= e; q += 2) {      /* 2 at once */
+      const BIN *b0 = &bins[idx[q]], *b1 = &bins[idx[q + 1]]; u32 o0 = b0->ob;
+      u64 v = (lat[q] - b0->lo) | (lat[q + 1] - b1->lo) << o0;
+      PUT(v, o0 + b1->ob)
+    }
+    else q = i;
+    for (; q < e; q++) { const BIN *bn = &bins[idx[q]]; u64 v = lat[q] - bn->lo; u32 ob = bn->ob; if (ob > 32) { PUT((u32)v, 32) PUT((u32)(v >> 32), ob - 32) } else PUT((u32)v, ob) }
+  }
+#undef PUT
+  bw->acc = acc; bw->na = na; bw->n = (u32)(op - bw->b);
+}
 static void encode(WR *w, const u64 *lat, u32 n) {
   u8 *mark = AP; BIN *bins; u32 K, L, T, i, k, *cnt; int *wt = 0; u16 *idx; u64 prev = 0, *lo, *mx; BWR bw;
   wvi(w, n); if (!n) return;
@@ -293,35 +322,7 @@ static void encode(WR *w, const u64 *lat, u32 n) {
       TP(9) tans(n, idx, E, slots - T, T, ebits, enb, xs); TQ
     }
     for (k = 0; k < 4; k++) bput(&bw, xs[k] - T, L);
-    { /* the batches with the writer in locals (a store into the buffer cannot alias them); room checked once a batch */
-      u64 acc = bw.acc; u32 na = bw.na; u8 *op = bw.b + bw.n, *oe = bw.b + bw.cap; u32 mob = 0;
-      for (k = 0; k < K; k++) if (bins[k].ob > mob) mob = bins[k].ob;
-#define PUT(V, NB) { u32 nb2_ = (NB), adv_; acc |= (u64)(V) << na; na += nb2_; __builtin_memcpy(op, &acc, 8); adv_ = na >> 3; op += adv_; acc >>= adv_ * 8; na &= 7; }
-      for (i = 0; i < n; i += 256) {
-        u32 e = n - i < 256 ? n : i + 256, q;
-        if (op + (((u64)(e - i) * (L + 1 + mob) + 7) >> 3) + 8 > oe) { OOM = 1; break; }      /* at most L + 1 + the widest offset bits a value, and the 8-byte store */
-        for (q = i; q + 4 <= e; q += 4) {      /* 4 state bit groups at once (at most 4 * 13 bits): the same bits, fewer steps */
-          u32 n0 = enb[q], n1 = enb[q + 1], n2 = enb[q + 2], n3 = enb[q + 3];
-          u64 v = (u64)ebits[q] | (u64)ebits[q + 1] << n0 | (u64)ebits[q + 2] << (n0 + n1) | (u64)ebits[q + 3] << (n0 + n1 + n2);
-          PUT(v, n0 + n1 + n2 + n3)
-        }
-        for (; q < e; q++) PUT(ebits[q], enb[q])
-        if (mob <= 14) for (q = i; q + 4 <= e; q += 4) {      /* narrow offsets: 4 at once */
-          const BIN *b0 = &bins[idx[q]], *b1 = &bins[idx[q + 1]], *b2 = &bins[idx[q + 2]], *b3 = &bins[idx[q + 3]]; u32 o0 = b0->ob, o1 = b1->ob, o2 = b2->ob;
-          u64 v = (lat[q] - b0->lo) | (lat[q + 1] - b1->lo) << o0 | (lat[q + 2] - b2->lo) << (o0 + o1) | (lat[q + 3] - b3->lo) << (o0 + o1 + o2);
-          PUT(v, o0 + o1 + o2 + b3->ob)
-        }
-        else if (mob <= 28) for (q = i; q + 2 <= e; q += 2) {      /* 2 at once */
-          const BIN *b0 = &bins[idx[q]], *b1 = &bins[idx[q + 1]]; u32 o0 = b0->ob;
-          u64 v = (lat[q] - b0->lo) | (lat[q + 1] - b1->lo) << o0;
-          PUT(v, o0 + b1->ob)
-        }
-        else q = i;
-        for (; q < e; q++) { const BIN *bn = &bins[idx[q]]; u64 v = lat[q] - bn->lo; u32 ob = bn->ob; if (ob > 32) { PUT((u32)v, 32) PUT((u32)(v >> 32), ob - 32) } else PUT((u32)v, ob) }
-      }
-#undef PUT
-      bw.acc = acc; bw.na = na; bw.n = (u32)(op - bw.b);
-    }
+    writeEncodedBits(&bw, n, K, L, bins, idx, lat, ebits, enb);
     bflush(&bw); wbytes(w, bw.b, bw.n);
   }
   AP = mark;
