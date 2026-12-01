@@ -89,7 +89,7 @@ Written 10:36 AM Detroit (Sun Nov 29) by the memory-compression thread. Plain no
   - `dpBins()`: `lg(0)` must never be called. Zero-count units are guarded; keep it that way.
   - 3.0.6 width change: on pages over 8,192 values a bin's width reaches the next bin's start (or the page maximum `SBMX`).
   - Lookback `LBDIR` (3.0.6): uses `sd.mn` and the page maximum; the table index is `d[i] - sd.mn`.
-- Edge-case column files the thread used: `syn/*` (60 files) and a small generated set (constant, two far values, heavy first/last, center-crowded, NaN, Infinity, 8192/8193).
+- Edge-case columns: generate them (the thread's own `syn/*` files are not in the repo): a small set (constant, two far values, heavy first/last, center-crowded, NaN, Infinity, 8192/8193).
 
 ## 7. Tried and rejected (don't repeat)
 - Bins from the unscaled sample (+2 to +8% size).
@@ -103,7 +103,7 @@ Written 10:36 AM Detroit (Sun Nov 29) by the memory-compression thread. Plain no
 - From earlier logs: memory reuse in reading (no gain); fused 4-state decode (slower).
 
 ## 8. State of 3.0.6 (parked)
-- Branch `claude/project-thread-8nnxlx` has 3.0.6 changes, not yet pushed at this writing; the memory-compression thread will push or park them:
+- 3.0.6 is merged (PR 975):
   - a finer second-level table in `binIdx`;
   - widths up to the next bin on large pages;
   - the lookback direct table.
@@ -117,20 +117,37 @@ Written 10:36 AM Detroit (Sun Nov 29) by the memory-compression thread. Plain no
 
 ## 9. Owner rules
 - 3 test browsers only for speed. No Node speed figures in any report.
-- Tune only on the FHIR training set: `/mnt/project-files/test-data/fhir-bulk-100/`. Confirm on held-out data: SBA (ZIP codes, amounts), SEC, COVID, retail.
+- Do not tune on held-out data. The repo's `testers/mc-rivals/*.bin.gz` columns (SBA ZIP codes and amounts, SEC, COVID, retail) are held-out checks.
 - The owner's uploads are for testing only.
 - Never write the owner's real name. Commits are authored by JNFoo (`45110762+JNFoo@users.noreply.github.com`).
 - PR bodies start with "_Requested by the owner_".
 - Shipped files: no characters above U+00FF; module code in ES5.
 - Plain American English.
-- Every time comes from `sh /mnt/project-files/project-rules/tools/now.sh`.
+- Give times in Detroit time.
 
 ## 10. How to report back
-- Write a dated .md in `/mnt/project-files/memory-compression/codex-runs/`. Include:
+- Write a dated .md in `modules/memory-compression/codex-runs/` on your own branch. Include:
   - what you ran (commands);
   - the data sets;
   - pass/fail counts;
   - any failing input, saved as a file next to the report.
 - For speed, give browser ratios with the A/A arm, never Node times.
 - Open PRs only on a branch of your own. Leave merging to the owner's rules.
-- Handoff for Claude: `/mnt/project-files/memory-compression/v3-dev/PLAN-bins-redesign-2026.11.29.md`.
+- Claude's handoff lives outside the repo; you do not need it.
+
+## 11. Leads from the LFCP rewrite (added 11.30 evening; reading only, nothing run)
+1. **Hot loops in small functions.** LFCP found that tight loops inside one big function run slow in Firefox and WebKitGTK. Splitting them out made read-all 15-43% faster, together with other changes.
+   - In `bt3e.c`, clang inlines every once-used static helper into `plan0()`, `encode()` and `writePlan()`, so each ends up as one huge wasm function. There is no `noinline` anywhere today.
+   - Try `__attribute__((noinline))` on `binIdx`, `tans`, the lookback loop (moved out of `plan0` into its own function), the `PUT` bit-writer loop, `dpBins` and `sampleBins`.
+   - In JS, `encIntWith` in `src/picker.js` is 138 lines. The JS around the wasm is 27-61% of pack time on sorted columns.
+   - Same bytes, no format change. Measure in the 3 browsers with an A/A arm on ZIP, SEC and COVID confirmed.
+2. **Pick the page kind on a sample of pages.** LFCP tries every way on about 1 page in 16 and encodes only the winner on the rest. `plan0` already takes `HINT` (the kind that won the page before). Next: skip the lookback trial (16-20% of ZIP time) on a page when the earlier pages show lookback losing by a wide margin.
+   - Changes bytes, so check sizes on training, held-out and edge sets.
+   - Note: "reusing the previous page's bins" was rejected because the check cost more than it saved. Kind reuse is cheaper, but measure it.
+3. **Fast pack now, smaller repack when idle.** LFCP: zstd level 19 at idle is 4.5-15% smaller. Here, the pager could repack long-idle pages with `{mode:'small'}`.
+   - First size it: `small` vs `balanced` on the held-out sets.
+   - It is a new setting, so it needs an owner card.
+4. **Not for this module** (they belong in lfc-pack's table layer and would change the V3 format, which lfc-pack's Python and Go readers depend on):
+   - links between columns, row templates, number relations;
+   - page facts at the start of the file.
+   - Already present here: unpack straight into the caller's array (`opts.into`).
