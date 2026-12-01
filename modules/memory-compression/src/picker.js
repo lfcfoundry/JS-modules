@@ -377,9 +377,9 @@
       }
       return j;
     }
-    function makeLookbackData(a, n, d, wide) {
-      var vals = [], seen = new Int32Array(n + 1), sh, cum, hi, freq, syms, low, div, i, x, q, y, t, j, lim;
-      for (sh = 32 - Math.clz32(n * 2 - 1), cum = new Float64Array(1 << sh), hi = new Int32Array(1 << sh).fill(-1), freq = new Uint32Array(cum.buffer, 0, 0), syms = new Float64Array(1), low = new Uint32Array(syms.buffer), div = (1 << sh) - 1, i = 0; i < n; i++) {
+    function makeLookbackData(a, n, d) {
+      var vals = [], seen = new Int32Array(n + 1), sh, cum, hi, syms, low, div, i, x, q, y, t, j, lim;
+      for (sh = 32 - Math.clz32(n * 2 - 1), cum = new Float64Array(1 << sh), hi = new Int32Array(1 << sh).fill(-1), syms = new Float64Array(1), low = new Uint32Array(syms.buffer), div = (1 << sh) - 1, i = 0; i < n; i++) {
         x = a[i]; syms[0] = x; q = (Math.imul(low[0], 0x9E3779B1) ^ Math.imul(low[1] + 0x7F4A7C15, 0x85EBCA6B)) >>> (32 - sh) & div;
         while ((y = hi[q]) >= 0 && cum[q] !== x) q = (q + 1) & div;
         if (y < 0) { vals.push(x); cum[q] = x; }
@@ -387,7 +387,7 @@
         for (t = i + 1; t <= n; t += t & -t) seen[t]++;
         hi[q] = i;
       }
-      return { vals: vals, wide: wide };
+      return vals;
     }
     function countLookbackRepeats(d, n) { var i, j = 0; for (i = 0; i < n; i++) if (d[i] > 1) j++; return j; }
     function makeDelta2Values(a, n, d) {
@@ -424,12 +424,12 @@
       return { keys: keys, codes: codes };
     }
     function fillPforHistogram(a, n, mn, hist) { var i, x; for (i = 0; i < n; i++) { x = a[i] - mn; hist[x > 4294967295 ? 33 : x <= 0 ? 0 : 32 - Math.clz32(x)]++; } }
-    function splitPforValues(a, n, mn, lim, bw, pos, hi, low) {
+    function splitPforValues(a, n, mn, lim, pos, hi, low) {
       var i, x;
       for (i = 0; i < n; i++) { x = a[i] - mn; if (x > lim) { pos.push(i); hi.push(Math.floor(x / (lim + 1))); low[i] = x % (lim + 1); } else low[i] = x; }
     }
     function encIntWith(sch, a, depth, opt, mm, bound) {      // bytes, or null when this way does not apply (mm: the smallest and largest value, when the caller already has them)
-      var n = a.length, w = new Wr(), mn, mx, rng, bw, res, i, mm, d, g, e1, e2, x, y, t, vals, runs, j, m, keys, codes, q, lim, pos, hi, low, sh, div, syms, cnt, freq, cum, rb, hist, seen, o2, wide, lbd, rle, dict, wd;
+      var n = a.length, w = new Wr(), mn, mx, rng, bw, res, i, mm, d, g, e1, e2, x, y, t, vals, runs, j, m, keys, codes, q, lim, pos, hi, low, sh, div, syms, cnt, freq, cum, rb, hist, seen, o2, wide, rle, dict, wd;
       w.u8(sch);
       if (sch === IS.RAW) { w.need(n * 8 + 1); for (i = 0; i < n; i++) w.f64(a[i]); return w.out(); }
       if (!mm) mm = range(a);
@@ -482,7 +482,7 @@
         m = Math.min(n, 1024); j = countLookbackSampleHits(a, n);
         wide = mx - mn >= 16777216;                                        // since 2.23.0: on values over 24 bits wide (times, ids) a short place saves many bits, so this way is tried with 5% coming back instead of a third
         if (j * (wide ? 20 : 3) < m) return null;                          // under a third of the first values come back after other values (a run of the same value is for RLE): not this way
-        d = new Float64Array(n); lbd = makeLookbackData(a, n, d, wide); vals = lbd.vals;
+        d = new Float64Array(n); vals = makeLookbackData(a, n, d);
         if (wide) { j = countLookbackRepeats(d, n); if (j * 20 < n) return null; }      // wide: 5% of the whole block
         else if (vals.length * 5 > n * 3) return null;
         o2 = opt.order ? opt : Object.assign({}, opt, { order: LB_ORDER }); w.vi(vals.length); w.bytes(encInts(d, depth - 1, o2)); w.bytes(encInts(Float64Array.from(vals), depth - 1, o2)); return w.out();
@@ -533,7 +533,7 @@
         x = 0; for (i = bw + 1; i < 34; i++) x += hist[i];
         if (!x) return null;                                                       // every value fits the narrow width: no outliers, so this way is plain offset packing
         lim = Math.pow(2, bw) - 1; pos = []; hi = []; low = new Uint32Array(n);
-        splitPforValues(a, n, mn, lim, bw, pos, hi, low);
+        splitPforValues(a, n, mn, lim, pos, hi, low);
         w.zi(mn); w.u8(bw); w.vi(pos.length); bpWrite(w, low, n, bw); w.bytes(encInts(gapsOf(pos), depth - 1, opt)); w.bytes(encInts(Float64Array.from(hi), depth - 1, opt)); return w.out();
       }
       return null;
