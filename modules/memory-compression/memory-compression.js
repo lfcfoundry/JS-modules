@@ -1463,8 +1463,77 @@
       return e;
     }
     function egWithTag(a, n, w) { w.bytes(egEncode(a, n)); return w.out(); }
+    function splitEntropyValues(a, n, mn, div, syms, low, cnt) {
+      var i, x, y;
+      for (i = 0; i < n; i++) { x = a[i] - mn; y = Math.floor(x / div); syms[i] = y; low[i] = x - y * div; cnt[y]++; }
+    }
+    function splitDecimalValues(a, n, d, g) {
+      var i, j = 0, x, y, q;
+      for (i = 0; i < n; i++) { x = a[i]; y = 0; if (x !== 0) { q = Math.floor(x / 10); while (q * 10 === x) { x = q; y++; q = Math.floor(x / 10); } if (y) j++; } d[i] = x; g[i] = y; }
+      return j;
+    }
+    function countLookbackSampleHits(a, n) {
+      var m = Math.min(n, 1024), cum = new Float64Array(2048), hi = new Int32Array(2048).fill(-1), syms = new Float64Array(1), low = new Uint32Array(syms.buffer), i, j = 0, x, q;
+      for (i = 0; i < m; i++) {
+        x = a[i]; syms[0] = x; q = (Math.imul(low[0], 0x9E3779B1) ^ Math.imul(low[1] + 0x7F4A7C15, 0x85EBCA6B)) >>> 21;
+        while (hi[q] >= 0 && cum[q] !== x) q = (q + 1) & 2047;
+        if (hi[q] >= 0) { if (x !== a[i - 1]) j++; } else { hi[q] = 1; cum[q] = x; }
+      }
+      return j;
+    }
+    function makeLookbackData(a, n, d, wide) {
+      var vals = [], seen = new Int32Array(n + 1), sh, cum, hi, freq, syms, low, div, i, x, q, y, t, j, lim;
+      for (sh = 32 - Math.clz32(n * 2 - 1), cum = new Float64Array(1 << sh), hi = new Int32Array(1 << sh).fill(-1), freq = new Uint32Array(cum.buffer, 0, 0), syms = new Float64Array(1), low = new Uint32Array(syms.buffer), div = (1 << sh) - 1, i = 0; i < n; i++) {
+        x = a[i]; syms[0] = x; q = (Math.imul(low[0], 0x9E3779B1) ^ Math.imul(low[1] + 0x7F4A7C15, 0x85EBCA6B)) >>> (32 - sh) & div;
+        while ((y = hi[q]) >= 0 && cum[q] !== x) q = (q + 1) & div;
+        if (y < 0) { vals.push(x); cum[q] = x; }
+        else { for (t = y + 1, j = 0, lim = i; t !== lim;) { if (lim > t) { j += seen[lim]; lim -= lim & -lim; } else { j -= seen[t]; t -= t & -t; } } d[i] = j + 1; for (t = y + 1; t <= n; t += t & -t) seen[t]--; }
+        for (t = i + 1; t <= n; t += t & -t) seen[t]++;
+        hi[q] = i;
+      }
+      return { vals: vals, wide: wide };
+    }
+    function countLookbackRepeats(d, n) { var i, j = 0; for (i = 0; i < n; i++) if (d[i] > 1) j++; return j; }
+    function makeDelta2Values(a, n, d) {
+      var i, x = a[1] - a[0], y, j, hi = 0, low = 0;
+      for (i = 2; i < n; i++) { y = a[i] - a[i - 1]; j = y - x; x = y; hi += bl53(j < 0 ? -j : j); low += bl53(x < 0 ? -x : x); d[i - 2] = j; }
+      return hi + n * 0.35 <= low;
+    }
+    function divisorOf(a, n) {
+      var i, g = 0, x, y, t;
+      for (i = 1; i < n && g !== 1; i++) { x = Math.abs(a[i] - a[0]); y = g; while (y) { t = x % y; x = y; y = t; } g = x; }
+      return g;
+    }
+    function divideValues(a, n, first, g, d) { var i; for (i = 0; i < n; i++) d[i] = (a[i] - first) / g; }
+    function runLengthValues(a, n) {
+      var i, j, vals, runs;
+      for (i = 1, j = 1; i < n; i++) if (a[i] !== a[i - 1] && ++j * 2 > n) return null;
+      if (n && j * 2 > n) return null;
+      vals = []; runs = []; i = 0;
+      while (i < n) { j = i + 1; while (j < n && a[j] === a[i]) j++; vals.push(a[i]); runs.push(j - i - 1); i = j; if (vals.length * 2 > n) return null; }
+      return { vals: vals, runs: runs };
+    }
+    function makeNarrowDictionary(a, n, mn, mx, lim) {
+      var seen = new Int32Array(mx - mn + 1), m = 0, i, x, keys, q, codes;
+      for (i = 0; i < n; i++) { x = a[i] - mn; if (!seen[x]) { seen[x] = 1; if (++m > lim) return null; } }
+      keys = new Float64Array(m); q = 0; for (i = 0; i < seen.length; i++) if (seen[i]) { keys[q] = i + mn; seen[i] = ++q; }
+      codes = new Float64Array(n); for (i = 0; i < n; i++) codes[i] = seen[a[i] - mn] - 1;
+      return { m: m, keys: keys, codes: codes };
+    }
+    function makeWideDictionary(a, n, lim) {
+      var m = new Map(), i, keys, codes;
+      for (i = 0; i < n; i++) { m.set(a[i], 0); if (m.size > lim) return null; }
+      keys = Array.from(m.keys()).sort(function (p, q) { return p - q; }); keys.forEach(function (k, ix) { m.set(k, ix); });
+      codes = new Float64Array(n); for (i = 0; i < n; i++) codes[i] = m.get(a[i]);
+      return { keys: keys, codes: codes };
+    }
+    function fillPforHistogram(a, n, mn, hist) { var i, x; for (i = 0; i < n; i++) { x = a[i] - mn; hist[x > 4294967295 ? 33 : x <= 0 ? 0 : 32 - Math.clz32(x)]++; } }
+    function splitPforValues(a, n, mn, lim, bw, pos, hi, low) {
+      var i, x;
+      for (i = 0; i < n; i++) { x = a[i] - mn; if (x > lim) { pos.push(i); hi.push(Math.floor(x / (lim + 1))); low[i] = x % (lim + 1); } else low[i] = x; }
+    }
     function encIntWith(sch, a, depth, opt, mm, bound) {      // bytes, or null when this way does not apply (mm: the smallest and largest value, when the caller already has them)
-      var n = a.length, w = new Wr(), mn, mx, rng, bw, res, i, mm, d, g, e1, e2, x, y, t, vals, runs, j, m, keys, codes, q, lim, pos, hi, low, sh, div, syms, cnt, freq, cum, rb, hist, seen, o2, wide;
+      var n = a.length, w = new Wr(), mn, mx, rng, bw, res, i, mm, d, g, e1, e2, x, y, t, vals, runs, j, m, keys, codes, q, lim, pos, hi, low, sh, div, syms, cnt, freq, cum, rb, hist, seen, o2, wide, lbd, rle, dict, wd;
       w.u8(sch);
       if (sch === IS.RAW) { w.need(n * 8 + 1); for (i = 0; i < n; i++) w.f64(a[i]); return w.out(); }
       if (!mm) mm = range(a);
@@ -1484,7 +1553,7 @@
           i = kal(q + n * 8); y = kal(i + n); x = kal(y + n * 4);
           new Float64Array(KWC.mem.buffer, q, n).set(a); KWC.x.ent_split(q, n, mn, sh, i, y, x);
           syms.set(new Uint8Array(KWC.mem.buffer, i, n)); low.set(new Uint32Array(KWC.mem.buffer, y, n)); cnt.set(new Uint32Array(KWC.mem.buffer, x, 256));
-        } else for (i = 0; i < n; i++) { x = a[i] - mn; y = Math.floor(x / div); syms[i] = y; low[i] = x - y * div; cnt[y]++; }
+        } else splitEntropyValues(a, n, mn, div, syms, low, cnt);
         if (bound) {                                                         // a quick estimate first: if the entropy coder cannot get under the best size so far, it is not run
           x = 0; y = 0; for (i = 0; i < 256; i++) if (cnt[i]) { y++; x -= cnt[i] * lg2d(cnt[i] / n); }
           if (x / 8 + y * 0.5 + n * sh / 8 > bound) return null;
@@ -1507,30 +1576,18 @@
           i = kal(q + n * 8); y = kal(i + n * 8);
           new Float64Array(KWC.mem.buffer, q, n).set(a); j = KWC.x.dec_split(q, n, i, y) >>> 0;
           d.set(new Float64Array(KWC.mem.buffer, i, n)); g.set(new Float64Array(KWC.mem.buffer, y, n));
-        } else for (i = 0; i < n; i++) { x = a[i]; y = 0; if (x !== 0) { q = Math.floor(x / 10); while (q * 10 === x) { x = q; y++; q = Math.floor(x / 10); } if (y) j++; } d[i] = x; g[i] = y; }
+        } else j = splitDecimalValues(a, n, d, g);
         if (j * 8 < n) return null;
         e1 = decPick(opt, 0, g, depth - 1); e2 = decPick(opt, 1, d, depth - 1);
         w.need(e1.length + e2.length + 2); w.bytes(e1); w.bytes(e2); return w.out();
       }
       if (sch === IS.LB) {      // since 2.21.0: a value seen before is stored as its place in the list of different values by latest use (newest first, 1 up; 0: a new value, taken from the list of new values); times and ids that come back soon cost a small place, not a dictionary code
         if (n < 256 || mx - mn < 65536) return null;                       // small ranges are cheap already
-        for (m = Math.min(n, 1024), cum = new Float64Array(2048), hi = new Int32Array(2048).fill(-1), syms = new Float64Array(1), low = new Uint32Array(syms.buffer), i = 0, j = 0; i < m; i++) {      // a small table of what was seen (open addressing)
-          x = a[i]; syms[0] = x; q = (Math.imul(low[0], 0x9E3779B1) ^ Math.imul(low[1] + 0x7F4A7C15, 0x85EBCA6B)) >>> 21;
-          while (hi[q] >= 0 && cum[q] !== x) q = (q + 1) & 2047;
-          if (hi[q] >= 0) { if (x !== a[i - 1]) j++; } else { hi[q] = 1; cum[q] = x; }
-        }
+        m = Math.min(n, 1024); j = countLookbackSampleHits(a, n);
         wide = mx - mn >= 16777216;                                        // since 2.23.0: on values over 24 bits wide (times, ids) a short place saves many bits, so this way is tried with 5% coming back instead of a third
         if (j * (wide ? 20 : 3) < m) return null;                          // under a third of the first values come back after other values (a run of the same value is for RLE): not this way
-        d = new Float64Array(n); vals = []; seen = new Int32Array(n + 1);      // seen: a tree of counts that has a 1 at the latest place of every different value so far
-        for (sh = 32 - Math.clz32(n * 2 - 1), cum = new Float64Array(1 << sh), hi = new Int32Array(1 << sh).fill(-1), freq = new Uint32Array(cum.buffer, 0, 0), syms = new Float64Array(1), low = new Uint32Array(syms.buffer), div = (1 << sh) - 1, i = 0; i < n; i++) {
-          x = a[i]; syms[0] = x; q = (Math.imul(low[0], 0x9E3779B1) ^ Math.imul(low[1] + 0x7F4A7C15, 0x85EBCA6B)) >>> (32 - sh) & div;      // a table of the last place of each value (open addressing)
-          while ((y = hi[q]) >= 0 && cum[q] !== x) q = (q + 1) & div;
-          if (y < 0) { vals.push(x); cum[q] = x; }
-          else { for (t = y + 1, j = 0, lim = i; t !== lim;) { if (lim > t) { j += seen[lim]; lim -= lim & -lim; } else { j -= seen[t]; t -= t & -t; } } d[i] = j + 1; for (t = y + 1; t <= n; t += t & -t) seen[t]--; }   // the place: the different values used since this one was last used, plus one
-          for (t = i + 1; t <= n; t += t & -t) seen[t]++;
-          hi[q] = i;
-        }
-        if (wide) { for (i = 0, j = 0; i < n; i++) if (d[i] > 1) j++; if (j * 20 < n) return null; }      // wide: 5% of the whole block
+        d = new Float64Array(n); lbd = makeLookbackData(a, n, d, wide); vals = lbd.vals;
+        if (wide) { j = countLookbackRepeats(d, n); if (j * 20 < n) return null; }      // wide: 5% of the whole block
         else if (vals.length * 5 > n * 3) return null;
         o2 = opt.order ? opt : Object.assign({}, opt, { order: LB_ORDER }); w.vi(vals.length); w.bytes(encInts(d, depth - 1, o2)); w.bytes(encInts(Float64Array.from(vals), depth - 1, o2)); return w.out();
       }
@@ -1541,11 +1598,7 @@
           y = kal(q + n * 8); new Float64Array(KWC.mem.buffer, q, n).set(a); x = KWC.x.delta2_enc(q, n, y);
           if (x + (n - 2) * 0.35 > 0) return null;
           d.set(new Float64Array(KWC.mem.buffer, y, n - 2));
-        } else {
-          x = t; hi = 0; low = 0;
-          for (i = 2; i < n; i++) { y = a[i] - a[i - 1]; j = y - x; x = y; hi += bl53(j < 0 ? -j : j); low += bl53(x < 0 ? -x : x); d[i - 2] = j; }
-          if (hi + n * 0.35 > low) return null;                              // not smoother than one difference by about a third of a bit a value: skip
-        }
+        } else if (!makeDelta2Values(a, n, d)) return null;                   // not smoother than one difference by about a third of a bit a value: skip
         w.zi(a[0]); w.zi(t); w.bytes(encInts(d, depth - 1, opt.order ? opt : Object.assign({}, opt, { order: D2_ORDER }))); return w.out();
       }
       if (sch === IS.DELTA) {
@@ -1555,49 +1608,36 @@
         w.zi(a[0]); w.bytes(encInts(d, depth - 1, opt)); return w.out();
       }
       if (sch === IS.DIV) {
-        g = 0;
-        for (i = 1; i < n && g !== 1; i++) { x = Math.abs(a[i] - a[0]); y = g; while (y) { t = x % y; x = y; y = t; } g = x; }
+        g = divisorOf(a, n);
         if (g < 2) return null;
-        d = new Float64Array(n); for (i = 0; i < n; i++) d[i] = (a[i] - a[0]) / g;
+        d = new Float64Array(n); divideValues(a, n, a[0], g, d);
         w.zi(a[0]); w.vi(g); w.bytes(encInts(d, depth - 1, opt)); return w.out();
       }
       if (sch === IS.RLE) {
-        for (i = 1, j = 1; i < n; i++) if (a[i] !== a[i - 1] && ++j * 2 > n) return null;   // count the runs first: too many runs and this way cannot apply
-        if (n && j * 2 > n) return null;
-        vals = []; runs = []; i = 0;
-        while (i < n) { j = i + 1; while (j < n && a[j] === a[i]) j++; vals.push(a[i]); runs.push(j - i - 1); i = j; if (vals.length * 2 > n) return null; }
+        rle = runLengthValues(a, n); if (!rle) return null; vals = rle.vals; runs = rle.runs;
         w.vi(vals.length); w.bytes(encInts(Float64Array.from(vals), depth - 1, opt)); w.bytes(encInts(Float64Array.from(runs), depth - 1, opt)); return w.out();
       }
       if (sch === IS.DICT) {
         lim = Math.min(n / 2, 65536);
         if (opt.dictGate && n > 512) { m = new Set(); for (i = 0; i < 256; i++) { m.add(a[i]); if (m.size > 160) return null; } }   // the zero and mantissa streams of DEC: a table needs a few different values, which the first 256 already show
         if (mx - mn < Math.max(65536, n * 16)) {                                                      // values in a narrow range: a table indexed by value is much faster than a Map
-          seen = new Int32Array(mx - mn + 1); m = 0;
-          for (i = 0; i < n; i++) { x = a[i] - mn; if (!seen[x]) { seen[x] = 1; if (++m > lim) return null; } }
-          keys = new Float64Array(m); q = 0; for (i = 0; i < seen.length; i++) if (seen[i]) { keys[q] = i + mn; seen[i] = ++q; }
-          codes = new Float64Array(n); for (i = 0; i < n; i++) codes[i] = seen[a[i] - mn] - 1;
-          w.vi(m); w.bytes(encInts(keys, depth - 1, opt)); w.bytes(encInts(codes, depth - 1, opt)); return w.out();
+          dict = makeNarrowDictionary(a, n, mn, mx, lim); if (!dict) return null;
+          w.vi(dict.m); w.bytes(encInts(dict.keys, depth - 1, opt)); w.bytes(encInts(dict.codes, depth - 1, opt)); return w.out();
         }
-        m = new Map();
-        for (i = 0; i < n; i++) { m.set(a[i], 0); if (m.size > lim) return null; }
-        keys = Array.from(m.keys()).sort(function (p, q2) { return p - q2; }); keys.forEach(function (k, ix) { m.set(k, ix); });
-        codes = new Float64Array(n); for (i = 0; i < n; i++) codes[i] = m.get(a[i]);
-        w.vi(keys.length); w.bytes(encInts(Float64Array.from(keys), depth - 1, opt)); w.bytes(encInts(codes, depth - 1, opt)); return w.out();
+        wd = makeWideDictionary(a, n, lim); if (!wd) return null;
+        w.vi(wd.keys.length); w.bytes(encInts(Float64Array.from(wd.keys), depth - 1, opt)); w.bytes(encInts(wd.codes, depth - 1, opt)); return w.out();
       }
       if (sch === IS.PFOR) {
         if (n < 16) return null;
         hist = new Uint32Array(34);                                                // how many values need 0, 1, 2 ... 32 bits (33: more than 32)
-        for (i = 0; i < n; i++) { x = a[i] - mn; hist[x > 4294967295 ? 33 : x <= 0 ? 0 : 32 - Math.clz32(x)]++; }
+        fillPforHistogram(a, n, mn, hist);
         q = Math.floor(n * 0.92) + 1; x = 0; for (bw = 0; bw < 33; bw++) { x += hist[bw]; if (x >= q) break; }   // the narrowest width that holds at least 92% of the values
         if (bound && Math.ceil(n * bw / 8) >= bound) return null;                  // the packed low parts alone are not smaller than the best so far: it cannot win
         if (bw >= 32) return null;
         x = 0; for (i = bw + 1; i < 34; i++) x += hist[i];
         if (!x) return null;                                                       // every value fits the narrow width: no outliers, so this way is plain offset packing
         lim = Math.pow(2, bw) - 1; pos = []; hi = []; low = new Uint32Array(n);
-        for (i = 0; i < n; i++) {
-          x = a[i] - mn;
-          if (x > lim) { pos.push(i); hi.push(Math.floor(x / (lim + 1))); low[i] = x % (lim + 1); } else low[i] = x;
-        }
+        splitPforValues(a, n, mn, lim, bw, pos, hi, low);
         w.zi(mn); w.u8(bw); w.vi(pos.length); bpWrite(w, low, n, bw); w.bytes(encInts(gapsOf(pos), depth - 1, opt)); w.bytes(encInts(Float64Array.from(hi), depth - 1, opt)); return w.out();
       }
       return null;
