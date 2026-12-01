@@ -18,7 +18,7 @@ Repo `lfcfoundry/JS-modules`. Work on a new branch of your own, starting from `m
 - Rebuild with:
   - `sh modules/memory-compression/wasm/v3/build.sh && python3 modules/memory-compression/wasm/v3/embed.py && python3 modules/memory-compression/build.py`
   - then `sh testers/mc-profile/build.sh`.
-- Prove the bytes are the same, with JavaScript and WebAssembly agreeing: pack every file in `testers/mc-rivals/*.bin.gz`, the `syn/*` set and the FHIR training set with `{mode:'balanced'}` and `{mode:'small'}`, with and without `wasm:false`. The bytes must be identical to `main`.
+- Prove the bytes are the same, with JavaScript and WebAssembly agreeing: pack every file in `testers/mc-rivals/*.bin.gz`, plus generated edge columns (section 5 of CODEX-2026.11.29.md: pages of 8,192, 8,193, 16,384 and 65,536 values; spans near 2^53; NaN and Infinity mixes; one repeated value; two far values), with `{mode:'balanced'}` and `{mode:'small'}`, with and without `wasm:false`. The bytes must be identical to `main`.
 - Run all module tests (section 2). `FULL=1` is welcome.
 - **Speed in browsers only**, never Node figures. If you can run them: Chromium, Firefox and WebKitGTK, three arms (main, an identical copy of main, new build), 36 interleaved rounds, medians. Report ZIP, SEC, COVID confirmed and COVID deaths. Otherwise leave timing to Claude on Thursday.
 - Do not bump the version or merge. Open a draft PR, and in its body start with "_Requested by the owner_".
