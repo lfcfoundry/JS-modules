@@ -4,6 +4,10 @@ import json, os, subprocess, sys, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPT_DIR))
+from task_a_paths import resolve_file_within
+
 HERE = Path.cwd().resolve()
 REPO = HERE.parents[2]
 ROOT = Path.home() / ".local/opt/lfcfoundry-js-modules"
@@ -24,18 +28,19 @@ result = {}
 def route(url):
     clean = urllib.parse.unquote(url.split("?", 1)[0])
     routes = {
-        "/": HERE / os.environ.get("TASK_A_PAGE", "scripts/task-a-browser.html"),
-        "/data/variants.json": HERE / "work/task-a/variants.json",
-        "/data/ppmd-variants.json": HERE / "work/task-a/ppmd-variants.json",
-        "/raw/wiki": HERE / "work/data/wikitext.bin",
-        "/raw/off": HERE / "work/data/openfoodfacts-ingredients.bin",
+        "/": (HERE, os.environ.get("TASK_A_PAGE", "scripts/task-a-browser.html")),
+        "/data/variants.json": (HERE, "work/task-a/variants.json"),
+        "/data/ppmd-variants.json": (HERE, "work/task-a/ppmd-variants.json"),
+        "/raw/wiki": (HERE, "work/data/wikitext.bin"),
+        "/raw/off": (HERE, "work/data/openfoodfacts-ingredients.bin"),
     }
     if clean in routes:
-        return routes[clean]
+        root, relative = routes[clean]
+        return resolve_file_within(root, relative)
     if clean.startswith("/assets/"):
-        return HERE / "work/task-a" / clean.lstrip("/")
+        return resolve_file_within(HERE / "work/task-a", clean[len("/assets/"):])
     if clean.startswith("/modules/"):
-        return REPO / clean.lstrip("/")
+        return resolve_file_within(REPO / "modules", clean[len("/modules/"):])
     return None
 
 class Handler(BaseHTTPRequestHandler):
@@ -43,7 +48,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
     def do_GET(self):
         file = route(self.path)
-        if not file or not str(file).startswith((str(HERE), str(REPO))) or not file.is_file():
+        if not file:
             self.send_error(404); return
         data = file.read_bytes()
         typ = "application/octet-stream"
@@ -51,7 +56,6 @@ class Handler(BaseHTTPRequestHandler):
         elif str(file).endswith(".js"): typ = "text/javascript"
         elif str(file).endswith(".json"): typ = "application/json"
         self.send_response(200); self.send_header("Content-Type", typ)
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Content-Length", str(len(data))); self.end_headers()
         self.wfile.write(data)
     def do_POST(self):

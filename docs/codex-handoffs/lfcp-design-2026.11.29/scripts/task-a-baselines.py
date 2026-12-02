@@ -29,6 +29,9 @@ def save(name, rows):
     for level in (3, 19):
         p = BENCH / f"{name}-parquet-zstd{level}.parquet"
         pq.write_table(table, p, compression="zstd", compression_level=level)
+        readback = pq.read_table(p, columns=[colname]).column(colname).to_pylist()
+        if readback != rows:
+            raise ValueError(f"Parquet zstd-{level} read-back mismatch for {name}")
         sizes[f"parquet_zstd{level}"] = p.stat().st_size
     raw = b"\0".join(x.encode("utf-8") for x in rows)
     meta = {
