@@ -48,6 +48,7 @@ sh data/fetch.sh            # or name sets: sec sba ecom ipl landreg exo pv wiki
 - Node 22 or newer is needed, for `zlib.zstdCompressSync`.
 - `work/` is git-ignored. Every script reads and writes under `work/` and must be run **from this folder**.
 - The fetch script prints MATCH or MISMATCH for each file. A MISMATCH means the public file changed after 2026.11.29. Keep going, but list it in your report, and do not compare that set with the numbers in DESIGN.md.
+- The three SEC slices (`sec_num`, `sec_pre`, `sec_tag`) come from `data/sec/` in this repository (gzip, about 10 MB, see `data/sec/NOTICE.md`), not from sec.gov, which answers 403. If an earlier run left 0-byte `work/data/sec_*.tsv` files, run `rm -f work/data/sec_*.tsv && sh data/fetch.sh sec`. Nothing needs `work/data/src/2026q1.zip`.
 - The Cricsheet zip grows as new matches are played, so `ipl.csv` may not match. That is expected.
 - If a host is unreachable, skip that set and say so. Do not swap in other data unless a task below says you may.
 
