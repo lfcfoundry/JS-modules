@@ -151,3 +151,10 @@ Written 10:36 AM Detroit (Sun Nov 29) by the memory-compression thread. Plain no
    - links between columns, row templates, number relations;
    - page facts at the start of the file.
    - Already present here: unpack straight into the caller's array (`opts.into`).
+
+## 2026-11-30 status reconciliation
+
+Current GitHub `main` is memory-compression **3.0.6**. The earlier statements that 3.0.5 is current and 3.0.6 is parked or unmerged describe the state when this brief was written and are retained as history; 3.0.6 is now present on main.
+
+- The reported 3.0.6 checks passed with `FULL=1` for both WebAssembly and JavaScript-only runs. Sixty-four boundary cases produced matching bytes and exact round trips. These are previously reported results and were not rerun for this documentation update.
+- Do not repeat the completed 3.0.6 checks without a source change.
