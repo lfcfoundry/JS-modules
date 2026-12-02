@@ -106,3 +106,15 @@ The "Redesign bins to speed up packing" thread owns this module. Its full Codex 
   - whether the bytes are identical.
 - For a bug, give the smallest input that shows it, the expected output and the actual output.
 - Open PRs only within the rules above, with at most 3 open. Never merge a change that is more than 5% slower or adds a setting. Leave those for the owner's card.
+
+## 2026-11-30 status reconciliation
+
+Verified against GitHub `main` at `c9fd9dab6977f92d43df06f8bf135ea68714c39d`: current main has lfc-pack **1.0.1** and memory-compression **3.0.6**. The older version and open-task notes above describe their earlier snapshots and are retained as history.
+
+- The reported lfc-pack **1.0.0** suite and format 2 browser smoke were run against snapshot `6b892e47`; they are not 1.0.1 validation. The reported suite included Python reader checks on 142 files, Python writer checks on 139 files, and JavaScript opening all 139 Python-writer files.
+- The reported format 2 browser smoke used Firefox 161.0, Chromium 158.0.8127.36, and source-built WebKitGTK 2.52.6, one browser at a time. It covered table write, column and row-range reads, and edit save/read. It made no performance measurements, and its results are not performance comparisons. Ordinary functional checks need not match Claude's browser versions; record the actual versions used.
+- Format 2 stream and multi-table/document/blob paths passed their reported Node checks, but were not part of that browser smoke.
+- The current 1.0.1 lfc-pack brief/history separately records its reader-vector checks and three-browser format 2 browser checks. Those are 1.0.1 history, not the 1.0.0 results above; they were not rerun for this documentation update.
+- The reported memory-compression **3.0.6** checks passed with `FULL=1` for WebAssembly and JavaScript-only runs. Sixty-four boundary cases produced matching bytes and exact round trips. These results are recorded history, not checks rerun for this update.
+- Do not repeat the completed Workbench 80/80 gate, memory-compression 3.0.6 checks, or lfc-pack 0.27.3 checks unless their source changes.
+- PR #976 is closed without a merge. Current main contains the optional-M fallback (`tryMCand` in `modules/lfc-pack/src/flat.js`) and `modules/lfc-pack/test/mcandidate.cjs`; do not revive or modify the PR.
