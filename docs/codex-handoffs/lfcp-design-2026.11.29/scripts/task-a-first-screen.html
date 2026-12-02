@@ -1,0 +1,57 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : LFCP Task A First Page Decode Timing
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and
+    associated project identities are reserved. If you fork, significantly modify,
+    or commercially redistribute this software, you must change the external public
+    product name and branding.
+    ===================================================================================
+    -->
+
+<meta charset="utf-8">
+<title>LFCP Task A first-page decode timing</title>
+<script src="/modules/zstd-kit/zstd-kit-dec.js"></script>
+<body>LFCP Task A first-page decode timing</body>
+<script>
+(async function () {
+  var result = {userAgent:navigator.userAgent, error:null};
+  try {
+    await ZstdKit.init();
+    var manifest=await (await fetch("/data/variants.json")).json();
+    var set=manifest.variants.find(function(s){return s.dataset==="wiki";});
+    var variant=set.variants.find(function(v){return v.name==="pages-1m-zstd3";});
+    var frame=new Uint8Array(await (await fetch(variant.frames[0].url)).arrayBuffer());
+    var raw=new Uint8Array(await (await fetch("/raw/wiki")).arrayBuffer());
+    var expected=variant.frames[0].rawBytes;
+    var out=ZstdKit.decompress(frame);
+    if(out.length!==expected)throw new Error("first page length mismatch");
+    for(var i=0;i<out.length;i++)if(out[i]!==raw[i])throw new Error("first page content mismatch at "+i);
+    var samples=[];
+    for(var n=0;n<5;n++){var t=performance.now();ZstdKit.decompress(frame);samples.push(+(performance.now()-t).toFixed(3));}
+    var sorted=samples.slice().sort(function(a,b){return a-b;});
+    result.firstPageRawBytes=expected;
+    result.samplesMs=samples;
+    result.medianMs=sorted[2];
+    result.msPerMiB=+(result.medianMs/(expected/1048576)).toFixed(3);
+    result.roundTrip="byte-identical";
+    result.zstdVersion=ZstdKit.version;
+  }catch(e){result.error=String(e&&e.stack||e);}
+  await fetch("/result",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(result)});
+})();
+</script>

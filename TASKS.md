@@ -149,7 +149,7 @@ Status values: `open`, `in progress`, `done`, `blocked`.
 | Claude preparation: five module-specific improvement design and test handoffs | done 2026-11-20 (branch pushed; no PR) | Codex | Audited 42 modules; docs-only benchmark and correctness handoffs for netflow-hierarchy, pad-nav, frame-kit, field-report and fly-to-mini. See `docs/claude-handoffs/2026-11-20-module-performance/README.md` on `codex/claude-five-module-designs-2026-11-20`. |
 | Claude preparation: next five module-specific test and performance handoffs | done 2026-11-20 (branch pushed; no PR) | Codex | Docs-only benchmark and correctness handoffs for sticker-text, hold-press, fx-governor, idle-core and cartoon-3d-kit. See `docs/claude-handoffs/2026-11-20-next-module-performance/README.md` on `codex-next-five-module-designs-2026-11-20`. |
 | `modules/text-columns` 0.8.0 and real-data races (netflow-sankey, memory-compression next) | in progress 2026-11-22 | real-data thread (branch claude/project-thread-ai2s3v) | non-ASCII text decoded once; Papa Parse races on real files in 3 browsers |
-| LFCP design Codex task A: long free text vs Parquet at zstd-like read speed | open | Codex | Brief: `docs/codex-handoffs/lfcp-design-2026.11.29/README.md`; results to its `results/` folder |
+| LFCP design Codex task A: long free text vs Parquet at zstd-like read speed | done 2026-12-01 | Codex | Brief: `docs/codex-handoffs/lfcp-design-2026.11.29/README.md`; results to its `results/` folder |
 | LFCP design Codex task B: measured edit-in-place | open | Codex | same brief |
 | LFCP design Codex task C: widen app checks (Typeface, Netflow, Story Editor) | open | Codex | same brief |
 | LFCP design Codex task D: link-search cost sweep (size only) | open | Codex | same brief |
