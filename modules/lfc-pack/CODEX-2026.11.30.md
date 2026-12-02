@@ -147,6 +147,16 @@ Read this first. Older sections below are kept for history; where they say `modu
 - Tried and dropped: one packed piece per text column per page (codes plus new words) to cut small zstd calls. No clear speed change in Firefox, SBA file 3.2% bigger.
 - Next: the Typeface Studio layout (list kind) once the design has it; page-level stats for static files.
 
+## 2026-11-30 verification reconciliation
+
+Current GitHub `main` is lfc-pack **1.0.1** at `c9fd9dab6977f92d43df06f8bf135ea68714c39d`. This brief's earlier 1.0.0 status and the results below are retained as history; the reported 1.0.0 checks were against snapshot `6b892e47` and do not validate 1.0.1.
+
+- The reported 1.0.0 full suite passed. Its interoperability counts were Python reading 142 files, Python writing 139 files, and JavaScript opening all 139 Python-writer files.
+- The reported format 2 browser smoke on that snapshot used Firefox 161.0, Chromium 158.0.8127.36, and source-built WebKitGTK 2.52.6, one at a time. It covered table write, column and row-range reads, and edit save/read, with no performance measurement. These functional results are not performance comparisons. Ordinary functional checks need not match Claude's browser versions; record the versions actually used.
+- Format 2 stream and multi-table/document/blob paths passed reported Node checks, but were not included in the browser smoke.
+- The 1.0.1 history in this repository separately records fresh format 2 vectors checked by `test/v2/vectors.cjs`, `test/pyv2.py`, and `go-reader/check_v2.py`, plus a passing three-browser `tests/lfc-pack-v2-browser.js` run. These are distinct 1.0.1 checks; they were not rerun in this documentation update. The 1.0.1 history also records viewer and Parquet-tester coverage.
+- PR #976 is closed without a merge. Current main contains the optional-M fallback and `test/mcandidate.cjs`; do not revive or modify that PR.
+
 ## Shipping plan and owner orders (12:03 PM)
 - Owner 11.30: the rewrite is NOT its own module. It replaces lfc-pack as **1.0.0 · API 1** (AGENTS.md label rule: major when an existing user could trip). The old writer is retired; old files stay readable. Shipping waits for the owner's tap on the "Ship as lfc-pack 1.0.0" card.
 - Owner card 12:00 PM: this thread owns modules/lfc-pack from now on (part 5 closed). Open PR 976 (lfc-pack 0.27.3, a try/catch fallback when the optional M encoding fails) is ours to settle: merge if 3 browsers pass and nothing is over 5% slower, otherwise fold the fix in and close it.

@@ -15,8 +15,13 @@ check() { want=$(grep "  $1\$" "$SUMS" | cut -d' ' -f1); have=$(cd "$W" && sha25
 WB=https://lfcfoundry.github.io/lfcp-workbench/laptop-race-tester/data
 sets=${*:-"sec sba ecom ipl landreg exo pv wiki"}
 for s in $sets; do case $s in
- sec) get https://www.sec.gov/files/dera/data/financial-statement-data-sets/2026q1.zip 2026q1.zip; check src/2026q1.zip
-      for t in num pre tag; do unzip -p "$W/src/2026q1.zip" $t.txt | head -200001 > "$W/sec_$t.tsv"; check sec_$t.tsv; done ;;
+ sec) B=data/sec  # bundled copy of the three slices (sec.gov answers downloads with HTTP 403)
+      if [ -s "$B/sec_num.tsv.gz" ] && [ -s "$B/sec_pre.tsv.gz" ] && [ -s "$B/sec_tag.tsv.gz" ]; then
+        for t in num pre tag; do gzip -dc "$B/sec_$t.tsv.gz" > "$W/sec_$t.tsv"; check sec_$t.tsv; done
+      else
+        get https://www.sec.gov/files/dera/data/financial-statement-data-sets/2026q1.zip 2026q1.zip; check src/2026q1.zip
+        for t in num pre tag; do unzip -p "$W/src/2026q1.zip" $t.txt | head -200001 > "$W/sec_$t.tsv"; check sec_$t.tsv; done
+      fi ;;
  sba) get https://files.usaspending.gov/award_data_archive/FY2025_073_Assistance_Full_20261106.zip FY2025_073_Assistance_Full_20261106.zip
       check src/FY2025_073_Assistance_Full_20261106.zip; Z="$W/src/FY2025_073_Assistance_Full_20261106.zip"
       unzip -p "$Z" | head -25001 > "$W/sba.csv"; check sba.csv
