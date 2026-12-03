@@ -76,6 +76,8 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('number kernel and folded row check (B25 + B26)', 'node', ['numkernel.cjs']);
   step('packRowsParallel (B28)', 'node', ['b28.cjs']);
   step('packParallel(Blob) (B30)', 'node', ['b30.cjs']);
+  step('lfc-pack-format1.js: same format 1 bytes, format 2 refused', 'node', ['format1.cjs']);
+  step('slim memory-compression: same bytes as the full module', 'node', ['v2/mcslim.test.js']);
   step('format 2 tables: both formats through one LfcPack', 'node', ['v2/formats.test.js']);
   step('format 2 tables: edit while packed', 'node', ['v2/edit.test.js']);
   step('format 2 tables: several tables, documents and files', 'node', ['v2/parts.test.js']);

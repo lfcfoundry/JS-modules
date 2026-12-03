@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.7 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.2.4 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.3.0 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -66,6 +66,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-03 · **memory-compression** 3.0.7 · API 3: ZIP-code columns pack about 5% faster in Chromium and Firefox; files about 0.25% bigger.
+- 2026-12-03 · **lfc-pack** 1.3.0 · API 1: New lfc-pack-format1.js: lfc-pack without format 2 tables, 1.0 MB instead of 1.45 MB, for helper workers that only use format 1; each fresh worker loads it 8 to 10 ms faster. Same format 1 bytes.
 - 2026-12-03 · **lfc-pack** 1.2.4 · API 1: The idle repack (pairs: true) now compresses harder (Zstandard level 9): files 3 to 9% smaller on six tables, the repack 1.3 to 1.7 times longer, reading as fast as before. The normal Save is unchanged.
 - 2026-12-03 · **lfc-pack** 1.2.3 · API 1: lfc-pack.js is 23% smaller (1.88 MB to 1.45 MB): it now keeps only the parts of memory-compression that format 2 uses, with the same bytes. Workers start 4 to 12 ms faster in three browsers.
 - 2026-12-03 · **lfc-pack** 1.2.2 · API 1: Workers start faster again: init() no longer sets up the format 2 code; it gets ready on its first use. A worker that loads lfc-pack.js and calls init() starts in 65 to 78 ms instead of 82 to 104 ms in three browsers. Same files.

@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 1.2.4 · API 1**
+**Version 1.3.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (idle repack time and read A/B against 1.2.3 in both load orders); default Save bytes same as 1.2.3
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (worker load and first pack timing for lfc-pack-format1.js against lfc-pack.js and 0.14.10); format 1 bytes identical to lfc-pack.js
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 
@@ -459,6 +459,10 @@ Load `lfc-pack.js` (global `LfcPack`) or `require` it; call `init()` first and w
 ## Decoder-only build
 
 `lfc-pack-read.js` is the same code with only the 57 KB zstd decoder embedded: 264 KB (92 KB gzipped) against 356 KB (190 KB gzipped) for `lfc-pack.js` (0.4.14; the reader keeps its WebAssembly as plain base64). Use it on pages that only open files. `init()` loads the decoder, `unpack`, `unpackTables`, `info` and the helper pool work as usual, and writing (`pack`, `packRows`, `packTables`) throws. Written by `python3 build.py` next to `lfc-pack.js`.
+
+## Format 1 only build
+
+`lfc-pack-format1.js` (since 1.3.0) is the same code without format 2: no `LfcPack.tables`, no memory-compression copy. It is 1.0 MB against 1.45 MB for `lfc-pack.js` and loads about 8 to 10 ms faster in each fresh worker (Chromium 156 20 against 28 ms, Firefox 158 22 against 31 ms; WebKitGTK 2.52.6 22 against 30 ms in one of two runs). Use it in helper workers that only write and read format 1, such as an app's own CSV and packBlock helpers. It writes the same format 1 bytes as `lfc-pack.js`; `packColumnsParallel` writes format 1 here; a format 2 file is refused with a plain message (`LfcPack.isTableFile(bytes)` tells them apart). `LfcPack.format1Only` is `true`.
 
 ## Link-list columns
 
