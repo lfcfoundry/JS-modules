@@ -151,7 +151,7 @@ static int sampleBins(const u64 *lat, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {
   if (!sm) return 1;
   for (q = 1; q < n; q++) { u64 v = lat[q]; mn = v < mn ? v : mn; mx = v > mx ? v : mx; }
   sortu(sm, m); us = (UN *)al((u64)m * sizeof(UN)); u2 = (UN *)al((u64)m * 2 * sizeof(UN) + sizeof(UN)); if (!us || !u2) return 1;
-  nu = mkunits(sm, m, heavy, (double)m / 256.0, us, 0);
+  nu = mkunits(sm, m, heavy, (double)m / 128.0, us, 0);
   if (mn < us[0].lo) { u2[0].lo = mn; u2[0].hi = us[0].lo - 1; u2[0].c = 0; j = 1; }
   for (q = 0; q < nu; q++) { u2[j++] = us[q]; if (us[q].lo == us[q].hi && (double)us[q].c >= heavy && (q + 1 == nu ? us[q].hi < mx : us[q + 1].lo > us[q].hi + 1)) { u2[j].lo = u2[j].hi = us[q].hi + 1; u2[j].c = 0; j++; } }
   nu = j;

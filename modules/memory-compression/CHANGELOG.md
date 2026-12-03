@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.7 · API 3 · 2026-12-03
+- ZIP-code columns pack about 5% faster in Chromium and Firefox; files about 0.25% bigger.
+
 ## 3.0.6 · API 3 · 2026-11-29
 - Packing is faster again on held-out columns: COVID confirmed 11 to 14%, SEC 7%, COVID deaths 3 to 5%, ZIP codes 2 to 5% (Chromium, Firefox, WebKitGTK). FHIR training columns unchanged.
 - Files are within 0.02% of 3.0.5 (training 93 bytes larger in 618 KB). Same format: 3.0.0 and newer open them.

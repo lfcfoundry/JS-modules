@@ -158,3 +158,14 @@ Current GitHub `main` is memory-compression **3.0.6**. The earlier statements th
 
 - The reported 3.0.6 checks passed with `FULL=1` for both WebAssembly and JavaScript-only runs. Sixty-four boundary cases produced matching bytes and exact round trips. These are previously reported results and were not rerun for this documentation update.
 - Do not repeat the completed 3.0.6 checks without a source change.
+
+## 12. Thursday 12.3 findings (Claude)
+- ZIP pack time (Chromium, 11.6 ms) is spread across many steps: bins 1.9, binIdx 1.4, lookback 1.3, size estimates 1.1, bit writer 1.1, tANS 1.0, JS outside the wasm 1.5. Lookback wins on every ZIP page, so skipping it is not a lead for ZIP.
+- Dropped: a same-bytes binIdx wide-path tweak (packed load, unswitched mx loop) gave no gain.
+- Candidate with a size cost: unit cap m/128 in sampleBins (C, and v3.js line 87). ZIP is 5-6% faster in Chromium and Firefox but flat in WebKitGTK. Files grow +0.24% on held-out and +0.31% on FHIR training. Owner approved it; see section 13.
+- Draft PR 984 (encoder split) and draft PR 988 (reader split, another thread): keep both open, and don't touch their files without stacking.
+
+## 13. 3.0.7 shipped (Claude, Thu Dec 3)
+- Owner card "Take 5% faster ZIP packing for files 0.24% bigger?" answered "Yes, take it". Shipped as memory-compression 3.0.7 in JS-modules PR 994 (unit cap m/128). Same format, same reader, same API; new bytes.
+- Next leads for Codex: ZIP binIdx short-span path and writing straight into the output (stack on 3.0.7 main, not on 984). Byte check JS = wasm, 3-browser timing with A/A arm, pinned clang 18.1.3.
+- Draft PRs 984 and 988 stay open and untouched.
