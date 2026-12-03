@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.2 · API 1 · 2026-12-03
+
+### Quick
+init() no longer readies format 2 (a second Zstandard compile plus memory-compression's WebAssembly). Async format 2 calls ready it first; sync ones (tables.open, read, readAll, pack, ...) compile Zstandard at once on first use (ZK.initSync). No API change: code that awaits init() before tables calls keeps working.
+
+### Details
+Worker that loads the file and awaits init(), median of 9 fresh workers (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): 0.14.10 38 / 40 / 41 ms, 1.2.1 82 / 100 / 104, 1.2.2 65 / 68 / 78 (init part back to 6 to 10 ms). Synchronous compile of a 200 KB module on the page thread works in all three. Format 2 Save and read A/B against 1.2.1 in both load orders: Chromium and Firefox within A/A; WebKitGTK reads showed the second-loaded file 1.04 to 1.4x slower, but the same check with two copies of 1.2.1 showed 1.19 to 1.6x, so the harness, not the change. Same bytes.
+
+### Deep
+LFCP Workbench (12.3 3:11 AM): e-commerce import +14% against 0.14.10 even without the M trial (2276 ms vs 2002 in Chromium); its import worker and its helper pool all load lfc-pack.js and call init(), so per-worker start counts several times. Load itself is still 60 ms against 18 for 0.14.10 in Chromium: 23 ms of it is the memory-compression copy (730 KB) that format 2 carries, parsed even when unused. Next: a slim copy with only the parts format 2 calls (number picker, packing core, V3).
+
 ## 1.2.1 · API 1 · 2026-12-03
 
 ### Quick

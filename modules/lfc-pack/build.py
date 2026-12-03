@@ -21,6 +21,10 @@ def v2():   # 1.0.0: format 2 tables. zstd-kit's API over its own instance of th
     assert zk.endswith('});'); zk = zk[:-3]
     a = "if (!P) P = WebAssembly.instantiate(fromB64(B64), {}).then(function (r) { Z = makeZstd(r.instance); return true; }, function (e) { P = null; throw e; });"
     assert a in zk; zk = zk.replace(a, "if (!P) P = WebAssembly.instantiate(wasmBytes(WASM['zstd-full'] ? 'zstd-full' : 'zstd-dec'), {}).then(function (r) { Z = makeZstd(r.instance); return true; }, function (e) { P = null; throw e; });   // its own compile of the Zstandard build above (sharing the format 1 instance, or a second instance of its module, made WebKitGTK reads 5 to 13% slower)")
+    # 1.2.2: initSync() compiles it at once (format 2 is set up on its first use, which can be a plain read; every test browser compiles this size on the page thread)
+    a = "  function need() {"; assert a in zk
+    zk = zk.replace(a, "  function initSync() { if (!Z) { Z = makeZstd(new WebAssembly.Instance(new WebAssembly.Module(wasmBytes(WASM['zstd-full'] ? 'zstd-full' : 'zstd-dec')), {})); P = Promise.resolve(true); } return true; }\n" + a, 1)
+    assert zk.count('init: init,') == 1; zk = zk.replace('init: init,', 'init: init, initSync: initSync,')
     zk = zk.replace('/*ZK:BEGIN*//*ZK:END*/', "''").replace('/*ZK-DEC*/false', "!WASM['zstd-full']")
     mc = open(os.path.join(here, '..', 'memory-compression', 'memory-compression.js'), encoding='utf-8').read()
     out = ("  // ================================================================ zstd-kit's API over the Zstandard build above (built from modules/zstd-kit/src/api.js; do not edit here)\n"

@@ -2,7 +2,7 @@
 
 **Version 1.2.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (helper start-up timing, Save and read A/B against 1.2.0 with A/A noise); same bytes as 1.2.0
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (worker start timing, Save and read A/B against 1.2.1 in both load orders); same bytes as 1.2.1
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 
@@ -41,7 +41,7 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 - Columns given as text bytes, dictionary ids or timestamp holders still save as format 1. Other typed number arrays, such as `Int32Array`, save as format 2 numbers. Bad inputs are rejected as before.
 - `unpackColumns`, `unpackColumnsParallel` and `unpackRows` read both formats. A format 2 table comes back as one block holding every row.
 - `open`, `unpack`, `summary`, `pyramids`, `geo`, `views`, `aggregate` and the other format 1 readers refuse a format 2 file with a plain message. Use `LfcPack.tables` for those files instead.
-- `init()` also gets the format 2 code ready.
+- Since 1.2.2 the format 2 code gets ready on its first use (a plain read compiles its WebAssembly at once, about 1 ms per 100 KB); `init()` no longer spends 10 to 20 ms on it in workers that only use format 1.
 - `lfc-pack.js` is larger: 1.86 MB, against 1.00 MB for 0.27.2. It now carries memory-compression, which format 2 uses for number columns.
 - Folded in from 0.27.3 (never released): if the optional M number encoding fails on a column, the save keeps the layout it already had instead of throwing.
 

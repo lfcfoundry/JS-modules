@@ -7,6 +7,9 @@
   var V2_ROOT = typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : {};
   var V2C = null, V2E = null, V2S = null, V2_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || null;
   function v2() { if (!V2C) { V2C = v2Core(V2_ROOT, ZK, MC_MAKE(), V2_URL); V2E = v2Edit(V2C); V2S = v2Stream(V2C); } return V2C; }
+  // v2s(): made and ready for a call that answers at once (a read); since 1.2.2 init() leaves format 2 alone until it is used
+  var V2_SYNC = false;
+  function v2s() { v2(); if (!V2_SYNC) { V2C.initSync(); V2_SYNC = true; } return V2C; }
   if (V2_ROOT.LFCP2_WORKER) v2();
   function v2Bytes(b) {
     if (b instanceof Uint8Array) return b;
@@ -31,13 +34,13 @@
   // a stream file (written page group by page group) has tail flag bit 0 set; it is read by the stream reader
   function v2IsStream(b) { b = v2Bytes(b); return !!b && b.length >= 16 && (new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(b.length - 12, true) & 1) === 1; }
   function v2Keys(b, keys) {
-    if (v2IsStream(b)) { var ks = v2().head(b).cols.map(function (c) { return c.name; }); return keys ? keys.filter(function (k) { return ks.indexOf(k) >= 0; }) : ks; }
-    var h = v2().open(b); return keys ? keys.filter(function (k) { return h.cols.some(function (c) { return c.name === k; }); }) : h.cols.map(function (c) { return c.name; }); }
+    if (v2IsStream(b)) { var ks = v2s().head(b).cols.map(function (c) { return c.name; }); return keys ? keys.filter(function (k) { return ks.indexOf(k) >= 0; }) : ks; }
+    var h = v2s().open(b); return keys ? keys.filter(function (k) { return h.cols.some(function (c) { return c.name === k; }); }) : h.cols.map(function (c) { return c.name; }); }
   function v2Cols(b, keys) {
-    if (v2IsStream(b)) { var all = (v2(), V2S).readAll(b), sel = {}, k0 = Object.keys(all); (keys || k0).forEach(function (k) { sel[k] = all[k]; }); return { n: k0.length ? all[k0[0]].length : 0, cols: sel }; }
-    var h = v2().open(b);
-    if (!keys) return { n: h.rows, cols: v2().readAll(b, h) };
-    var cols = {}; for (var i = 0; i < keys.length; i++) cols[keys[i]] = v2().read(b, keys[i], h);
+    if (v2IsStream(b)) { var all = (v2s(), V2S).readAll(b), sel = {}, k0 = Object.keys(all); (keys || k0).forEach(function (k) { sel[k] = all[k]; }); return { n: k0.length ? all[k0[0]].length : 0, cols: sel }; }
+    var h = v2s().open(b);
+    if (!keys) return { n: h.rows, cols: v2s().readAll(b, h) };
+    var cols = {}; for (var i = 0; i < keys.length; i++) cols[keys[i]] = v2s().read(b, keys[i], h);
     return { n: h.rows, cols: cols };
   }
   function v2Into(cols, into) {
@@ -55,7 +58,9 @@
     for (var i = 0; i < names.length; i++) old[names[i]] = api[names[i]];
     // init() also gets the format 2 code ready (memory-compression's WebAssembly; Zstandard is shared)
     // (1.2.1) a format 1 helper worker starts with init({ _v1: true }), which leaves format 2 unmade
-    api.init = function (opts) { return (opts && opts._v1 ? old.init(opts) : Promise.all([old.init(opts), v2().init()])).then(function () { return api; }); };
+    // since 1.2.2 format 2 gets ready on its first use (its WebAssembly cost every worker 10 to 20 ms); init() also readies it once it is in use
+    api.init = function (opts) { return Promise.all([old.init(opts), V2C && !(opts && opts._v1) ? V2C.init() : 0]).then(function () { return api; }); };
+    function v2a() { return api.init().then(function () { return v2().init(); }); }
     // packColumnsParallel(cols, opts): since 1.0.0 a format 2 file, unless opts uses a format 1 option (above) or format: 1.
     // opts.plan (one object kept per table between saves), opts.app (any JSON, kept in the start head) and opts.pairs
     // (true: the slower two-column link search, for an idle repack) are format 2 options.
@@ -70,7 +75,7 @@
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      return api.init().then(function () { return v2().packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers }); });
+      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers }); });
     };
     // the column readers read both formats; a format 2 table comes back as one block holding every row
     api.unpackColumns = function (bytes, opts) {
@@ -80,7 +85,7 @@
     };
     api.unpackColumnsParallel = function (bytes, opts) {
       if (!isV2(bytes)) return old.unpackColumnsParallel(bytes, opts);
-      return api.init().then(function () {
+      return v2a().then(function () {
         var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), cols = v2Into(r.cols, opts && opts.into);
         if (opts && typeof opts.onBlock === 'function') opts.onBlock({ n: r.n, keys: keys, cols: cols }, 0, 1);
         return cols;
@@ -98,12 +103,12 @@
       api[nm] = function (bytes) { if (isV2(bytes)) return v2Refuse(nm)(); return f.apply(this, arguments); };
     });
     // the format 2 table API (see README "Tables (format 2)")
-    function v2f(o, nm) { return function () { v2(); var t = o(); return t[nm].apply(t, arguments); }; }
+    function v2f(o, nm) { return function () { v2s(); var t = o(); return t[nm].apply(t, arguments); }; }
     function C() { return V2C; } function E() { return V2E; } function S2() { return V2S; }
     api.tables = {
       isTableFile: isV2, isStream: v2IsStream,
       head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), sortKeys: v2f(C, 'sortKeys'),
-      pack: v2f(C, 'pack'), packParallel: function (cols, opts) { return api.init().then(function () { return V2C.packParallel(cols, opts); }); },
+      pack: v2f(C, 'pack'), packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(cols, opts); }); },
       packFile: v2f(C, 'packFile'), openFile: v2f(C, 'openFile'), graphTable: v2f(C, 'graphTable'), closePool: function () { if (V2C) V2C.closePool(); },
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')
     };

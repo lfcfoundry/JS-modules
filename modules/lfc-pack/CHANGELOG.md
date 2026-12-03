@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.2 · API 1 · 2026-12-03
+- Workers start faster again: init() no longer sets up the format 2 code; it gets ready on its first use. A worker that loads lfc-pack.js and calls init() starts in 65 to 78 ms instead of 82 to 104 ms in three browsers. Same files.
+
 ## 1.2.1 · API 1 · 2026-12-03
 - Helper threads start faster: format 1 saves and reads no longer set up the format 2 code they do not use (setup 5 to 9 ms instead of 15 to 28 ms per helper in three browsers). Same files.
 
