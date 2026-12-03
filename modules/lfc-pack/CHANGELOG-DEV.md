@@ -2,6 +2,22 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.3.0 · API 1 · 2026-12-03
+
+### Quick
+New build file lfc-pack-format1.js: lfc-pack.js without format 2 (no LfcPack.tables, no memory-compression copy), 1.0 MB, for helper workers that only use format 1. Same format 1 bytes; format 2 files refused with a plain message; LfcPack.format1Only and LfcPack.isTableFile added there. lfc-pack.js unchanged.
+
+### Deep
+Owner card 12.3 ('Yes, add the smaller file'). build.py writes lfc-pack-format1.js from the same sources with src/v1-api.js in place of src/v2-api.js and without the format 2 part (zstd-kit API copy, slim memory-compression, src/v2/*). Worker load (median of 11, fresh workers): Chromium 156 0.14.10 13 ms, lfc-pack.js 28, format1 19; Firefox 158 18 / 31 / 21; WebKitGTK 2.52.6 21 / 32 / 31 (second run 22 / 30 / 22 in load+init+pack). Format 1 test set passes on it (only the format 2 steps fail, as expected); test/format1.cjs checks same packBlock and pack bytes as lfc-pack.js, helper workers, and the plain refusal of format 2 files. Also in this release: notes that 1.2.4 was built with memory-compression 3.0.7 (default Save bytes up to 0.1% different from 1.2.3, timing within noise).
+
+## 1.2.4 · API 1 · 2026-12-03
+
+### Quick
+Owner card 12.3: idle repack at Zstandard level 9 (REPACK_LEVEL).
+
+### Deep
+Owner card 12.3: idle repack at Zstandard level 9 (REPACK_LEVEL). Idle sizes vs 1.2.3: online retail 0.966, SBA 0.969, SBA late 0.960, SEC numbers 0.952, SEC pre 0.910, SEC submissions 0.946. Repack 1.33-1.73x (Chromium), 1.38-1.66x (Firefox), 1.37-1.67x (WebKitGTK) longer; reads even in both load orders. The idle repack also tries links priced up to 25% over a column's size (an edit test lost a link at level 9 otherwise).
+
 ## 1.2.3 · API 1 · 2026-12-03
 
 ### Quick

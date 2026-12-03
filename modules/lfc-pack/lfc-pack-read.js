@@ -2,7 +2,7 @@
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.2.3 (API 1)
+ * Version 1.3.0 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -147,7 +147,7 @@
     function sampleBins(lat) {
       var n = lat.length, mn = lat[0], mx = lat[0];
       for (var q = 1; q < n; q++) { var v = lat[q]; if (v < mn) mn = v; if (v > mx) mx = v; }
-      var s = sample(lat, S); s.sort(); var m = s.length, heavy = m / 512, cap = m / 256, us = [], i = 0, cur = null;
+      var s = sample(lat, S); s.sort(); var m = s.length, heavy = m / 512, cap = m / 128, us = [], i = 0, cur = null;
       while (i < m) {
         var j = i + 1; while (j < m && s[j] === s[i]) j++;
         if (j - i >= heavy) { us.push({ lo: s[i], hi: s[i], c: j - i }); cur = null; }
@@ -5516,7 +5516,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.2.3', apiVersion: 1 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.3.0', apiVersion: 1 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -9572,9 +9572,9 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     e.size = sizeOf(e.ps); delete e.A; delete e.rc;
     return { e: e, g: g };
   }
-  // zstd level of a save: 3, and REPACK_LEVEL for an idle repack (pairs: true). Level 19 there (owner card 12.3) made files
-  // 4.5 to 15% smaller on 6 tables but the repack 5 to 16 times longer in 3 browsers, so it waits on the owner's next card.
-  var REPACK_LEVEL = 3;
+  // zstd level of a save: 3, and REPACK_LEVEL for an idle repack (pairs: true). Level 9 since 1.2.4 (owner card 12.3): files
+  // 3 to 9% smaller on 6 tables for a repack 1.2 to 1.8 times longer; level 19 was 4.5 to 15% smaller but 5 to 16 times longer.
+  var REPACK_LEVEL = 9;
   function levelOf(opts) { return opts.pairs === true ? REPACK_LEVEL : 3; }
   function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
   function pack(cols, opts) {
@@ -9750,6 +9750,9 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
       // columns are linked in the order of their estimated saving (priced on the sample), biggest first, so of two columns
       // that could each follow the other, the one that saves more is linked (column order used to decide: e-commerce
       // linked StockCode from Description once odd first rows were allowed, 1.6% bigger than the other way)
+      // the price is rough (a link was priced at 20,300 bytes and came out at 4,190): the idle repack also tries a link priced
+      // up to 25% over the column's own size (1.2.4: at level 9 the column shrank under that price and an edit test lost its link)
+      var slack = opts.pairs === true ? 1.25 : 1;
       var plans = [];
       for (var b = 0; b < nc; b++) {
         if (enc[b].size < 2048) continue;
@@ -9763,14 +9766,14 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
         // (fullPricing: trial-encode the best 3, as the size ceiling)
         for (ci = 0; ci < cands.length; ci++) cands[ci].push(estLink(b, cands[ci][1], cands[ci][0] / ns));
         cands.sort(function (x, y) { return x[3] - y[3]; });
-        if (!opts.fullPricing && cands[0][3] >= enc[b].size) continue;
+        if (!opts.fullPricing && cands[0][3] >= enc[b].size * slack) continue;
         plans.push([enc[b].size - cands[0][3], b, cands]);
       }
       plans.sort(function (x, y) { return y[0] - x[0] || x[1] - y[1]; });
       for (var pi = 0; pi < plans.length; pi++) {
         b = plans[pi][1];
         cands = plans[pi][2].filter(function (c) { return !reaches(c[2], b); });      // a source that reaches b would close a loop
-        if (!cands.length || (!opts.fullPricing && cands[0][3] >= enc[b].size)) continue;
+        if (!cands.length || (!opts.fullPricing && cands[0][3] >= enc[b].size * slack)) continue;
         var best = null, tries = opts.fullPricing ? 3 : 1;
         for (ci = 0; ci < cands.length && ci < tries; ci++) {
           var A = cands[ci][2], GA = groupsOf(A);

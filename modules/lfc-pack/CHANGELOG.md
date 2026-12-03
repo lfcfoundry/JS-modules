@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.3.0 · API 1 · 2026-12-03
+- New lfc-pack-format1.js: lfc-pack without format 2 tables, 1.0 MB instead of 1.45 MB, for helper workers that only use format 1; each fresh worker loads it 8 to 10 ms faster. Same format 1 bytes.
+
+## 1.2.4 · API 1 · 2026-12-03
+- The idle repack (pairs: true) now compresses harder (Zstandard level 9): files 3 to 9% smaller on six tables, the repack 1.3 to 1.7 times longer, reading as fast as before. The normal Save is unchanged.
+
 ## 1.2.3 · API 1 · 2026-12-03
 - lfc-pack.js is 23% smaller (1.88 MB to 1.45 MB): it now keeps only the parts of memory-compression that format 2 uses, with the same bytes. Workers start 4 to 12 ms faster in three browsers.
 

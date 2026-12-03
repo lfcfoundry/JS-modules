@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 1.2.0 · API 1**
+**Version 1.3.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (worker start timing, memory-compression pack and unpack against the full module, Save and read A/B against 1.2.2 in both load orders); same bytes as 1.2.2
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (worker load and first pack timing for lfc-pack-format1.js against lfc-pack.js and 0.14.10); format 1 bytes identical to lfc-pack.js
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 
@@ -52,6 +52,7 @@ Call `await LfcPack.init()` first. All of these take and return plain `Uint8Arra
   - Keep one `plan` object per table between saves, so re-saves only check the column links found before.
   - `app` is any JSON (view, sort, column widths). It is stored in the start head.
   - `{ pairs: true }` also searches two-column links. It is slower, so run it as an idle repack: SBA awards drop from 0.72 to 0.66 of Parquet's size.
+  - Since 1.2.4 that idle repack also compresses at Zstandard level 9 (a normal Save keeps level 3): files 3 to 9% smaller on six tables, the repack 1.3 to 1.7 times longer, reads unchanged.
   - Since 1.2.0 a column that follows another one (the same value for every row of a group) stays linked when a few cells break the rule, even when such a cell is the first row of its group (before, 100 edited cells in 400,000 rows could make a file 43% bigger), and of two columns that could each follow the other, the one that saves more is linked.
   - Since 1.1.0 the same idle repack also looks for row templates: a text column built from other text columns plus fixed text (such as a link holding an id) is stored as a few patterns and one small code per row. SBA awards files are 33% smaller; two tables it was never tuned on are 18% and 30% smaller (0.64 and 0.52 of Parquet's size). Reads take about the same time. `{ templates: true }` searches in every Save (10 to 38% slower Save), `{ templates: false }` turns it off. Files with templates need 1.1.0 or later.
   - `LfcPack.tables.pack(cols, opts)` does the same on the calling thread.
@@ -458,6 +459,10 @@ Load `lfc-pack.js` (global `LfcPack`) or `require` it; call `init()` first and w
 ## Decoder-only build
 
 `lfc-pack-read.js` is the same code with only the 57 KB zstd decoder embedded: 264 KB (92 KB gzipped) against 356 KB (190 KB gzipped) for `lfc-pack.js` (0.4.14; the reader keeps its WebAssembly as plain base64). Use it on pages that only open files. `init()` loads the decoder, `unpack`, `unpackTables`, `info` and the helper pool work as usual, and writing (`pack`, `packRows`, `packTables`) throws. Written by `python3 build.py` next to `lfc-pack.js`.
+
+## Format 1 only build
+
+`lfc-pack-format1.js` (since 1.3.0) is the same code without format 2: no `LfcPack.tables`, no memory-compression copy. It is 1.0 MB against 1.45 MB for `lfc-pack.js` and loads about 8 to 10 ms faster in each fresh worker (Chromium 156 20 against 28 ms, Firefox 158 22 against 31 ms; WebKitGTK 2.52.6 22 against 30 ms in one of two runs). Use it in helper workers that only write and read format 1, such as an app's own CSV and packBlock helpers. It writes the same format 1 bytes as `lfc-pack.js`; `packColumnsParallel` writes format 1 here; a format 2 file is refused with a plain message (`LfcPack.isTableFile(bytes)` tells them apart). `LfcPack.format1Only` is `true`.
 
 ## Link-list columns
 

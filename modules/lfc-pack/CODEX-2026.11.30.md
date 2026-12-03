@@ -235,3 +235,17 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - Trap: the slim idleSoon first lacked memory-compression's reserve (MC.ready(); kwGet() right after the 2 s trim): SBA gate reads +10%. Kept the reserve.
 - Worker load+init: 0.14.10 29/45/32, 1.2.2 55/67/73, 1.2.3 51/59/61 ms (Chromium/Firefox/WebKitGTK). File 1.45 MB.
 - Leads for the rest (about 20-30 ms per worker vs 0.14.10): (1) the four embedded WebAssembly modules are base64 in one literal (~250 KB) plus KERNELS_B64 (91 KB) and V3/core wasm text; (2) format 1 grew 0.70 MB -> about 1.0 MB between 0.14.10 and 0.27; (3) Workbench helpers only need format 1 packBlock: a helper-only build file was suggested by the Workbench thread (new file = owner call).
+
+## 1.2.4: idle repack at zstd level 9 (owner card 12.3, answered 7:54 AM Detroit)
+- Owner picked "Level 9" (over level 19 and keep 3). REPACK_LEVEL = 9 in src/v2/core.js; default Save stays level 3 (same bytes).
+- Sizes vs 1.2.3 idle: ecom 0.966, SBA 0.969, SBA late 0.960, SEC num 0.952, SEC pre 0.910, SEC sub 0.946. Repack 1.33-1.73x longer in 3 browsers; reads even (both orders, 11 rounds).
+- Same morning the owner also picked: "Yes, add the smaller file" (format-1-only helper build for Workbench helpers; next) and "Look for a cheaper trial first" (format 1 'M' number trial in fast saves; after that).
+- Trap: the link pre-screen (estLink price >= column size -> skip) is rough (priced 20,300, real 4,190). Level 9 shrank a column under the price and the edit test's compact lost its link. Fix: slack 1.25 in the idle repack only. Lead: a better estLink would find more links in the default Save too.
+- 1.2.4 was built with memory-compression 3.0.7 (PR 994, V3 bins at m/128, merged into main first): default Save bytes up to 0.1% different from 1.2.3, timing within noise.
+
+## 1.3.0: lfc-pack-format1.js (owner card 12.3 "Yes, add the smaller file", answered 7:55 AM Detroit)
+- build.py writes lfc-pack-format1.js: same order with '' for 'v2' and src/v1-api.js for 'v2-api' (refuses format 2 files plainly, sets format1Only, isTableFile). 1.0 MB vs 1.45 MB.
+- Load per fresh worker (median of 11): Chromium 13 (0.14.10) / 28 (lfc-pack.js) / 19 (format1) ms; Firefox 18 / 31 / 21; WebKitGTK 21 / 32 / 31 in one run, 22 / 30 / 22 in another.
+- test/format1.cjs (in run.js): same packBlock and pack bytes as lfc-pack.js, helpers, refusal. Full format 1 test set passes on the format1 file (scratch copy).
+- Workbench: point its worker file's importScripts at lfc-pack-format1.js for helpers that only use format 1 (its Save via tables.packParallel needs lfc-pack.js).
+- Next: owner card "Look for a cheaper trial first" (format 1 'M' number trial in fast saves).
