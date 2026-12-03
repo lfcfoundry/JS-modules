@@ -1,10 +1,10 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
 // lfc-pack 1.2.3 keeps only the memory-compression pieces format 2 calls: its pack must give the same bytes as memory-compression.js and its unpack the same values (made-up data).
-// Run: node --test modules/lfc-pack/test/v2/mcslim.test.js
+// Run: node modules/lfc-pack/test/v2/mcslim.test.js
 'use strict';
-const test = require('node:test'), assert = require('assert');
+const assert = require('assert');
 const T = require('../../lfc-pack.js').tables, F = require('../../../memory-compression/memory-compression.js');
-test('slim memory-compression: same bytes and values as the full module', async () => {
+(async () => {
   const S = T._core._i.M(); await F.ready(); await S.ready();
   let seed = 1; const R = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const gens = {
@@ -22,4 +22,6 @@ test('slim memory-compression: same bytes and values as the full module', async 
     const i1 = new Float64Array(n), i2 = new Float64Array(n), r1 = S.unpack(a, { into: i1 }), r2 = F.unpack(a, { into: i2 });
     assert.ok(same(i1, i2) && (r1 === i1) === (r2 === i2), 'into ' + g + ' ' + n);
   }
-});
+  console.log('slim memory-compression: same bytes and values as the full module on 110 pages');
+  process.exit(0);
+})().catch((e) => { console.error(e && e.stack || e); process.exit(1); });
