@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 LFC Foundry. MIT License.
-# Version 1.2.4 (API 1)
+# Version 1.3.0 (API 1)
 # Concatenates src/*.js into lfc-pack.js and embeds the wasm modules (the four big ones deflated, then base64; lfc-pack-read.js keeps plain base64). Run from anywhere.
 import base64, os, struct, sys, zlib
 here = os.path.dirname(os.path.abspath(__file__))
@@ -56,7 +56,7 @@ def packed(path):   # 4-byte size, then raw DEFLATE (level 9), then base64; src/
     raw = open(os.path.join(here, path), 'rb').read(); c = zlib.compressobj(9, zlib.DEFLATED, -15, 9)
     return base64.b64encode(struct.pack('<I', len(raw)) + c.compress(raw) + c.flush()).decode()
 lit = '{' + ','.join('"%s":"%s"' % (k, packed(v)) for k, v in mods.items()) + '}'
-a, b = '/*WASM:BEGIN*/', '/*WASM:END*/'
+a, b = '/*WASM:BEGIN*/', '/*WASM:END*/'; a_w, b_w = a, b
 i = src.index(a); j = src.index(b)
 tpl = base64.b64encode(open(os.path.join(here, 'wasm/tpl4.wasm'), 'rb').read()).decode()
 src = src.replace('/*TPL:BEGIN*//*TPL:END*/', tpl)
@@ -68,6 +68,15 @@ i = src.index(a); j = src.index(b)
 out = (src[:i + len(a)] + lit + src[j:]).replace('/*FP:BEGIN*//*FP:END*/', fp)
 open(os.path.join(here, 'lfc-pack.js'), 'w', encoding='utf-8').write(out)
 print('lfc-pack.js', len(out))
+# format 1 only (1.2.5, owner card 12.3): no format 2 and no memory-compression copy, for helper workers that only use format 1
+src1 = ''.join('' if n == 'v2' else mcv3() if n == 'mcv3' else open(os.path.join(kit, 'src', 'zstd-core.js') if n == 'zstd' else os.path.join(here, 'src', ('v1-api' if n == 'v2-api' else n) + '.js'), encoding='utf-8').read() for n in order)
+for k, v in (('TPL', tpl), ('BD', base64.b64encode(open(os.path.join(here, 'wasm/bdec.wasm'), 'rb').read()).decode()), ('FS', base64.b64encode(open(os.path.join(here, 'wasm/flatscan.wasm'), 'rb').read()).decode()), ('RS', base64.b64encode(open(os.path.join(here, 'wasm/rowscan.wasm'), 'rb').read()).decode())):
+    src1 = src1.replace('/*%s:BEGIN*//*%s:END*/' % (k, k), v)
+i1 = src1.index(a_w); j1 = src1.index(b_w)
+out1 = (src1[:i1 + len(a_w)] + lit + src1[j1:]).replace('/*FP:BEGIN*//*FP:END*/', fp)
+h1 = ' * lfc-pack.js: JSON archive format'; assert out1.count(h1) == 1; out1 = out1.replace(h1, ' * lfc-pack-format1.js (lfc-pack.js without format 2 tables, for helper workers): JSON archive format')
+open(os.path.join(here, 'lfc-pack-format1.js'), 'w', encoding='utf-8').write(out1)
+print('lfc-pack-format1.js', len(out1))
 # decoder-only build for pages that only open files: same code, only the 57 KB zstd decoder embedded
 lit2 = '{"zstd-dec":"%s"}' % base64.b64encode(open(os.path.join(here, mods['zstd-dec']), 'rb').read()).decode()
 out2 = re.sub(r"/\*V3E:BEGIN\*/'[^']*'/\*V3E:END\*/", "/*V3E:BEGIN*/''/*V3E:END*/", src[:i + len(a)] + lit2 + src[j:])   # the reader keeps only the V3 decoder's WebAssembly (it packs with the JavaScript one)
