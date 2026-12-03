@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-03 · **lfc-pack** 1.2.3 · API 1: lfc-pack.js is 23% smaller (1.88 MB to 1.45 MB): it now keeps only the parts of memory-compression that format 2 uses, with the same bytes. Workers start 4 to 12 ms faster in three browsers.
 - 2026-12-03 · **lfc-pack** 1.2.2 · API 1: Workers start faster again: init() no longer sets up the format 2 code; it gets ready on its first use. A worker that loads lfc-pack.js and calls init() starts in 65 to 78 ms instead of 82 to 104 ms in three browsers. Same files.
 - 2026-12-03 · **lfc-pack** 1.2.1 · API 1: Helper threads start faster: format 1 saves and reads no longer set up the format 2 code they do not use (setup 5 to 9 ms instead of 15 to 28 ms per helper in three browsers). Same files.
 - 2026-12-03 · **lfc-pack** 1.2.0 · API 1: A column that follows another stays linked when a few cells break the rule: 100 edited cells no longer make a file up to 43% bigger. The Python and Go readers now read every number column, including computed and noisy numbers they refused before (checked bit for bit on 19 more test columns). lfc-pack.js no longer holds a stray zero byte, so plain-text tools read it as text.

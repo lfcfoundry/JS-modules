@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.3 · API 1 · 2026-12-03
+- lfc-pack.js is 23% smaller (1.88 MB to 1.45 MB): it now keeps only the parts of memory-compression that format 2 uses, with the same bytes. Workers start 4 to 12 ms faster in three browsers.
+
 ## 1.2.2 · API 1 · 2026-12-03
 - Workers start faster again: init() no longer sets up the format 2 code; it gets ready on its first use. A worker that loads lfc-pack.js and calls init() starts in 65 to 78 ms instead of 82 to 104 ms in three browsers. Same files.
 

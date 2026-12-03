@@ -42,7 +42,7 @@ function table(n, opts) {
   return c;
 }
 function mjVectors() {
-  const M = T._core._i.M(), out = {};
+  const M = require('../../../memory-compression/memory-compression.js'), out = {};   // the full module: these test files hold forms lfc-pack only reads
   const smooth = Float64Array.from({ length: 1000 }, (_, i) => i * 1.25 + (i % 7));
   const dec = Float64Array.from({ length: 70000 }, (_, i) => i % 97 === 0 ? NaN : Math.round(Math.sin(i / 50) * 100000) / 100);
   const tiny = Float64Array.from([1.5, NaN, -0, 3]);
@@ -133,7 +133,7 @@ function streamFile(cols, spec) {
     if (JSON.stringify(got) !== JSON.stringify(want.columns)) { bad++; console.log('DIFF', f); }
     if (want.parts) { const of = T.openFile(b); if (JSON.stringify(wantOf(T.readAll(of.table('extra')))) !== JSON.stringify(want.parts.tables.extra) || JSON.stringify(of.doc('cfg')) !== JSON.stringify(want.parts.docs.cfg) || Buffer.from(of.blob('raw')).toString('hex') !== want.parts.blobs.raw) { bad++; console.log('DIFF parts', f); } }
   }
-  const M = T._core._i.M();
+  const M = require('../../../memory-compression/memory-compression.js');
   for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.bin')).sort()) {
     const raw = new Uint8Array(fs.readFileSync(path.join(DIR, f))), wv = JSON.parse(fs.readFileSync(path.join(DIR, f.replace(/\.bin$/, '.want.json')), 'utf8')).v;
     const got = Array.from(f.startsWith('mj-pk-') ? M.picker.unpack(raw, wv.length) : M.unpack(raw), (x) => x !== x ? null : hex(x)); n++;

@@ -2,7 +2,7 @@
 
 **Version 1.2.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (worker start timing, Save and read A/B against 1.2.1 in both load orders); same bytes as 1.2.1
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (worker start timing, memory-compression pack and unpack against the full module, Save and read A/B against 1.2.2 in both load orders); same bytes as 1.2.2
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 
