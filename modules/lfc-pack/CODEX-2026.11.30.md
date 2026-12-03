@@ -249,3 +249,8 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - test/format1.cjs (in run.js): same packBlock and pack bytes as lfc-pack.js, helpers, refusal. Full format 1 test set passes on the format1 file (scratch copy).
 - Workbench: point its worker file's importScripts at lfc-pack-format1.js for helpers that only use format 1 (its Save via tables.packParallel needs lfc-pack.js).
 - Next: owner card "Look for a cheaper trial first" (format 1 'M' number trial in fast saves).
+
+## 1.3.1 (12.3): memory-compression 3.0.9 built in
+- The owner picked "Look for a cheaper trial first", then "This thread does it", then "Chase the bigger Save slowdown". Findings: the M trial wins on nearly every non-trivial number column; its cost is spread over the V3 packer (bins DP, sorting, ALP search, runs), so only a small same-bytes gain was found: dpBins reads ln - lg(c) from a table (memory-compression 3.0.9). 3.0.8's faster page reader comes along (it had not been built into lfc-pack).
+- Lead (not shipped): number columns that are not scaled whole numbers (only F tried) never try M, because mWant needs a best candidate. SEC num 'value' 770,698 -> 477,989 bytes with M (-38%); SEC num file -17%. Needs a time check.
+- Workbench Save path is packBlock in its own helpers + packStream().pushPacked + finish (no summary sections). With the trial off, Chromium is +8% vs 0.14.10, Firefox +4%, WebKitGTK even; the gap is each fresh helper's first chunk (warm-up). Next: helper warm-up (also asked by the DuckDB part 3 thread for format 2 Save: tables.warm()).
