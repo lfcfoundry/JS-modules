@@ -37,3 +37,21 @@ Why: a Chromium CPU profile of pack shows about 95% of the time inside the WebAs
 - Unpack in Chromium spends about 34% in `decW` (copying each page into WebAssembly memory and the 64K-value result out). Decoding straight into one reused output region, or skipping the per-page 32-byte clear, may cut it; must stay byte-identical.
 - Same reader split for the JavaScript fallback reader (`decodePage` in src/v3.js), where the LFCP lesson (JIT in Firefox and WebKitGTK) applies directly.
 - Real Safari and the owner's devices were not measured.
+
+## 2026-12-03: the copy step and `into` (owner cards "Keep both open, push further", then "Yes, build the option")
+- Where unpack time goes (per-step timers, 40 unpacks): copying each page out of WebAssembly memory is 30-50% in Chromium 156 and Firefox 158 (WebKitGTK 7-38%). Small test: copying into a fresh Float64Array costs 5-15x more than copying into one used before. The cost is touching fresh memory for the first time, not the copy itself.
+- Tried and dropped (same bytes, no win at 4x work, 3 rounds): a byte copy instead of a Float64Array copy (Chromium +1.0..+2.6%, Firefox -6.0..+5.5%), and decoding the whole column inside WebAssembly memory with one `slice` out (Chromium -0.9..+1.9%, Firefox -1.9..+5.3%). Any fresh result array pays the same first-touch cost.
+- Kept: `unpack(bytes, { into })` has existed since 2.10.0, but for a V3 number array it read into a fresh array and then copied. Now `picker.unpack(bytes, count, wasm, into)` reads the pages straight into `into` when it is a Float64Array of the right length that does not share the packed bytes' buffer. 2.x forms still copy. No new setting and no byte change.
+- Checks: 98 of 98 `into` checks (7 columns x balanced/small: returns the same array, right values, again on reuse, wrong length and wrong type get a fresh array, JavaScript reader, old build reads the bytes), 104 of 104 round trips, 60 of 60 damaged-data cases behave like main, all module tests pass, min files rebuilt (`min.js` 5 passed, held-out 3,373 passed).
+- Speed, unpack with `into` reused, against PR 988's reader alone (4x work; negative = faster):
+
+| Column | Chromium 156 (2 rounds) | Firefox 158 (2 rounds) | WebKitGTK 2.52.6 (2 launches each) |
+|---|---|---|---|
+| ZIP | -41.1% | -42.6% | -21.8% |
+| SEC | -39.8% | -40.8% | -20.8% |
+| COVID confirmed | -50.6% | -45.5% | -19.4% |
+| COVID deaths | -49.3% | -49.0% | -35.9% |
+| SBA | -55.9% | -58.9% | -32.5% |
+
+- Plain unpack (no `into`): Chromium +1.0/-0.5%, Firefox -5.5/+1.4%. WebKitGTK read -14.7% to +8.8% over 3 launches each. That day its launches varied by up to 25% for the same build, and the only change on that path is one type check, so I count it as noise. It needs a quieter recheck before any merge.
+- Change in behavior: if the data turns out damaged partway, `into` may already hold some new values. Before, it was left untouched. The README says so.
