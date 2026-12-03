@@ -2,6 +2,18 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.3 · API 1 · 2026-12-03
+
+### Quick
+The memory-compression copy inside lfc-pack.js is now only what format 2 calls (src/mc-slim.js, built by build.py from memory-compression's src/: packing core, number picker, the picker's WebAssembly helpers, narrow(); V3 is lfc-pack's existing copy). lfc-pack.js 1.88 MB to 1.45 MB, lfc-pack-read.js 1.62 MB to 1.25 MB, viewer.html 1.63 MB to 1.26 MB. Same bytes.
+
+### Details
+Worker load + init(), median of 9 fresh workers (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): 0.14.10 29 / 45 / 32 ms, 1.2.2 55 / 67 / 73, 1.2.3 51 / 59 / 61.
+Same bytes as memory-compression.js on 239 made-up pages (11 kinds, 1 to 65,536 numbers) and every number column of three real tables; test/v2/mcslim.test.js keeps checking it. Format 2 Save on three tables byte-identical to 1.2.2. Pack and unpack of 29 real pages even with the full module in all three browsers; Save and read A/B against 1.2.2 within A/A in Chromium and Firefox (WebKitGTK reads: the harness's known second-file bias).
+
+### Deep
+The slim pack is the object layer's path for one Float64Array in balanced mode: under 64 numbers the router sends it to the packing core (mode fast); under 1,024 a typed blob; else V3 picker bytes kept when under 6 bytes a number or smaller than the packing core's. The slim unpack reads that container (or a packing-core one) and refuses anything else with a plain message; format 2 never wrote anything else. A first version without memory-compression's idle reserve (fresh helpers right after the 2 s trim) read SBA 10% slower in the gate; the reserve is kept. test/v2/vectors.cjs now writes its MJ test files with the full memory-compression.js (lfc-pack no longer has the picker's 2.x writer).
+
 ## 1.2.2 · API 1 · 2026-12-03
 
 ### Quick
