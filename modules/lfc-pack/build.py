@@ -26,7 +26,8 @@ def v2():   # 1.0.0: format 2 tables. zstd-kit's API over its own instance of th
     out = ("  // ================================================================ zstd-kit's API over the Zstandard build above (built from modules/zstd-kit/src/api.js; do not edit here)\n"
            "  var ZK = (function () {\n" + zk + "\n  })();\n"
            "  // ================================================================ memory-compression (modules/memory-compression/memory-compression.js, unchanged; its globals stay inside)\n"
-           "  var MC = (function () { var self = {}, module, define;\n" + mc + "\n  return self.MemoryCompression; })();\n")
+           "  // made on first format 2 use (1.2.1): building it when the file loads doubled helper start-up for format 1 saves\n"
+           "  var MC_MAKE = function () { var self = {}, module, define;\n" + mc + "\n  return self.MemoryCompression; };\n")
     for n in ('core', 'edit', 'stream'):
         out += open(os.path.join(here, 'src', 'v2', n + '.js'), encoding='utf-8').read() + '\n'
     return out
