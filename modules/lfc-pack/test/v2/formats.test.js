@@ -39,5 +39,18 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   assert.throws(() => LP.unpackColumns(m2), /LFCP|damaged|head/i);
   const m3 = f1.slice(); new DataView(m3.buffer).setUint16(m3.length - 8, 3, true);
   assert.throws(() => LP.unpackColumns(m3), /major|version|unsupported/i);
+  // 1.2.0 links: a column that follows another stays linked when the first row of a group is an odd one (a copied cell)
+  const T = LP.tables, tryLink = T._core._i.tryLink, ln = 40000, gA = new Uint32Array(ln), colB = [];
+  for (let i = 0; i < ln; i++) { gA[i] = i % 100; colB.push('value ' + (i % 100)); }
+  for (let g = 0; g < 10; g++) colB[g] = 'odd ' + g;      // the first row of 10 groups: 3,990 rows would break the first-row rule
+  const lk = tryLink(gA, 100, colB, ln, false, 1e9);
+  assert.ok(lk && lk.ne === 10, 'link kept with 10 exceptions: ' + (lk && lk.ne));
+  const lk2 = tryLink(gA, 100, colB.map((v, i) => i % 3 ? v : 'x' + i), ln, false, 1e9);
+  assert.strictEqual(lk2, null, 'a column that does not follow is not linked');
+  const code = [], desc = []; let sd = 5; const rnd = () => (sd = (sd * 1103515245 + 12345) >>> 0) / 4294967296;
+  for (let i = 0; i < ln; i++) { const g = Math.floor(rnd() * 3000); code.push('C' + g); desc.push('Item number ' + (g % 500) + ' with a longer description ' + 'abc'.repeat(g % 9)); }
+  const dirty = desc.slice(); for (let i = 0; i < 40; i++) dirty[i] = desc[ln - 1 - i];
+  const lk3 = T.pack({ code, desc: dirty }), idle = T.pack({ code, desc: dirty }, { pairs: true });
+  assert.deepStrictEqual(T.readAll(lk3).desc, dirty); assert.deepStrictEqual(T.readAll(idle).desc, dirty);
   console.log('both formats: all checks passed'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

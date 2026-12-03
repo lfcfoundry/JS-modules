@@ -113,7 +113,15 @@ func main() {
 	}
 	if os.Args[1] == "mj" { // a memory-compression number page (the checks use it)
 		var out []float64
-		func() { defer catchV2(&err); out = mjNumbers(data) }()
+		func() {
+			defer catchV2(&err)
+			if len(data) > 2 && (data[0] != 'M' || (data[1] != 'J' && data[1] != 'C')) { // a bare picker column (its count comes first)
+				r := &pkr{b: data}
+				out = pkColumn(data, int(r.vi()))
+			} else {
+				out = mjNumbers(data)
+			}
+		}()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "lfcp-read:", err)
 			os.Exit(1)

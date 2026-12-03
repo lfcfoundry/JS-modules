@@ -23,9 +23,7 @@ for f in sorted(glob.glob(os.path.join(d, '*.lfc'))):
 for f in sorted(glob.glob(os.path.join(d, 'mj-*.bin'))):
     want = json.load(open(f[:-4] + '.want.json'))['v']; n += 1
     rc, out, err = run('mj', f)
-    if os.path.basename(f) == 'mj-random.bin':   # memory-compression 2.x blocks: a plain refusal until the reader learns them (owner card 11.30: Thursday)
-        e = None if rc == 1 and '2.x' in err and 'panic' not in err else 'no plain refusal: ' + err[:100]
-    else: e = err.strip() if rc else (None if json.loads(out)['v']['v'] == want else 'values differ')
+    e = err.strip() if rc else (None if json.loads(out)['v']['v'] == want else 'values differ')   # mj-random and mj-pk-*: memory-compression 2.x blocks (since 1.2.0)
     print('ok  ' if not e else 'FAIL', os.path.basename(f), e or ''); bad += bool(e)
 # damaged files: a plain message and exit 1, never a crash
 src = open(os.path.join(d, 'basic.lfc'), 'rb').read(); odd = 0; n += 1
