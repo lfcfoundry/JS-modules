@@ -221,7 +221,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     function sampleBins(lat) {
       var n = lat.length, mn = lat[0], mx = lat[0];
       for (var q = 1; q < n; q++) { var v = lat[q]; if (v < mn) mn = v; if (v > mx) mx = v; }
-      var s = sample(lat, S); s.sort(); var m = s.length, heavy = m / 512, cap = m / 256, us = [], i = 0, cur = null;
+      var s = sample(lat, S); s.sort(); var m = s.length, heavy = m / 512, cap = m / 128, us = [], i = 0, cur = null;
       while (i < m) {
         var j = i + 1; while (j < m && s[j] === s[i]) j++;
         if (j - i >= heavy) { us.push({ lo: s[i], hi: s[i], c: j - i }); cur = null; }

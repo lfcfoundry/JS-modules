@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 3.0.6 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 3.0.7 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 1.2.4 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-03 · **memory-compression** 3.0.7 · API 3: ZIP-code columns pack about 5% faster in Chromium and Firefox; files about 0.25% bigger.
 - 2026-12-03 · **lfc-pack** 1.2.4 · API 1: The idle repack (pairs: true) now compresses harder (Zstandard level 9): files 3 to 9% smaller on six tables, the repack 1.3 to 1.7 times longer, reading as fast as before. The normal Save is unchanged.
 - 2026-12-03 · **lfc-pack** 1.2.3 · API 1: lfc-pack.js is 23% smaller (1.88 MB to 1.45 MB): it now keeps only the parts of memory-compression that format 2 uses, with the same bytes. Workers start 4 to 12 ms faster in three browsers.
 - 2026-12-03 · **lfc-pack** 1.2.2 · API 1: Workers start faster again: init() no longer sets up the format 2 code; it gets ready on its first use. A worker that loads lfc-pack.js and calls init() starts in 65 to 78 ms instead of 82 to 104 ms in three browsers. Same files.
