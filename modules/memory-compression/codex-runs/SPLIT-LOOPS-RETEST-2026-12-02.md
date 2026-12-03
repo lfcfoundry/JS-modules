@@ -53,5 +53,5 @@ Why: a Chromium CPU profile of pack shows about 95% of the time inside the WebAs
 | COVID deaths | -49.3% | -49.0% | -35.9% |
 | SBA | -55.9% | -58.9% | -32.5% |
 
-- Plain unpack (no `into`): Chromium +1.0/-0.5%, Firefox -5.5/+1.4%. WebKitGTK read -14.7% to +8.8% over 3 launches each. That day its launches varied by up to 25% for the same build, and the only change on that path is one type check, so I count it as noise. It needs a quieter recheck before any merge.
+- Plain unpack (no `into`): Chromium +1.0/-0.5%, Firefox -5.5/+1.4%. WebKitGTK clean recheck (12.3 8:32 AM Detroit, nothing else running, 4 launches per build alternating, with an identical-copy arm): SEC -6.8%, COVID confirmed -6.7%, ZIP +0.2%; the identical copy read -3.4%, +8.9% and -1.7%, so it is level. (An earlier 0-20% slower reading ran alongside a min build and is discarded.)
 - Change in behavior: if the data turns out damaged partway, `into` may already hold some new values. Before, it was left untouched. The README says so.
