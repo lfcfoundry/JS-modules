@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.7 · API 3 · 2026-12-03
+
+### Quick
+3.0.7: pages over 8,192 values build their bins from coarser starting groups (each up to 1/128 of the 4,096-value sample instead of 1/256), so the bin search has about half the groups to weigh (owner card: speed for size).
+
+### Deep
+3.0.7: pages over 8,192 values build their bins from coarser starting groups (each up to 1/128 of the 4,096-value sample instead of 1/256), so the bin search has about half the groups to weigh (owner card: speed for size). Format and decoder unchanged; WebAssembly = JavaScript bytes on 124 held-out and edge cases. Sizes vs 3.0.6: held-out mc-rivals +0.24% (covid-confirmed +0.55%, sec +0.25%, sba-zip +0.13%, retail and sba +0.00-0.02%); FHIR training +0.31%. Pack speed vs 3.0.6 (median ratio, 24 interleaved rounds, about 100 ms of work a reading, identical-copy arm in brackets): Chromium sba-zip 0.946-0.948 (0.997-1.014), sec 0.981-0.983, covid-confirmed 0.956-0.997, covid-deaths 0.991-0.994; Firefox sba-zip 0.941-0.947 (0.987-1.015), sec 0.971-0.989, covid-confirmed 0.964-1.000; WebKitGTK sba-zip 1.000 (1.019), sec 0.971, covid-confirmed 1.017, covid-deaths 1.010 (within noise).
+
 ## 3.0.6 · API 3 · 2026-11-29
 
 ### Quick

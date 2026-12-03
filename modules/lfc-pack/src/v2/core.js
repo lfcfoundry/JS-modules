@@ -8,7 +8,7 @@
 // Layout: every file starts with its metadata. The start head (24 bytes, then the head body and empty room) holds the
 // exact type and facts of every column, the app state and the directory of extra parts; edit saves rewrite it in
 // place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
-function v2Core(root, Z, M) {
+function v2Core(root, Z, M, url) {   // url: this file's address, read when the file loaded (1.2.1: format 2 is made on first use, when document.currentScript is gone)
   'use strict';
   var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
   var KIND_NUM = 0, KIND_TEXT = 1;
@@ -442,9 +442,25 @@ function v2Core(root, Z, M) {
   }
 
   // ---------- links ----------
+  // the row whose value stands for each group, and the rows that differ from it (at most lim, else null).
+  // The group's first row is tried first; if that breaks the limit (an odd first row turns its whole group into
+  // exceptions, as after a few edited cells), each group's most common value is found in one Boyer-Moore pass instead.
+  function linkRep(gA, kA, colB, n, eqf, lim) {
+    var first = new Int32Array(kA).fill(-1), exc = [], i, g;
+    for (i = 0; i < n; i++) { g = gA[i]; if (first[g] < 0) first[g] = i; else if (!eqf(colB[first[g]], colB[i])) { exc.push(i); if (exc.length > lim) break; } }
+    if (exc.length <= lim) return { at: first, exc: exc };
+    // every vote lost pairs two different values, at least one of them not the group's final value: more lost votes than
+    // the limit means more exceptions than the limit, so an unrelated column stops early
+    var cnt = new Int32Array(kA), lost = 0;
+    for (i = 0; i < n; i++) { g = gA[i]; if (cnt[g] === 0) { first[g] = i; cnt[g] = 1; } else if (eqf(colB[first[g]], colB[i])) cnt[g]++; else { cnt[g]--; if (++lost > lim) return null; } }
+    exc = [];
+    for (i = 0; i < n; i++) { g = gA[i]; if (!eqf(colB[first[g]], colB[i])) { exc.push(i); if (exc.length > lim) return null; } }
+    return { at: first, exc: exc };
+  }
   function tryLink(gA, kA, colB, n, isNum, curSize) {
-    var first = new Int32Array(kA).fill(-1), exc = [], lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b || (a !== a && b !== b); } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
-    for (i = 0; i < n; i++) { g = gA[i]; if (first[g] < 0) first[g] = i; else if (!eqf(colB[first[g]], colB[i])) { exc.push(i); if (exc.length > lim) return null; } }
+    var lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b || (a !== a && b !== b); } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
+    var rep = linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
+    var first = rep.at, exc = rep.exc;
     var tab = isNum ? new Float64Array(kA) : new Array(kA);
     for (g = 0; g < kA; g++) tab[g] = colB[first[g]];
     var t = isNum ? encNum(tab, kA) : encText(tab, kA), sz = sizeOf(t.ps) + 16;
@@ -805,8 +821,16 @@ function v2Core(root, Z, M) {
     e.size = sizeOf(e.ps); delete e.A; delete e.rc;
     return { e: e, g: g };
   }
+  // zstd level of a save: 3, and REPACK_LEVEL for an idle repack (pairs: true). Level 19 there (owner card 12.3) made files
+  // 4.5 to 15% smaller on 6 tables but the repack 5 to 16 times longer in 3 browsers, so it waits on the owner's next card.
+  var REPACK_LEVEL = 3;
+  function levelOf(opts) { return opts.pairs === true ? REPACK_LEVEL : 3; }
+  function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
   function pack(cols, opts) {
     opts = opts || {};
+    return atLevel(levelOf(opts), function () { return packAt(cols, opts); });
+  }
+  function packAt(cols, opts) {
     var P = prep(cols), enc = new Array(P.nc), groups = new Array(P.nc), i, T = opts.timing ? { t0: now() } : null;
     for (i = 0; i < P.nc; i++) { var r = encodeColumn(cols[P.names[i]], P.isNum[i], P.n); enc[i] = r.e; groups[i] = r.g; }
     return finish(cols, P, enc, groups, opts, T);
@@ -816,33 +840,35 @@ function v2Core(root, Z, M) {
     opts = opts || {};
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(pack(cols, opts));
+    var lv = levelOf(opts);
     var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], i;
     // biggest columns first so the pool finishes together
     var order = P.names.map(function (k, i2) { return i2; });
     order.sort(function (a, b) { return (P.isNum[a] ? 1 : 4) - (P.isNum[b] ? 1 : 4); }).reverse();
     for (i = 0; i < order.length; i++) (function (ci) {
       var job = P.isNum[ci] ? { col: cols[P.names[ci]], isNum: true, n: P.n } : (preText(cols[P.names[ci]], P.n) || flatText(cols[P.names[ci]], P.n));
+      if (lv !== 3) job.level = lv;
       jobs.push(pl.run(job).then(function (r) { enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
     // row templates: while the helpers make the base encodings, this thread is free: it runs the sample search and the
     // full passes here, one target at a time, letting the helpers' messages in between (so their queue keeps moving)
     if (useTemplates(opts)) {
       jobs.push(later().then(function () {
-        P.tplan = templatePlan(cols, P.names, P.isNum, P.n); P.ttries = new Array(P.tplan.length);
+        P.tplan = atLevel(lv, function () { return templatePlan(cols, P.names, P.isNum, P.n); }); P.ttries = new Array(P.tplan.length);
         var k = 0;
         function next() {
           if (k >= P.tplan.length) { if (T) T.plan = now() - T.t0; return null; }
-          var t = P.tplan[k]; P.ttries[k] = templateTry(cols[P.names[t.b]], t.cs.map(function (A) { return cols[P.names[A]]; }), P.n); k++;
+          var t = P.tplan[k]; P.ttries[k] = atLevel(lv, function () { return templateTry(cols[P.names[t.b]], t.cs.map(function (A) { return cols[P.names[A]]; }), P.n); }); k++;
           return later().then(next);
         }
         return next();
       }));
     }
-    return Promise.all(jobs).then(function () { return finish(cols, P, enc, groups, opts, T); });
+    return Promise.all(jobs).then(function () { return atLevel(lv, function () { return finish(cols, P, enc, groups, opts, T); }); });
   }
 
   // ---------- helper threads ----------
-  var SELF_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || null, POOL = null;
+  var SELF_URL = url || (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || null, POOL = null;
   function transferList(r) {
     var t = [], seen = new Set();
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }
@@ -866,7 +892,7 @@ function v2Core(root, Z, M) {
       var d = ev.data;
       init().then(function () {
         try {
-          var r = encodeColumn(d.joined !== undefined || d.pre ? d : d.col, d.isNum, d.n); root.postMessage({ id: d.id, r: r }, transferList(r));
+          var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
         }
         catch (e) { root.postMessage({ id: d.id, err: String(e && e.message || e) }); }
       });
@@ -949,6 +975,8 @@ function v2Core(root, Z, M) {
         for (r = 0; r < ns; r++) { q = ga[r]; if (t[q] < 0) t[q] = gb[r]; else if (t[q] !== gb[r] && ++ex > cap) break; }
         return ex;
       };
+      // (tried 12.3: counting the sample's rule-breaks against each group's most common value as well, as the full check
+      // in tryLink now does: the same files on 6 tables and 7 edited ones, and 15 to 20 ms more per Save on SBA awards in Firefox)
       var reaches = function (x, b) {
         var st = [x], seen = new Uint8Array(nc);
         while (st.length) { var y = st.pop(); if (y === b) return true; if (seen[y]) continue; seen[y] = 1; var L = link[y]; if (L) { st.push(L.src); if (L.src2 !== undefined) st.push(L.src2); } }
@@ -968,11 +996,15 @@ function v2Core(root, Z, M) {
       var setLinked = function (b, L) {
         link[b] = L; isSrc[L.src] = 1; if (L.src2 !== undefined) isSrc[L.src2] = 1;
       };
+      // columns are linked in the order of their estimated saving (priced on the sample), biggest first, so of two columns
+      // that could each follow the other, the one that saves more is linked (column order used to decide: e-commerce
+      // linked StockCode from Description once odd first rows were allowed, 1.6% bigger than the other way)
+      var plans = [];
       for (var b = 0; b < nc; b++) {
         if (enc[b].size < 2048) continue;
         var cands = [], ci;
         for (var ri = 0; ri < roots.length; ri++) {
-          var aa = roots[ri]; if (aa === b || reaches(aa, b)) continue;
+          var aa = roots[ri]; if (aa === b) continue;
           var bk = breaks(aa, b, slim); if (bk <= slim) cands.push([bk, sk[aa] * (n / ns), aa]);
         }
         if (!cands.length) continue;
@@ -980,9 +1012,16 @@ function v2Core(root, Z, M) {
         // (fullPricing: trial-encode the best 3, as the size ceiling)
         for (ci = 0; ci < cands.length; ci++) cands[ci].push(estLink(b, cands[ci][1], cands[ci][0] / ns));
         cands.sort(function (x, y) { return x[3] - y[3]; });
-        var best = null, tries = opts.fullPricing ? 3 : 1;
         if (!opts.fullPricing && cands[0][3] >= enc[b].size) continue;
-        for (var ci = 0; ci < cands.length && ci < tries; ci++) {
+        plans.push([enc[b].size - cands[0][3], b, cands]);
+      }
+      plans.sort(function (x, y) { return y[0] - x[0] || x[1] - y[1]; });
+      for (var pi = 0; pi < plans.length; pi++) {
+        b = plans[pi][1];
+        cands = plans[pi][2].filter(function (c) { return !reaches(c[2], b); });      // a source that reaches b would close a loop
+        if (!cands.length || (!opts.fullPricing && cands[0][3] >= enc[b].size)) continue;
+        var best = null, tries = opts.fullPricing ? 3 : 1;
+        for (ci = 0; ci < cands.length && ci < tries; ci++) {
           var A = cands[ci][2], GA = groupsOf(A);
           var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size);
           if (r) { r.src = A; best = r; }
@@ -1408,12 +1447,14 @@ function v2Core(root, Z, M) {
     var cols = { from: f, to: t }; if (keepOrder) cols.order = Float64Array.from(ord); return cols;
   }
   function init() { return Promise.resolve(Z.init ? Z.init() : 0).then(function () { return M.ready ? M.ready() : 0; }); }
+  // initSync(): Zstandard ready now; memory-compression starts its own WebAssembly and works without it until then (1.2.2)
+  function initSync() { if (Z.initSync) Z.initSync(); if (M.ready) M.ready(); }
   function describe(file) {
     var h = open(file); return h.cols.map(function (c) {
       var e = c.link ? c.t : c.e, sz = 0; (c.link ? [c.t, c.ei, c.ev] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { sz += rf[1]; }); });
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text' })[e.enc], bytes: sz };
     });
   }
-  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry };
-  return { _i: internals, version: '0.1.0', head: head, init: init, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
+  var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }

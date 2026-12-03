@@ -2,6 +2,55 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.3 · API 1 · 2026-12-03
+
+### Quick
+The memory-compression copy inside lfc-pack.js is now only what format 2 calls (src/mc-slim.js, built by build.py from memory-compression's src/: packing core, number picker, the picker's WebAssembly helpers, narrow(); V3 is lfc-pack's existing copy). lfc-pack.js 1.88 MB to 1.45 MB, lfc-pack-read.js 1.62 MB to 1.25 MB, viewer.html 1.63 MB to 1.26 MB. Same bytes.
+
+### Details
+Worker load + init(), median of 9 fresh workers (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): 0.14.10 29 / 45 / 32 ms, 1.2.2 55 / 67 / 73, 1.2.3 51 / 59 / 61.
+Same bytes as memory-compression.js on 239 made-up pages (11 kinds, 1 to 65,536 numbers) and every number column of three real tables; test/v2/mcslim.test.js keeps checking it. Format 2 Save on three tables byte-identical to 1.2.2. Pack and unpack of 29 real pages even with the full module in all three browsers; Save and read A/B against 1.2.2 within A/A in Chromium and Firefox (WebKitGTK reads: the harness's known second-file bias).
+
+### Deep
+The slim pack is the object layer's path for one Float64Array in balanced mode: under 64 numbers the router sends it to the packing core (mode fast); under 1,024 a typed blob; else V3 picker bytes kept when under 6 bytes a number or smaller than the packing core's. The slim unpack reads that container (or a packing-core one) and refuses anything else with a plain message; format 2 never wrote anything else. A first version without memory-compression's idle reserve (fresh helpers right after the 2 s trim) read SBA 10% slower in the gate; the reserve is kept. test/v2/vectors.cjs now writes its MJ test files with the full memory-compression.js (lfc-pack no longer has the picker's 2.x writer).
+
+## 1.2.2 · API 1 · 2026-12-03
+
+### Quick
+init() no longer readies format 2 (a second Zstandard compile plus memory-compression's WebAssembly). Async format 2 calls ready it first; sync ones (tables.open, read, readAll, pack, ...) compile Zstandard at once on first use (ZK.initSync). No API change: code that awaits init() before tables calls keeps working.
+
+### Details
+Worker that loads the file and awaits init(), median of 9 fresh workers (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): 0.14.10 38 / 40 / 41 ms, 1.2.1 82 / 100 / 104, 1.2.2 65 / 68 / 78 (init part back to 6 to 10 ms). Synchronous compile of a 200 KB module on the page thread works in all three. Format 2 Save and read A/B against 1.2.1 in both load orders: Chromium and Firefox within A/A; WebKitGTK reads showed the second-loaded file 1.04 to 1.4x slower, but the same check with two copies of 1.2.1 showed 1.19 to 1.6x, so the harness, not the change. Same bytes.
+
+### Deep
+LFCP Workbench (12.3 3:11 AM): e-commerce import +14% against 0.14.10 even without the M trial (2276 ms vs 2002 in Chromium); its import worker and its helper pool all load lfc-pack.js and call init(), so per-worker start counts several times. Load itself is still 60 ms against 18 for 0.14.10 in Chromium: 23 ms of it is the memory-compression copy (730 KB) that format 2 carries, parsed even when unused. Next: a slim copy with only the parts format 2 calls (number picker, packing core, V3).
+
+## 1.2.1 · API 1 · 2026-12-03
+
+### Quick
+Format 2 code (and memory-compression inside it) is made on first use instead of when the file loads; format 1 helper workers skip it. Same bytes, same API.
+
+### Details
+Helper worker start plus init(), median of 9 (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): 0.27.2 37 / 53 / 45 ms (init 5 / 7 / 9), 1.2.0 69 / 76 / 98 ms (init 17 / 15 / 28), 1.2.1 57 / 66 / 64 ms (init 5 / 6 / 9). The rest of the gap is the larger file the helper loads.
+Files byte-identical to 1.2.0 (format 1 packBlock and packColumnsParallel, format 2 Save and idle repack on e-commerce and SBA). Format 2 Save and read A/B against 1.2.0 within A/A noise in both load orders (Chromium), one order in Firefox and WebKitGTK.
+
+### Deep
+Reported by the LFCP Workbench thread (12.3): format 1 calls 15 to 20% slower than 0.14.10. Two causes found: helper start-up (format 2 code built at load and init() also compiling a second Zstandard plus memory-compression's WebAssembly), and the format 1 'M' number trial in fast saves (15 to 30% of packBlock time). Only the first is fixed here: turning the trial off in fast saves made Chromium and Firefox files 3 to 10% bigger and some reads slower, so that trade is the owner's call. Lazy format 2 lost the script address (document.currentScript is gone after load), so format 2 Saves ran without helpers (27 to 85% slower); v2Core now takes the address read at load. Helpers call init({ _v1: true }), an internal flag.
+
+## 1.2.0 · API 1 · 2026-12-03
+
+### Quick
+Link search keeps links through odd first rows (majority value) and links the bigger-saving direction first; Python/Go read memory-compression 2.x number blocks; NUL byte removed.
+
+### Details
+Links: tryLink counts exceptions against each group's first row and, if that breaks the 1% limit, against each group's most common value (Boyer-Moore, stopping once lost votes pass the limit). Single links are committed in order of estimated saving, not column order. E-commerce with 100 copied StockCode cells: 483,675 to 339,326 bytes; clean sets unchanged or up to 1.5% smaller (SBA late awards 0.985).
+Default Save: link-phase time even with 1.1.0 in Chromium 156, Firefox 158, WebKitGTK 2.52.6 (phase timing); full Save A/B within A/A noise on 6 tables in both load orders.
+Python (python/lfc_pack.py) and Go (go-reader/pk.go) read number columns stored as memory-compression 2.x picker blocks: every block way, checked bit for bit against lfc-pack.js on 19 picker columns plus the earlier vectors.
+lfc-pack.js, lfc-pack-read.js and viewer.html no longer contain a NUL byte (a comment in src/wasm.js).
+
+### Deep
+Design thread bug report 12.3 1:13 AM: first-row link value. Fix in linkRep plus ranking by estimated saving (real-saving ranking tried first: 8 to 11 more tryLinks per Save on SBA, 15 to 40 ms; sample-screen majority tried: same files, 15 to 20 ms more in Firefox, dropped). Sizes: ecom StockCode+100 0.702 of 1.1.0, other edit cases and clean ecom/SEC unchanged, SBA 0.9998, SBA late 0.985. Level 19 repack (owner card 12.3) measured: 4.5 to 15% smaller but repack 5 to 16 times longer (0.4 to 4.2 s on 1-2 MB tables) and WebKitGTK reads of SEC pre up to 1.9x; held for an owner card, not in 1.2.0. Python/Go picker decoders port picker.js decode paths; 1,000s of values per test column.
+
 ## 1.1.0 · API 1 · 2026-11-30
 
 ### Quick

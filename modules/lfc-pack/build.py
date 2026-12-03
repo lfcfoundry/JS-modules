@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 LFC Foundry. MIT License.
-# Version 1.1.0 (API 1)
+# Version 1.2.0 (API 1)
 # Concatenates src/*.js into lfc-pack.js and embeds the wasm modules (the four big ones deflated, then base64; lfc-pack-read.js keeps plain base64). Run from anywhere.
 import base64, os, struct, sys, zlib
 here = os.path.dirname(os.path.abspath(__file__))
@@ -16,17 +16,37 @@ def mcv3():   # 0.27.0: the number format of memory-compression (its src/v3.js, 
             "  function idleSoon() { }   // memory-compression's buffer pool hint; lfc-pack keeps no pool\n"
             "  function b64bytes(t) { if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(t); var bin = atob(t), u = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }\n"
             + t + "\n  return V3;\n  })();\n")
+def mcslim():   # 1.2.3: only the memory-compression pieces format 2 calls (see src/mc-slim.js), from that module's src/, so the bytes stay its bytes
+    mcs = os.path.join(here, '..', 'memory-compression', 'src')
+    def rd(n): return re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', open(os.path.join(mcs, n), encoding='utf-8').read())
+    core = rd('core.js'); m = "})(typeof self !== 'undefined' ? self : this, function () {\n"
+    core = core[core.index(m) + len(m):core.rindex('});')]
+    jso = rd('jso-layer.js')
+    i = jso.index('  var TRIE_NODES = 1024, KERNELS_B64 = '); j = jso.index('  function kwRoom('); j = jso.index('\n  }\n', j) + 5
+    kw = jso[i:j]; assert 'function kwGet(' in kw and 'function kwTrim(' in kw and 'function b64bytes(' in kw
+    i = jso.index('  function narrow(lens, n) {'); j = jso.index('\n  }\n', i) + 5; nar = jso[i:j]
+    t = rd('picker.js')
+    sl = re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', open(os.path.join(here, 'src', 'mc-slim.js'), encoding='utf-8').read())
+    for k, v in (('KW', kw), ('NARROW', nar), ('PK', t)):
+        mk = '  /*MC-SLIM:%s*/\n' % k; assert sl.count(mk) == 1; sl = sl.replace(mk, v.rstrip('\n') + '\n')
+    return "  var MC = (function () {\n" + core + "  })();\n" + sl
+
 def v2():   # 1.0.0: format 2 tables. zstd-kit's API over its own instance of this file's Zstandard build (no second copy of the bytes), memory-compression in a closure (no globals), then src/v2/*.js
     zk = open(os.path.join(kit, 'src', 'api.js'), encoding='utf-8').read().rstrip()
     assert zk.endswith('});'); zk = zk[:-3]
     a = "if (!P) P = WebAssembly.instantiate(fromB64(B64), {}).then(function (r) { Z = makeZstd(r.instance); return true; }, function (e) { P = null; throw e; });"
     assert a in zk; zk = zk.replace(a, "if (!P) P = WebAssembly.instantiate(wasmBytes(WASM['zstd-full'] ? 'zstd-full' : 'zstd-dec'), {}).then(function (r) { Z = makeZstd(r.instance); return true; }, function (e) { P = null; throw e; });   // its own compile of the Zstandard build above (sharing the format 1 instance, or a second instance of its module, made WebKitGTK reads 5 to 13% slower)")
+    # 1.2.2: initSync() compiles it at once (format 2 is set up on its first use, which can be a plain read; every test browser compiles this size on the page thread)
+    a = "  function need() {"; assert a in zk
+    zk = zk.replace(a, "  function initSync() { if (!Z) { Z = makeZstd(new WebAssembly.Instance(new WebAssembly.Module(wasmBytes(WASM['zstd-full'] ? 'zstd-full' : 'zstd-dec')), {})); P = Promise.resolve(true); } return true; }\n" + a, 1)
+    assert zk.count('init: init,') == 1; zk = zk.replace('init: init,', 'init: init, initSync: initSync,')
     zk = zk.replace('/*ZK:BEGIN*//*ZK:END*/', "''").replace('/*ZK-DEC*/false', "!WASM['zstd-full']")
-    mc = open(os.path.join(here, '..', 'memory-compression', 'memory-compression.js'), encoding='utf-8').read()
+    mc = mcslim()
     out = ("  // ================================================================ zstd-kit's API over the Zstandard build above (built from modules/zstd-kit/src/api.js; do not edit here)\n"
            "  var ZK = (function () {\n" + zk + "\n  })();\n"
            "  // ================================================================ memory-compression (modules/memory-compression/memory-compression.js, unchanged; its globals stay inside)\n"
-           "  var MC = (function () { var self = {}, module, define;\n" + mc + "\n  return self.MemoryCompression; })();\n")
+           "  // made on first format 2 use (1.2.1): building it when the file loads doubled helper start-up for format 1 saves\n"
+           "  var MC_MAKE = function () {\n  'use strict';\n" + mc + "\n  };\n")
     for n in ('core', 'edit', 'stream'):
         out += open(os.path.join(here, 'src', 'v2', n + '.js'), encoding='utf-8').read() + '\n'
     return out

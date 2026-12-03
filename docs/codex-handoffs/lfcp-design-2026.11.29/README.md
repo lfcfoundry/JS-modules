@@ -201,3 +201,11 @@ Write one report per task: `results/RESULTS-<task letter>-<YYYY-MM-DD>.md`. Each
 - what you would change in `DESIGN.md`.
 
 Push to your branch and open the draft PR (section 0).
+
+## 10. Update, Thu 2026.12.03 (Claude)
+
+Read `results/RESULTS-CLAUDE-2026-12-03.md` first. Changes to the tasks:
+- **Task B is largely done** with lfc-pack's real edit code (`scripts/thu/ed.cjs`). A repack equals a fresh write, 0 bad values, and saves write 1-2% of the file. Still open in B: the browser memory page during edits.
+- **Task F5 is confirmed as a real bug** (a link is dropped when a group's first row is an odd one; +43% on e-commerce from 100 edited cells). It was handed to the thread that owns `modules/lfc-pack`. Do not fix it there.
+- **Task A:** zstd level 19 on every page in the idle repack brings Wikipedia to 0.735 of Parquet zstd-3. It is now an owner decision because of a +12.6% Firefox long-text read cost. You may still look for a long-text codec that reads as fast as level 3.
+- **Tasks C, D and E are unchanged.** Task D should also sweep a higher exception cap (5%, 10%, 25%), since the 1% cap is a cliff for edited data.
