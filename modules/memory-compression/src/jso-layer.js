@@ -2069,9 +2069,9 @@
         if (tk > 1) jfail('bad adaptive array');
         var ta = this.bl.take(tm);
         if (!PK.available()) jfail('this file stores a number array with the number picker, which needs a little-endian machine');
-        try { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); r = PK.unpack(ta, n, this.wasm); } catch (err) { jfail('an adaptive number array is damaged'); }
+        try { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); r = PK.unpack(ta, n, this.wasm, this.into); } catch (err) { jfail('an adaptive number array is damaged'); }
         if (!(r instanceof Float64Array) || r.length !== n) jfail('an adaptive number array is damaged');
-        if (this.into instanceof Float64Array && this.into.length === n) { this.into.set(r); r = this.into; }
+        if (r !== this.into && this.into instanceof Float64Array && this.into.length === n) { this.into.set(r); r = this.into; }      // a V3 array is read straight into it (3.0.7); the 2.x forms still copy
         this.into = null;
         if (this.refs) this.refs.push(r);
         break;

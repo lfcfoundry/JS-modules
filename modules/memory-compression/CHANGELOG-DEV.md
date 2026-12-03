@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.8 · API 3 · 2026-12-03
+
+### Quick
+PR 988 (requested by the owner; retest of PR 984, which is closed).
+
+### Deep
+PR 988 (requested by the owner; retest of PR 984, which is closed). Page reader (wasm/v3/bt3.c): the batch loop of bins() calls small noinline functions (tANS decode, one per action). Unpack, held-out mc-rivals columns vs the 3.0.6 reader: WebKitGTK ZIP -13.3%, SEC -10.4%, COVID confirmed -7.9%, deaths -6.4%, SBA -7.3% (3 alternating launches each); Firefox -1.5..+0.8% (fast gate, 2 rounds); Chromium -1.2..+2.8% (fast gate, 4x work, 3 rounds x 15; A/A -0.6..+1.6%). opts.into: V3 number arrays are read straight into the caller's Float64Array (was fresh array + copy). With into reused vs the new reader alone (4x work): Chromium -39.8..-55.9%, Firefox -40.8..-58.9% (2 rounds each), WebKitGTK -19.4..-35.9% (2 launches each). Plain unpack: Chromium -0.5..+1.0%, Firefox -5.5..+1.4%, WebKitGTK -6.8..+0.2% (A/A copy -3.4..+8.9%, quiet recheck). Dropped: byte copy and whole-column wasm slice (no win). PR 984 encoder split: no pack win, Firefox SEC +4.9%. Same bytes: 104/104 round trips, 98/98 into checks, 60/60 damaged cases like main; all module tests pass. Behavior change: on damaged data into may hold some new values. Full report: SPLIT-LOOPS-RETEST-2026-12-02.md in the module's run notes.
+
 ## 3.0.7 · API 3 · 2026-12-03
 
 ### Quick

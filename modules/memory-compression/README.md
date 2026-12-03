@@ -1,8 +1,8 @@
 # memory-compression
 
-**Version 3.0.7 · API 3**
+**Version 3.0.8 · API 3**
 
-**Tested in:** Firefox 158.0, ungoogled Chromium 156.0.8078.79, WebKitGTK 2.52.6 (cloud, one at a time)
+**Tested in:** Firefox 158.0 (reports 158.0b5), ungoogled Chromium 156.0.8078.79-1, WebKitGTK 2.52.6; not run: real Safari, phones, the owner's devices
 
 ## What it is and how it works
 
@@ -126,7 +126,7 @@ Since 2.5.0 a view keeps each top-level text column whole until a row is read (p
 | `quickTries` | `true` makes the number picker try every way on its first 8,192-number block only, not the first two (packing 0 to 20% faster on lists with several number columns; files 0 to 1.1% bigger, never smaller; opens the same) ; forces it at every size | off |
 | `wasm` | `false` forces plain JavaScript | use WebAssembly if available |
 | `maxSize`, `maxItems` | limits that stop a hostile or damaged input (1 GiB, 100,000,000) | as shown |
-| `into` (unpack, 2.10.0) | a packed typed array (Float64, Float32, Uint32, Uint16, Uint8) is filled into the array you pass (same type and length) instead of fresh memory: pass the array you got last time to read the next one. Don't use it while something still reads the old values. Int8, Int16, Int32, Uint8Clamped and wrong sizes get a fresh array. Laptop, 4 million numbers: 9 to 30% faster (Chromium 156 0.75-0.82, Firefox 160 0.70-0.91) | off |
+| `into` (unpack, 2.10.0) | a packed typed array (Float64, Float32, Uint32, Uint16, Uint8) is filled into the array you pass (same type and length) instead of fresh memory: pass the array you got last time to read the next one. Don't use it while something still reads the old values. Int8, Int16, Int32, Uint8Clamped and wrong sizes get a fresh array. Laptop, 4 million numbers: 9 to 30% faster (Chromium 156 0.75-0.82, Firefox 160 0.70-0.91). Since the reader update (draft PR 988) a number array packed with `mode` is read straight into it: 40 to 59% faster than a fresh array in Chromium 156 and Firefox 158, 19 to 36% in WebKitGTK 2.52.6 (held-out columns). If the data turns out damaged partway, the array may hold some new values | off |
 
 **Output buffer (2.6.1).** `pack()` of bytes and typed arrays writes its pieces into one buffer that it keeps between calls (grown by doubling, never kept above 8 MB) and returns a copy cut to size, so every result is its own array. A kept buffer of 1 MB or more is let go by itself after about 2 seconds without packing; `freeBuffers()` (or `trimMemory()` on the core) lets it go at once. A page that packs often keeps at most 8 MB while it is busy.
 
