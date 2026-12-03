@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-03 · **lfc-pack** 1.2.1 · API 1: Helper threads start faster: format 1 saves and reads no longer set up the format 2 code they do not use (setup 5 to 9 ms instead of 15 to 28 ms per helper in three browsers). Same files.
 - 2026-12-03 · **lfc-pack** 1.2.0 · API 1: A column that follows another stays linked when a few cells break the rule: 100 edited cells no longer make a file up to 43% bigger. The Python and Go readers now read every number column, including computed and noisy numbers they refused before (checked bit for bit on 19 more test columns). lfc-pack.js no longer holds a stray zero byte, so plain-text tools read it as text.
 - 2026-11-30 · **zstd-kit** 1.1.0 · API 1: New decompressInto(frame, size, dst) unpacks into a buffer you keep, so a reader can reuse one buffer for many frames; lfc-pack 1.0.0's table reader uses it.
 - 2026-11-30 · **lfc-pack** 1.1.0 · API 1: New row templates: in the idle repack (pairs: true, or templates: true), text columns built from other columns, such as links holding an id, are stored as patterns: SBA awards files 33% smaller, two never-seen tables 18% and 30% smaller. Reading a templated file takes about the same time; the normal Save is unchanged. Files with templates need 1.1.0 or later (Python and Go readers included); older copies refuse them with a plain message.

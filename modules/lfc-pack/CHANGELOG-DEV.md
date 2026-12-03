@@ -2,6 +2,18 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.1 · API 1 · 2026-12-03
+
+### Quick
+Format 2 code (and memory-compression inside it) is made on first use instead of when the file loads; format 1 helper workers skip it. Same bytes, same API.
+
+### Details
+Helper worker start plus init(), median of 9 (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): 0.27.2 37 / 53 / 45 ms (init 5 / 7 / 9), 1.2.0 69 / 76 / 98 ms (init 17 / 15 / 28), 1.2.1 57 / 66 / 64 ms (init 5 / 6 / 9). The rest of the gap is the larger file the helper loads.
+Files byte-identical to 1.2.0 (format 1 packBlock and packColumnsParallel, format 2 Save and idle repack on e-commerce and SBA). Format 2 Save and read A/B against 1.2.0 within A/A noise in both load orders (Chromium), one order in Firefox and WebKitGTK.
+
+### Deep
+Reported by the LFCP Workbench thread (12.3): format 1 calls 15 to 20% slower than 0.14.10. Two causes found: helper start-up (format 2 code built at load and init() also compiling a second Zstandard plus memory-compression's WebAssembly), and the format 1 'M' number trial in fast saves (15 to 30% of packBlock time). Only the first is fixed here: turning the trial off in fast saves made Chromium and Firefox files 3 to 10% bigger and some reads slower, so that trade is the owner's call. Lazy format 2 lost the script address (document.currentScript is gone after load), so format 2 Saves ran without helpers (27 to 85% slower); v2Core now takes the address read at load. Helpers call init({ _v1: true }), an internal flag.
+
 ## 1.2.0 · API 1 · 2026-12-03
 
 ### Quick

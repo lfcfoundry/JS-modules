@@ -8,7 +8,7 @@
 // Layout: every file starts with its metadata. The start head (24 bytes, then the head body and empty room) holds the
 // exact type and facts of every column, the app state and the directory of extra parts; edit saves rewrite it in
 // place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
-function v2Core(root, Z, M) {
+function v2Core(root, Z, M, url) {   // url: this file's address, read when the file loaded (1.2.1: format 2 is made on first use, when document.currentScript is gone)
   'use strict';
   var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
   var KIND_NUM = 0, KIND_TEXT = 1;
@@ -868,7 +868,7 @@ function v2Core(root, Z, M) {
   }
 
   // ---------- helper threads ----------
-  var SELF_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || null, POOL = null;
+  var SELF_URL = url || (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || null, POOL = null;
   function transferList(r) {
     var t = [], seen = new Set();
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }

@@ -2,7 +2,7 @@
 
 **Version 1.2.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (Save and read A/B in both load orders with A/A noise, phase timing); Python and Go readers on 32 fresh test files
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (helper start-up timing, Save and read A/B against 1.2.0 with A/A noise); same bytes as 1.2.0
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 

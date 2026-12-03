@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.1 · API 1 · 2026-12-03
+- Helper threads start faster: format 1 saves and reads no longer set up the format 2 code they do not use (setup 5 to 9 ms instead of 15 to 28 ms per helper in three browsers). Same files.
+
 ## 1.2.0 · API 1 · 2026-12-03
 - A column that follows another stays linked when a few cells break the rule: 100 edited cells no longer make a file up to 43% bigger.
 - The Python and Go readers now read every number column, including computed and noisy numbers they refused before (checked bit for bit on 19 more test columns).
