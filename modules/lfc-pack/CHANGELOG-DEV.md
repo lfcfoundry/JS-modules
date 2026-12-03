@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.4 · API 1 · 2026-12-03
+
+### Quick
+Owner card 12.3: idle repack at Zstandard level 9 (REPACK_LEVEL).
+
+### Deep
+Owner card 12.3: idle repack at Zstandard level 9 (REPACK_LEVEL). Idle sizes vs 1.2.3: online retail 0.966, SBA 0.969, SBA late 0.960, SEC numbers 0.952, SEC pre 0.910, SEC submissions 0.946. Repack 1.33-1.73x (Chromium), 1.38-1.66x (Firefox), 1.37-1.67x (WebKitGTK) longer; reads even in both load orders. The idle repack also tries links priced up to 25% over a column's size (an edit test lost a link at level 9 otherwise).
+
 ## 1.2.3 · API 1 · 2026-12-03
 
 ### Quick
