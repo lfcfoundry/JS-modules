@@ -24,6 +24,66 @@ enum { A_PLAIN, A_DELTA, A_DELTA2, A_LAT, A_DICT, A_LOOK, A_U32, A_MK };
 typedef struct { int act, scale; double base, g, dmin, d1, ff, fe, mb; const double *keys; u32 nkeys; const double *nv; u32 nnv, k; u32 *u; } ACT;
 
 /* one bins stream of n latents (src: its bytes, with 16 readable bytes after len); writes out per the action. 0, or -1 when damaged. */
+/* the batch loops of bins(), each its own small function (Firefox and WebKitGTK give a small function better registers); each returns the new bit
+   position, or ~0 (past any stream end) when the data is damaged */
+#define NOI __attribute__((noinline))
+#define OFF (ld(s, pos) & om[kk])
+static NOI u64 tansB(const u8 *s, u64 pos, u32 m, u32 *xs, u16 *bi) {
+  u32 x0 = xs[0], x1 = xs[1], x2 = xs[2], x3 = xs[3], j;
+#define ST(X, I) { u32 e_ = tt[X], nb_ = (e_ >> 12) & 15; bi[I] = (u16)(e_ & 4095); X = (e_ >> 16) + (u32)(ld(s, pos) & ((1u << nb_) - 1)); pos += nb_; }
+  for (j = 0; j + 4 <= m; j += 4) {      /* one load for 4 states: at most 4 * 12 bits, and a load gives at least 57 */
+    u64 w4 = ld(s, pos); u32 e0 = tt[x0], e1 = tt[x1], e2 = tt[x2], e3 = tt[x3], n0 = (e0 >> 12) & 15, n1 = (e1 >> 12) & 15, n2 = (e2 >> 12) & 15, n3 = (e3 >> 12) & 15;
+    bi[j] = (u16)(e0 & 4095); bi[j + 1] = (u16)(e1 & 4095); bi[j + 2] = (u16)(e2 & 4095); bi[j + 3] = (u16)(e3 & 4095);
+    { u32 c1 = n0, c2 = n0 + n1, c3 = c2 + n2;
+    x0 = (e0 >> 16) + (u32)(w4 & ((1u << n0) - 1)); x1 = (e1 >> 16) + (u32)((w4 >> c1) & ((1u << n1) - 1));
+    x2 = (e2 >> 16) + (u32)((w4 >> c2) & ((1u << n2) - 1)); x3 = (e3 >> 16) + (u32)((w4 >> c3) & ((1u << n3) - 1)); pos += c3 + n3; } }
+  for (; j < m; j++) { u32 l = j & 3; if (l == 0) ST(x0, j) else if (l == 1) ST(x1, j) else if (l == 2) ST(x2, j) else ST(x3, j) }
+#undef ST
+  xs[0] = x0; xs[1] = x1; xs[2] = x2; xs[3] = x3; return pos;
+}
+static NOI u64 aPlain(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u64 ib, u64 ig, int sc, double ff, double fe) {
+  u32 j;
+  if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)) * ff / fe; pos += w; }
+  else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)) * ff * fe; pos += w; }
+  else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)); pos += w; }
+  return pos;
+}
+static NOI u64 aDelta(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u64 *ivp, u64 ig, u64 idm, int sc, double ff, double fe) {
+  u32 j; u64 iv = *ivp;
+  if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv * ff / fe; pos += w; }
+  else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv * ff * fe; pos += w; }
+  else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv; pos += w; }
+  *ivp = iv; return pos;
+}
+static NOI u64 aDelta2(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u64 *ivp, u64 *idvp, u64 ig, u64 idm, int sc, double ff, double fe) {
+  u32 j; u64 iv = *ivp, idv = *idvp;
+  for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; double t; idv += ig * (lou[kk] + OFF) + idm; iv += idv; t = (double)(long long)iv; o[j + 2] = sc == 2 ? t * ff / fe : sc ? t * ff * fe : t; pos += w; }
+  *ivp = iv; *idvp = idv; return pos;
+}
+static NOI u64 aLat(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o) {
+  u32 j; for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = lod[kk] + (double)OFF; pos += w; } return pos;
+}
+static NOI u64 aMk(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, double mb, int sc, double ff, double fe) {
+  u32 j;
+  if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (o[j] * mb + (lod[kk] + (double)OFF)) * ff / fe; pos += w; }
+  else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (o[j] * mb + (lod[kk] + (double)OFF)) * ff * fe; pos += w; }
+  else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = o[j] * mb + (lod[kk] + (double)OFF); pos += w; }
+  return pos;
+}
+static NOI u64 aDict(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, const double *ks, u64 nk) {
+  u32 j; for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 ix = lou[kk] + OFF; pos += w; if (ix >= nk) return ~0ull; o[j] = ks[ix]; } return pos;
+}
+static NOI u64 aLook(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u32 b0, const double *nv, u32 *kqp, u32 nn) {
+  u32 j, kq = *kqp;
+  for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 dd = lou[kk] + OFF; pos += w;
+    if (dd > b0 + j) return ~0ull; { double c = o[(long long)j - (long long)dd], q = nv[kq]; o[j] = dd ? c : q; kq += !dd; } }      /* no branch: both loads (nv has one spare slot) */
+  if (kq > nn) return ~0ull;
+  *kqp = kq; return pos;
+}
+static NOI u64 aU32(const u8 *s, u64 pos, const u16 *bi, u32 m, u32 *u) {
+  u32 j; for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 x = lou[kk] + OFF; pos += w; if (x > 0xFFFFFFFFull) return ~0ull; u[j] = (u32)x; } return pos;
+}
+#undef OFF
 static int bins(const u8 *src, u32 len, u32 n, double *out, ACT *a) {
   RD r = { src, len, 0, 0 }; u32 K, L, T, k; double prev = 0;
   if ((u32)rvd(&r) != n || r.bad) return -1;
@@ -40,63 +100,26 @@ static int bins(const u8 *src, u32 len, u32 n, double *out, ACT *a) {
     for (j = 0; j < T; j++) { u32 sym = sy[j], x = (u32)nx[sym]++, nb = L - (31 - (u32)__builtin_clz(x)); tt[j] = sym | nb << 12 | ((x << nb) - T) << 16; }
   }
   {
-    const u8 *s = src + r.p; u64 pos = 0, maxbits = (u64)(len - r.p) * 8; u32 x0 = 0, x1 = 0, x2 = 0, x3 = 0, b0, b1; u16 bi[256];
+    const u8 *s = src + r.p; u64 pos = 0, maxbits = (u64)(len - r.p) * 8; u32 xs[4] = { 0, 0, 0, 0 }, b0, b1; u16 bi[256];
     double ff = a->ff, fe = a->fe; int sc = a->scale;      /* latent math in 64-bit whole numbers: exact, like the doubles, as every value is below 2^53 */
     u64 ig = (u64)(long long)a->g, idm = (u64)(long long)a->dmin, ib = (u64)(long long)a->base, iv = ib, idv = (u64)(long long)a->d1;
-    if (K > 1) { x0 = (u32)(ld(s, pos) & (T - 1)); pos += L; x1 = (u32)(ld(s, pos) & (T - 1)); pos += L; x2 = (u32)(ld(s, pos) & (T - 1)); pos += L; x3 = (u32)(ld(s, pos) & (T - 1)); pos += L; }
-#define ST(X, I) { u32 e_ = tt[X], nb_ = (e_ >> 12) & 15; bi[I] = (u16)(e_ & 4095); X = (e_ >> 16) + (u32)(ld(s, pos) & ((1u << nb_) - 1)); pos += nb_; }
-#define OFF (ld(s, pos) & om[kk])
+    if (K > 1) { u32 k4; for (k4 = 0; k4 < 4; k4++) { xs[k4] = (u32)(ld(s, pos) & (T - 1)); pos += L; } }
     for (b0 = 0; b0 < n; b0 = b1) {
       u32 m = n - b0 < 256 ? n - b0 : 256, j; double *o = out + b0; b1 = b0 + m;
-      if (K > 1) { for (j = 0; j + 4 <= m; j += 4) {      /* one load for 4 states: at most 4 * 12 bits, and a load gives at least 57 */
-          u64 w4 = ld(s, pos); u32 e0 = tt[x0], e1 = tt[x1], e2 = tt[x2], e3 = tt[x3], n0 = (e0 >> 12) & 15, n1 = (e1 >> 12) & 15, n2 = (e2 >> 12) & 15, n3 = (e3 >> 12) & 15;
-          bi[j] = (u16)(e0 & 4095); bi[j + 1] = (u16)(e1 & 4095); bi[j + 2] = (u16)(e2 & 4095); bi[j + 3] = (u16)(e3 & 4095);
-          { u32 c1 = n0, c2 = n0 + n1, c3 = c2 + n2;      /* the 4 shifts do not wait on each other */
-          x0 = (e0 >> 16) + (u32)(w4 & ((1u << n0) - 1)); x1 = (e1 >> 16) + (u32)((w4 >> c1) & ((1u << n1) - 1));
-          x2 = (e2 >> 16) + (u32)((w4 >> c2) & ((1u << n2) - 1)); x3 = (e3 >> 16) + (u32)((w4 >> c3) & ((1u << n3) - 1)); pos += c3 + n3; } } for (; j < m; j++) { u32 l = j & 3; if (l == 0) ST(x0, j) else if (l == 1) ST(x1, j) else if (l == 2) ST(x2, j) else ST(x3, j) } }
-      else for (j = 0; j < m; j++) bi[j] = 0;
+      if (K > 1) pos = tansB(s, pos, m, xs, bi); else for (j = 0; j < m; j++) bi[j] = 0;
       if (pos > maxbits) return -1;
       switch (a->act) {
-        case A_PLAIN:
-          if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)) * ff / fe; pos += w; }
-          else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)) * ff * fe; pos += w; }
-          else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)); pos += w; }
-          break;
-        case A_DELTA:      /* out[0] (= base) is written by the caller; this writes out[1..n] from the n differences */
-          if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv * ff / fe; pos += w; }
-          else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv * ff * fe; pos += w; }
-          else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += ig * (lou[kk] + OFF) + idm; o[j + 1] = (double)(long long)iv; pos += w; }
-          break;
-        case A_DELTA2:     /* out[0], out[1] by the caller */
-          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; double t; idv += ig * (lou[kk] + OFF) + idm; iv += idv; t = (double)(long long)iv; o[j + 2] = sc == 2 ? t * ff / fe : sc ? t * ff * fe : t; pos += w; }
-          break;
-        case A_LAT:
-          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = lod[kk] + (double)OFF; pos += w; }
-          break;
-        case A_MK: { const double mb = a->mb;         /* out already holds the multiples; add each remainder in the same pass */
-          if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (o[j] * mb + (lod[kk] + (double)OFF)) * ff / fe; pos += w; }
-          else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (o[j] * mb + (lod[kk] + (double)OFF)) * ff * fe; pos += w; }
-          else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = o[j] * mb + (lod[kk] + (double)OFF); pos += w; }
-          break; }
-        case A_DICT: {
-          const double *ks = a->keys; u64 nk = a->nkeys;
-          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 ix = lou[kk] + OFF; pos += w; if (ix >= nk) return -1; o[j] = ks[ix]; }
-          break; }
-        case A_LOOK: {
-          const double *nv = a->nv; u32 kq = a->k, nn = a->nnv;
-          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 dd = lou[kk] + OFF; pos += w;
-            if (dd > b0 + j) return -1; { double c = o[(long long)j - (long long)dd], q = nv[kq]; o[j] = dd ? c : q; kq += !dd; } }      /* no branch: both loads (nv has one spare slot) */
-          if (kq > nn) return -1;
-          a->k = kq; break; }
-        case A_U32: {
-          u32 *u = a->u + b0;
-          for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 x = lou[kk] + OFF; pos += w; if (x > 0xFFFFFFFFull) return -1; u[j] = (u32)x; }
-          break; }
+        case A_PLAIN: pos = aPlain(s, pos, bi, m, o, ib, ig, sc, ff, fe); break;
+        case A_DELTA: pos = aDelta(s, pos, bi, m, o, &iv, ig, idm, sc, ff, fe); break;      /* out[0] (= base) is written by the caller; this writes out[1..n] */
+        case A_DELTA2: pos = aDelta2(s, pos, bi, m, o, &iv, &idv, ig, idm, sc, ff, fe); break;      /* out[0], out[1] by the caller */
+        case A_LAT: pos = aLat(s, pos, bi, m, o); break;
+        case A_MK: pos = aMk(s, pos, bi, m, o, a->mb, sc, ff, fe); break;      /* out already holds the multiples; add each remainder in the same pass */
+        case A_DICT: pos = aDict(s, pos, bi, m, o, a->keys, a->nkeys); break;
+        case A_LOOK: pos = aLook(s, pos, bi, m, o, b0, a->nv, &a->k, a->nnv); break;
+        case A_U32: pos = aU32(s, pos, bi, m, a->u + b0); break;
       }
       if (pos > maxbits) return -1;
     }
-#undef ST
-#undef OFF
     a->base = (double)(long long)iv; a->d1 = (double)(long long)idv;
   }
   return 0;
