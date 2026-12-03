@@ -314,7 +314,7 @@ func mjNumbers(b []byte) []float64 {
 		m := &rd2{b: u}
 		m.vu()
 		if uint64(m.vu()) != v3Mark {
-			fail("LFCP: this number column is stored as memory-compression 2.x blocks (columns of mostly non-decimal numbers), which this reader does not read yet; lfc-pack.js reads it")
+			return pkColumn(u, n) // memory-compression 2.x blocks (columns of mostly non-decimal numbers), since 1.2.0
 		}
 		return v3column(u, n)
 	}

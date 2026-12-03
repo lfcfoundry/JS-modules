@@ -2,6 +2,20 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.0 · API 1 · 2026-12-03
+
+### Quick
+Link search keeps links through odd first rows (majority value) and links the bigger-saving direction first; Python/Go read memory-compression 2.x number blocks; NUL byte removed.
+
+### Details
+Links: tryLink counts exceptions against each group's first row and, if that breaks the 1% limit, against each group's most common value (Boyer-Moore, stopping once lost votes pass the limit). Single links are committed in order of estimated saving, not column order. E-commerce with 100 copied StockCode cells: 483,675 to 339,326 bytes; clean sets unchanged or up to 1.5% smaller (SBA late awards 0.985).
+Default Save: link-phase time even with 1.1.0 in Chromium 156, Firefox 158, WebKitGTK 2.52.6 (phase timing); full Save A/B within A/A noise on 6 tables in both load orders.
+Python (python/lfc_pack.py) and Go (go-reader/pk.go) read number columns stored as memory-compression 2.x picker blocks: every block way, checked bit for bit against lfc-pack.js on 19 picker columns plus the earlier vectors.
+lfc-pack.js, lfc-pack-read.js and viewer.html no longer contain a NUL byte (a comment in src/wasm.js).
+
+### Deep
+Design thread bug report 12.3 1:13 AM: first-row link value. Fix in linkRep plus ranking by estimated saving (real-saving ranking tried first: 8 to 11 more tryLinks per Save on SBA, 15 to 40 ms; sample-screen majority tried: same files, 15 to 20 ms more in Firefox, dropped). Sizes: ecom StockCode+100 0.702 of 1.1.0, other edit cases and clean ecom/SEC unchanged, SBA 0.9998, SBA late 0.985. Level 19 repack (owner card 12.3) measured: 4.5 to 15% smaller but repack 5 to 16 times longer (0.4 to 4.2 s on 1-2 MB tables) and WebKitGTK reads of SEC pre up to 1.9x; held for an owner card, not in 1.2.0. Python/Go picker decoders port picker.js decode paths; 1,000s of values per test column.
+
 ## 1.1.0 · API 1 · 2026-11-30
 
 ### Quick

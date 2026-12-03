@@ -51,6 +51,18 @@ function mjVectors() {
   out['mj-decimals'] = [M.pack(dec, { mode: 'balanced' }), dec];
   out['mj-tiny'] = [M.pack(tiny, { mode: 'balanced' }), tiny];
   out['mj-random'] = [M.pack(rnd, { mode: 'balanced' }), rnd];
+  // memory-compression 2.x picker columns (lfc-pack 1.2.0 Python and Go readers): every block way, stored bare (count first)
+  const PK = M.picker, N = 20000, F = (f) => Float64Array.from({ length: N }, (_, i) => f(i));
+  const pk = {
+    'ints-div': F(() => Math.floor(r() * 2 ** 40)), 'ints-for': F(() => Math.floor(r() * 100)), 'ints-rle': F((i) => Math.floor(i / 37) % 5),
+    'ints-dict': F(() => [17, 123456789, -5, 99999][Math.floor(r() * 4)]), 'ints-pfor': F(() => r() < 0.01 ? Math.floor(r() * 1e12) : Math.floor(r() * 256)),
+    'ints-delta': F((i) => 1e9 + i * 13 + Math.floor(r() * 3)), 'ints-delta2': F((i) => i * i), 'ints-dec': F(() => Math.floor(r() * 1000) * 10 ** Math.floor(r() * 8)),
+    'ints-lb': F((i) => [5, 900000001, 123, 77777, 31337, 8][(i * 31 + Math.floor(i / 100)) % 6] * 1000 + Math.floor(i / 3000)), 'ints-eg': F(() => Math.floor(Math.exp(r() * 30)) * (r() < 0.5 ? -1 : 1)),
+    'ints-const': F(() => 42), alp: F(() => Math.round(r() * 1e6) / 100), fdict: F(() => [Math.PI, Math.E, Math.SQRT2, 1 / 3, 1 / 7][Math.floor(r() * 5)]),
+    planes: F(() => r() * 1e300), 'planes-xor': F((i) => 1e5 + i * 1e-9 + r() * 1e-12), specials: F((i) => i % 50 === 0 ? NaN : i % 77 === 0 ? -0 : i % 91 === 0 ? Infinity : r() * 1e-300),
+    short: Float64Array.from({ length: 1500 }, () => r() * 1e5), tiny: Float64Array.from({ length: 300 }, () => Math.floor(r() * 1000))
+  };
+  for (const k in pk) out['mj-pk-' + k] = [PK.pack(pk[k], { format: 2 }), pk[k]];
   out['mj-small-mode'] = [M.pack(smooth, { mode: 'small' }), smooth];
   out['mj-ints'] = [M.pack(Float64Array.from({ length: 5000 }, (_, i) => (i * 37) % 1000), { mode: 'balanced' }), null];
   out['mj-ints'][1] = Float64Array.from({ length: 5000 }, (_, i) => (i * 37) % 1000);
@@ -123,7 +135,8 @@ function streamFile(cols, spec) {
   }
   const M = T._core._i.M();
   for (const f of fs.readdirSync(DIR).filter((x) => x.endsWith('.bin')).sort()) {
-    const got = Array.from(M.unpack(new Uint8Array(fs.readFileSync(path.join(DIR, f)))), (x) => x !== x ? null : hex(x)); n++;
+    const raw = new Uint8Array(fs.readFileSync(path.join(DIR, f))), wv = JSON.parse(fs.readFileSync(path.join(DIR, f.replace(/\.bin$/, '.want.json')), 'utf8')).v;
+    const got = Array.from(f.startsWith('mj-pk-') ? M.picker.unpack(raw, wv.length) : M.unpack(raw), (x) => x !== x ? null : hex(x)); n++;
     if (JSON.stringify(got) !== JSON.stringify(JSON.parse(fs.readFileSync(path.join(DIR, f.replace(/\.bin$/, '.want.json')), 'utf8')).v)) { bad++; console.log('DIFF', f); }
   }
   console.log('format 2 vectors: checked ' + n + ' files, bad ' + bad);

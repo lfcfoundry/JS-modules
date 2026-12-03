@@ -36,12 +36,9 @@ for f in sorted(glob.glob(os.path.join(d, '*.lfc'))):
     print('ok  ' if not err else 'FAIL', os.path.basename(f), '%.1f s' % (time.time() - t), err or ''); bad += bool(err)
 for f in sorted(glob.glob(os.path.join(d, 'mj-*.bin'))):
     want = json.load(open(f[:-4] + '.want.json'))['v']; n += 1
-    if os.path.basename(f) == 'mj-random.bin':   # memory-compression 2.x blocks: refused with a plain message until the reader learns them
-        try: lfc_pack._mj_numbers(open(f, 'rb').read()); err = 'read 2.x blocks without the plain refusal'
-        except ValueError as e: err = None if '2.x' in str(e) else str(e)
-        print('ok  ' if not err else 'FAIL', os.path.basename(f), '(refused as planned)' if not err else err); bad += bool(err); continue
     try:
-        got = lfc_pack._mj_numbers(open(f, 'rb').read())
+        raw = open(f, 'rb').read()   # mj-pk-*: a bare memory-compression 2.x picker column (count first); the rest are containers
+        got = lfc_pack._pk_column(raw, lfc_pack._PkR(raw).vi()) if os.path.basename(f).startswith('mj-pk-') else lfc_pack._mj_numbers(raw)
         err = None if [None if x != x else hexf(x) for x in got] == want else 'values differ'
     except Exception as e: err = '%s: %s' % (type(e).__name__, str(e)[:120])
     print('ok  ' if not err else 'FAIL', os.path.basename(f), err or ''); bad += bool(err)

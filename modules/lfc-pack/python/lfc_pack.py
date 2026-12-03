@@ -910,10 +910,319 @@ def _mj_numbers(b):
         z = ctl[c.p]; c.p += 1; n = c.vu(); tm = c.vu(); u = bl.take(tm)
         if z: u = _mc_unpack(u)
         m = _R2(u); m.vu()
-        if m.vu() != _V3_MARK: raise ValueError('LFCP: this number column is stored as memory-compression 2.x blocks (columns of mostly non-decimal numbers), which this reader does not read yet; lfc-pack.js reads it')
+        if m.vu() != _V3_MARK: return _pk_column(u, n)      # memory-compression 2.x blocks (columns of mostly non-decimal numbers), since 1.2.0
         return [float(x) for x in _v3_column(u, n)]
     raise ValueError('memory-compression: unexpected value tag %d in a number page' % tag)
 
+
+# ---- memory-compression 2.x number blocks (the number picker), read only (lfc-pack 1.2.0).
+# A port of the decoding half of modules/memory-compression/src/picker.js (unpackRun, decChunk, decInts, decALP, decRD,
+# decFDict, decPlanesJS, egDecode, the rANS decoders); every value is made with the same double arithmetic in the same
+# order, so the numbers are bit-identical to lfc-pack.js.
+_PK_F10 = [float('1e%d' % _i) for _i in range(23)]
+_PK_RL = 1 << 23
+_PK_TBL_MARK = 2097152
+_PK_S_D = struct.Struct('<d')
+_PK_S_Q = struct.Struct('<Q')
+
+
+def _pkfail(m): raise ValueError('LFCP: damaged number column (memory-compression 2.x: %s)' % m)
+
+
+class _PkR:
+    __slots__ = ('b', 'p')
+
+    def __init__(self, b): self.b = b; self.p = 0
+
+    def u8(self):
+        if self.p >= len(self.b): _pkfail('cut off')
+        v = self.b[self.p]; self.p += 1; return v
+
+    def vi(self):
+        x = 0; m = 1; k = 0
+        while True:
+            if self.p >= len(self.b) or k >= 8: _pkfail('cut off or damaged')
+            k += 1; c = self.b[self.p]; self.p += 1; x += (c & 127) * m; m *= 128
+            if not c & 128: return x
+
+    def zi(self):
+        z = self.vi(); return float(-(z + 1) // 2) if z % 2 else float(z // 2)
+
+    def f64(self):
+        if self.p + 8 > len(self.b): _pkfail('cut off')
+        v = _PK_S_D.unpack_from(self.b, self.p)[0]; self.p += 8; return v
+
+    def bytes(self, k):
+        if k < 0 or self.p + k > len(self.b): _pkfail('cut off or damaged')
+        o = self.b[self.p:self.p + k]; self.p += k; return o
+
+
+def _pk_bpread(r, n, bw):
+    """n values of bw bits (little-endian bit stream), as ints"""
+    if not bw: return [0] * n
+    if bw > 32: _pkfail('bad bit width')
+    src = bytes(r.bytes((n * bw + 7) // 8)) + b'\0' * 8; mask = (1 << bw) - 1; out = [0] * n; fb = int.from_bytes; pos = 0
+    for i in range(n):
+        q = pos >> 3; out[i] = (fb(src[q:q + 5], 'little') >> (pos & 7)) & mask; pos += bw
+    return out
+
+
+def _pk_bpreadf(r, n, bw, base):
+    if bw > 32: _pkfail('bad bit width')
+    if not bw: return [float(base)] * n if base else [0.0] * n
+    return [x + base for x in _pk_bpread(r, n, bw)]
+
+
+def _pk_table(r, tbl2):
+    """the rANS frequency table (must add up to 4096), with its cum and slot tables"""
+    k = r.u8() if tbl2 else 0; freq = [0] * 256; tot = 0
+    if k:
+        s0 = r.u8(); sl = [s0]
+        for _ in range(1, k):
+            s0 += r.vi() + 1
+            if s0 > 255: _pkfail('bad frequencies')
+            sl.append(s0)
+        for s in sl:
+            v = r.vi() + 1; tot += v
+            if tot > 4096: _pkfail('bad frequencies')
+            freq[s] = v
+    else:
+        bm = r.bytes(32)
+        for i in range(256):
+            if (bm[i >> 3] >> (i & 7)) & 1:
+                v = r.vi() + 1; tot += v
+                if tot > 4096: _pkfail('bad frequencies')
+                freq[i] = v
+    if tot != 4096: _pkfail('bad frequencies')
+    cum = [0] * 257; slot = bytearray(4096)
+    for i in range(256):
+        cum[i + 1] = cum[i] + freq[i]
+        if freq[i]: slot[cum[i]:cum[i + 1]] = bytes([i]) * freq[i]
+    return freq, cum, slot
+
+
+def _pk_rans(b, n, tb, tbl2):
+    freq, cum, slot = tb; ln = len(b); out = bytearray(n); RL = _PK_RL
+    if ln < 4: _pkfail('bad entropy data')
+    if tbl2 and 256 <= n < 2048: ns = 2
+    elif b[3] & 128: ns = 4
+    else: ns = 1
+    if ln < 4 * ns: _pkfail('bad entropy data')
+    xs = [b[4 * j] | b[4 * j + 1] << 8 | b[4 * j + 2] << 16 | b[4 * j + 3] << 24 for j in range(ns)]
+    if ns == 4: xs[0] &= 0x7FFFFFFF
+    if ns == 2 and (xs[0] < RL or xs[1] < RL): _pkfail('bad entropy data')
+    p = 4 * ns; msk = ns - 1
+    for i in range(n):
+        j = i & msk; x = xs[j]; m = x & 4095; s = slot[m]; out[i] = s; x = freq[s] * (x >> 12) + m - cum[s]
+        while x < RL:
+            if p >= ln: _pkfail('bad entropy data')
+            x = (x << 8) | b[p]; p += 1
+        xs[j] = x
+    return out
+
+
+def _pk_eg(r, n, tbl2):
+    t = _pk_table(r, tbl2); rb = r.bytes(r.vi()); syms = _pk_rans(rb, n, t, tbl2)
+    md = (3 if syms[0] >= 162 else 2 if syms[0] >= 108 else 1 if syms[0] >= 54 else 0) if n else 0; base = 54 * md; bits = 0
+    for s in syms:
+        c = s - base
+        if md > 2 or c < 0 or c > 53: _pkfail('bad size class')
+        if c > 1: bits += c - 1
+    src = bytes(r.bytes((bits + 7) // 8)) + b'\0' * 16; out = [0.0] * n; pos = 0; fb = int.from_bytes
+    for i in range(n):
+        c = syms[i] - base
+        if c < 2: u = float(c)
+        else:
+            nb = c - 1; q = pos >> 3; v = (fb(src[q:q + 8], 'little') >> (pos & 7)) & ((1 << nb) - 1); pos += nb
+            u = float(2 ** (c - 1)) + float(v >> 32) * 4294967296.0 + float(v & 0xFFFFFFFF)
+        out[i] = 2 * u if md == 2 else u if md else (u / 2 if u % 2 == 0 else -(u + 1) / 2)
+    return out
+
+
+def _pk_ints(r, n, depth, tbl2):
+    sch = r.u8()
+    if depth > 4: _pkfail('nested too deep')
+    if sch == 0: return [r.f64() for _ in range(n)]                                    # RAW
+    if sch == 1: return [r.zi()] * n                                                    # CONST
+    if sch == 2: mn = r.zi(); bw = r.u8(); return _pk_bpreadf(r, n, bw, mn)            # FOR
+    if sch == 8:                                                                        # ENT
+        mn = r.zi(); sh = r.u8()
+        if sh > 40: _pkfail('bad shift')
+        t = _pk_table(r, tbl2); rb = r.bytes(r.vi()); syms = _pk_rans(rb, n, t, tbl2); low = _pk_bpread(r, n, sh); div = 2.0 ** sh
+        return [syms[i] * div + low[i] + mn for i in range(n)]
+    if sch == 9:                                                                        # EG
+        if n < 1: _pkfail('bad column')
+        return _pk_eg(r, n, tbl2)
+    if sch == 10:                                                                       # DEC
+        g = _pk_ints(r, n, depth + 1, tbl2); d = _pk_ints(r, n, depth + 1, tbl2); out = [0.0] * n
+        for i in range(n):
+            k = g[i]
+            if not (0 <= k <= 22): _pkfail('bad power of ten')
+            out[i] = d[i] * _PK_F10[int(k)]
+        return out
+    if sch == 12:                                                                       # LB (look back)
+        m = r.vi()
+        if not 1 <= m <= n: _pkfail('bad lookback column')
+        d = _pk_ints(r, n, depth + 1, tbl2); vals = _pk_ints(r, m, depth + 1, tbl2); o = 0; out = [0.0] * n
+        seen = [0] * (n + 1); k = 0; lim1 = 1
+        while lim1 * 2 <= n: lim1 *= 2
+        for i in range(n):
+            z = d[i]
+            if z == 0:
+                if o >= m: _pkfail('bad lookback column')
+                x = vals[o]; o += 1; k += 1
+            else:
+                if not 1 <= z <= k: _pkfail('bad lookback place')
+                p = 0; q = k - int(z) + 1; y = lim1
+                while y > 0:
+                    if p + y <= n and seen[p + y] < q: p += y; q -= seen[p]
+                    y >>= 1
+                x = out[p]; t = p + 1
+                while t <= n: seen[t] -= 1; t += t & -t
+            t = i + 1
+            while t <= n: seen[t] += 1; t += t & -t
+            out[i] = x
+        if o != m: _pkfail('bad lookback column')
+        return out
+    if sch == 11:                                                                       # DELTA2
+        if n < 3: _pkfail('bad column')
+        c = r.zi(); b = r.zi(); d = _pk_ints(r, n - 2, depth + 1, tbl2); out = [0.0] * n; out[0] = c; c += b; out[1] = c
+        for i in range(2, n): b += d[i - 2]; c += b; out[i] = c
+        return out
+    if sch == 3:                                                                        # DELTA
+        if n < 1: _pkfail('bad column')
+        c = r.zi(); d = _pk_ints(r, n - 1, depth + 1, tbl2); out = [0.0] * n; out[0] = c
+        for i in range(1, n):
+            z = d[i - 1]; c += -(z + 1) / 2 if z % 2 else z / 2; out[i] = c
+        return out
+    if sch == 7:                                                                        # DIV
+        b = r.zi(); g = r.vi(); d = _pk_ints(r, n, depth + 1, tbl2); return [x * g + b for x in d]
+    if sch == 4:                                                                        # RLE
+        m = r.vi()
+        if m > n: _pkfail('bad run count')
+        vals = _pk_ints(r, m, depth + 1, tbl2); runs = _pk_ints(r, m, depth + 1, tbl2); out = []
+        for k in range(m):
+            c = runs[k] + 1
+            if not c >= 1 or len(out) + c > n: _pkfail('bad run lengths')
+            out.extend([vals[k]] * int(c))
+        if len(out) != n: _pkfail('bad run lengths')
+        return out
+    if sch == 5:                                                                        # DICT
+        m = r.vi()
+        if m > n or m > 65536: _pkfail('bad dictionary')
+        keys = _pk_ints(r, m, depth + 1, tbl2); codes = _pk_ints(r, n, depth + 1, tbl2); out = [0.0] * n
+        for i in range(n):
+            c = codes[i]
+            if not 0 <= c < m: _pkfail('bad dictionary code')
+            out[i] = keys[int(c)]
+        return out
+    if sch == 6:                                                                        # PFOR
+        mn = r.zi(); bw = r.u8(); ne = r.vi()
+        if ne > n or bw > 31: _pkfail('bad outliers')
+        out = _pk_bpreadf(r, n, bw, mn); gaps = _pk_ints(r, ne, depth + 1, tbl2); hi = _pk_ints(r, ne, depth + 1, tbl2); lim1 = 2.0 ** bw; p = -1
+        for k in range(ne):
+            p += int(gaps[k]) + 1
+            if not 0 <= p < n: _pkfail('bad outlier position')
+            out[p] += hi[k] * lim1
+        return out
+    _pkfail('unknown way %d' % sch)
+
+
+def _pk_adddist(pred, d):
+    return _PK_S_D.unpack(_PK_S_Q.pack((_PK_S_Q.unpack(_PK_S_D.pack(pred))[0] + d) & 0xFFFFFFFFFFFFFFFF))[0]
+
+
+def _pk_alp(r, n, tbl2):
+    e = r.u8(); f = r.u8(); ne = r.vi()
+    if e > 22 or f > e or ne > n: _pkfail('bad decimal column')
+    ints = _pk_ints(r, n, 1, tbl2); F = _PK_F10[f]; E = _PK_F10[e]; out = [x * F / E for x in ints]
+    if ne:
+        gaps = _pk_ints(r, ne, 1, tbl2); near = _pk_ints(r, ne, 1, tbl2); at = []; p = -1
+        for k in range(ne):
+            p += int(gaps[k]) + 1
+            if not 0 <= p < n: _pkfail('bad exception position')
+            at.append(p)
+        for k in range(ne):
+            c = near[k]; q = at[k]
+            if c == 0: out[q] = r.f64()
+            else:
+                if not 1 <= c <= 2097153: _pkfail('bad near miss')
+                z = int(c) - 1; out[q] = _pk_adddist(out[q], -(z + 1) // 2 if z % 2 else z // 2)
+    return out
+
+
+def _pk_rd(r, n, tbl2):
+    p = r.u8(); nd = r.u8()
+    if p < 4 or p > 16 or nd > 8: _pkfail('bad column')
+    dic = [r.vi() for _ in range(nd)]; ne = r.vi()
+    if ne > n: _pkfail('bad exception count')
+    lb = 32 - p; codes = _pk_bpread(r, n, (nd - 1).bit_length() if nd > 1 else 0); hl = _pk_bpread(r, n, lb); lo = _pk_bpread(r, n, 32)
+    front = [dic[c] if c < nd else 0 for c in codes]
+    if ne:
+        gaps = _pk_ints(r, ne, 1, tbl2); q = -1
+        for k in range(ne):
+            q += int(gaps[k]) + 1
+            if not 0 <= q < n: _pkfail('bad exception position')
+            front[q] = r.vi()
+    return [_PK_S_D.unpack(_PK_S_Q.pack(((((front[i] << lb) | hl[i]) & 0xFFFFFFFF) << 32) | lo[i]))[0] for i in range(n)]
+
+
+def _pk_fdict(r, n, tbl2):
+    m = r.vi()
+    if m > n or m > 65536: _pkfail('bad dictionary')
+    keys = [r.f64() for _ in range(m)]; codes = _pk_ints(r, n, 1, tbl2); out = [0.0] * n
+    for i in range(n):
+        c = codes[i]
+        if not 0 <= c < m: _pkfail('bad dictionary code')
+        out[i] = keys[int(c)]
+    return out
+
+
+def _pk_planes(r, n, tbl2):
+    variant = r.u8()
+    if variant > 1: _pkfail('bad column')
+    planes = []
+    for _ in range(8):
+        mode = r.u8()
+        if mode == 1: planes.append(bytes([r.u8()]) * n); continue
+        if mode == 0: planes.append(bytes(r.bytes(n))); continue
+        if mode not in (2, 3): _pkfail('bad column')
+        t = _pk_table(r, tbl2); p = _pk_rans(r.bytes(r.vi()), n, t, tbl2)
+        if mode == 3:
+            for i in range(1, n): p[i] = (p[i - 1] + p[i]) & 255
+        planes.append(bytes(p))
+    # byte j of every double is plane j: interleave the planes, then (variant 1) undo the XOR with the previous double
+    raw = bytearray(8 * n)
+    for j in range(8): raw[j::8] = planes[j]
+    if variant:
+        q = struct.unpack('<%dQ' % n, raw); out = []; prev = 0
+        for x in q: prev ^= x; out.append(prev)
+        raw = struct.pack('<%dQ' % n, *out)
+    return list(struct.unpack('<%dd' % n, raw))
+
+
+def _pk_chunk(r, n, tbl2):
+    cs = r.u8()
+    if cs == 0: return _pk_ints(r, n, 0, tbl2)
+    if cs == 1: return _pk_alp(r, n, tbl2)
+    if cs == 2: return _pk_rd(r, n, tbl2)
+    if cs == 4: return _pk_fdict(r, n, tbl2)
+    if cs == 5: return _pk_planes(r, n, tbl2)
+    if cs != 3: _pkfail('unknown way %d' % cs)
+    return [r.f64() for _ in range(n)]
+
+
+def _pk_column(u, count):
+    """the numbers of a memory-compression 2.x picker column (unpackRun in picker.js)"""
+    r = _PkR(u); n = r.vi(); c = r.vi(); tbl2 = c > _PK_TBL_MARK
+    if tbl2: c -= _PK_TBL_MARK
+    if n != count or c < 1 or c > 1048576: _pkfail('the data does not match the column')
+    out = []
+    for i in range(0, n, c):
+        ln = r.vi(); c2 = min(c, n - i); blk = _pk_chunk(_PkR(r.bytes(ln)), c2, tbl2)
+        if len(blk) != c2: _pkfail('bad block')
+        out.extend(blk)
+    return out
 
 # ---- XXH64 (stream page checks use its low 32 bits)
 _P1, _P2, _P3, _P4, _P5 = 11400714785074694791, 14029467366897019727, 1609587929392839161, 9650029242287828579, 2870177450012600261
