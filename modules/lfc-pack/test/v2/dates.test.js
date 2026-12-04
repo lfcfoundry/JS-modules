@@ -52,5 +52,11 @@ function col(n, form, nul) {
     assert.deepStrictEqual(Buffer.from(await T.packParallel({ d: ts, k })), Buffer.from(a), unit + ': packParallel the same');
   }
   T.closePool();
+  // read side (1.6.0): dates far outside the bulk (outside the directly looked-up window), nulls, and milliseconds
+  { const n = 50000, a = [];
+    for (let i = 0; i < n; i++) { const t = i % 5000 === 0 ? Date.UTC(1971, 0, 1, 0, 0, i % 60) : i % 7777 === 0 ? Date.UTC(2099, 11, 31, 23, 59, 59) : Date.UTC(2023, 0, 1) + ((i * 7919) % 2000000) * 1000; a.push(i % 999 === 0 ? null : new Date(t).toISOString().slice(0, 19).replace('T', ' ')); }
+    assert.deepStrictEqual(T.readAll(T.pack({ d: a })).d, a);
+    const ms = a.map((s, i) => s && s + '.' + String(i % 1000).padStart(3, '0'));
+    assert.deepStrictEqual(T.readAll(T.pack({ d: ms })).d, ms); }
   console.log('format 2 date-times: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

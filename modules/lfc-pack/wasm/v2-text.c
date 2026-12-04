@@ -134,14 +134,20 @@ __attribute__((export_name("dates"))) u32 dates(u32 n,const u8*all,const u32*len
   }
   return nulls;
 }
-/* dedup8(): first-seen ids of n 8-byte keys (date numbers on read: one text per distinct value). tab: cap u32 slots (cap a
- * power of 2, at least 2n). Writes ids per row and each distinct key's first row; returns the distinct count. */
-__attribute__((export_name("dedup8"))) u32 dedup8(u32 n,const u64*keys,u32*ids,u32*first,u32*tab,u32 cap){
-  u32 mask=cap-1,k=0;
+/* dedup8(): ids of n 8-byte keys, one per distinct key (date numbers on read: one text per distinct value). tab: 2 * cap u32
+ * slots (cap a power of 2, at least 2n). Whole numbers in [lo, lo + cap) are looked up directly in the first cap slots (1.6.0:
+ * taxi times of one month are seconds within a few million of each other, and a direct slot skips the hashing, the probes
+ * and the read back of the key); the rest (other numbers, NaN, outliers) go through a hash table in the second cap slots,
+ * cleared only when the first such key turns up. Writes ids per row and each distinct key's first row; returns the count. */
+__attribute__((export_name("dedup8"))) u32 dedup8(u32 n,const u64*keys,u32*ids,u32*first,u32*tab,u32 cap,double lo){
+  u32 mask=cap-1,k=0,*ht=tab+cap,hc=0; const double*dv=(const double*)keys; double dc=(double)cap;
   for(u32 i=0;i<cap;i++) tab[i]=NUL;
   for(u32 i=0;i<n;i++){
-    u64 x=keys[i]; u32 h=(u32)(x^(x>>29))*0x9E3779B1u; h^=(u32)(x>>32)*0x85EBCA77u; h^=h>>15; u32 s=h&mask,id;
-    for(;;){ id=tab[s]; if(id==NUL){ tab[s]=id=k; first[k++]=i; break; } if(keys[first[id]]==x) break; s=(s+1)&mask; }
+    double r=dv[i]-lo; u32 id;
+    if(r>=0.0 && r<dc){ u32 s=(u32)r; if((double)s==r){ id=tab[s]; if(id==NUL){ tab[s]=id=k; first[k++]=i; } ids[i]=id; continue; } }
+    if(!hc){ for(u32 j=0;j<cap;j++) ht[j]=NUL; hc=1; }
+    u64 x=keys[i]; u32 h=(u32)(x^(x>>29))*0x9E3779B1u; h^=(u32)(x>>32)*0x85EBCA77u; h^=h>>15; u32 s=h&mask;
+    for(;;){ id=ht[s]; if(id==NUL){ ht[s]=id=k; first[k++]=i; break; } if(keys[first[id]]==x) break; s=(s+1)&mask; }
     ids[i]=id;
   }
   return k;
