@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.0 · API 1 · 2026-12-03
+- New option numberTrial: false packs number columns faster for an app's own short-lived copies (bigger files); the default is unchanged. Fixed: 1.3.2 could keep a bigger number format on some columns.
+
 ## 1.3.2 · API 1 · 2026-12-03
 - Saving big number columns is faster when the number format clearly wins. Files are unchanged.
 
