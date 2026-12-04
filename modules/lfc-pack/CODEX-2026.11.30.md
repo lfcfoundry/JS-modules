@@ -365,3 +365,12 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - Dropped: warm() also running text as bytes and date-times (as text and as holder numbers). First e-commerce Save as bytes after warm: Chromium 138-147 -> 116-128 ms, Firefox 79-83 -> 67-85, WebKitGTK 157-198 -> 175-183, but the 2nd WebKitGTK Save got slower (88-95 -> 102-126). The first Save after warm stays about 1.5-2x a steady one; next lead: the helpers' first big job grows their wasm memory (warm uses 16,384 rows).
 - Warm size tries (first e-commerce Save as bytes right after warm, WebKitGTK / Chromium / Firefox, ms): 3 runs of 16,384 rows (today) 157-210 / 132-147 / 69-83; 3 runs of 65,536: WebKitGTK 110-138, Chromium 124-140 (warm 4x longer); one run of 16,384 then one of 65,536: 185-221 / 127-130 / 78-79 and warm 200-250 ms longer. So the cold cost is not memory growth; dropped all three.
 - Rival race summary for 1.5.7 / 1.6.0 draft: modules/lfc-pack/RACE-2026.12.04.md (copy in /mnt/project-files/lfc-pack-races/) (taxi Chromium: Save 1205 ms vs Arrow 4825, Parquet 7008, DuckDB 7643-9976; read 854 vs Arrow 1206).
+
+## State at the overnight hold (12.4, 4:15 AM Detroit)
+- main: lfc-pack 1.5.7 (PR 1012, merged 3:35 AM). Draft PR 1013 = 1.6.0 (date-time format, format 2.2) on top of 1.5.7, branch claude/project-thread-lykxid; waits on the owner's card "Add a real date-time format to format 2 files?". Do not merge before the owner answers.
+- Rival race: RACE-2026.12.04.md in this folder. Every Save and read won except e-commerce Save in WebKitGTK (49.2 vs Arrow 48.1 ms, a tie).
+- Open leads (small):
+  1. E-commerce Save in WebKitGTK: the page-side text preparation (word codes made on the page, preText/analyzeMap) is the critical path, about 25-30 of 50-60 ms. Tried and dropped: reusing the row before's code, helper-side word sort, short text sent joined, a Map vs object lookup (no difference in any browser).
+  2. The first Save after warm() is 1.5-2x a steady one (WebKitGTK and Chromium, text as bytes). Most of it is the page-side link search running cold (WebKitGTK e-commerce 80 vs 24 ms) and cold helper code. opts.plan from an earlier Save skips the search. Tried and dropped: warm() with text as bytes and dates, a larger warm run, and 16,384 + 65,536 rows.
+  3. Workbench in-race Save (the import still storing on 4 threads): byte-text gains vanish; suggested to the Workbench thread: warm({ workers: 2 }) and measuring the second Save with its view.f2plan.
+- Handoff: HANDOFF-2026.12.04.md in this folder.
