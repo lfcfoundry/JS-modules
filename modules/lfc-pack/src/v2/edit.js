@@ -126,8 +126,9 @@ function v2Edit(C) {
       // kept bytes: every piece, from the end of the head area up to the old index (the old index and tail are replaced)
       var kept = h.indexStart, parts = [I.startHead(hbody, area - I.HEAD_FIXED, 0), f.subarray(h.headArea, kept)], off = kept + shift, ix = new I.Buf(4096);
       function put(p) { var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; } parts.push(p.b); var o = off; off += p.b.length; return o; }
-      function oldEnc(e) { ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0] + shift); ix.vu(rf[1]); ix.vu(rf[2]); }); }
-      function newEnc(e) { ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.ps.length); e.ps.forEach(function (p) { var o = put(p); ix.vu(o); ix.vu(p.b.length); ix.vu(p.raw); }); }
+      var hasDt = 0;
+      function oldEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0] + shift); ix.vu(rf[1]); ix.vu(rf[2]); }); }
+      function newEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.ps.length); e.ps.forEach(function (p) { var o = put(p); ix.vu(o); ix.vu(p.b.length); ix.vu(p.raw); }); }
       ix.vu(n); ix.vu(nc);
       for (i = 0; i < nc; i++) {
         var c3 = h.cols[i], nb = I.te.encode(c3.name); ix.vu(nb.length); ix.bytes(nb);
@@ -153,7 +154,7 @@ function v2Edit(C) {
       parts.push(ib); off += ib.length;
       var tail = new Uint8Array(24), dv = new DataView(tail.buffer);
       dv.setUint32(0, ib.length, true); dv.setUint32(4, useZ ? raw.length : 0, true); dv.setUint32(8, Z.crc32(ib) >>> 0, true); dv.setUint32(12, tailFlags, true);
-      dv.setUint16(16, MAJOR, true); dv.setUint16(18, h.cols.some(function (c, ci) { return c.link === 3 && !redo[ci]; }) ? 1 : 0, true); dv.setUint32(20, MAGIC, true);
+      dv.setUint16(16, MAJOR, true); dv.setUint16(18, hasDt ? 2 : h.cols.some(function (c, ci) { return c.link === 3 && !redo[ci]; }) ? 1 : 0, true); dv.setUint32(20, MAGIC, true);
       parts.push(tail); off += 24;
       var file = new Uint8Array(off), p = 0; for (i = 0; i < parts.length; i++) { file.set(parts[i], p); p += parts[i].length; }
       rebase(file);

@@ -108,3 +108,74 @@ __attribute__((export_name("unfront"))) u32 unfront(u32 k,const u32*pre,const u3
   for(u32 i=0;i<k;i++){ u32 a=pre[i],b=sl[i]; if(a) __builtin_memcpy(out+p,out+last,a); __builtin_memcpy(out+p+a,suf+q,b); q+=b; last=p; p+=a+b; }
   return p;
 }
+/* dates(): n fixed-form date-times (format 1's W forms: f bit 1 no fraction, bit 2 space instead of T, bit 4 six fraction
+ * digits) back to back in all (len NUL = null, adds no bytes) -> epoch ms (us for bit 4) in out, NaN for null. Returns the
+ * null count, or NUL when a value is not exactly that form or not a real date-time from 1970 on (the checks of flat.js dateAt). */
+static inline int dg(const u8*p,int k){ int r=0; for(;k>0;k--,p++){ u32 c=(u32)*p-48u; if(c>9u) return -1; r=r*10+(int)c; } return r; }
+static const u8 DIM[12]={31,28,31,30,31,30,31,31,30,31,30,31};
+__attribute__((export_name("dates"))) u32 dates(u32 n,const u8*all,const u32*lens,u32 f,double*out){
+  u32 w=(f&4)?26:(f&1)?19:23, nf=(f&1)?0:(f&4)?6:3, nulls=0, o=0; u8 sep=(f&2)?32:84; int last=-1; long long day=0;
+  for(u32 i=0;i<n;i++){
+    u32 l=lens[i]; if(l==NUL){ out[i]=__builtin_nan(""); nulls++; continue; }
+    if(l!=w) return NUL;
+    const u8*p=all+o; o+=w;
+    if(p[4]!=45||p[7]!=45||p[10]!=sep||p[13]!=58||p[16]!=58||(nf&&p[19]!=46)) return NUL;
+    int y=dg(p,4),mo=dg(p+5,2),d=dg(p+8,2),h=dg(p+11,2),mi=dg(p+14,2),se=dg(p+17,2),fr=nf?dg(p+20,(int)nf):0;
+    if(y<1970||mo<1||mo>12||d<1||h<0||h>23||mi<0||mi>59||se<0||se>59||fr<0) return NUL;
+    int key=(y*100+mo)*100+d;
+    if(key!=last){
+      int leap=(y%4==0&&(y%100!=0||y%400==0)); if(d>DIM[mo-1]+(mo==2&&leap)) return NUL;
+      int yy=mo<=2?y-1:y, era=yy/400, yoe=yy-era*400, doy=(153*(mo+(mo>2?-3:9))+2)/5+d-1, doe=yoe*365+yoe/4-yoe/100+doy;
+      day=((long long)era*146097+doe-719468)*86400000LL; last=key;
+    }
+    long long t=day+((long long)(h*60+mi)*60+se)*1000LL;
+    if(f&4){ t=t*1000LL+fr; if(t>9007199254740991LL) return NUL; } else t+=fr;
+    out[i]=(double)t;
+  }
+  return nulls;
+}
+/* dedup8(): ids of n 8-byte keys, one per distinct key (date numbers on read: one text per distinct value). tab: 2 * cap u32
+ * slots (cap a power of 2, at least 2n). Whole numbers in [lo, lo + cap) are looked up directly in the first cap slots (1.6.0:
+ * taxi times of one month are seconds within a few million of each other, and a direct slot skips the hashing, the probes
+ * and the read back of the key); the rest (other numbers, NaN, outliers) go through a hash table in the second cap slots,
+ * cleared only when the first such key turns up. Writes ids per row and each distinct key's first row; returns the count. */
+__attribute__((export_name("dedup8"))) u32 dedup8(u32 n,const u64*keys,u32*ids,u32*first,u32*tab,u32 cap,double lo){
+  u32 mask=cap-1,k=0,*ht=tab+cap,hc=0; const double*dv=(const double*)keys; double dc=(double)cap;
+  for(u32 i=0;i<cap;i++) tab[i]=NUL;
+  for(u32 i=0;i<n;i++){
+    double r=dv[i]-lo; u32 id;
+    if(r>=0.0 && r<dc){ u32 s=(u32)r; if((double)s==r){ id=tab[s]; if(id==NUL){ tab[s]=id=k; first[k++]=i; } ids[i]=id; continue; } }
+    if(!hc){ for(u32 j=0;j<cap;j++) ht[j]=NUL; hc=1; }
+    u64 x=keys[i]; u32 h=(u32)(x^(x>>29))*0x9E3779B1u; h^=(u32)(x>>32)*0x85EBCA77u; h^=h>>15; u32 s=h&mask;
+    for(;;){ id=ht[s]; if(id==NUL){ ht[s]=id=k; first[k++]=i; break; } if(keys[first[id]]==x) break; s=(s+1)&mask; }
+    ids[i]=id;
+  }
+  return k;
+}
+/* dtext(): n stored date numbers (form f as in dates(); bit 8: whole seconds) -> their texts, each followed by a 0 byte, in
+ * out (w + 1 bytes apiece). Day and time are split in doubles and the calendar works on 32-bit numbers (dateCol in flat.js
+ * does the same with 64-bit steps; this is the read path of format 2 date columns). Returns 1 if a value is out of range
+ * or not whole, else 0. */
+static const char D2[201]="00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
+__attribute__((export_name("dtext"))) u32 dtext(u32 n,const double*v,u32 f,u8*out){
+  u32 sec=f&8, us=f&4, nf=(f&1)?0:us?6:3, w=(f&4)?26:(f&1)?19:23; u8 sep=(f&2)?32:84; int lastDay=-2147483647; u8 ymd[10];
+  double unit=sec?1.0:us?1e6:1e3, lim=us?9007199254740991.0:253402300799999.0, scale=sec?(us?1e6:1e3):1.0;
+  for(u32 i=0;i<n;i++,out+=w+1){
+    double x=v[i]; if(!(x>=0.0) || x*scale>lim || (double)(long long)x!=x) return 1;
+    double dd=__builtin_floor(x/(86400.0*unit)); int day=(int)dd; double r=x-dd*86400.0*unit;   /* exact: whole numbers below 2^53 */
+    u32 s_,fr=0;
+    if(sec) s_=(u32)r; else { double q=__builtin_floor(r/unit); s_=(u32)q; fr=(u32)(r-q*unit); }
+    if(us&&sec) fr=0;
+    if(day!=lastDay){
+      lastDay=day; int z=day+719468, era=(z>=0?z:z-146096)/146097; u32 doe=(u32)(z-era*146097), yoe=(doe-doe/1460+doe/36524-doe/146096)/365; int y=(int)yoe+era*400; u32 doy=doe-(365*yoe+yoe/4-yoe/100), mp=(5*doy+2)/153, d=doy-(153*mp+2)/5+1, mo=mp<10?mp+3:mp-9; if(mo<=2) y++;
+      if(y>9999) return 1;
+      ymd[0]=D2[2*(y/100)]; ymd[1]=D2[2*(y/100)+1]; ymd[2]=D2[2*(y%100)]; ymd[3]=D2[2*(y%100)+1]; ymd[4]=45; ymd[5]=D2[2*mo]; ymd[6]=D2[2*mo+1]; ymd[7]=45; ymd[8]=D2[2*d]; ymd[9]=D2[2*d+1];
+    }
+    u32 hh=s_/3600, mm=(s_-hh*3600)/60, ss=s_-hh*3600-mm*60;
+    __builtin_memcpy(out,ymd,10); out[10]=sep; out[11]=D2[2*hh]; out[12]=D2[2*hh+1]; out[13]=58; out[14]=D2[2*mm]; out[15]=D2[2*mm+1]; out[16]=58; out[17]=D2[2*ss]; out[18]=D2[2*ss+1];
+    if(nf){ out[19]=46; if(nf==3){ out[20]=(u8)(48+fr/100); out[21]=D2[2*(fr%100)]; out[22]=D2[2*(fr%100)+1]; }
+      else { u32 a=fr/1000,b=fr%1000; out[20]=(u8)(48+a/100); out[21]=D2[2*(a%100)]; out[22]=D2[2*(a%100)+1]; out[23]=(u8)(48+b/100); out[24]=D2[2*(b%100)]; out[25]=D2[2*(b%100)+1]; } }
+    out[w]=0;
+  }
+  return 0;
+}
