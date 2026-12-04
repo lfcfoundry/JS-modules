@@ -52,5 +52,14 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   const dirty = desc.slice(); for (let i = 0; i < 40; i++) dirty[i] = desc[ln - 1 - i];
   const lk3 = T.pack({ code, desc: dirty }), idle = T.pack({ code, desc: dirty }, { pairs: true });
   assert.deepStrictEqual(T.readAll(lk3).desc, dirty); assert.deepStrictEqual(T.readAll(idle).desc, dirty);
+  // leading empty cells stay empty in a repeating text column
+  { const n = 5000, a = [], b = []; for (let i = 0; i < n; i++) { a.push(i < 3 || i % 50 === 0 ? null : 'v' + (i % 40)); b.push(i % 3); }
+    assert.deepStrictEqual(T.readAll(T.pack({ a, b })).a, a); }
+  // number groups past the hash table's first size (1.5.7 grows it as it fills): first-seen ids, NaN one group, -0 = 0
+  { const ng = T._core._i.numGroups, N = 200000, f = new Float64Array(N);
+    for (let i = 0; i < N; i++) f[i] = i % 997 === 0 ? NaN : i % 991 === 0 ? -0 : ((i * 7919) % 30011) / 100 + 0.005;
+    const G = ng(f, N), m = new Map(); let ok = true;
+    for (let i = 0; i < N; i++) { const k = f[i] !== f[i] ? 'n' : f[i] === 0 ? 0 : f[i]; if (!m.has(k)) m.set(k, m.size); if (G.codes[i] !== m.get(k)) { ok = false; break; } }
+    assert.ok(ok && G.groups === m.size, 'number groups'); }
   console.log('both formats: all checks passed'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

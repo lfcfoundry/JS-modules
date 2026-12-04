@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.7 · API 1 · 2026-12-04
+
+### Quick
+Format 2 Save is faster with the same bytes.
+
+### Deep
+Format 2 Save is faster with the same bytes. Number groups use a small hash table that grows as it fills, and the link check keeps each group's value in a small table (taxi Save 8-11% faster in Firefox and Chromium). Text given as bytes is shared between Save helpers by its bytes per row, so number columns no longer wait behind the text on one helper (e-commerce as bytes 13-24% faster).
+
 ## 1.5.6 · API 1 · 2026-12-04
 
 ### Quick
