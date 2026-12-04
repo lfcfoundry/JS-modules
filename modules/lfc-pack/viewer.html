@@ -9322,10 +9322,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return seen.size > m * 0.4 ? flatText(col, n) : null;
   }
   // the texts of q stored date numbers: dtext() in wasm (v2-text.c; the calendar on 32-bit numbers), else dateCol
-  function dateTexts(v, q, f) {
+  function dateTexts(v, q, f, at) {   // at: where in wasm memory it may write (after what the caller still reads there)
     var W = q >= 512 ? tw() : null;
     if (W && W.x.dtext) {
-      var x = W.x, w = dateW(f & 7) + 1, oV = (W.base + 7) & ~7, oO = oV + q * 8, end = oO + q * w;
+      var x = W.x, w = dateW(f & 7) + 1, oV = ((at || W.base) + 7) & ~7, oO = oV + q * 8, end = oO + q * w;
       if (x.ensure(end)) {
         new Float64Array(x.memory.buffer, oV, q).set(v.subarray(0, q));
         if (x.dtext(q, oV, f, oO) === 0) return td.decode(new Uint8Array(x.memory.buffer, oO, q * w - 1)).split('\0');
@@ -9334,22 +9334,25 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return dateCol(v.subarray(0, q), q, f);
   }
   function decDate(c, n) {
-    var P = c.params, f = P[0], a = decNum({ enc: P[1], ps: c.ps, params: P.slice(2) }, n), i, k = 0, W = n >= 4096 ? tw() : null;
+    var P = c.params, f = P[0], inner = { enc: P[1], ps: c.ps, params: P.slice(2) }, a, i, k = 0, W = n >= 4096 ? tw() : null;
     // one text per distinct value (making 1.5 million strings is most of the read: taxi pick-up times, 829,411 distinct, the
-    // texts of every row took 160-290 ms): first-seen ids in wasm (dedup8), the texts of the distinct values, then a gather
+    // texts of every row took 160-290 ms): the numbers are unpacked straight into wasm memory, first-seen ids found there
+    // (dedup8), the texts of the distinct values made (dtext), then a gather
     if (W && W.x.dedup8) {
       var x = W.x, cap = 1; while (cap < n * 2) cap <<= 1;
       var oK = (W.base + 7) & ~7, oI = oK + n * 8, oF = oI + n * 4, oT = oF + n * 4, end = oT + cap * 4;
       if (x.ensure(end)) {
-        var mem = x.memory.buffer; new Float64Array(mem, oK, n).set(a);
-        var m = x.dedup8(n, oK, oI, oF, oT, cap) >>> 0; mem = x.memory.buffer;
-        var ids = new Uint32Array(mem, oI, n).slice(), fr = new Uint32Array(mem, oF, m), v = new Float64Array(m), map = new Int32Array(m), q = 0;
+        a = decNum(inner, n, new Float64Array(x.memory.buffer, oK, n));
+        var m = x.dedup8(n, oK, oI, oF, oT, cap) >>> 0, mem = x.memory.buffer; a = new Float64Array(mem, oK, n);
+        var fr = new Uint32Array(mem, oF, m), v = new Float64Array(m), map = new Int32Array(m), q = 0;
         for (i = 0; i < m; i++) { var y = a[fr[i]]; if (y === y) { map[i] = q; v[q++] = y; } else map[i] = -1; }   // a null (NaN) is no value
-        var t = dateTexts(v, q, f), out = new Array(n), z;
+        // the ids stay in wasm memory (dtext writes after them; a grown memory is a new buffer, so the view is made after)
+        var t = dateTexts(v, q, f, end), out = new Array(n), z, ids = new Uint32Array(x.memory.buffer, oI, n);
         for (i = 0; i < n; i++) { z = map[ids[i]]; out[i] = z < 0 ? null : t[z]; }
         return out;
       }
     }
+    a = decNum(inner, n);
     for (i = 0; i < n; i++) if (a[i] === a[i]) k++;
     if (k === n) return dateCol(a, n, f);
     var vv = new Float64Array(k), out2 = denseArray(n), tt;
@@ -9358,6 +9361,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0, k = 0; i < n; i++) if (a[i] === a[i]) out2[i] = tt[k++];
     return out2;
   }
+
   // first-seen groups of a text column from plain values (reader side, and links on decoded text)
   function textGroups(col, n) { var A = analyzeBytes(textBytes(flatText(col, n))); return firstSeen(A.codes, A.k + (A.nulls ? 1 : 0)); }
   function codeView(p, w, cnt) {
