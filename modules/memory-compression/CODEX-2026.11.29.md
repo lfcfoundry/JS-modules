@@ -169,3 +169,8 @@ Current GitHub `main` is memory-compression **3.0.6**. The earlier statements th
 - Owner card "Take 5% faster ZIP packing for files 0.24% bigger?" answered "Yes, take it". Shipped as memory-compression 3.0.7 in JS-modules PR 994 (unit cap m/128). Same format, same reader, same API; new bytes.
 - Next leads for Codex: ZIP binIdx short-span path and writing straight into the output (stack on 3.0.7 main, not on 984). Byte check JS = wasm, 3-browser timing with A/A arm, pinned clang 18.1.3.
 - Draft PRs 984 and 988 stay open and untouched.
+
+## 14. 3.0.10 (Claude, Thu Dec 3)
+- Owner "both, plus stacking". ZIP same-bytes tries (plan0 int-check loop peel; binIdx 4 count sets) gave no win (WebKitGTK 4-sets 20-28% slower): don't retry.
+- Shipped opt-in pager coldMode 'small' (PR 999): idle pages 1.0-6.9% smaller than balanced cooling on held-out record pages; open 1.0-2.5x (~0.1 ms).
+- Open lead for Codex: ZIP pack time is spread thin (Chromium 6.6 ms / 200k); a bigger structural change is needed for another clear win.
