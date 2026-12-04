@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.3 · API 1 · 2026-12-03
+- Format 2 Save checks links by word codes instead of text: SBA 11% and e-commerce 6% faster in WebKitGTK, same bytes
+
 ## 1.5.2 · API 1 · 2026-12-03
 - Faster word sort in format 2 Save: SEC labels table 11-14% faster, same bytes
 

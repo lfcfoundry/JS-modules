@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.3 · API 1 · 2026-12-03
+
+### Quick
+finish(): text columns given as strings are compared by the word codes the helpers made (as text given as bytes already was).
+
+### Deep
+finish(): text columns given as strings are compared by the word codes the helpers made (as text given as bytes already was). E-commerce Description link check 8-9 -> 3-4 ms WebKitGTK. Fast gate v2, 2 rounds of 9 vs 1.5.2: WebKitGTK SBA -11.4%, ecom -5.7%; Firefox sec_num -7.2%; largest slowdown +3.4% (WebKitGTK sec_pre, noise). Same file bytes on 4 tables (pack, packParallel, pairs).
+
 ## 1.5.2 · API 1 · 2026-12-03
 
 ### Quick
