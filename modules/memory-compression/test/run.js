@@ -910,6 +910,17 @@ tAsync('pager: cool() repacks closed pages smaller, rows stay exact, edits repac
     return S.spill({ all: true }).then(function () { assert(S.memory().cold > 0 && S.memory().spilled > 0, 'spill cooled first'); return S.getAsync(777); }).then(function (v) { same(rows[777], v, 'row back from storage'); S.dispose(); });
   });
 });
+tAsync('pager: coldMode small cools closed pages smaller than balanced cooling, rows stay exact (3.0.10)', function () {
+  var rows = many(9000, function (i) { return { id: i, from: (i * 7919) % 900, to: (i * 104729) % 913, w: ((i * 31) % 1000) / 10, t: 1700000000 + i * 37 + (i * i) % 29, k: i % 7 }; }), i,
+    B = J.pager(rows, opt({ pageRows: 2048, livePages: 2, readAhead: false })), S = J.pager(rows, opt({ pageRows: 2048, livePages: 2, readAhead: false, coldMode: 'small' })), C = J.pager(rows, opt({ pageRows: 2048, livePages: 2, readAhead: false }));
+  return Promise.all([B.cool(), S.cool(), C.cool({ mode: 'small' })]).then(function () {
+    var b = B.memory().packed, s = S.memory().packed, c = C.memory().packed;
+    assert(s < b, 'small cooling smaller than balanced: ' + s + ' vs ' + b);
+    assert(c === s, 'cool({ mode: small }) same as coldMode small: ' + c + ' vs ' + s);
+    for (i = 0; i < rows.length; i += 173) { same(rows[i], S.get(i), 'row ' + i); same(rows[i], C.get(i), 'row ' + i); }
+    B.dispose(); S.dispose(); C.dispose();
+  });
+});
 (NODE ? tAsync : skip)('pager: cool() with a worker the page policy blocks (the error event comes right after creation) resolves with pages: 0 and is not tried again', function () {
   // closest honest fake of a browser whose policy refuses blob: workers: the constructor works and the error event follows in the next microtask (as in Chromium and WebKit); the real browser path is the policy page in results/ab-tiers-4b.js
   var rows = many(5000, function (i) { return { id: i, a: (i * 7919) % 900, b: i % 7 }; }), made = 0, realW = global.Worker, P, Q;

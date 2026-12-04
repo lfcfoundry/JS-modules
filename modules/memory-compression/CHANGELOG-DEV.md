@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.10 · API 3 · 2026-12-03
+
+### Quick
+pager option coldMode: 'small' (opt-in, owner card 12.3) and cool({ mode: 'small' }): idle pages are repacked in small mode instead of balanced.
+
+### Deep
+pager option coldMode: 'small' (opt-in, owner card 12.3) and cool({ mode: 'small' }): idle pages are repacked in small mode instead of balanced. Held-out record pages of 2,048 rows (COVID, retail, SBA, SEC): 1.0 to 6.9% fewer bytes than balanced cooling (3.6% overall); a cooled page opens 1.0 to 2.5 times slower (about 0.1 ms); the background repack takes 2.3 to 3 times longer. Default unchanged. The background worker path checked in all three browsers (rows exact). No format or pack change.
+
 ## 3.0.9 · API 3 · 2026-12-03
 
 ### Quick
