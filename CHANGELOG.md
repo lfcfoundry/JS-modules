@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.10 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.3.1 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.3.2 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -69,6 +69,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-03 · **memory-compression** 3.0.8 · API 3: Reading numbers back is faster: unpack is 6 to 13% faster in WebKitGTK, and unpack(bytes, { into }) with a reused array is 40 to 59% faster in Chromium and Firefox and 19 to 36% in WebKitGTK. Same bytes.
 - 2026-12-03 · **memory-compression** 3.0.7 · API 3: ZIP-code columns pack about 5% faster in Chromium and Firefox; files about 0.25% bigger.
 - 2026-12-03 · **memory-compression** 3.0.10 · API 3: New opt-in pager option coldMode: 'small' cools idle pages 1 to 7% smaller.
+- 2026-12-03 · **lfc-pack** 1.3.2 · API 1: Saving big number columns is faster when the number format clearly wins. Files are unchanged.
 - 2026-12-03 · **lfc-pack** 1.3.1 · API 1: Number columns pack a little faster on small blocks and read faster, from memory-compression 3.0.9. Files are unchanged.
 - 2026-12-03 · **lfc-pack** 1.3.0 · API 1: New lfc-pack-format1.js: lfc-pack without format 2 tables, 1.0 MB instead of 1.45 MB, for helper workers that only use format 1; each fresh worker loads it 8 to 10 ms faster. Same format 1 bytes.
 - 2026-12-03 · **lfc-pack** 1.2.4 · API 1: The idle repack (pairs: true) now compresses harder (Zstandard level 9): files 3 to 9% smaller on six tables, the repack 1.3 to 1.7 times longer, reading as fast as before. The normal Save is unchanged.
