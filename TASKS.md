@@ -153,5 +153,5 @@ Status values: `open`, `in progress`, `done`, `blocked`.
 | LFCP design Codex task B: measured edit-in-place | in progress 2026-12-03 | Codex | browser memory during edits only; remaining B work per brief |
 | LFCP design Codex task C: widen app checks (Typeface, Netflow, Story Editor) | done 2026-12-03 | Codex | Results: `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-C-2026-12-03.md` |
 | LFCP design Codex task D: link-search cost sweep (size only) | in progress 2026-12-03 | Codex | same brief |
-| LFCP design Codex task E: more held-out data | in progress 2026-12-03 | Codex | same brief |
+| LFCP design Codex task E: more held-out data | done 2026-12-03 | Codex | Results: `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-E-2026-12-03.md` |
 | LFCP design Codex task F: prototype bug hunt | in progress 2026-12-03 | Codex | same brief |
