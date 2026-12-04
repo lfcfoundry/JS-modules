@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.1 · API 1 · 2026-12-03
+- Format 2 Save no longer waits for warm-up, and takes dates as timestamp holders.
+
 ## 1.5.0 · API 1 · 2026-12-03
 - Format 2 Save: new tables.warm() starts helpers ahead (also inside a worker), and text columns can be given as bytes.
 

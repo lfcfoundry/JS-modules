@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.5.0 · API 1**
+**Version 1.5.1 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -58,6 +58,8 @@ Call `await LfcPack.init()` first. All of these take and return plain `Uint8Arra
   - `LfcPack.tables.pack(cols, opts)` does the same on the calling thread.
   - Text as bytes (since 1.5.0): a text column can also be `{ bytes, start, end }` (UTF-8 bytes plus one start and one end offset per value, as `packBlock` takes it), so a caller that holds text as bytes makes no JS strings. A value with `start === end` is empty text. The file is the same bytes as the same text given as strings. Bytes that are not UTF-8, a value that starts inside a character and offsets outside the bytes are refused.
   - Warm start (since 1.5.0): `await LfcPack.tables.warm()` starts the Save helpers and runs one small made-up Save through them, so the next `packParallel` skips the helpers' start-up. Call it once when the page is idle (after an import, say); the helpers stay until `tables.closePool()`. When lfc-pack is loaded inside a worker (`importScripts`), `packParallel` packs on that worker's own thread unless `warm()` has started helpers there.
+  - Since 1.5.1 a Save never waits for `warm()`: the made-up jobs still queued are dropped and the runs left are skipped, helpers get work only once they have started, and inside a worker the calling thread packs columns itself while no helper has started yet. E-commerce Save 0.3 s after `warm()` was called, inside a worker, median ms, 1.5.0 / 1.5.1: Chromium 182 / 127, Firefox 126 / 92, WebKitGTK 481 / 416 (WebKitGTK packing on one thread with no `warm()` at all: 274). Saves on a page are unchanged.
+  - Dates as timestamp holders (since 1.5.1): `{ kind: 'ts', unit, values, fmt }`, as `packBlock` takes them, in `tables.pack` / `tables.packParallel`, written as the text they stand for (NaN = empty), the same file bytes as that text given as strings.
 - **Open and read:**
   - `open(file)` reads only the index.
   - `read(file, name, h)` reads one column.
