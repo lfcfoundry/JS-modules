@@ -2,7 +2,7 @@
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.5.5 (API 1)
+ * Version 1.5.6 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -5538,7 +5538,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.5.5', apiVersion: 1 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.5.6', apiVersion: 1 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -8836,28 +8836,36 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
 
   // ---------- numbers ----------
-  function encNumWith(how, f, n, pages) {
+  // pre (1.5.6): the null mask, packed values and pieces already made for this column, shared by encNum's sample tries
+  // and its final full encoding (each try used to redo two passes over every row; taxi number columns 30-40 ms each)
+  function numPre(f, n) {
+    var nm = null, nn = 0, i;
+    for (i = 0; i < n; i++) if (f[i] !== f[i]) { if (!nm) nm = new Uint8Array((n + 7) >> 3); nm[i >> 3] |= 1 << (i & 7); }
+    var vals = f; if (nm) { vals = new Float64Array(n); for (i = 0; i < n; i++) if (f[i] === f[i]) vals[nn++] = f[i]; } else nn = n;
+    return { nm: nm, nn: nn, vals: vals, nmp: null, got: {} };
+  }
+  function encNumWith(how, f, n, pages, pre) {
     // f: Float64Array with NaN for null. pages: list of page starts to encode (all when null)
-    var ps = [], s, e, i, k;
+    var ps = [], s, e, i, k, got = pre ? (pre.got[how] = pre.got[how] || {}) : {};
     if (how === E_MC) {
-      for (s = 0; s < n; s += PAGE) { if (pages && pages.indexOf(s) < 0) continue; ps.push(plainPiece(M.pack(f.subarray(s, Math.min(n, s + PAGE)), { mode: 'balanced' }))); }
+      for (s = 0; s < n; s += PAGE) { if (pages && pages.indexOf(s) < 0) continue; ps.push(got[s] || (got[s] = plainPiece(M.pack(f.subarray(s, Math.min(n, s + PAGE)), { mode: 'balanced' })))); }
       return { enc: E_MC, ps: ps, params: [] };
     }
-    var nm = null, nn = 0;
-    for (i = 0; i < n; i++) if (f[i] !== f[i]) { if (!nm) nm = new Uint8Array((n + 7) >> 3); nm[i >> 3] |= 1 << (i & 7); }
-    var vals = new Float64Array(n); for (i = 0; i < n; i++) if (f[i] === f[i]) vals[nn++] = f[i];
-    if (nm) ps.push(zpiece(nm));
+    pre = pre || numPre(f, n);
+    var nm = pre.nm, nn = pre.nn, vals = pre.vals;
+    if (nm) ps.push(pre.nmp || (pre.nmp = zpiece(nm)));
     if (how === E_IDELTA) {
-      var prev = 0, tmp = new Float64Array(PAGE);
+      var prev = 0, tmp = null;
       for (s = 0; s < nn; s += PAGE) {
         e = Math.min(nn, s + PAGE);
         if (pages && pages.indexOf(s) < 0) { prev = vals[e - 1]; continue; }
-        for (i = s, k = 0; i < e; i++, k++) { var d = vals[i] - prev; prev = vals[i]; tmp[k] = d >= 0 ? 2 * d : -2 * d - 1; }
-        ps.push(zpiece(varints(tmp, e - s)));
+        if (!got[s]) { tmp = tmp || new Float64Array(PAGE); for (i = s, k = 0; i < e; i++, k++) { var d = vals[i] - prev; prev = vals[i]; tmp[k] = d >= 0 ? 2 * d : -2 * d - 1; } got[s] = zpiece(varints(tmp, e - s)); }
+        else prev = vals[e - 1];
+        ps.push(got[s]);
       }
       return { enc: E_IDELTA, ps: ps, params: [nm ? 1 : 0, nn] };
     }
-    for (s = 0; s < nn; s += PAGE) { if (pages && pages.indexOf(s) < 0) continue; e = Math.min(nn, s + PAGE); ps.push(zpiece(new Uint8Array(vals.buffer.slice(s * 8, e * 8)))); }
+    for (s = 0; s < nn; s += PAGE) { if (pages && pages.indexOf(s) < 0) continue; e = Math.min(nn, s + PAGE); ps.push(got[s] || (got[s] = zpiece(new Uint8Array(vals.buffer.slice(vals.byteOffset + s * 8, vals.byteOffset + e * 8))))); }
     return { enc: E_F64, ps: ps, params: [nm ? 1 : 0, nn] };
   }
   function samplePages(n) { var p = [], s, i = 0; for (s = 0; s < n; s += PAGE, i++) if (i === 0 || i % 16 === 0) p.push(s); return p; }
@@ -8871,8 +8879,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var hows = [E_MC, E_F64]; if (intOk) hows.push(E_IDELTA);
     var sp = n > PAGE * 2 ? samplePages(n) : null, best = null, bs = Infinity;
     // memory-compression must beat the plain choices by more than 5% (design 1.10: costs nothing; they decode faster)
-    for (i = 0; i < hows.length; i++) { var r = encNumWith(hows[i], f, n, sp), sz = sizeOf(r.ps) * (hows[i] === E_MC ? 1.0 / 0.95 : 1); if (sz < bs) { bs = sz; best = hows[i]; if (!sp) best = r; } }
-    var out = sp ? encNumWith(best, f, n, null) : best;
+    var pre = numPre(f, n);
+    for (i = 0; i < hows.length; i++) { var r = encNumWith(hows[i], f, n, sp, pre), sz = sizeOf(r.ps) * (hows[i] === E_MC ? 1.0 / 0.95 : 1); if (sz < bs) { bs = sz; best = hows[i]; if (!sp) best = r; } }
+    var out = sp ? encNumWith(best, f, n, null, pre) : best;
     out.kind = KIND_NUM; return out;
   }
   function decNum(c, n, out) {
@@ -9015,13 +9024,19 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function cmpBytes(all, ao, al, bo, bl) { var m = al < bl ? al : bl, j, d; for (j = 0; j < m; j++) { d = all[ao + j] - all[bo + j]; if (d) return d; } return al - bl; }
   // lengths + bytes of the words in the given order (null order = first seen)
   function wordBytes(A, ord, cnt) {
+    // 1.5.6: big lists in wasm (front() with blocks of one word: no shared starts, the same lengths and bytes)
+    if ((cnt || A.k) >= 4096 && wasmWords(A) && (!ord || ord instanceof Uint32Array)) {
+      var o2 = ord; if (!o2) { o2 = new Uint32Array(A.k); for (var q = 0; q < A.k; q++) o2[q] = q; }
+      var r = frontWasm(A, o2, cnt || A.k, 1); if (r) return [zpiece(r[1]), zpiece(r[2])];
+    }
     var k = cnt || A.k, lens = new Float64Array(k), tot = 0, i, w;
     for (i = 0; i < k; i++) { w = ord ? ord[i] : i; lens[i] = A.wLen[w]; tot += A.wLen[w]; }
     var b = new Uint8Array(tot), p = 0; for (i = 0; i < k; i++) { w = ord ? ord[i] : i; b.set(A.all.subarray(A.wOff[w], A.wOff[w] + A.wLen[w]), p); p += A.wLen[w]; }
     return [zpiece(varints(lens, k)), zpiece(b)];
   }
   // 1.5.5: big word lists are front-coded in wasm (taxi pick-up times, 829,411 words: 160-290 -> about 70 ms with zstd), same bytes
-  function frontWasm(A, ord, k) {
+  function wasmWords(A) { return A.wOff instanceof Uint32Array && A.wLen instanceof Uint32Array; }
+  function frontWasm(A, ord, k, block) {
     var W = tw(); if (!W) return null;
     var x = W.x, K = A.wOff.length, tot = A.all.length, oAll = W.base, oOff = (oAll + tot + 15) & ~15, oLen = oOff + K * 4, oOrd = oLen + K * 4,
       oPv = oOrd + k * 4, oSv = oPv + k * 5, oSb = oSv + k * 5, oL = (oSb + tot + 15) & ~15, end = oL + 16;
@@ -9031,12 +9046,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // module in between); a grown memory is a new buffer, so they are copied again then
     if (A._fwm !== mem) { new Uint8Array(mem, oAll, tot).set(A.all); new Uint32Array(mem, oOff, K).set(A.wOff); new Uint32Array(mem, oLen, K).set(A.wLen); A._fwm = mem; }
     new Uint32Array(mem, oOrd, k).set(ord.subarray(0, k));
-    x.front(k, oAll, oOff, oLen, oOrd, FRONT_BLOCK, oPv, oSv, oSb, oL);
+    x.front(k, oAll, oOff, oLen, oOrd, block, oPv, oSv, oSb, oL);
     mem = x.memory.buffer; var L = new Uint32Array(mem, oL, 3);
-    return [zpiece(new Uint8Array(mem, oPv, L[0]).slice()), zpiece(new Uint8Array(mem, oSv, L[1]).slice()), zpiece(new Uint8Array(mem, oSb, L[2]).slice())];
+    return [new Uint8Array(mem, oPv, L[0]).slice(), new Uint8Array(mem, oSv, L[1]).slice(), new Uint8Array(mem, oSb, L[2]).slice()];
   }
   function frontWords(A, ord, cnt) {
-    if ((cnt || A.k) >= 4096 && A.wOff instanceof Uint32Array && A.wLen instanceof Uint32Array && ord instanceof Uint32Array) { var fw = frontWasm(A, ord, cnt || A.k); if (fw) return fw; }
+    if ((cnt || A.k) >= 4096 && wasmWords(A) && ord instanceof Uint32Array) { var fw = frontWasm(A, ord, cnt || A.k, FRONT_BLOCK); if (fw) return [zpiece(fw[0]), zpiece(fw[1]), zpiece(fw[2])]; }
     var k = cnt || A.k, pre = new Float64Array(k), sl = new Float64Array(k), tot = 0, i, j, po = 0, pl = 0, all = A.all;
     for (i = 0; i < k; i++) { var o = A.wOff[ord[i]], l = A.wLen[ord[i]], m = i & (FRONT_BLOCK - 1) ? Math.min(pl, l) : 0; j = 0; while (j < m && all[po + j] === all[o + j]) j++; pre[i] = j; sl[i] = l - j; tot += l - j; po = o; pl = l; }
     var sb = new Uint8Array(tot), p = 0; for (i = 0; i < k; i++) { var o2 = A.wOff[ord[i]] + pre[i]; sb.set(all.subarray(o2, o2 + sl[i]), p); p += sl[i]; }
@@ -9140,6 +9155,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (sorted) ps.push(fw[0], fw[1], fw[2]); else ps.push(wl[0], wl[1]);
       ps.push(sorted ? c2 : c1);
       for (s = PAGE; s < n; s += PAGE) ps.push(zpiece(codeBytes(codes, s, Math.min(n, s + PAGE), w)));
+      delete A._fwm;   // the wasm copy of the words is only good inside this call
       return { kind: KIND_TEXT, enc: E_DICT, ps: ps, params: [A.k, A.nulls ? 1 : 0, w, sorted ? 1 : 0], A: A, rc: codes };
     }
     // plain: per page, byte lengths + bytes of the non-null values
