@@ -1117,7 +1117,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var rank = order.map(function (c) {
       if (P.isNum[c]) { cost[c] = 1; return 1; }
       var x = cols[P.names[c]]; if (isDT(x)) { cost[c] = 1; return 1; }   // a quick job, quick to hand over
-      if (isBC(x)) { cost[c] = 3; return 3; }
+      // text as bytes: helper time grows with the bytes per row (1.6.0; a flat 3 put every number column on one helper behind
+      // the text: e-commerce as bytes, Firefox 68-106 -> 43-70 ms)
+      if (isBC(x)) { var bn = x.start.length ? Math.max(0, x.end[x.start.length - 1] - x.start[0]) : 0; cost[c] = 1 + bn / Math.max(1, P.n) / 20; return 3; }
       var m = Math.min(P.n, 4096), seen = new Set(), q; for (q = 0; q < m; q++) seen.add(x[q]);
       if (seen.size > m * 0.4) {
         // 1.6.0: mostly distinct date-times are quick helper jobs (read as numbers) but slow to join here (50-100 ms for 1.5
