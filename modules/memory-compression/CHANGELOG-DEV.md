@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.0.0 · API 4 · 2026-12-04
+
+### Quick
+V3 page kind 9 (context tables).
+
+### Deep
+V3 page kind 9 (context tables). Full numbers below.
+
 ## 3.0.10 · API 3 · 2026-12-03
 
 ### Quick
