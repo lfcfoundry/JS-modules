@@ -9349,18 +9349,34 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // first-seen ids of (hi, lo) pairs of 32-bit words, with an open-addressing table in typed arrays (no Map, no boxed
   // numbers). The table is kept between calls so repeated reads make no garbage. hi/lo may be one interleaved array
   // (stride 2, as a Float64Array's words) when lo is null.
+  // 1.6.0: the table starts small and doubles when half full (sized for n rows it was 3 arrays of 2n slots, 96 MB on
+  // taxi, cleared on every call and read at random: a source column of fares grouped in 20-23 ms)
   var PT = { cap: 0, kh: null, kl: null, id: null };
   function pairIds(hi, lo, n, g) {
-    var cap = 1; while (cap < n * 2) cap <<= 1;
+    var cap = 4096, full = 1; while (full < n * 2) full <<= 1; if (cap > full) cap = full;
     if (PT.cap < cap) { PT.cap = cap; PT.kh = new Int32Array(cap); PT.kl = new Int32Array(cap); PT.id = new Int32Array(cap); }
-    var kh = PT.kh, kl = PT.kl, id = PT.id, mask = cap - 1, m = 0, i, h, x, y, il = lo === null;
+    var kh = PT.kh, kl = PT.kl, id = PT.id, mask = cap - 1, m = 0, i, h, x, y, il = lo === null, grow = cap >> 1;
     id.fill(-1, 0, cap);
     for (i = 0; i < n; i++) {
       if (il) { y = hi[2 * i] | 0; x = hi[2 * i + 1] | 0; } else { x = hi[i] | 0; y = lo[i] | 0; }
       h = Math.imul(x ^ (x >>> 16), 0x85ebca6b) ^ y; h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h = Math.imul(h ^ (h >>> 16), 0x9e3779b1); h = (h ^ (h >>> 15)) & mask;
       while (id[h] >= 0 && (kh[h] !== x || kl[h] !== y)) h = (h + 1) & mask;
-      if (id[h] < 0) { id[h] = m++; kh[h] = x; kl[h] = y; }
-      g[i] = id[h];
+      if (id[h] < 0) {
+        g[i] = id[h] = m++; kh[h] = x; kl[h] = y;
+        if (m > grow) {   // double the table and put every key back
+          var oc = cap, okh = kh, okl = kl, oid = id, j, x2, y2;
+          cap <<= 1; mask = cap - 1; grow = cap >> 1;
+          okh = okh.slice(0, oc); okl = okl.slice(0, oc); oid = oid.slice(0, oc);
+          if (PT.cap < cap) { PT.cap = cap; PT.kh = new Int32Array(cap); PT.kl = new Int32Array(cap); PT.id = new Int32Array(cap); }
+          kh = PT.kh; kl = PT.kl; id = PT.id; id.fill(-1, 0, cap);
+          for (j = 0; j < oc; j++) if (oid[j] >= 0) {
+            x2 = okh[j]; y2 = okl[j];
+            h = Math.imul(x2 ^ (x2 >>> 16), 0x85ebca6b) ^ y2; h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h = Math.imul(h ^ (h >>> 16), 0x9e3779b1); h = (h ^ (h >>> 15)) & mask;
+            while (id[h] >= 0) h = (h + 1) & mask;
+            id[h] = oid[j]; kh[h] = x2; kl[h] = y2;
+          }
+        }
+      } else g[i] = id[h];
     }
     return m;
   }
@@ -9420,12 +9436,24 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < n; i++) { g = gA[i]; if (!eqf(colB[first[g]], colB[i])) { exc.push(i); if (exc.length > lim) return null; } }
     return { at: first, exc: exc };
   }
+  // the same for typed values (numbers, or word codes): each group's value is kept in a small table instead of read back
+  // from the column at random (1.6.0: those reads missed the cache on taxi's 3 million rows); NaN equals NaN
+  function linkRepT(gA, kA, colB, n, lim) {
+    var first = new Int32Array(kA).fill(-1), rv = new Float64Array(kA), exc = [], i, g, v, r;
+    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; if (first[g] < 0) { first[g] = i; rv[g] = v; } else { r = rv[g]; if (r !== v && (r === r || v === v)) { exc.push(i); if (exc.length > lim) break; } } }
+    if (exc.length <= lim) return { at: first, exc: exc };
+    var cnt = new Int32Array(kA), lost = 0;
+    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; if (cnt[g] === 0) { first[g] = i; rv[g] = v; cnt[g] = 1; } else { r = rv[g]; if (r === v || (r !== r && v !== v)) cnt[g]++; else { cnt[g]--; if (++lost > lim) return null; } } }
+    exc = [];
+    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; r = rv[g]; if (r !== v && (r === r || v === v)) { exc.push(i); if (exc.length > lim) return null; } }
+    return { at: first, exc: exc };
+  }
   // colB: the values, or for text given as bytes { codes, str(row) }: its word codes (equal codes = equal text) and one value as a string
   function tryLink(gA, kA, colB, n, isNum, curSize) {
     var lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b || (a !== a && b !== b); } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
     var bw = !isNum && colB && colB.str ? colB : null;
     if (bw) { colB = bw.codes; eqf = function (a, b) { return a === b; }; }
-    var rep = linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
+    var rep = ArrayBuffer.isView(colB) ? linkRepT(gA, kA, colB, n, lim) : linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
     var first = rep.at, exc = rep.exc;
     var tab = isNum ? new Float64Array(kA) : new Array(kA);
     for (g = 0; g < kA; g++) tab[g] = bw ? bw.str(first[g]) : colB[first[g]];
@@ -10562,7 +10590,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time' })[e.enc], bytes: sz };
     });
   }
-  var internals = { isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink };
+  var internals = { isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }
 
