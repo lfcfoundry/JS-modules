@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.6 · API 1 · 2026-12-04
+
+### Quick
+encNum shares the null mask, packed values and already-made page pieces between its sample tries and the final encoding (numPre); big word lists for the plain-order price use wasm front() with blocks of one.
+
+### Deep
+encNum shares the null mask, packed values and already-made page pieces between its sample tries and the final encoding (numPre); big word lists for the plain-order price use wasm front() with blocks of one. Taxi page Save 1.5.5 / 1.5.6 ms: Firefox 1178-1295 / 1107-1162, WebKitGTK 1213-1295 / 1141-1246, Chromium 1317-1505 / 1224-1321. Fast gate v2 vs 1.5.5: sec_pre -4.5/-8.5/-3.8, sec_num -0.8/-2.8/-4.6, ecom and SBA within noise. Same bytes on 5 tables.
+
 ## 1.5.5 · API 1 · 2026-12-04
 
 ### Quick

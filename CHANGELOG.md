@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.10 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.5.5 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.5.6 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-04 · **lfc-pack** 1.5.6 · API 1: Format 2 Save of number columns no longer redoes work between its trial encodings: taxi Save 4-7% faster, same bytes
 - 2026-12-04 · **lfc-pack** 1.5.5 · API 1: Format 2 Save on big text columns is faster (more of it in wasm): taxi 16-19% and SEC labels 12-15% faster, same bytes
 - 2026-12-03 · **memory-compression** 3.0.9 · API 3: Packing numbers is a little faster on short columns. The packed bytes are unchanged.
 - 2026-12-03 · **memory-compression** 3.0.8 · API 3: Reading numbers back is faster: unpack is 6 to 13% faster in WebKitGTK, and unpack(bytes, { into }) with a reused array is 40 to 59% faster in Chromium and Firefox and 19 to 36% in WebKitGTK. Same bytes.
