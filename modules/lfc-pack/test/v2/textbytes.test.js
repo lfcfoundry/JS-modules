@@ -1,5 +1,5 @@
 // Pass/fail checks (no timing): format 2 text given as bytes ({ bytes, start, end }, since 1.5.0) writes the same file as the
-// same text given as strings, and tables.warm() answers. node modules/lfc-pack/test/v2/textbytes.test.js
+// same text given as strings, timestamp holders (1.5.1) the same as their text, and tables.warm() answers. node modules/lfc-pack/test/v2/textbytes.test.js
 const assert = require('assert'), LP = require('../../lfc-pack.js');
 const te = new TextEncoder();
 // back to back (shape 0), reversed with gaps (1), or all values pointing into one shared buffer with repeats (2)
@@ -48,6 +48,14 @@ function table(n, seed) {
   assert.throws(() => LP.tables.pack({ a: { bytes: new Uint8Array([0xc3, 0xa9]), start: [0, 1], end: [1, 2] }, b: new Float64Array(2) }), /UTF-8|inside a character/);
   assert.throws(() => LP.tables.pack({ a: { bytes: new Uint8Array([65]), start: [0], end: [2] }, b: new Float64Array(1) }), /out of range/);
   assert.throws(() => LP.tables.pack({ a: { bytes: new Uint8Array([65]), start: [0], end: [1] }, b: new Float64Array(2) }), /differ in length/);
+  // timestamp holders (1.5.1): the same file as the text they stand for, NaN = empty
+  { const n = 5000, v = new Float64Array(n), t = [];
+    for (let i = 0; i < n; i++) { v[i] = i % 97 ? 1.7e9 + i * 37 : NaN; t.push(v[i] !== v[i] ? null : new Date(v[i] * 1000).toISOString().slice(0, 19).replace('T', ' ')); }
+    const a = LP.tables.pack({ d: { kind: 'ts', unit: 's', values: v, fmt: 'YYYY-MM-DD HH:MM:SS' }, x: new Float64Array(n) }), b = LP.tables.pack({ d: t, x: new Float64Array(n) });
+    assert.ok(Buffer.from(a).equals(Buffer.from(b)), 'ts holder same bytes');
+    const u = await LP.tables.packParallel({ d: { kind: 'ts', unit: 'us', values: v.map((x) => x * 1e6), fmt: 'YYYY-MM-DD HH:MM:SS.ffffff' }, x: new Float64Array(n) });
+    assert.ok(Buffer.from(u).equals(Buffer.from(LP.tables.pack({ d: t.map((x) => x === null ? null : x + '.000000'), x: new Float64Array(n) }))), 'ts holder us same bytes');
+    assert.throws(() => LP.tables.pack({ d: { kind: 'ts', unit: 's', values: Float64Array.from([1.5]), fmt: 'YYYY-MM-DD HH:MM:SS' } }), /precision/); }
   // warm(): no helpers in Node; answers true and the next Save is unchanged
   assert.strictEqual(await LP.tables.warm(), true);
   console.log('format 2 text as bytes and warm(): ok');

@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.1 · API 1 · 2026-12-03
+
+### Quick
+Format 2 pool: helpers say ready (workerMain posts {ready} after init) and get jobs only then; warm()'s jobs are low priority: a real Save's first job drops the queued ones (they answer null; warm stops its remaining runs via WARM_STOP); f…
+
+### Deep
+Format 2 pool: helpers say ready (workerMain posts {ready} after init) and get jobs only then; warm()'s jobs are low priority: a real Save's first job drops the queued ones (they answer null; warm stops its remaining runs via WARM_STOP); for pools started from the library's own source (inside a worker) the calling thread takes queued jobs while no helper is ready (pool.steal). E-commerce Save 0.3 s after warm() was called, inside a worker, median of 6 ms 1.5.0 / 1.5.1: Chromium 182 / 127, Firefox 126 / 92, WebKitGTK 481 / 416 (one thread without warm: 245 / 177 / 274). After warm() finished: 115 / 85 / 168 (1.5.0: 118 / 89 / 181). Page Saves (URL pool, no stealing) same: e-commerce and SEC numbers rounds 1-4 within noise in 3 browsers. Tried and dropped: number columns first (SEC filings WebKitGTK 190 -> 250 ms); stealing while helpers are busy (SEC numbers WebKitGTK 160-188 -> 172-220); stealing at a page's first Save (first Save faster, e.g. WebKitGTK e-commerce 480-508 -> 318-368, but helpers stayed cold: 2nd Save 111-145 -> 288-413); Save starting helpers itself inside a worker even with stealing (Chromium 240 -> 305, WebKitGTK 294 -> 441). Timestamp holders in tables.pack/packParallel go through format 1's tsText (NaN = null): same bytes as the text (test/v2/textbytes.test.js). Rivals race of 1.5.0 (4 held-out tables, 5 rounds): beats Parquet and both DuckDB builds on Save, read and size in all 3 browsers; Arrow IPC (no compression, 7-13x bigger) saves faster on SEC numbers (Chromium 134 vs 148, WebKitGTK 110 vs 179), e-commerce (Chromium 54 vs 67, Firefox 66 vs 72, WebKitGTK 46 vs 82) and SEC filings (WebKitGTK 170 vs 246); Firefox SEC filings race timed out.
+
 ## 1.5.0 · API 1 · 2026-12-03
 
 ### Quick

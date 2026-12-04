@@ -52,6 +52,13 @@
     }
     return cols;
   }
+  // timestamp holders ({ kind: 'ts', unit, values, fmt }, as packBlock takes them) in format 2 (1.5.1): turned into the text
+  // they stand for by the same code format 1 uses (NaN = empty), so the file is the same bytes as that text given as strings
+  function v2Ts(cols) {
+    var o = null, k; if (!cols || typeof cols !== 'object') return cols;
+    for (k in cols) if (isTsCol(cols[k])) { o = o || Object.assign({}, cols); o[k] = tsText(cols[k], 0, cols[k].values.length, tsForm(cols[k])); }
+    return o || cols;
+  }
   function v2Refuse(name) { return function () { throw new Error('LfcPack: ' + name + '() reads format 1 files; this is a format 2 table file. Use LfcPack.tables (open, read, readAll, head).'); }; }
   (function () {
     var old = {}, k, names = ['init', 'packColumnsParallel', 'unpackColumns', 'unpackColumnsParallel', 'unpackRows'];
@@ -108,7 +115,8 @@
     api.tables = {
       isTableFile: isV2, isStream: v2IsStream,
       head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), sortKeys: v2f(C, 'sortKeys'),
-      pack: v2f(C, 'pack'), packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(cols, opts); }); },
+      pack: function (cols, opts) { v2s(); return V2C.pack(v2Ts(cols), opts); },
+      packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(v2Ts(cols), opts); }); },
       warm: function (opts) { return v2a().then(function () { return V2C.warm(opts); }); },
       packFile: v2f(C, 'packFile'), openFile: v2f(C, 'openFile'), graphTable: v2f(C, 'graphTable'), closePool: function () { if (V2C) V2C.closePool(); },
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')

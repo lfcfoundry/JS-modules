@@ -906,7 +906,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(pack(cols, opts));
     var lv = levelOf(opts);
-    var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], i;
+    var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], i, low = !!opts._low, dropped = false;
+    if (!low) WARM_STOP = true;
     // biggest columns first so the pool finishes together
     var order = P.names.map(function (k, i2) { return i2; });
     order.sort(function (a, b) { return (P.isNum[a] ? 1 : 4) - (P.isNum[b] ? 1 : 4); }).reverse();
@@ -914,8 +915,16 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
-      jobs.push(pl.run(job).then(function (r) { enc[ci] = r.e; groups[ci] = r.g; }));
+      jobs.push(pl.run(job, low).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
+    // the calling thread packs queued columns itself while the helpers are busy or still starting (one per turn, so helper
+    // answers are handled in between); the last jobs it leaves to helpers, which are about to be free
+    if (!low) jobs.push(later().then(function steal() {
+      var it = pl.steal(); if (!it) return null;
+      try { var j = it.job, r = atLevel(j.level || 3, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc ? j : j.col, j.isNum, j.n); }); it.ok(r); }
+      catch (e) { it.bad(e); }
+      return later().then(steal);
+    }));
     // row templates: while the helpers make the base encodings, this thread is free: it runs the sample search and the
     // full passes here, one target at a time, letting the helpers' messages in between (so their queue keeps moving)
     if (useTemplates(opts)) {
@@ -930,7 +939,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         return next();
       }));
     }
-    return Promise.all(jobs).then(function () { return atLevel(lv, function () { return finish(cols, P, enc, groups, opts, T); }); });
+    return Promise.all(jobs).then(function () { if (dropped) return null; return atLevel(lv, function () { return finish(cols, P, enc, groups, opts, T); }); });
   }
 
   // ---------- helper threads ----------
@@ -954,6 +963,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return out;
   }
   function workerMain() {
+    init().then(function () { root.postMessage({ ready: 1 }); });   // 1.5.1: the pool gives jobs only to helpers that said they are ready
     root.onmessage = function (ev) {
       var d = ev.data;
       init().then(function () {
@@ -983,16 +993,33 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4, nw = size || Math.max(1, Math.min(8, hw - 1));
     var src = SELF_URL ? 'self.LFCP2_WORKER=1;importScripts(' + JSON.stringify(SELF_URL) + ');' : 'self.LFCP2_WORKER=1;self.LfcPack=' + selfSrc() + ';';
     var url; try { url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); } catch (e) { return null; }
-    var ws = [], idle = [], queue = [], cb = {}, seq = 0;
+    // 1.5.1: a helper gets jobs only once it has said it is ready (a job posted to a helper still loading waited for it), and the
+    // calling thread takes queued jobs itself while no helper is free (steal), so a Save never waits on helpers still starting.
+    // warm()'s jobs are low: a real Save's first job drops the queued ones (they answer null) so it never waits behind them.
+    var ws = [], idle = [], queue = [], cb = {}, seq = 0, ready = 0, fromSrc = !SELF_URL;
     for (var i = 0; i < nw; i++) (function () {
       var w; try { w = new Worker(url); } catch (e) { return; }
-      w.onmessage = function (ev) { var d = ev.data, f = cb[d.id]; delete cb[d.id]; idle.push(w); pump(); d.err ? f[1](new Error(d.err)) : f[0](d.r); };
+      w.onmessage = function (ev) {
+        var d = ev.data; if (d.ready) { ready++; idle.push(w); pump(); return; }
+        var f = cb[d.id]; delete cb[d.id]; idle.push(w); pump(); d.err ? f[1](new Error(d.err)) : f[0](d.r);
+      };
       w.onerror = function (ev) { ev.preventDefault && ev.preventDefault(); };
-      ws.push(w); idle.push(w);
+      ws.push(w);
     })();
     if (!ws.length) return null;
     function pump() { while (idle.length && queue.length) { var w = idle.pop(), j = queue.shift(); w.postMessage(j); } }
-    POOL = { size: ws.length, run: function (job) { return new Promise(function (ok, bad) { job.id = ++seq; cb[job.id] = [ok, bad]; queue.push(job); pump(); }); },
+    function dropLow() { for (var q = queue.length - 1; q >= 0; q--) if (queue[q].low) { var f = cb[queue[q].id]; delete cb[queue[q].id]; queue.splice(q, 1); f[0](null); } }
+    POOL = { size: ws.length,
+      run: function (job, low) { return new Promise(function (ok, bad) { if (!low) dropLow(); job.id = ++seq; if (low) job.low = 1; cb[job.id] = [ok, bad]; queue.push(job); pump(); }); },
+      // a queued (not low) job for the calling thread while no helper is ready yet, for helpers warm() started inside a worker
+      // only (stealing while helpers were busy made steady Saves slower, SEC numbers WebKitGTK 160-188 -> 172-220 ms; on a page,
+      // stealing at the first Save left the helpers cold for the next ones: 2nd e-commerce Save WebKitGTK 111-145 -> 288-413 ms)
+      steal: function () {
+        if (!queue.length || ready || !fromSrc) return null;
+        for (var q = queue.length - 1; q >= 0; q--) if (!queue[q].low) { var j = queue.splice(q, 1)[0], f = cb[j.id]; delete cb[j.id]; return { job: j, ok: f[0], bad: f[1] }; }
+        return null;
+      },
+      ready: function () { return ready; },
       close: function () { ws.forEach(function (w) { w.terminate(); }); POOL = null; } };
     return POOL;
   }
@@ -1001,7 +1028,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // mostly distinct text and dates per helper) three times through them and this thread, so the first real packParallel
   // skips the helpers' start-up and the engines' first slow runs (one run of 4,096 rows left WebKitGTK's link search cold:
   // e-commerce first Save 382 ms against 179 after three runs of 16,384). The helpers stay for later Saves (closePool ends them). Same promise every time.
-  var WARM = null;
+  var WARM = null, WARM_STOP = false;
   function warm(opts) {
     if (WARM) return WARM;
     var pl = getPool(opts && opts.workers, true), nw = pl ? pl.size : 1, n = 16384, cols = {}, i, w, r = 12345;
@@ -1016,7 +1043,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
       cols['a' + w] = a; cols['b' + w] = b; cols['c' + w] = c; cols['d' + w] = d; cols['e' + w] = e; cols['f' + w] = f; cols['g' + w] = g;
     }
-    var reps = 3, go = function () { return packParallel(cols, { workers: opts && opts.workers }); }, p = go();
+    // a real Save stops it: queued made-up jobs are dropped and the runs left are skipped
+    WARM_STOP = false;
+    var reps = 3, go = function () { return WARM_STOP ? null : packParallel(cols, { workers: opts && opts.workers, _low: true }); }, p = go();
     for (i = 1; i < reps; i++) p = p.then(later).then(go);
     WARM = p.then(function () { return true; }, function () { return false; });
     return WARM;
