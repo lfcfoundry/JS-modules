@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.4.1 · API 1**
+**Version 1.5.0 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
@@ -56,6 +56,8 @@ Call `await LfcPack.init()` first. All of these take and return plain `Uint8Arra
   - Since 1.2.0 a column that follows another one (the same value for every row of a group) stays linked when a few cells break the rule, even when such a cell is the first row of its group (before, 100 edited cells in 400,000 rows could make a file 43% bigger), and of two columns that could each follow the other, the one that saves more is linked.
   - Since 1.1.0 the same idle repack also looks for row templates: a text column built from other text columns plus fixed text (such as a link holding an id) is stored as a few patterns and one small code per row. SBA awards files are 33% smaller; two tables it was never tuned on are 18% and 30% smaller (0.64 and 0.52 of Parquet's size). Reads take about the same time. `{ templates: true }` searches in every Save (10 to 38% slower Save), `{ templates: false }` turns it off. Files with templates need 1.1.0 or later.
   - `LfcPack.tables.pack(cols, opts)` does the same on the calling thread.
+  - Text as bytes (since 1.5.0): a text column can also be `{ bytes, start, end }` (UTF-8 bytes plus one start and one end offset per value, as `packBlock` takes it), so a caller that holds text as bytes makes no JS strings. A value with `start === end` is empty text. The file is the same bytes as the same text given as strings. Bytes that are not UTF-8, a value that starts inside a character and offsets outside the bytes are refused.
+  - Warm start (since 1.5.0): `await LfcPack.tables.warm()` starts the Save helpers and runs one small made-up Save through them, so the next `packParallel` skips the helpers' start-up. Call it once when the page is idle (after an import, say); the helpers stay until `tables.closePool()`. When lfc-pack is loaded inside a worker (`importScripts`), `packParallel` packs on that worker's own thread unless `warm()` has started helpers there.
 - **Open and read:**
   - `open(file)` reads only the index.
   - `read(file, name, h)` reads one column.

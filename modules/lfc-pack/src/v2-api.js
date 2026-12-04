@@ -6,7 +6,7 @@
   // (LFCP2_WORKER set) still makes it when the file loads, which starts its job loop at once.
   var V2_ROOT = typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : {};
   var V2C = null, V2E = null, V2S = null, V2_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || null;
-  function v2() { if (!V2C) { V2C = v2Core(V2_ROOT, ZK, MC_MAKE(), V2_URL); V2E = v2Edit(V2C); V2S = v2Stream(V2C); } return V2C; }
+  function v2() { if (!V2C) { V2C = v2Core(V2_ROOT, ZK, MC_MAKE(), V2_URL, function () { return '(' + jfFactory.toString() + ')()'; }); V2E = v2Edit(V2C); V2S = v2Stream(V2C); } return V2C; }
   // v2s(): made and ready for a call that answers at once (a read); since 1.2.2 init() leaves format 2 alone until it is used
   var V2_SYNC = false;
   function v2s() { v2(); if (!V2_SYNC) { V2C.initSync(); V2_SYNC = true; } return V2C; }
@@ -109,6 +109,7 @@
       isTableFile: isV2, isStream: v2IsStream,
       head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), sortKeys: v2f(C, 'sortKeys'),
       pack: v2f(C, 'pack'), packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(cols, opts); }); },
+      warm: function (opts) { return v2a().then(function () { return V2C.warm(opts); }); },
       packFile: v2f(C, 'packFile'), openFile: v2f(C, 'openFile'), graphTable: v2f(C, 'graphTable'), closePool: function () { if (V2C) V2C.closePool(); },
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')
     };
