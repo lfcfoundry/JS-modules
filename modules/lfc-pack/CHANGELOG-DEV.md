@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.2 · API 1 · 2026-12-03
+
+### Quick
+Format 2 text word lists are sorted 8 bytes at a time in wasm (sortw2) instead of a merge sort: 66,596 SEC labels 32 -> 12 ms.
+
+### Deep
+Format 2 text word lists are sorted 8 bytes at a time in wasm (sortw2) instead of a merge sort: 66,596 SEC labels 32 -> 12 ms. Same order, same file bytes. Fast gate v2, 2 rounds: SEC presentation Save -13.8% Chromium, -11.0% Firefox, -11.5% WebKitGTK; others within noise.
+
 ## 1.5.1 · API 1 · 2026-12-03
 
 ### Quick
