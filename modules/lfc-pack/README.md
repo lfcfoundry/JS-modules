@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.5.6 · API 1**
+**Version 1.6.0 · API 1**
 
 **Tested in:** Firefox 158, Chromium 156, WebKitGTK 2.52.6
 
@@ -64,6 +64,7 @@ Call `await LfcPack.init()` first. All of these take and return plain `Uint8Arra
   - Since 1.5.3 the link search compares text columns by the word codes the helpers already made, not by the text itself (as text given as bytes already was): SBA Save 11% and e-commerce 6% faster in WebKitGTK, same file bytes.
   - Since 1.5.4 a Save hands each job at once to the ready helper with the least work, even a busy one; before, a helper that finished early waited until the page thread was free to give it more. Quick-to-hand-over jobs go first (mostly distinct text, numbers), repeating text last. Fast gate v2 vs 1.5.3, Chromium / Firefox / WebKitGTK: e-commerce -20.5 / -20.7 / -20.2%, SBA -15.4 / -10.2 / -15.6%, SEC numbers -13.0 / +3.3 / -19.4%, SEC presentation -0.2 / -4.9 / -7.0%. Same file bytes.
   - Since 1.5.5 more of the work on big text columns runs in wasm: front-coding of the word list, the word sort's small runs, and the ASCII check. Taxi (1.5 million rows, two date-time columns of about 830,000 distinct values each) Save 16-19% faster in all 3 browsers; SEC presentation 12-15% faster. Same file bytes.
+  - Since 1.6.0 a text column whose values are all one date-time form (YYYY-MM-DD, T or a space, HH:MM:SS, then no fraction, 3 or 6 digits; years 1970 on) and mostly different (more than 40% of its first 4,096 values) is stored as numbers and read back as the same text: taxi Save about 30% faster in all 3 test browsers and its file 22% smaller. Reading those columns makes one string per distinct value; a whole-table read of taxi is 7-20% slower in Chromium and WebKitGTK and faster in Firefox. Such files say format 2.2: older copies of lfc-pack refuse them with a message to update.
   - Since 1.5.6 number columns share their null mask, values and finished pages between the trial encodings and the final one, instead of redoing them: taxi Save another 4-7% faster. Same file bytes.
 - **Open and read:**
   - `open(file)` reads only the index.

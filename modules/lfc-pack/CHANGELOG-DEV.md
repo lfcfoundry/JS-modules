@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.0 · API 1 · 2026-12-04
+
+### Quick
+Format 2.2: date-time text stored as numbers; taxi Save ~30% faster, file 22% smaller
+
+### Deep
+Format 2.2: date-time text stored as numbers; taxi Save ~30% faster, file 22% smaller
+
 ## 1.5.6 · API 1 · 2026-12-04
 
 ### Quick
