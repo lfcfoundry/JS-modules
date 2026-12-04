@@ -562,7 +562,7 @@
         if (dl2 && (B18_ALLV || sb <= sa * 1.05)) cand('V', { mono: false, scale: scale, delta: true }, [varints(dl2)]);   // differences between neighbors: slowly changing values (sensors, prices, coordinates) cost far less than their absolute values
         if (mx - mn < 16777216) { var w = Math.max(1, 32 - Math.clz32(mx - mn)), off = new Array(n); for (i = 0; i < n; i++) off[i] = base[i] - mn; cand('B', { mn: mn, w: w, scale: scale }, [bitpack(off, w)]); }
       }
-      if (!ml && mWant(n, best)) tryMCand(cand, v instanceof Float64Array ? v : Float64Array.from(v), n);   // zstd still takes 0.5% off some V3 frames (SBA), so the frame goes through the usual try
+      if (!ml && (mWant(n, best) || (!base && M_ON && !M_OFF && n >= M_MIN))) tryMCand(cand, v instanceof Float64Array ? v : Float64Array.from(v), n);   // since 1.4.1 also plain doubles (no scaled whole numbers: only F was tried). zstd still takes 0.5% off some V3 frames (SBA), so the frame goes through the usual try
       if (!best || best.size > n * 4) { var f = new Float64Array(v); cand('F', {}, [new Uint8Array(f.buffer)]); }   // raw doubles are only tried when the scaled whole numbers did not already get under half of their size
       return best;
     }
