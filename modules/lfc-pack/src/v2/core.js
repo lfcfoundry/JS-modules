@@ -455,7 +455,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function encDate(col, n) {
     var d = dateTicks(col, n); if (!d) return null;
-    var a = d.a, f = d.f, D = f & 4 ? 1e6 : 1000, i, x, asc = 1, prev = -Infinity;
+    return encDateA(d.a, d.f, n, d.nulls);
+  }
+  function encDateA(a, f, n, nulls) {   // a: the stored date numbers (NaN = empty; changed in place)
+    var D = f & 4 ? 1e6 : 1000, i, x, asc = 1, prev = -Infinity;
+    if (nulls === null) { nulls = 0; for (i = 0; i < n; i++) if (a[i] !== a[i]) nulls++; }
     for (i = 0; i < n; i++) { x = a[i]; if (x === x && x % D !== 0) break; }
     if (i === n) { for (i = 0; i < n; i++) a[i] /= D; f |= 8; }
     for (i = 0; i < n; i++) { x = a[i]; if (x === x) { if (x < prev) { asc = 0; break; } prev = x; } }
@@ -463,7 +467,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // no word groups (counting them cost 60-130 ms on a taxi column): the link search groups the column's sample from these
     // numbers (e.ticks), as it does for number columns, and the distinct count stays 0 (unknown), as for numbers
     return { e: { kind: KIND_TEXT, enc: E_DATE, ps: e.ps, params: [f, e.enc].concat(e.params), ticks: a,
-      meta: { kind: 1, nulls: d.nulls, distinct: 0, longest: dateW(f & 7), ascii: 1, unique: 0, sorted: asc, type: T_DATE, fmt: 'ISO-8601' } }, g: null };
+      meta: { kind: 1, nulls: nulls, distinct: 0, longest: dateW(f & 7), ascii: 1, unique: 0, sorted: asc, type: T_DATE, fmt: 'ISO-8601' } }, g: null };
   }
   // a column of strings: joined only when its first value has a date-time form
   function flatDates(col, n) {
@@ -988,8 +992,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // text given as bytes (1.5.0): { bytes: Uint8Array of UTF-8, start, end } with one start and one end offset per value
   // (any integer arrays), as format 1's packBlock takes it, so a caller holding text as bytes makes no JS strings. A value
   // with start === end is empty text (""), as in format 1. The file is the same bytes as the same text given as strings.
+  // a date column given as numbers (1.6.0; timestamp holders, see v2-api.js v2Ts): { dtCol: true, a (stored date numbers,
+  // NaN = empty), f (form), n, strs() (its text, made only if something needs it) }. Saved as encoding 14 straight from the
+  // numbers: the same file as its text given as strings
+  function isDT(c) { return !!c && c.dtCol === true; }
   function isBC(c) { return !!c && !Array.isArray(c) && !ArrayBuffer.isView(c) && c.bytes instanceof Uint8Array && c.start != null && c.end != null && typeof c.start.length === 'number' && c.start.length === c.end.length; }
-  function colLen(c) { return isBC(c) ? c.start.length : c.length; }
+  function colLen(c) { return isDT(c) ? c.n : isBC(c) ? c.start.length : c.length; }
   // one compact copy: values back to back in row order (what the plain text pages and the word finder read); checks the offsets
   function bcCompact(c) {
     var B = c.bytes, S = c.start, E = c.end, n = S.length, i, a, e, tot = 0, same = true, p = 0;
@@ -1010,7 +1018,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function prep(cols) {
     var names = Object.keys(cols), nc = names.length, n = nc ? colLen(cols[names[0]]) : 0, i;
     for (i = 0; i < nc; i++) if (colLen(cols[names[i]]) !== n) throw new Error('LFCP: columns differ in length (' + names[i] + ')');
-    var isNum = names.map(function (k) { var c = cols[k]; if (isBC(c)) return false; if (ArrayBuffer.isView(c)) return true; for (var r = 0; r < c.length; r++) { var v = c[r]; if (v === null || v === undefined) continue; return typeof v === 'number'; } return false; });
+    var isNum = names.map(function (k) { var c = cols[k]; if (isBC(c) || isDT(c)) return false; if (ArrayBuffer.isView(c)) return true; for (var r = 0; r < c.length; r++) { var v = c[r]; if (v === null || v === undefined) continue; return typeof v === 'number'; } return false; });
     return { names: names, nc: nc, n: n, isNum: isNum };
   }
   // one column's base encoding plus its link groups (text only; number groups are made when needed)
@@ -1028,6 +1036,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function encodeColumn(col, isNum, n) {
     if (isBC(col)) col = bcCompact(col);
+    if (!isNum && col && (col.dtCol || col.dtj)) { var dz = encDateA(col.dtCol ? Float64Array.from(col.a) : col.a, col.f, n, null); dz.e.size = sizeOf(dz.e.ps); return dz; }
     if (!isNum) { var dt = col && col.pre ? null : encDate(col && (col.joined !== undefined || col.bc) ? col : flatDates(col, n), n); if (dt) { dt.e.size = sizeOf(dt.e.ps); return dt; } }
     var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);
@@ -1042,7 +1051,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
   function bcTpl(cols, opts) {
     if (!useTemplates(opts)) return cols;
-    var o = null, k; for (k in cols) if (isBC(cols[k])) { o = o || Object.assign({}, cols); o[k] = bcStrings(cols[k]); }
+    var o = null, k; for (k in cols) if (isBC(cols[k]) || isDT(cols[k])) { o = o || Object.assign({}, cols); o[k] = isDT(cols[k]) ? cols[k].strs() : bcStrings(cols[k]); }
     return o || cols;
   }
   function pack(cols, opts) {
@@ -1068,7 +1077,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var order = P.names.map(function (k, i2) { return i2; }), cost = [];
     var rank = order.map(function (c) {
       if (P.isNum[c]) { cost[c] = 1; return 1; }
-      var x = cols[P.names[c]]; if (isBC(x)) { cost[c] = 3; return 3; }
+      var x = cols[P.names[c]]; if (isDT(x)) { cost[c] = 1; return 1; }   // a quick job, quick to hand over
+      if (isBC(x)) { cost[c] = 3; return 3; }
       var m = Math.min(P.n, 4096), seen = new Set(), q; for (q = 0; q < m; q++) seen.add(x[q]);
       if (seen.size > m * 0.4) {
         // 1.6.0: mostly distinct date-times are quick helper jobs (read as numbers) but slow to join here (50-100 ms for 1.5
@@ -1081,7 +1091,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
     order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
     for (i = 0; i < order.length; i++) (function (ci) {
-      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, a: c0.a, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
@@ -1090,7 +1100,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // answers are handled in between); the last jobs it leaves to helpers, which are about to be free
     if (!low) jobs.push(later().then(function steal() {
       var it = pl.steal(); if (!it) return null;
-      try { var j = it.job, r = atLevel(j.level || 3, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc ? j : j.col, j.isNum, j.n); }); it.ok(r); }
+      try { var j = it.job, r = atLevel(j.level || 3, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); it.ok(r); }
       catch (e) { it.bad(e); }
       return later().then(steal);
     }));
@@ -1137,7 +1147,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var d = ev.data;
       init().then(function () {
         try {
-          var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre || d.bc ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
+          var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre || d.bc || d.dtj ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
         }
         catch (e) { root.postMessage({ id: d.id, err: String(e && e.message || e) }); }
       });
@@ -1240,7 +1250,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // text given as strings is compared by its word codes too (the helpers made them): e-commerce Description link check
     // 8-9 -> 3-4 ms in WebKitGTK, same files
     var txtVals = function (c) {
-      var x = cols[names[c]]; if (!isBC(x)) return groups[c] ? { codes: groups[c].codes, str: function (r) { return x[r]; } } : x;
+      var x = cols[names[c]]; if (isDT(x)) return x.strs();
+      if (!isBC(x)) return groups[c] ? { codes: groups[c].codes, str: function (r) { return x[r]; } } : x;
       if (!groups[c] && enc[c].ticks) groups[c] = numGroups(enc[c].ticks, n);   // a date column given as bytes: equal numbers are equal text
       var B = x.bytes, S = x.start, E = x.end; return { codes: groups[c].codes, str: function (r) { return td.decode(B.subarray(S[r], E[r])); } };
     };
@@ -1770,6 +1781,6 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time' })[e.enc], bytes: sz };
     });
   }
-  var internals = { E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink };
+  var internals = { isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }

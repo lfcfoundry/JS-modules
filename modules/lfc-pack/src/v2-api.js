@@ -54,10 +54,25 @@
   }
   // timestamp holders ({ kind: 'ts', unit, values, fmt }, as packBlock takes them) in format 2 (1.5.1): turned into the text
   // they stand for by the same code format 1 uses (NaN = empty), so the file is the same bytes as that text given as strings
+  // Since 1.6.0 a holder whose values mostly differ (more than 40% of its first 4,096) goes on as its numbers (format 2
+  // date-time encoding; the text is made only if the link search needs it), skipping the text and the parse back: the
+  // same file, since that text given as strings meets the same rule
   function v2Ts(cols) {
     var o = null, k; if (!cols || typeof cols !== 'object') return cols;
-    for (k in cols) if (isTsCol(cols[k])) { o = o || Object.assign({}, cols); o[k] = tsText(cols[k], 0, cols[k].values.length, tsForm(cols[k])); }
+    for (k in cols) if (isTsCol(cols[k])) { o = o || Object.assign({}, cols); o[k] = v2TsCol(cols[k]); }
     return o || cols;
+  }
+  function v2TsCol(x) {
+    var f = tsForm(x), n = x.values.length, v = x.values, m = Math.min(n, 4096), seen = new Set(), i, t;
+    var text = function () { return tsText(x, 0, n, f); };
+    if (n < 64) return text();
+    for (i = 0; i < m; i++) seen.add(v[i]);
+    if (seen.size <= m * 0.4) return text();
+    var mul = x.unit === 's' ? (f & 4 ? 1e6 : 1000) : x.unit === 'ms' ? (f & 4 ? 1000 : 1) : (f & 4 ? 1 : 0.001), lim = f & 4 ? 9007199254740991 : 253402300799999, cut = f & 1 ? (f & 4 ? 1e6 : 1000) : 1, a = new Float64Array(n), nn = 0;
+    for (i = 0; i < n; i++) { t = v[i]; if (t !== t) { a[i] = NaN; continue; } t *= mul; nn++;
+      if (!(t >= 0 && t <= lim && t % cut === 0)) throw new Error('LfcPack: timestamp column value ' + i + ' is outside the years 1970 to 9999 or has more precision than its fmt'); a[i] = t; }
+    if (!nn) return text();
+    var s = null; return { dtCol: true, a: a, f: f, n: n, strs: function () { return s || (s = text()); } };
   }
   function v2Refuse(name) { return function () { throw new Error('LfcPack: ' + name + '() reads format 1 files; this is a format 2 table file. Use LfcPack.tables (open, read, readAll, head).'); }; }
   (function () {

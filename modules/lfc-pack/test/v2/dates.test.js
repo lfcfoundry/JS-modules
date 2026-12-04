@@ -44,6 +44,13 @@ function col(n, form, nul) {
   let g = e.save(); assert.deepStrictEqual(T.read(g, 'd'), want); assert.strictEqual(minor(g), 2);
   for (let i = 0; i < 5000; i++) { const v = new Date(1935000000000 + i * 7001).toISOString().slice(0, 23); e.set('d', 100 + i, v); want[100 + i] = v; }
   g = e.save(); assert.deepStrictEqual(T.read(g, 'd'), want); assert.strictEqual(minor(g), 2);
+  // timestamp holders: saved from their numbers, the same file as their text given as strings (both Save paths)
+  for (const [unit, fmt, mk] of [['s', undefined, (i) => 1709164800 + i * 61], ['ms', 'YYYY-MM-DD HH:MM:SS.fff', (i) => 1709164800000 + i * 61001], ['us', 'YYYY-MM-DDTHH:MM:SS.ffffff', (i) => 1709164800000000 + i * 61000123], ['s', undefined, (i) => 1709164800 + (i % 50) * 61]]) {
+    const v = Float64Array.from({ length: n }, (_, i) => i % 97 === 3 ? NaN : mk(i)), ts = { kind: 'ts', unit, values: v }; if (fmt) ts.fmt = fmt;
+    const k = Float64Array.from({ length: n }, (_, i) => i % 13), a = T.pack({ d: ts, k }), txt = T.read(a, 'd');
+    assert.deepStrictEqual(Buffer.from(T.pack({ d: txt, k })), Buffer.from(a), unit + ': same file as the text');
+    assert.deepStrictEqual(Buffer.from(await T.packParallel({ d: ts, k })), Buffer.from(a), unit + ': packParallel the same');
+  }
   T.closePool();
   console.log('format 2 date-times: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });
