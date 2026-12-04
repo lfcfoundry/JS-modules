@@ -450,20 +450,24 @@
   // modules/memory-compression/src/v3.js, so both modules write and read the same bytes). One frame: the V3 column bytes. Tried for columns of M_MIN values or more; kept only when smaller, like every candidate
   var MMARK = 0;   // counts the blocks' M columns (also inside N and W), so a pack call can mark its file format minor 5
   var M_MIN = 256, M_ON = !(typeof globalThis !== 'undefined' && globalThis.__NOM);
-  function mWant(n, best) { return M_ON && n >= M_MIN && !!best; }
-  // since 1.4.0 the M try comes first (mLead), and a V or B frame that arrives while M is the best is first sized from 16 KB of it (mScreen): when that guess is over
+  var M_OFF = false;   // since 1.4.0: set for one pack call by the option numberTrial: false (the M try is left out, as with __NOM; the bytes of that call match a __NOM build)
+  function mWant(n, best) { return M_ON && !M_OFF && n >= M_MIN && !!best; }
+  // since 1.3.2 the M try comes first (mLead), and a V or B frame that arrives while M is the best is first sized from 16 KB of it (mScreen): when that guess is over
   // M_SCREEN times M's size the frame is not sized in full (a zstd pass over up to 64 KB of samples) and not kept. Columns where V or B beat M (sorted ids, near-constant
   // columns) guess far under M and are tried as before.
   var M_SCREEN = 1.3, MS_SL = 8192, M_LEAD = 16384;
-  function mLead(cand, values, n) { if (!(M_ON && n >= M_LEAD)) return false; tryMCand(cand, values(), n); return true; }   // smaller columns keep the old order: their frames are under the screen's size, so going first would save nothing
+  function mLead(cand, values, n) { if (!(M_ON && !M_OFF && n >= M_LEAD)) return false; tryMCand(cand, values(), n); return true; }   // smaller columns keep the old order: their frames are under the screen's size, so going first would save nothing
   function mScreen(zs, level, best, fr) {   // true: the frames cannot come near best (an M candidate)
-    var L = 0, q, f, s, o, c, est;
+    var L = 0, q, f, s, o, lim = best.size * M_SCREEN, sl = MS_SL / 4;
     for (q = 0; q < fr.length; q++) L += fr[q].length;
     if (fr.length !== 1 || L <= 4 * MS_SL) return false;
+    // since 1.4.0 two guesses at zstd level 1, and the frame is dropped only when both are over: 8 KB at the start and 8 KB in the middle (repeats a few KB apart), then
+    // 8 slices of 2 KB spread over the frame (frames whose parts differ along their length: 1.3.2 took only the first guess, at level 3, and could drop a V/B that would win)
     f = fr[0]; s = new Uint8Array(2 * MS_SL); o = Math.floor((L - MS_SL) / 2) & ~7;
     s.set(f.subarray(0, MS_SL), 0); s.set(f.subarray(o, o + MS_SL), MS_SL);
-    c = zs.compress(s, level); est = c.length * L / s.length;
-    return est > best.size * M_SCREEN;
+    if (zs.compress(s, 1).length * L / s.length <= lim) return false;
+    for (q = 0; q < 8; q++) { o = Math.floor((L - sl) * q / 7) & ~7; s.set(f.subarray(o, o + sl), q * sl); }
+    return zs.compress(s, 1).length * L / s.length > lim;
   }
   function tryMCand(cand, values, n) {
     var frame;
@@ -982,7 +986,7 @@
   }
   function b26Rows(rows, n) { for (var i = 0, r, t; i < n; i++) { r = rows[i]; if (r === null || typeof r !== 'object' || Array.isArray(r) || ((t = Object.getPrototypeOf(r)) !== OP26 && t !== null)) throw B26_BAIL; } }
   function b26Vals(a) { for (var i = 0, x, t; i < a.length; i++) { x = a[i]; t = typeof x; if (t === 'number') { if (x - x !== 0 || (x === 0 && 1 / x < 0)) throw B26_BAIL; } else if (t !== 'string' && t !== 'boolean' && x !== null) throw B26_BAIL; } }
-  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP; SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; } }
+  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP, mo0 = M_OFF; M_OFF = !!(opts && opts.numberTrial === false); SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; M_OFF = mo0; } }
   function b21Generic(c) { var a = new Array(c.c), i, k = 0; for (i = 0; i < c.c; i++) a[i] = c.np !== null && (c.np[i >> 3] >> (i & 7)) & 1 ? null : c.nb[k++]; return a; }   // B21c: back to a generic array (values in order)
   function b21Flags(a, m) { if (m >= NK_MIN) return nkFlags(a, m); return b21FlagsJ(a, m); }
   function b21FlagsJ(a, m) { var nz = 0, ai = 1, nf = 0, i, x; for (i = 0; i < m; i++) { x = a[i]; if (ai && !(x % 1 === 0 && x < 1125899906842624 && x > -1125899906842624)) ai = 0; if (x === 0 && 1 / x < 0) nz = 1; if (x - x !== 0) nf = 1; } return { nz: nz, ai: ai, nf: nf }; }
@@ -1319,8 +1323,8 @@
   }
   function b28Job(m) {   // in a helper: one column -> { msg, transfer }
     try {
-      var a = m.pre === 2 ? { nb: m.nb, np: m.np, m: m.m, c: m.c } : m.nb, r; B18_ALLV = true;
-      try { r = b28Col(m.pre, a, m.key, S.zfull, m.level, m.tm, m.chk, undefined, m.sq); } finally { B18_ALLV = false; }
+      var a = m.pre === 2 ? { nb: m.nb, np: m.np, m: m.m, c: m.c } : m.nb, r, mo0 = M_OFF; B18_ALLV = true; M_OFF = !!m.mo;
+      try { r = b28Col(m.pre, a, m.key, S.zfull, m.level, m.tm, m.chk, undefined, m.sq); } finally { B18_ALLV = false; M_OFF = mo0; }
       var e = r.e; return { msg: { id: m.id, e: { t: e.t, p: e.p, n: e.n, z: e.z, st: e.st }, zn: r.zn, sb: r.sb }, transfer: sbMoves(r.sb) };
     } catch (er) { if (er === B26_BAIL) return { msg: { id: m.id, bail: 1 }, transfer: [] }; return { msg: { id: m.id, error: String(er && er.message || er) }, transfer: [] }; }
   }
