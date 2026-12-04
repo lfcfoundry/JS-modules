@@ -2,7 +2,7 @@
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.5.3 (API 1)
+ * Version 1.5.4 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -5538,7 +5538,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.5.3', apiVersion: 1 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.5.4', apiVersion: 1 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -9682,14 +9682,23 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var lv = levelOf(opts);
     var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], i, low = !!opts._low, dropped = false;
     if (!low) WARM_STOP = true;
-    // biggest columns first so the pool finishes together
-    var order = P.names.map(function (k, i2) { return i2; });
-    order.sort(function (a, b) { return (P.isNum[a] ? 1 : 4) - (P.isNum[b] ? 1 : 4); }).reverse();
+    // 1.5.4: jobs that are quick to hand over go first, so helpers start while this thread prepares the rest: mostly distinct
+    // text (sent joined, the biggest helper jobs) and text given as bytes, then numbers, then repeating text (word codes made
+    // here first), biggest first. cost = a rough helper time per row (a number column = 1), used to share jobs out
+    var order = P.names.map(function (k, i2) { return i2; }), cost = [];
+    var rank = order.map(function (c) {
+      if (P.isNum[c]) { cost[c] = 1; return 1; }
+      var x = cols[P.names[c]]; if (isBC(x)) { cost[c] = 3; return 3; }
+      var m = Math.min(P.n, 4096), seen = new Set(), q; for (q = 0; q < m; q++) seen.add(x[q]);
+      if (seen.size > m * 0.4) { cost[c] = 5; return 3; }
+      cost[c] = 0.3 + 3 * seen.size / Math.max(1, m); return 0;
+    });
+    order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
     for (i = 0; i < order.length; i++) (function (ci) {
       var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
-      jobs.push(pl.run(job, low).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
+      jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
     // the calling thread packs queued columns itself while the helpers are busy or still starting (one per turn, so helper
     // answers are handled in between); the last jobs it leaves to helpers, which are about to be free
@@ -9774,17 +9783,27 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (var i = 0; i < nw; i++) (function () {
       var w; try { w = new Worker(url); } catch (e) { return; }
       w.onmessage = function (ev) {
-        var d = ev.data; if (d.ready) { ready++; idle.push(w); pump(); return; }
-        var f = cb[d.id]; delete cb[d.id]; idle.push(w); pump(); d.err ? f[1](new Error(d.err)) : f[0](d.r);
+        var d = ev.data; if (d.ready) { ready++; w._rdy = 1; w._load = 0; w._n = 0; idle.push(w); pump(); return; }
+        var f = cb[d.id]; delete cb[d.id]; w._load -= f[2]; if (--w._n <= 0) { w._n = 0; w._load = 0; idle.push(w); } pump(); d.err ? f[1](new Error(d.err)) : f[0](d.r);
       };
       w.onerror = function (ev) { ev.preventDefault && ev.preventDefault(); };
       ws.push(w);
     })();
     if (!ws.length) return null;
-    function pump() { while (idle.length && queue.length) { var w = idle.pop(), j = queue.shift(); w.postMessage(j); } }
+    function pump() { while (idle.length && queue.length) { var w = idle.pop(), j = queue.shift(); w._n++; w._load += cb[j.id][2]; w.postMessage(j); } }
     function dropLow() { for (var q = queue.length - 1; q >= 0; q--) if (queue[q].low) { var f = cb[queue[q].id]; delete cb[queue[q].id]; queue.splice(q, 1); f[0](null); } }
     POOL = { size: ws.length,
-      run: function (job, low) { return new Promise(function (ok, bad) { if (!low) dropLow(); job.id = ++seq; if (low) job.low = 1; cb[job.id] = [ok, bad]; queue.push(job); pump(); }); },
+      // 1.5.4: a Save's job goes at once to the ready helper with the least estimated work posted, even a busy one (it waits
+      // in that helper's own queue). Jobs kept here reach a helper only when this thread handles a helper's answer, so while
+      // the calling thread prepared text for 22-70 ms, helpers that had finished sat idle. warm()'s low jobs stay here (droppable).
+      run: function (job, low, cost) { return new Promise(function (ok, bad) {
+        if (!low) dropLow(); job.id = ++seq; if (low) job.low = 1; cb[job.id] = [ok, bad, cost || 1];
+        if (!low && ready) {
+          var best = null; for (var q = 0; q < ws.length; q++) if (ws[q]._rdy && (!best || ws[q]._load < best._load)) best = ws[q];
+          var ii = idle.indexOf(best); if (ii >= 0) idle.splice(ii, 1);
+          best._n++; best._load += cost || 1; best.postMessage(job); return;
+        }
+        queue.push(job); pump(); }); },
       // a queued (not low) job for the calling thread while no helper is ready yet, for helpers warm() started inside a worker
       // only (stealing while helpers were busy made steady Saves slower, SEC numbers WebKitGTK 160-188 -> 172-220 ms; on a page,
       // stealing at the first Save left the helpers cold for the next ones: 2nd e-commerce Save WebKitGTK 111-145 -> 288-413 ms)

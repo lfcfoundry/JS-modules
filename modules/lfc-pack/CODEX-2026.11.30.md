@@ -302,3 +302,11 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - Fast gate v2 vs 1.5.2: WebKitGTK SBA -11.4, ecom -5.7; Firefox sec_num -7.2; worst +3.4 (WebKitGTK sec_pre).
 - Tried, not shipped yet: job order flat text, then numbers, then dictionary text (4,096-row distinct share > 0.4 = flat): ecom -22 / -15 / -10% (Chromium / Firefox / WebKitGTK), but sec_pre +6.4 Firefox, +6.8 WebKitGTK (tag, 61 ms of helper work, now waits behind 4 number jobs). Root cause: helpers get a new job only when the page thread is free (pump runs on its events), so while it preps text for 22-70 ms, helpers that finish sit idle. Next: give ready helpers jobs directly by estimated load.
 - Dropped: tables.warm() before page Saves (after the gate page's own 15 warm-up Saves): under 3.3% either way (Chromium could not run: 4 frames out of wasm memory).
+
+## 1.5.4 (12.3 near midnight): helpers get jobs at once (same bytes)
+- Root cause found in 1.5.3 work: pool.pump() runs only on the page thread's events (a helper's answer), so while the page thread prepared text jobs (preText, 22-70 ms) helpers that finished sat idle with work queued.
+- Pool run(job, low, cost): non-low jobs go straight to the ready helper with the least estimated posted cost (w._load), even busy; low (warm) jobs stay in the pool queue so a Save can still drop them; steal() unchanged (queue only, only while no helper is ready, inside a worker).
+- Order: mostly distinct text (4,096-row distinct share > 0.4, sent joined) and byte text, then numbers, then repeating text by cost 0.3 + 3 x distinct share. Order alone (pool unchanged) was ecom -10 to -22% but sec_pre +6.4/+6.8 (tag waited behind numbers); with direct posting sec_pre is -0.2/-4.9/-7.0.
+- Fast gate v2 vs 1.5.3 (rr/g152/gate154.out): ecom -20.5/-20.7/-20.2 (Chromium/Firefox/WebKitGTK), SBA -15.4/-10.2/-15.6, sec_num -13.0/+3.3/-19.4, sec_pre -0.2/-4.9/-7.0. Same bytes on 4 tables in WebKitGTK and Chromium.
+- Steady page Save (f2t, 16+ rounds) e-commerce WebKitGTK 50-54 ms vs Arrow IPC 46 (Arrow file 14x bigger).
+- Leads: page-thread preText (Map over every row) is now the main serial step; Firefox sec_num +3.3 within noise but watch.
