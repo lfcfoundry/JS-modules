@@ -968,6 +968,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   var LATER = null;
   function later() {
     return new Promise(function (ok) {
+      if (typeof setImmediate === 'function') { setImmediate(ok); return; }   // Node (1.5.0): an open MessageChannel port keeps the process from exiting
       if (typeof MessageChannel === 'undefined') { setTimeout(ok, 0); return; }
       if (!LATER) { LATER = { ch: new MessageChannel(), q: [] }; LATER.ch.port1.onmessage = function () { var f = LATER.q.shift(); if (f) f(); }; }
       LATER.q.push(ok); LATER.ch.port2.postMessage(0);
