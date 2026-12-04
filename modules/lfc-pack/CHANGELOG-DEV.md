@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.1 · API 1 · 2026-12-03
+
+### Quick
+encodeColumn0: plain doubles (no scaled whole numbers, so only F was tried) now try M as well (mWant needed a best candidate).
+
+### Deep
+encodeColumn0: plain doubles (no scaled whole numbers, so only F was tried) now try M as well (mWant needed a best candidate). Sizes at 65,536-row blocks vs 1.4.0: sec_num 1,892,979 -> 1,594,343 (-15.8%); sba, sba_late, sec_pre, sec_sub, ecom, taxi65k and held-out ecom_full, taxi512k unchanged; standin-1group (116 columns) -0.01%. Pack time sec_num (one thread, 65,536-row blocks, median): Chromium 172 vs 172 ms, Firefox 222 vs 225, WebKitGTK 249 vs 257; unpack Firefox 43 vs 38 (21 rounds), WebKitGTK 74 vs 78 (min 63 both). numberTrial: false unchanged (no M).
+
 ## 1.4.0 · API 1 · 2026-12-03
 
 ### Quick

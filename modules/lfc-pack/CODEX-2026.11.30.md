@@ -268,3 +268,8 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - Trap: WebKitGTK's test runner has ONE page (tests/webkit-shim.js newPage just navigates it), so scripts that open one page per library at once measure only the last library there. Use one page at a time (rr/pb16s.cjs).
 - Trap: an LCG written as (r * 1103515245 + 12345) % 2^31 in doubles loses precision and makes patterned data; use Math.imul.
 - Native profile of V3 on 16,384-value taxi columns: ~430 us each; dictionary columns (most taxi columns) 200-330 us even with few values (dict hash + est + tANS of the index). Carrying the previous block's kind as a hint saves ~35% only on the heavy decimal columns, +0.6% bytes; not shipped yet. Next lead for Save: cheaper V3 dictionary path (skip the offset pass when every bin has width 0; direct bins for dictionary ranks).
+
+## 1.4.1 (12.3 night): plain doubles try M
+- Owner card 12.3 8:49 PM "Save fast, shrink when idle": Workbench Save uses numberTrial: false and the default runs in the idle repack, so trial time no longer shows in Save. This made the size lead worth shipping.
+- encodeColumn0: plain doubles (only F was tried) now try M. sec_num -15.8% at 65,536-row blocks; every other set unchanged; standin-1group -0.01%. Pack and unpack time within noise in 3 browsers (M replaces F: F is only tried when nothing got under 4 bytes a value).
+- Checked for the DuckDB part 3 thread: 0.14.10 packs standin-1group as one block in 11.1 s (Firefox) / 11.8 s (Chromium), because 30 negative zeros bail to the row path; 1.x (since 0.26.13) 1.67 / 1.66 s; one column at a time 1.51 / 1.35 s.
