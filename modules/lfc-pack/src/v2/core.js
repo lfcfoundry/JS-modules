@@ -1057,9 +1057,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // 2) links: candidates from a sample, then a full check of the best few per column.
     // A linked column can be a source for a later link (chains); a source never becomes linked, so there are no loops.
     var link = new Array(nc), isSrc = new Uint8Array(nc);
-    // a text column given as bytes is compared by its word codes and decoded only where a link keeps a value
+    // a text column given as bytes is compared by its word codes and decoded only where a link keeps a value; since 1.5.3
+    // text given as strings is compared by its word codes too (the helpers made them): e-commerce Description link check
+    // 8-9 -> 3-4 ms in WebKitGTK, same files
     var txtVals = function (c) {
-      var x = cols[names[c]]; if (!isBC(x)) return x;
+      var x = cols[names[c]]; if (!isBC(x)) return groups[c] ? { codes: groups[c].codes, str: function (r) { return x[r]; } } : x;
       var B = x.bytes, S = x.start, E = x.end; return { codes: groups[c].codes, str: function (r) { return td.decode(B.subarray(S[r], E[r])); } };
     };
     // remembered links (opts.plan from an earlier save of the same table): check those only, skip the search

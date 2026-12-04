@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.5.2 · API 1**
+**Version 1.5.3 · API 1**
 
 **Tested in:** Firefox 158, Chromium 156, WebKitGTK 2.52.6
 
@@ -61,6 +61,7 @@ Call `await LfcPack.init()` first. All of these take and return plain `Uint8Arra
   - Since 1.5.1 a Save never waits for `warm()`: the made-up jobs still queued are dropped and the runs left are skipped, helpers get work only once they have started, and inside a worker the calling thread packs columns itself while no helper has started yet. E-commerce Save 0.3 s after `warm()` was called, inside a worker, median ms, 1.5.0 / 1.5.1: Chromium 182 / 127, Firefox 126 / 92, WebKitGTK 481 / 416 (WebKitGTK packing on one thread with no `warm()` at all: 274). Saves on a page are unchanged.
   - Dates as timestamp holders (since 1.5.1): `{ kind: 'ts', unit, values, fmt }`, as `packBlock` takes them, in `tables.pack` / `tables.packParallel`, written as the text they stand for (NaN = empty), the same file bytes as that text given as strings.
   - Since 1.5.2 the word list of a text column is sorted 8 bytes at a time (in wasm) instead of by a merge sort: 66,596 SEC labels 32 to 12 ms, same order and same file bytes. SEC presentation table Save, fast gate v2: Chromium -13.8%, Firefox -11.0%, WebKitGTK -11.5%; other tables within noise.
+  - Since 1.5.3 the link search compares text columns by the word codes the helpers already made, not by the text itself (as text given as bytes already was): SBA Save 11% and e-commerce 6% faster in WebKitGTK, same file bytes.
 - **Open and read:**
   - `open(file)` reads only the index.
   - `read(file, name, h)` reads one column.
