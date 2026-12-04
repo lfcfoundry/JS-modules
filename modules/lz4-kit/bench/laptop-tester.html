@@ -1,5 +1,7 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<html lang="en"><head><meta charset="utf-8">
+<script>/* finer timers: Firefox and WebKitGTK round clocks to 1 ms on pages without cross-origin isolation; the small service worker next to this page adds the two headers (one reload on the first visit). Add ?nocoi to skip. */
+(function(){try{if(self.crossOriginIsolated||!navigator.serviceWorker||!window.isSecureContext||/[?&]nocoi/.test(location.search))return;var k='coiTried',t=sessionStorage.getItem(k)==='1';navigator.serviceWorker.register('coi-sw.js').then(function(){return navigator.serviceWorker.ready;}).then(function(){if(!self.crossOriginIsolated&&!t){try{sessionStorage.setItem(k,'1');}catch(e){}location.reload();}}).catch(function(){});}catch(e){}})();</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
 <title>lz4-kit tester</title>
 <!-- Copyright (c) 2026 LFC Foundry. MIT License. Part of JS-modules, https://github.com/lfcfoundry/JS-modules
      One-page speed and correctness test of lz4-kit against gzip (the browser's own) and four other LZ4 libraries.
