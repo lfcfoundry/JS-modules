@@ -63,16 +63,12 @@
     return o || cols;
   }
   function v2TsCol(x) {
-    var f = tsForm(x), n = x.values.length, v = x.values, m = Math.min(n, 4096), seen = new Set(), i, t;
+    var f = tsForm(x), n = x.values.length, v = x.values, m = Math.min(n, 4096), seen = new Set(), i;
     var text = function () { return tsText(x, 0, n, f); };
     if (n < 64) return text();
     for (i = 0; i < m; i++) seen.add(v[i]);
     if (seen.size <= m * 0.4) return text();
-    var mul = x.unit === 's' ? (f & 4 ? 1e6 : 1000) : x.unit === 'ms' ? (f & 4 ? 1000 : 1) : (f & 4 ? 1 : 0.001), lim = f & 4 ? 9007199254740991 : 253402300799999, cut = f & 1 ? (f & 4 ? 1e6 : 1000) : 1, a = new Float64Array(n), nn = 0;
-    for (i = 0; i < n; i++) { t = v[i]; if (t !== t) { a[i] = NaN; continue; } t *= mul; nn++;
-      if (!(t >= 0 && t <= lim && t % cut === 0)) throw new Error('LfcPack: timestamp column value ' + i + ' is outside the years 1970 to 9999 or has more precision than its fmt'); a[i] = t; }
-    if (!nn) return text();
-    var s = null; return { dtCol: true, a: a, f: f, n: n, strs: function () { return s || (s = text()); } };
+    var s = null; return { dtCol: true, v: v, unit: x.unit, f: f, n: n, strs: function () { return s || (s = text()); } };   // the numbers are scaled and checked where the column is packed (a helper)
   }
   function v2Refuse(name) { return function () { throw new Error('LfcPack: ' + name + '() reads format 1 files; this is a format 2 table file. Use LfcPack.tables (open, read, readAll, head).'); }; }
   (function () {

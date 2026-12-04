@@ -992,10 +992,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // text given as bytes (1.5.0): { bytes: Uint8Array of UTF-8, start, end } with one start and one end offset per value
   // (any integer arrays), as format 1's packBlock takes it, so a caller holding text as bytes makes no JS strings. A value
   // with start === end is empty text (""), as in format 1. The file is the same bytes as the same text given as strings.
-  // a date column given as numbers (1.6.0; timestamp holders, see v2-api.js v2Ts): { dtCol: true, a (stored date numbers,
-  // NaN = empty), f (form), n, strs() (its text, made only if something needs it) }. Saved as encoding 14 straight from the
-  // numbers: the same file as its text given as strings
+  // a date column given as numbers (1.6.0; timestamp holders, see v2-api.js v2Ts): { dtCol: true, v (the holder's values,
+  // NaN = empty), unit, f (form), n, strs() (its text, made only if something needs it) }. Saved as encoding 14 straight from
+  // the numbers (scaled and checked by tsTicks where the column is packed): the same file as its text given as strings
   function isDT(c) { return !!c && c.dtCol === true; }
+  // a holder's numbers as stored date numbers (ms, or us for the six-digit forms; NaN = empty), checked as tsText checks them
+  function tsTicks(v, unit, f, n) {
+    var mul = unit === 's' ? (f & 4 ? 1e6 : 1000) : unit === 'ms' ? (f & 4 ? 1000 : 1) : (f & 4 ? 1 : 0.001), lim = f & 4 ? 9007199254740991 : 253402300799999, cut = f & 1 ? (f & 4 ? 1e6 : 1000) : 1, a = new Float64Array(n), i, t;
+    for (i = 0; i < n; i++) { t = v[i]; if (t !== t) { a[i] = NaN; continue; } t *= mul;
+      if (!(t >= 0 && t <= lim && (cut === 1 ? t === Math.floor(t) : t % cut === 0))) throw new Error('LfcPack: timestamp column value ' + i + ' is outside the years 1970 to 9999 or has more precision than its fmt'); a[i] = t; }
+    return a;
+  }
   function isBC(c) { return !!c && !Array.isArray(c) && !ArrayBuffer.isView(c) && c.bytes instanceof Uint8Array && c.start != null && c.end != null && typeof c.start.length === 'number' && c.start.length === c.end.length; }
   function colLen(c) { return isDT(c) ? c.n : isBC(c) ? c.start.length : c.length; }
   // one compact copy: values back to back in row order (what the plain text pages and the word finder read); checks the offsets
@@ -1036,7 +1043,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function encodeColumn(col, isNum, n) {
     if (isBC(col)) col = bcCompact(col);
-    if (!isNum && col && (col.dtCol || col.dtj)) { var dz = encDateA(col.dtCol ? Float64Array.from(col.a) : col.a, col.f, n, null); dz.e.size = sizeOf(dz.e.ps); return dz; }
+    if (!isNum && col && (col.dtCol || col.dtj)) { var dz = encDateA(tsTicks(col.v, col.unit, col.f, n), col.f, n, null); dz.e.size = sizeOf(dz.e.ps); return dz; }
     if (!isNum) { var dt = col && col.pre ? null : encDate(col && (col.joined !== undefined || col.bc) ? col : flatDates(col, n), n); if (dt) { dt.e.size = sizeOf(dt.e.ps); return dt; } }
     var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);
@@ -1091,7 +1098,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
     order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
     for (i = 0; i < order.length; i++) (function (ci) {
-      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, a: c0.a, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
