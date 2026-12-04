@@ -8,7 +8,7 @@
 // Layout: every file starts with its metadata. The start head (24 bytes, then the head body and empty room) holds the
 // exact type and facts of every column, the app state and the directory of extra parts; edit saves rewrite it in
 // place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
-function v2Core(root, Z, M, url) {   // url: this file's address, read when the file loaded (1.2.1: format 2 is made on first use, when document.currentScript is gone)
+function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read when the file loaded (1.2.1: format 2 is made on first use, when document.currentScript is gone); selfSrc (1.5.0): this file's code, for helpers started where there is no address
   'use strict';
   var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
   var KIND_NUM = 0, KIND_TEXT = 1;
@@ -285,6 +285,39 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     if (A.k < (n - A.nulls) * 0.9) return encTextA(A, n, null, null);
     return encTextFlat(flatText(col, n));
   }
+  // text given as bytes (bcCompact): words found on the bytes as they are (no strings, no encoding step)
+  function analyzeWasmB(F) {
+    var W = tw(); if (!W) return null;
+    var n = F.n, L = F.lens, all = F.all, x = W.x, base = W.base, i, p = 0;
+    var cap = 1; while (cap < n * 2 + 2) cap <<= 1;
+    var oAll = base, oOff = (oAll + all.length + 15) & ~15, oLen = oOff + n * 4, oCodes = oLen + n * 4, oWOff = oCodes + n * 4, oWLen = oWOff + (n + 1) * 4, oWh = oWLen + (n + 1) * 4, oTab = oWh + (n + 1) * 4, oIds = oTab + cap * 4, oTmp = oIds + (n + 1) * 4, end = oTmp + (n + 1) * 4;
+    if (!x.ensure(end)) return null;
+    var mem = x.memory.buffer; new Uint8Array(mem, oAll, all.length).set(all);
+    var off = new Uint32Array(mem, oOff, n), len = new Uint32Array(mem, oLen, n);
+    for (i = 0; i < n; i++) { off[i] = p; len[i] = L[i]; p += L[i]; }
+    var k = x.dedup(n, oAll, oOff, oLen, oCodes, oWOff, oWLen, oWh, oTab, cap);
+    x.sortw(k, oAll, oWOff, oWLen, oIds, oTmp);
+    mem = x.memory.buffer;
+    return { codes: new Uint32Array(mem, oCodes, n).slice(), k: k, nulls: 0, wOff: new Uint32Array(mem, oWOff, k).slice(), wLen: new Uint32Array(mem, oWLen, k).slice(),
+      all: all, ord: new Uint32Array(mem, oIds, k).slice(), off: new Uint32Array(mem, oOff, n).slice(), len: new Uint32Array(mem, oLen, n).slice() };
+  }
+  // the bytes must be UTF-8 and every value must start on a character (format 1 refuses the same)
+  var tdFatal = null;
+  function bcCheck(F) {
+    var all = F.all, i, m = all.length, p = 0;
+    for (i = 0; i < m; i++) if (all[i] >= 128) break;
+    if (i === m) return;
+    tdFatal = tdFatal || new TextDecoder('utf-8', { fatal: true });
+    try { tdFatal.decode(all); } catch (e) { throw new Error('LFCP: text bytes are not valid UTF-8'); }
+    for (i = 0; i < F.n; i++) { if (F.lens[i] && (all[p] & 0xc0) === 0x80) throw new Error('LFCP: text bytes value at row ' + i + ' starts inside a character'); p += F.lens[i]; }
+  }
+  function encTextB(F) {
+    bcCheck(F);
+    var A = analyzeWasmB(F);
+    if (A) return encTextA(A, F.n, F, { all: A.all, off: A.off, len: A.len });
+    var n = F.n, off = new Uint32Array(n), len = new Uint32Array(n), i, p = 0; for (i = 0; i < n; i++) { off[i] = p; len[i] = F.lens[i]; p += len[i]; }
+    var T = { all: F.all, off: off, len: len, n: n, nulls: 0, isNullLen: F.lens }; A = analyzeBytes(T); return encTextA(A, n, F, T);
+  }
   function encTextFlat(F) {
     var A = analyzeWasm(F);
     if (A) return encTextA(A, F.n, F, { all: A.all, off: A.off, len: A.len });
@@ -457,19 +490,22 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     for (i = 0; i < n; i++) { g = gA[i]; if (!eqf(colB[first[g]], colB[i])) { exc.push(i); if (exc.length > lim) return null; } }
     return { at: first, exc: exc };
   }
+  // colB: the values, or for text given as bytes { codes, str(row) }: its word codes (equal codes = equal text) and one value as a string
   function tryLink(gA, kA, colB, n, isNum, curSize) {
     var lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b || (a !== a && b !== b); } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
+    var bw = !isNum && colB && colB.str ? colB : null;
+    if (bw) { colB = bw.codes; eqf = function (a, b) { return a === b; }; }
     var rep = linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
     var first = rep.at, exc = rep.exc;
     var tab = isNum ? new Float64Array(kA) : new Array(kA);
-    for (g = 0; g < kA; g++) tab[g] = colB[first[g]];
+    for (g = 0; g < kA; g++) tab[g] = bw ? bw.str(first[g]) : colB[first[g]];
     var t = isNum ? encNum(tab, kA) : encText(tab, kA), sz = sizeOf(t.ps) + 16;
     if (sz >= curSize) return null;
     var ei = null, ev = null;
     if (exc.length) {
       var d = new Float64Array(exc.length); for (i = 0; i < exc.length; i++) d[i] = exc[i] - (i ? exc[i - 1] : 0);
       ei = zpiece(varints(d, exc.length));
-      var vals = isNum ? new Float64Array(exc.length) : new Array(exc.length); for (i = 0; i < exc.length; i++) vals[i] = colB[exc[i]];
+      var vals = isNum ? new Float64Array(exc.length) : new Array(exc.length); for (i = 0; i < exc.length; i++) vals[i] = bw ? bw.str(exc[i]) : colB[exc[i]];
       ev = isNum ? encNum(vals, exc.length) : encText(vals, exc.length);
       sz += ei.b.length + 6 + sizeOf(ev.ps);
     }
@@ -796,10 +832,32 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
 
   // ---------- writer ----------
   // cols: { name: Float64Array (NaN = null) | Array of string/null | Array of numbers }
+  // text given as bytes (1.5.0): { bytes: Uint8Array of UTF-8, start, end } with one start and one end offset per value
+  // (any integer arrays), as format 1's packBlock takes it, so a caller holding text as bytes makes no JS strings. A value
+  // with start === end is empty text (""), as in format 1. The file is the same bytes as the same text given as strings.
+  function isBC(c) { return !!c && !Array.isArray(c) && !ArrayBuffer.isView(c) && c.bytes instanceof Uint8Array && c.start != null && c.end != null && typeof c.start.length === 'number' && c.start.length === c.end.length; }
+  function colLen(c) { return isBC(c) ? c.start.length : c.length; }
+  // one compact copy: values back to back in row order (what the plain text pages and the word finder read); checks the offsets
+  function bcCompact(c) {
+    var B = c.bytes, S = c.start, E = c.end, n = S.length, i, a, e, tot = 0, same = true, p = 0;
+    for (i = 0; i < n; i++) {
+      a = S[i]; e = E[i];
+      if (!(a >= 0 && e >= a && e <= B.length) || a !== Math.floor(a) || e !== Math.floor(e)) throw new Error('LFCP: text bytes offsets out of range at row ' + i);
+      if (a !== p) same = false; p = e; tot += e - a;
+    }
+    var lens = new Uint32Array(n); for (i = 0; i < n; i++) lens[i] = E[i] - S[i];
+    var all = same && n && S[0] === 0 ? B.subarray(0, tot) : n ? null : new Uint8Array(0);
+    if (!all) {
+      all = new Uint8Array(tot); p = 0;
+      for (i = 0; i < n; i++) { a = S[i]; e = E[i]; if (e - a > 16) { all.set(B.subarray(a, e), p); p += e - a; } else for (; a < e; a++) all[p++] = B[a]; }
+    }
+    return { bc: true, all: all, lens: lens, n: n, isNum: false };
+  }
+  function bcStrings(c) { var B = c.bytes, S = c.start, E = c.end, n = S.length, out = new Array(n), i; for (i = 0; i < n; i++) out[i] = td.decode(B.subarray(S[i], E[i])); return out; }
   function prep(cols) {
-    var names = Object.keys(cols), nc = names.length, n = nc ? cols[names[0]].length : 0, i;
-    for (i = 0; i < nc; i++) if (cols[names[i]].length !== n) throw new Error('LFCP: columns differ in length (' + names[i] + ')');
-    var isNum = names.map(function (k) { var c = cols[k]; if (ArrayBuffer.isView(c)) return true; for (var r = 0; r < c.length; r++) { var v = c[r]; if (v === null || v === undefined) continue; return typeof v === 'number'; } return false; });
+    var names = Object.keys(cols), nc = names.length, n = nc ? colLen(cols[names[0]]) : 0, i;
+    for (i = 0; i < nc; i++) if (colLen(cols[names[i]]) !== n) throw new Error('LFCP: columns differ in length (' + names[i] + ')');
+    var isNum = names.map(function (k) { var c = cols[k]; if (isBC(c)) return false; if (ArrayBuffer.isView(c)) return true; for (var r = 0; r < c.length; r++) { var v = c[r]; if (v === null || v === undefined) continue; return typeof v === 'number'; } return false; });
     return { names: names, nc: nc, n: n, isNum: isNum };
   }
   // one column's base encoding plus its link groups (text only; number groups are made when needed)
@@ -816,7 +874,8 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     return { pre: pre, isNum: false, n: n };
   }
   function encodeColumn(col, isNum, n) {
-    var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
+    if (isBC(col)) col = bcCompact(col);
+    var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);
     e.size = sizeOf(e.ps); delete e.A; delete e.rc;
     return { e: e, g: g };
@@ -826,8 +885,14 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
   var REPACK_LEVEL = 9;
   function levelOf(opts) { return opts.pairs === true ? REPACK_LEVEL : 3; }
   function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
+  // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
+  function bcTpl(cols, opts) {
+    if (!useTemplates(opts)) return cols;
+    var o = null, k; for (k in cols) if (isBC(cols[k])) { o = o || Object.assign({}, cols); o[k] = bcStrings(cols[k]); }
+    return o || cols;
+  }
   function pack(cols, opts) {
-    opts = opts || {};
+    opts = opts || {}; cols = bcTpl(cols, opts);
     return atLevel(levelOf(opts), function () { return packAt(cols, opts); });
   }
   function packAt(cols, opts) {
@@ -837,7 +902,7 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
   }
   // Save on helper threads: base encodings in parallel (one column per job), then links and layout on this thread.
   function packParallel(cols, opts) {
-    opts = opts || {};
+    opts = opts || {}; cols = bcTpl(cols, opts);
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(pack(cols, opts));
     var lv = levelOf(opts);
@@ -846,7 +911,8 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     var order = P.names.map(function (k, i2) { return i2; });
     order.sort(function (a, b) { return (P.isNum[a] ? 1 : 4) - (P.isNum[b] ? 1 : 4); }).reverse();
     for (i = 0; i < order.length; i++) (function (ci) {
-      var job = P.isNum[ci] ? { col: cols[P.names[ci]], isNum: true, n: P.n } : (preText(cols[P.names[ci]], P.n) || flatText(cols[P.names[ci]], P.n));
+      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       jobs.push(pl.run(job).then(function (r) { enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
@@ -892,7 +958,7 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
       var d = ev.data;
       init().then(function () {
         try {
-          var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
+          var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre || d.bc ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
         }
         catch (e) { root.postMessage({ id: d.id, err: String(e && e.message || e) }); }
       });
@@ -902,16 +968,20 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
   var LATER = null;
   function later() {
     return new Promise(function (ok) {
+      if (typeof setImmediate === 'function') { setImmediate(ok); return; }   // Node (1.5.0): an open MessageChannel port keeps the process from exiting
       if (typeof MessageChannel === 'undefined') { setTimeout(ok, 0); return; }
       if (!LATER) { LATER = { ch: new MessageChannel(), q: [] }; LATER.ch.port1.onmessage = function () { var f = LATER.q.shift(); if (f) f(); }; }
       LATER.q.push(ok); LATER.ch.port2.postMessage(0);
     });
   }
-  function getPool(size) {
+  function getPool(size, fromWarm) {
     if (POOL) return POOL;
-    if (!SELF_URL || typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
+    // a file loaded inside a worker (importScripts) has no document.currentScript, so it has no address and saves on its own
+    // thread; since 1.5.0 warm() starts its helpers from this file's own code, as format 1 helpers do. Only warm() starts them
+    // there: helpers started by the Save itself made the first e-commerce Save 19 to 23% slower than packing on the one thread
+    if ((!SELF_URL && !(selfSrc && fromWarm)) || typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
     var hw = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4, nw = size || Math.max(1, Math.min(8, hw - 1));
-    var src = 'self.LFCP2_WORKER=1;importScripts(' + JSON.stringify(SELF_URL) + ');';
+    var src = SELF_URL ? 'self.LFCP2_WORKER=1;importScripts(' + JSON.stringify(SELF_URL) + ');' : 'self.LFCP2_WORKER=1;self.LfcPack=' + selfSrc() + ';';
     var url; try { url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); } catch (e) { return null; }
     var ws = [], idle = [], queue = [], cb = {}, seq = 0;
     for (var i = 0; i < nw; i++) (function () {
@@ -927,6 +997,30 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     return POOL;
   }
   if (root.LFCP2_WORKER && typeof importScripts === 'function') workerMain();
+  // warm(opts): start the Save helpers now and run a made-up Save (16,384 rows of numbers, codes, linked labels and numbers,
+  // mostly distinct text and dates per helper) three times through them and this thread, so the first real packParallel
+  // skips the helpers' start-up and the engines' first slow runs (one run of 4,096 rows left WebKitGTK's link search cold:
+  // e-commerce first Save 382 ms against 179 after three runs of 16,384). The helpers stay for later Saves (closePool ends them). Same promise every time.
+  var WARM = null;
+  function warm(opts) {
+    if (WARM) return WARM;
+    var pl = getPool(opts && opts.workers, true), nw = pl ? pl.size : 1, n = 16384, cols = {}, i, w, r = 12345;
+    function rnd() { r = (Math.imul(r, 1103515245) + 12345) | 0; return (r >>> 8) / 16777216; }
+    for (w = 0; w < nw; w++) {
+      var a = new Float64Array(n), b = new Float64Array(n), f = new Float64Array(n), c = new Array(n), d = new Array(n), e = new Array(n), g = new Array(n);
+      for (i = 0; i < n; i++) {
+        var k = (rnd() * 300) | 0, odd = rnd() < 0.003;
+        a[i] = Math.round(rnd() * 100000) / 100; b[i] = i * 3 + (k & 3); f[i] = odd ? 1 : (k * 7919 % 1000) / 4;
+        c[i] = k === 0 ? null : 'C' + k; e[i] = odd ? 'odd' : 'label ' + (k * 7 % 97) + (k & 1 ? ' red' : ' blue');
+        d[i] = 'id-' + ((rnd() * 1e9) | 0) + '-' + i; g[i] = '2026-' + (10 + (i >> 12) % 3) + '-' + (10 + (i >> 9) % 18) + ' ' + (10 + (i >> 5) % 14) + ':' + (10 + i % 50);
+      }
+      cols['a' + w] = a; cols['b' + w] = b; cols['c' + w] = c; cols['d' + w] = d; cols['e' + w] = e; cols['f' + w] = f; cols['g' + w] = g;
+    }
+    var reps = 3, go = function () { return packParallel(cols, { workers: opts && opts.workers }); }, p = go();
+    for (i = 1; i < reps; i++) p = p.then(later).then(go);
+    WARM = p.then(function () { return true; }, function () { return false; });
+    return WARM;
+  }
 
   function finish(cols, P, enc, groups, opts, T) {
     var names = P.names, nc = P.nc, n = P.n, isNum = P.isNum, i, j;
@@ -934,19 +1028,24 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     // 2) links: candidates from a sample, then a full check of the best few per column.
     // A linked column can be a source for a later link (chains); a source never becomes linked, so there are no loops.
     var link = new Array(nc), isSrc = new Uint8Array(nc);
+    // a text column given as bytes is compared by its word codes and decoded only where a link keeps a value
+    var txtVals = function (c) {
+      var x = cols[names[c]]; if (!isBC(x)) return x;
+      var B = x.bytes, S = x.start, E = x.end; return { codes: groups[c].codes, str: function (r) { return td.decode(B.subarray(S[r], E[r])); } };
+    };
     // remembered links (opts.plan from an earlier save of the same table): check those only, skip the search
     var plan = opts.plan && opts.plan.links && opts.plan.names === names.join('\u0000') ? opts.plan.links : null;
     if (plan && opts.links !== false) {
       var gOf = function (c) { if (!groups[c]) groups[c] = numGroups(toF64(cols[names[c]], n), n); return groups[c]; };
       for (i = 0; i < plan.length; i++) {
         var pb2 = plan[i][0], ps1 = plan[i][1], ps2 = plan[i][2], G2 = ps2 === undefined ? gOf(ps1) : pairGroups(gOf(ps1), gOf(ps2), n);
-        var rr = tryLink(G2.codes, G2.groups, isNum[pb2] ? toF64(cols[names[pb2]], n) : cols[names[pb2]], n, isNum[pb2], enc[pb2].size);
+        var rr = tryLink(G2.codes, G2.groups, isNum[pb2] ? toF64(cols[names[pb2]], n) : txtVals(pb2), n, isNum[pb2], enc[pb2].size);
         if (rr) { rr.src = ps1; if (ps2 !== undefined) rr.src2 = ps2; link[pb2] = rr; }
       }
     } else if (opts.links !== false && n >= 64 && nc > 1) {
       var S = sampleRows(n, 4096), ns = S.length, sg = new Array(nc), sk = new Int32Array(nc);
       var groupsOf = function (c) { if (!groups[c]) { groups[c] = numGroups(toF64(cols[names[c]], n), n); } return groups[c]; };
-      var valsOf = function (c) { return isNum[c] ? toF64(cols[names[c]], n) : cols[names[c]]; };
+      var valsOf = function (c) { return isNum[c] ? toF64(cols[names[c]], n) : txtVals(c); };
       // sample groups; number columns are grouped on the sample only (full groups are made if one becomes a source)
       var sNum = new Float64Array(ns), sIds = new Uint32Array(ns);
       for (i = 0; i < nc; i++) {
@@ -1459,5 +1558,5 @@ function v2Core(root, Z, M, url) {   // url: this file's address, read when the 
     });
   }
   var internals = { Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, closePool: function () { if (POOL) POOL.close(); }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }

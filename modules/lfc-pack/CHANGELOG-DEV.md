@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.0 · API 1 · 2026-12-03
+
+### Quick
+tables.warm(opts): starts the format 2 Save helpers and runs a made-up Save (16,384 rows per helper: numbers, codes, linked labels and numbers, mostly distinct text, dates) three times.
+
+### Deep
+tables.warm(opts): starts the format 2 Save helpers and runs a made-up Save (16,384 rows per helper: numbers, codes, linked labels and numbers, mostly distinct text, dates) three times. Inside a worker (importScripts, no document.currentScript) format 2 had no helper address and packed on the calling thread; warm() now starts helpers there from the library's own code (packParallel alone still packs on the calling thread there: helpers started by the Save itself made the first e-commerce Save 19-23% slower). E-commerce (100,000 rows) first Save inside a worker, median ms, 1.4.1 / 1.5.0 without warm / 1.5.0 after warm(): Chromium 241 / 265 / 118 (6 rounds), Firefox 175 / 168 / 89 (6), WebKitGTK 305 / 273 / 181 (4); warm() itself 350-850 ms, run while idle. A first warm-up of one 4,096-row run left WebKitGTK at 382 ms. Text as bytes ({ bytes, start, end }, as packBlock takes it) in tables.pack/packParallel: same file bytes as the text as strings (ecom, sec_pre, sba with and without templates; test/v2/textbytes.test.js: back-to-back, scattered and shared offsets, plans, pairs, templates); after warm() 123 / 91 / 176 ms against strings 118 / 89 / 181, so the gain is the caller's: no JS strings to make. Links compare such columns by word codes and decode only the values a link keeps; a Save that looks for templates turns them into strings first. Refused: bytes that are not UTF-8, a value that starts inside a character, offsets outside the bytes. All files same bytes as 1.4.1.
+
 ## 1.4.1 · API 1 · 2026-12-03
 
 ### Quick
