@@ -579,7 +579,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // first-seen ids of (hi, lo) pairs of 32-bit words, with an open-addressing table in typed arrays (no Map, no boxed
   // numbers). The table is kept between calls so repeated reads make no garbage. hi/lo may be one interleaved array
   // (stride 2, as a Float64Array's words) when lo is null.
-  // 1.6.0: the table starts small and doubles when half full (sized for n rows it was 3 arrays of 2n slots, 96 MB on
+  // 1.6.0: the table starts small and doubles when half full (sized for n rows it was 3 arrays of 2n slots, 48 MB on
   // taxi, cleared on every call and read at random: a source column of fares grouped in 20-23 ms)
   var PT = { cap: 0, kh: null, kl: null, id: null };
   function pairIds(hi, lo, n, g) {
@@ -667,7 +667,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { at: first, exc: exc };
   }
   // the same for typed values (numbers, or word codes): each group's value is kept in a small table instead of read back
-  // from the column at random (1.6.0: those reads missed the cache on taxi's 3 million rows); NaN equals NaN
+  // from the column at random (1.6.0: those reads missed the cache on taxi's 1.5 million rows); NaN equals NaN
   function linkRepT(gA, kA, colB, n, lim) {
     var first = new Int32Array(kA).fill(-1), rv = new Float64Array(kA), exc = [], i, g, v, r;
     for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; if (first[g] < 0) { first[g] = i; rv[g] = v; } else { r = rv[g]; if (r !== v && (r === r || v === v)) { exc.push(i); if (exc.length > lim) break; } } }
