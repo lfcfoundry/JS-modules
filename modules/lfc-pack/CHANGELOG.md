@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.4 · API 1 · 2026-12-03
+- Format 2 Save gives helpers work at once: e-commerce 20% and SBA 10-16% faster in all 3 browsers, same bytes
+
 ## 1.5.3 · API 1 · 2026-12-03
 - Format 2 Save checks links by word codes instead of text: SBA 11% and e-commerce 6% faster in WebKitGTK, same bytes
 

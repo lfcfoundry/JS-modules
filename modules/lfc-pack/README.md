@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.5.3 · API 1**
+**Version 1.5.4 · API 1**
 
 **Tested in:** Firefox 158, Chromium 156, WebKitGTK 2.52.6
 
@@ -62,6 +62,7 @@ Call `await LfcPack.init()` first. All of these take and return plain `Uint8Arra
   - Dates as timestamp holders (since 1.5.1): `{ kind: 'ts', unit, values, fmt }`, as `packBlock` takes them, in `tables.pack` / `tables.packParallel`, written as the text they stand for (NaN = empty), the same file bytes as that text given as strings.
   - Since 1.5.2 the word list of a text column is sorted 8 bytes at a time (in wasm) instead of by a merge sort: 66,596 SEC labels 32 to 12 ms, same order and same file bytes. SEC presentation table Save, fast gate v2: Chromium -13.8%, Firefox -11.0%, WebKitGTK -11.5%; other tables within noise.
   - Since 1.5.3 the link search compares text columns by the word codes the helpers already made, not by the text itself (as text given as bytes already was): SBA Save 11% and e-commerce 6% faster in WebKitGTK, same file bytes.
+  - Since 1.5.4 a Save hands each job at once to the ready helper with the least work, even a busy one; before, a helper that finished early waited until the page thread was free to give it more. Quick-to-hand-over jobs go first (mostly distinct text, numbers), repeating text last. Fast gate v2 vs 1.5.3, Chromium / Firefox / WebKitGTK: e-commerce -20.5 / -20.7 / -20.2%, SBA -15.4 / -10.2 / -15.6%, SEC numbers -13.0 / +3.3 / -19.4%, SEC presentation -0.2 / -4.9 / -7.0%. Same file bytes.
 - **Open and read:**
   - `open(file)` reads only the index.
   - `read(file, name, h)` reads one column.

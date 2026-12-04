@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.4 · API 1 · 2026-12-03
+
+### Quick
+Pool: a Save's job goes straight to the ready helper with the least estimated work (even busy); before, queued jobs reached helpers only when the page thread handled an answer, so helpers idled while it prepared text.
+
+### Deep
+Pool: a Save's job goes straight to the ready helper with the least estimated work (even busy); before, queued jobs reached helpers only when the page thread handled an answer, so helpers idled while it prepared text. Job order: mostly distinct text and byte text, then numbers, then repeating text. Fast gate v2 vs 1.5.3: ecom -20.5/-20.7/-20.2% (Chromium/Firefox/WebKitGTK), SBA -15.4/-10.2/-15.6, SEC numbers -13.0/+3.3/-19.4, SEC presentation -0.2/-4.9/-7.0. Same bytes on 4 tables in WebKitGTK and Chromium.
+
 ## 1.5.3 · API 1 · 2026-12-03
 
 ### Quick
