@@ -12,4 +12,5 @@ Owner: the "Rewrite LFCP from scratch" project thread. Read CODEX-2026.11.30.md 
 - Speed: fast gate v2 (project-rules/tools/fast-gate), even rounds, cells for strings and for text as bytes; taxi is timed back to back (the gate cannot hold it).
 
 ## Open leads
+- First: a possible Save hang in Firefox seen by the Workbench re-race (3 of 10 e-commerce Saves gave no answer in 60 s). See CODEX lead 4.
 See the CODEX "State at the overnight hold" section: e-commerce Save in WebKitGTK (tie with Arrow), the cold first Save after warm(), and the Workbench in-race Save.
