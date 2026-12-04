@@ -55,7 +55,7 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   // leading empty cells stay empty in a repeating text column
   { const n = 5000, a = [], b = []; for (let i = 0; i < n; i++) { a.push(i < 3 || i % 50 === 0 ? null : 'v' + (i % 40)); b.push(i % 3); }
     assert.deepStrictEqual(T.readAll(T.pack({ a, b })).a, a); }
-  // number groups past the hash table's first size (1.6.0 grows it as it fills): first-seen ids, NaN one group, -0 = 0
+  // number groups past the hash table's first size (1.5.7 grows it as it fills): first-seen ids, NaN one group, -0 = 0
   { const ng = T._core._i.numGroups, N = 200000, f = new Float64Array(N);
     for (let i = 0; i < N; i++) f[i] = i % 997 === 0 ? NaN : i % 991 === 0 ? -0 : ((i * 7919) % 30011) / 100 + 0.005;
     const G = ng(f, N), m = new Map(); let ok = true;

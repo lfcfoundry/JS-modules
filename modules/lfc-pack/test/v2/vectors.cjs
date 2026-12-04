@@ -104,21 +104,6 @@ function streamFile(cols, spec) {
     files.templates = [ft, tt];
     const te2 = T.edit(ft), tw = {}; for (const k in tt) tw[k] = tt[k].slice();
     te2.set('id', 3, 'B999'); tw.id[3] = 'B999'; te2.set('url', 5, 'changed'); tw.url[5] = 'changed'; files.tedited = [te2.save(), tw];
-    // 2d) date-time columns (format 2.2, since 1.6.0): every form (T or space; no fraction, 3 or 6 digits), nulls, two
-    //     pages, whole seconds (stored as seconds), a leap day, and the same text given as bytes
-    const dn = 70000, dt = { ms: [], sp: [], s19: [], s19sp: [], us: [], ussp: [], sec: [], usec: [] };
-    for (let i = 0; i < dn; i++) {
-      const t = 1709164800000 + i * 61001 + (i % 7) * 13, iso = new Date(t).toISOString().slice(0, 23), nul = i % 97 === 5;
-      dt.ms.push(nul ? null : iso); dt.sp.push(iso.replace('T', ' ')); dt.s19.push(iso.slice(0, 19)); dt.s19sp.push(nul ? null : iso.slice(0, 19).replace('T', ' '));
-      dt.us.push(iso + String(i % 1000).padStart(3, '0')); dt.ussp.push(nul ? null : (iso + '456').replace('T', ' ')); dt.sec.push(iso.slice(0, 19) + '.000'); dt.usec.push(nul ? null : iso.slice(0, 19).replace('T', ' ') + '.000000');
-    }
-    const fd = T.pack(dt);
-    if (!T.describe(fd).every((d) => d.enc === 'date-time')) throw new Error('vectors: a date column was not stored as date-times: ' + T.describe(fd).map((d) => d.name + ':' + d.enc).join(' '));
-    files.dates = [fd, dt];
-    const tb = (a) => { const bs = Buffer.from(a.join('')), st = new Int32Array(a.length), en = new Int32Array(a.length); let o = 0; a.forEach((v, i) => { st[i] = o; o += v.length; en[i] = o; }); return { bytes: new Uint8Array(bs), start: st, end: en }; };
-    const db = { sp: tb(dt.sp), us: tb(dt.us) }, fdb = T.pack(db);
-    if (!T.describe(fdb).every((d) => d.enc === 'date-time')) throw new Error('vectors: date text given as bytes was not stored as date-times');
-    files.datebytes = [fdb, { sp: dt.sp, us: dt.us }];
     // 3) edits saved in the packed state (patched rows, a source column changed)
     const c = table(5000), f0 = T.pack(c), ed = T.edit(f0), cw = {}; for (const k in c) cw[k] = ArrayBuffer.isView(c[k]) ? Float64Array.from(c[k]) : c[k].slice();
     ed.set('zip', 7, '99999'); cw.zip[7] = '99999'; ed.set('price', 0, 123.5); cw.price[0] = 123.5; ed.set('note', 1, null); cw.note[1] = null; ed.set('city', 9, 'Brand New Town'); cw.city[9] = 'Brand New Town'; ed.set('odd', 4999, -7); cw.odd[4999] = -7;

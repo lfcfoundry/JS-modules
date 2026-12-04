@@ -83,7 +83,6 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('format 2 tables: several tables, documents and files', 'node', ['v2/parts.test.js']);
   step('format 2 tables: streams', 'node', ['v2/stream.test.js']);
   step('format 2 tables: text as bytes, warm() (1.5.0)', 'node', ['v2/textbytes.test.js']);
-  step('format 2 tables: date-time columns (1.6.0, format 2.2)', 'node', ['v2/dates.test.js']);
   step('packColumnsParallel (B34)', 'node', ['b34.cjs']);
   step('numberTrial: false (1.4.0)', 'node', ['numbertrial.cjs']);
   step('unpackColumnsParallel (B35)', 'node', ['b35.cjs']);
