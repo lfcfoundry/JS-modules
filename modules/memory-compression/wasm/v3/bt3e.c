@@ -119,6 +119,15 @@ static i64 dpBins(const UN *us, u32 K, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {    
   L = bl(n) - 1; if (L < 4) L = 4; if (L > LMAX) L = LMAX;
   binCost = (i64)(24 + L) * 256; ln = lg(n);
   best[0] = 0;
+  { u64 C = 0; i64 *nl = 0; for (b = 0; b < K; b++) C += us[b].c;
+    if ((u64)K * K > 4 * C + 64 && C < 0x7fffffffu) nl = (i64 *)al((C + 1) * 8);      /* many units for their values: ln - lg(c) for every count c from a table (the same numbers, worked out once) */
+    if (nl) { u32 q; nl[0] = 0; for (q = 1; q <= (u32)C; q++) nl[q] = ln - lg(q);
+      for (b = 1; b <= K; b++) {
+        i64 bb = 0x7fffffffffffffffll; u32 fb = 0, c = 0; u64 hb = us[b - 1].hi;
+        for (a = b; a-- > 0;) { i64 cost; c += us[a].c; cost = best[a] + (i64)c * (nl[c] + (i64)bl(hb - us[a].lo) * 256) + binCost; if (cost < bb) { bb = cost; fb = a; } }
+        best[b] = bb; from[b] = fb;
+      } }
+    else
   for (b = 1; b <= K; b++) {
     i64 bb = 0x7fffffffffffffffll; u32 fb = 0, c = 0; u64 hb = us[b - 1].hi;
     for (a = b; a-- > 0;) {      /* a unit with no values (only after a frequent value in sampleBins) adds no value cost */
@@ -127,7 +136,7 @@ static i64 dpBins(const UN *us, u32 K, u32 n, BIN *bins, u32 *Ko, u32 *Lo) {    
       if (cost < bb) { bb = cost; fb = a; }
     }
     best[b] = bb; from[b] = fb;
-  }
+  } }
   res = best[K];
   if (bins) {
     u32 nb = 0, i;
