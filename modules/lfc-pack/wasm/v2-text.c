@@ -1,7 +1,7 @@
 /* text.c: word finding and sorting for LFCP format 2 text columns (wasm32, no libc).
  * Copyright (c) 2026 LFC Foundry. MIT License.
  * dedup(): rows are byte ranges in one buffer (len 0xFFFFFFFF = null). Writes a code per row (first-seen word ids;
- * null = k) and each word's offset and length; returns k. sortw2(): orders word ids by their bytes. unfront(): rebuilds front-coded words. */
+ * null = k) and each word's offset and length; returns k. sortw2(): orders word ids by their bytes. front(): front-codes words. unfront(): rebuilds front-coded words. */
 typedef unsigned int u32; typedef unsigned char u8; typedef unsigned long long u64;
 #define NUL 0xFFFFFFFFu
 static u32 grow(u32 end){ u32 have=(u32)__builtin_wasm_memory_size(0)*65536u; if(end<=have) return 1; return __builtin_wasm_memory_grow(0,(end-have+65535u)/65536u)!=(__SIZE_TYPE__)-1; }
@@ -55,10 +55,12 @@ static void msortd(u32*ids,u32*tmp,u32 n,const u8*all,const u32*wOff,const u32*w
 }
 static u32 HIST[256];
 static void rsort(u32*ids,u32*tmp,u64*keys,u64*keys2,u32 n,const u8*all,const u32*wOff,const u32*wLen,u32 d){
-  if(n<64 || d>=512){ msortd(ids,tmp,n,all,wOff,wLen,d); return; }
+  if(d>=512){ msortd(ids,tmp,n,all,wOff,wLen,d); return; }
   for(u32 i=0;i<n;i++){ u32 w=ids[i]; keys[i]=keyat(all+wOff[w],wLen[w],d); }
   u64*ka=keys,*kb=keys2; u32*ia=ids,*ib=tmp;
-  for(u32 sh=0;sh<64;sh+=8){
+  if(n<64){   /* small runs: insertion sort on the keys (1.5.5: byte compares here took most of 125 ms on 829,411 taxi times) */
+    for(u32 i=1;i<n;i++){ u64 kv=keys[i]; u32 v=ids[i],j=i; while(j>0 && keys[j-1]>kv){ keys[j]=keys[j-1]; ids[j]=ids[j-1]; j--; } keys[j]=kv; ids[j]=v; }
+  } else for(u32 sh=0;sh<64;sh+=8){
     for(u32 c=0;c<256;c++) HIST[c]=0;
     for(u32 i=0;i<n;i++) HIST[(ka[i]>>sh)&255]++;
     if(HIST[(ka[0]>>sh)&255]==n) continue;
@@ -85,6 +87,19 @@ static void rsort(u32*ids,u32*tmp,u64*keys,u64*keys2,u32 n,const u8*all,const u3
 __attribute__((export_name("sortw2"))) void sortw2(u32 k,const u8*all,const u32*wOff,const u32*wLen,u32*ids,u32*tmp,u64*keys,u64*keys2){
   for(u32 i=0;i<k;i++) ids[i]=i;
   rsort(ids,tmp,keys,keys2,k,all,wOff,wLen,0);
+}
+/* front() (1.5.5): front-codes words in the order ord (a word shares its start with the word before, except at every
+ * block-th word): writes the shared lengths and the new lengths as unsigned LEB128 varints (pv, sv) and the new bytes
+ * (sb), and their three lengths to lens. The same bytes as frontWords + varints in JS. */
+static inline u32 leb(u8*o,u32 v){ u32 n=0; while(v>=128){ o[n++]=(u8)(v|128); v>>=7; } o[n++]=(u8)v; return n; }
+__attribute__((export_name("front"))) void front(u32 k,const u8*all,const u32*wOff,const u32*wLen,const u32*ord,u32 block,u8*pv,u8*sv,u8*sb,u32*lens){
+  u32 pp=0,sp=0,bp=0,pl=0; const u8*prev=all;
+  for(u32 i=0;i<k;i++){
+    u32 w=ord[i],l=wLen[w],m=(i&(block-1))?(pl<l?pl:l):0,j=0; const u8*p=all+wOff[w];
+    while(j<m && prev[j]==p[j]) j++;
+    pp+=leb(pv+pp,j); sp+=leb(sv+sp,l-j); if(l>j) __builtin_memcpy(sb+bp,p+j,l-j); bp+=l-j; prev=p; pl=l;
+  }
+  lens[0]=pp; lens[1]=sp; lens[2]=bp;
 }
 /* unfront(): rebuilds front-coded words. pre[i] bytes are shared with the word before, then sl[i] new bytes come from
  * suf. Writes the words one after another at out; returns the total length. */
