@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.0 · API 1 · 2026-12-04
+
+### Quick
+Format 2.2: text columns of ISO date-times (one fixed form, mostly distinct) are stored as numbers and read back byte for byte.
+
+### Deep
+Format 2.2: text columns of ISO date-times (one fixed form, mostly distinct) are stored as numbers and read back byte for byte. Taxi Save about 30% faster and the file 22% smaller; timestamp holders (the Workbench's date shape) save straight from their numbers. Python and Go readers read it.
+
 ## 1.5.7 · API 1 · 2026-12-04
 
 ### Quick

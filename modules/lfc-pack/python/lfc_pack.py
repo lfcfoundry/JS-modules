@@ -779,7 +779,7 @@ def _block(data, f, blocks, i):
 # facts, and ends with the 24-byte tail whose last 4 bytes are "LFC1" and major 2. Numbers come back as float (None
 # for an empty cell; whole-number columns as int), text as str (None for empty).
 _V2_HEAD = b'LFCP'; _V2_PAGE = 65536; _V2_GROUP = 0x50474c32
-_E_F64, _E_IDELTA, _E_MC, _E_DICT, _E_TEXT = 1, 4, 7, 8, 12
+_E_F64, _E_IDELTA, _E_MC, _E_DICT, _E_TEXT, _E_DATE = 1, 4, 7, 8, 12, 14
 _V2_TYPES = {1: 'whole', 2: 'decimal', 3: 'double', 4: 'date-time text', 6: 'text', 7: 'label'}
 
 
@@ -1309,7 +1309,7 @@ def _v2_open(b):
     ilen, iraw, crc, tfl = struct.unpack_from('<IIII', b, n - 24)
     if tfl & 1: raise ValueError('LFCP: this is a stream file')
     minor = struct.unpack_from('<H', b, n - 6)[0]
-    if minor > 1: raise ValueError('LFCP: this file uses format 2.%d features; update lfc_pack.py to read it' % minor)
+    if minor > 2: raise ValueError('LFCP: this file uses format 2.%d features; update lfc_pack.py to read it' % minor)
     if ilen > n - 24: raise ValueError('LFCP: damaged file (index out of range)')
     ib = b[n - 24 - ilen:n - 24]
     if zlib.crc32(ib) != crc: raise ValueError('LFCP: index check failed (damaged file)')
@@ -1407,6 +1407,18 @@ def _v2_dec(h, e, n):
         for i in range(n):
             if (nm[i >> 3] >> (i & 7)) & 1: out.append(float('nan'))
             else: out.append(vals[k]); k += 1
+        return out
+    if enc == _E_DATE:   # date-time text (format 2.2): params [form, inner number encoding, inner params...]; the numbers are epoch ms (us for form bit 4), whole seconds with form bit 8
+        if len(P) < 2: raise ValueError('LFCP: damaged encoding')
+        wf = P[0]; sc = (1000000 if wf & 4 else 1000) if wf & 8 else 1; wf &= 7
+        if wf not in (0, 1, 2, 3, 4, 6): raise ValueError('unknown date format')
+        lim = 9007199254740991 if wf & 4 else 253402300799999
+        out = []
+        for x in _v2_dec(h, dict(e, kind=0, enc=P[1], params=P[2:]), n):
+            if x != x: out.append(None); continue
+            t = int(x) * sc
+            if x != int(x) or t < 0 or t > lim: raise ValueError('damaged block: date out of range')
+            out.append(_date_text(t, wf))
         return out
     if enc == _E_DICT:
         k, has, w, srt = P[0], P[1], P[2], P[3]
