@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.5 · API 1 · 2026-12-04
+
+### Quick
+Word front-coding in wasm (front), small runs of the word sort on 8-byte keys, ASCII known from the word finder, words kept in wasm memory between the sample and full front-coding.
+
+### Deep
+Word front-coding in wasm (front), small runs of the word sort on 8-byte keys, ASCII known from the word finder, words kept in wasm memory between the sample and full front-coding. Taxi 1.5M rows (2 date-time columns, 829k distinct each): Save Firefox 1452-1556 -> 1202-1268, WebKitGTK 1467-1836 -> 1189-1226, Chromium 1592-1691 -> 1288-1492 ms. Fast gate v2 vs 1.5.4: sec_pre -11.7/-14.0/-14.6% (Chromium/Firefox/WebKitGTK), sec_num -6.9/-4.5/-5.0, ecom and SBA within noise (none slower). Same bytes on 5 tables incl. taxi.
+
 ## 1.5.4 · API 1 · 2026-12-03
 
 ### Quick

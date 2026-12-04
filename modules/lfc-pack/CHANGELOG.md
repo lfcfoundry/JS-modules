@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.5 · API 1 · 2026-12-04
+- Format 2 Save on big text columns is faster (more of it in wasm): taxi 16-19% and SEC labels 12-15% faster, same bytes
+
 ## 1.5.4 · API 1 · 2026-12-03
 - Format 2 Save gives helpers work at once: e-commerce 20% and SBA 10-16% faster in all 3 browsers, same bytes
 
