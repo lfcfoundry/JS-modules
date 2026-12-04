@@ -2,6 +2,30 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.3.2 · API 1 · 2026-12-03
+
+### Quick
+Number columns of 16,384 values or more try the M format first and skip the zstd sizing of V and B frames that a 16 KB sample shows cannot come within 1.3x of M. Same bytes, no API change.
+
+### Details
+Bytes identical on taxi, e-commerce, SEC numbers, SEC pre, SEC sub, SBA and late SBA, and on the full held-out e-commerce (541,909 rows) and taxi (1.5M rows) in 65,536-row blocks.
+Taxi Save path (512k rows, 4 fresh helpers, packBlock + pushPacked + finish, 8 alternating runs): Chromium 156 836 -> 822 ms, Firefox 158 708 -> 655, WebKitGTK 2.52.6 1647 -> 1484.
+packBlock on 7 sets, 11 runs, 1.3.1 copy as A/A: every cell within A/A noise.
+
+### Deep
+Owner card 12.3 6:34 PM: chase the bigger Save slowdown. The Workbench gate of 1.3.1 found taxi +9 to +12% vs 0.14.10, from the number trial on the import path. On taxi the trial wins on 17 of 18 columns by 10-60%, so the V and B tries are wasted work. Since 1.3.2 the M try comes first for columns of 16,384 values or more (mLead), and a V or B frame that arrives while M is the best is first sized from two 8 KB slices (mScreen); when that guess is over 1.3 times M's size it is dropped without the full size pass. Taxi 65k block: 39 of 44 V/B tries screened out. Smaller columns keep the old order (their frames are under the screen size). Bytes identical on all 7 sets and on the full held-out e-commerce and taxi tables. Taxi Save path, 512k rows, 4 fresh helpers, 8 alternating runs: 0.14.10 / 1.3.1 / 1.3.2: Chromium 745 / 836 / 822 ms, Firefox 583 / 708 / 655, WebKitGTK 1193 / 1647 / 1484. packBlock on 7 sets (11 runs, A/A copy): all cells within A/A noise (up to 10% in single pages). Tested in: Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6.
+
+## 1.3.1 · API 1 · 2026-12-03
+
+### Quick
+Built with memory-compression 3.0.9 (faster V3 bin choice) and 3.0.8 (faster V3 page reader). Same bytes, no API change.
+
+### Details
+Format 1 packBlock + unpackColumns against 1.3.0 (trial on), median of 9 to 21 alternating runs, with a 1.3.0 copy as A/A: Chromium 156 e-commerce pack 57 vs 64/53 ms, SEC numbers 153 vs 139/147, SBA 252 vs 249/256; Firefox 158 e-commerce 84 vs 83/77 (21 runs), SEC numbers 178 vs 178/161, SBA 267 vs 280/268; WebKitGTK 2.52.6 e-commerce 66 vs 68/68, SEC numbers 155 vs 160/154, SBA 292 vs 304/283. Unpack within A/A everywhere. Bytes identical on all sets.
+
+### Deep
+Rebuilt against memory-compression 3.0.9 (dpBins lookup table, same bytes) and 3.0.8 (faster V3 page reader, unpack into opts.into), which had not been built into lfc-pack yet. Speed against 1.3.0 with a 1.3.0 copy as A/A (packBlock + unpackColumns, number trial on): all cells within A/A noise; Firefox e-commerce pack first read +33% at 9 runs, 84 vs 83 (A/A 77) at 21 runs. Bytes identical on e-commerce, SEC numbers and SBA. Context (Workbench Save path, fresh helpers, 65,536-row chunks, full e-commerce, 10 runs): 0.14.10 / 1.3.0 / 1.3.0 trial off: Chromium 600 / 676 / 650 ms, Firefox 556 / 597 / 580, WebKitGTK 1068 / 1212 / 1072. Tested in: Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6.
+
 ## 1.3.0 · API 1 · 2026-12-03
 
 ### Quick

@@ -249,3 +249,13 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - test/format1.cjs (in run.js): same packBlock and pack bytes as lfc-pack.js, helpers, refusal. Full format 1 test set passes on the format1 file (scratch copy).
 - Workbench: point its worker file's importScripts at lfc-pack-format1.js for helpers that only use format 1 (its Save via tables.packParallel needs lfc-pack.js).
 - Next: owner card "Look for a cheaper trial first" (format 1 'M' number trial in fast saves).
+
+## 1.3.1 (12.3): memory-compression 3.0.9 built in
+- The owner picked "Look for a cheaper trial first", then "This thread does it", then "Chase the bigger Save slowdown". Findings: the M trial wins on nearly every non-trivial number column; its cost is spread over the V3 packer (bins DP, sorting, ALP search, runs), so only a small same-bytes gain was found: dpBins reads ln - lg(c) from a table (memory-compression 3.0.9). 3.0.8's faster page reader comes along (it had not been built into lfc-pack).
+- Lead (not shipped): number columns that are not scaled whole numbers (only F tried) never try M, because mWant needs a best candidate. SEC num 'value' 770,698 -> 477,989 bytes with M (-38%); SEC num file -17%. Needs a time check.
+- Workbench Save path is packBlock in its own helpers + packStream().pushPacked + finish (no summary sections). With the trial off, Chromium is +8% vs 0.14.10, Firefox +4%, WebKitGTK even; the gap is each fresh helper's first chunk (warm-up). Next: helper warm-up (also asked by the DuckDB part 3 thread for format 2 Save: tables.warm()).
+
+## 1.3.2 (12.3 evening): M first, V/B screened
+- Workbench gate of 1.3.1 (trial on, vs 0.14.10): Chromium e-com +5.0% taxi +11.2%; Firefox +6.2% / +8.8%; WebKitGTK -4.8% / +11.8%. Taxi cost is the number trial on the import path.
+- mLead (flat.js): columns of 16,384+ values try M first; mScreen in addCand sizes a V/B frame that arrives while M is best from two 8 KB slices and drops it when the guess is over 1.3x M. Bytes identical on 7 sets + full e-commerce + full taxi. Taxi Save path 512k rows: Chromium 836 -> 822, Firefox 708 -> 655, WebKitGTK 1647 -> 1484 (0.14.10: 745 / 583 / 1193).
+- Dropped: a fixed half-byte-a-value rule (SEC pre +4%: sorted id columns where V beats M above that rate). Remaining taxi cost is MCV3.pack itself (~30% of taxi pack).

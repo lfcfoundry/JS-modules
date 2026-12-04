@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.3.2 · API 1 · 2026-12-03
+- Saving big number columns is faster when the number format clearly wins. Files are unchanged.
+
+## 1.3.1 · API 1 · 2026-12-03
+- Number columns pack a little faster on small blocks and read faster, from memory-compression 3.0.9. Files are unchanged.
+
 ## 1.3.0 · API 1 · 2026-12-03
 - New lfc-pack-format1.js: lfc-pack without format 2 tables, 1.0 MB instead of 1.45 MB, for helper workers that only use format 1; each fresh worker loads it 8 to 10 ms faster. Same format 1 bytes.
 

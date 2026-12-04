@@ -75,9 +75,9 @@
   }
   function pager(list, opts) {
     var store, uid = Math.random().toString(36).slice(2, 10), o = pagerAuto(list, opts), rows = o.pageRows > 0 ? Math.floor(o.pageRows) : 2048, n = list.length, np = Math.ceil(n / rows), pages = new Array(np), maxLive = o.livePages >= 0 ? Math.floor(o.livePages) : 4,
-      asView = !!o.pageView, coldOn = !!o.cold, coldAfter = o.coldAfter > 0 ? o.coldAfter : 3000, touched = 0, coldTimer = null, coolBad = false, ahead = o.readAhead !== false && !o.pageView, auto = o.auto !== false, live = 0, clock = 0, lastPage = -2, level = 0, packOpts = {}, k, p, st = { pageIns: 0, pageOuts: 0, repacks: 0, hits: 0 }, P, factor = 1;
+      asView = !!o.pageView, coldOn = !!o.cold, coldAfter = o.coldAfter > 0 ? o.coldAfter : 3000, coldMode = o.coldMode === 'small' ? 'small' : 'balanced', touched = 0, coldTimer = null, coolBad = false, ahead = o.readAhead !== false && !o.pageView, auto = o.auto !== false, live = 0, clock = 0, lastPage = -2, level = 0, packOpts = {}, k, p, st = { pageIns: 0, pageOuts: 0, repacks: 0, hits: 0 }, P, factor = 1;
     packOpts.hints = {};                         // each column remembers which number ways won on earlier pages (every 8th pack still tries them all)
-    for (k in o) if (k !== 'pageRows' && k !== 'livePages' && k !== 'readAhead' && k !== 'auto' && k !== 'onPressure' && k !== 'background' && k !== 'sliceMs' && k !== 'spill' && k !== 'spillAt' && k !== 'onError' && k !== 'deviceMemory' && k !== 'heapBytes' && k !== 'pageView' && k !== 'cold' && k !== 'coldAfter') packOpts[k] = o[k];
+    for (k in o) if (k !== 'pageRows' && k !== 'livePages' && k !== 'readAhead' && k !== 'auto' && k !== 'onPressure' && k !== 'background' && k !== 'sliceMs' && k !== 'spill' && k !== 'spillAt' && k !== 'onError' && k !== 'deviceMemory' && k !== 'heapBytes' && k !== 'pageView' && k !== 'cold' && k !== 'coldAfter' && k !== 'coldMode') packOpts[k] = o[k];
     if (!Array.isArray(list)) jfail('pager() needs an array');
     store = o.spill ? (o.spill === true ? idbStore() : o.spill) : null;
     function pkey(i) { return uid + ':' + i; }
@@ -248,7 +248,7 @@
       cool: function (copts) {                  // a promise: repacks every closed, unedited page smaller (mode balanced: about 16 to 19% fewer bytes, a page then opens 1.3 to 2.2 times slower). In a browser the packing runs in a background worker made from this same file (the page's CSP needs worker-src blob:), so the page's own thread only hands over and takes back the bytes; without a worker nothing is cooled (resolves with pages: 0). In Node it runs inline, a page at a time.
         var i = 0, co = {}, k2, done = 0, saved = 0, w = null, inline = typeof window === 'undefined' && typeof Worker !== 'function';
         for (k2 in packOpts) if (k2 !== 'hints') co[k2] = packOpts[k2];
-        co.mode = 'balanced';
+        co.mode = copts && copts.mode === 'small' ? 'small' : copts && copts.mode === 'balanced' ? 'balanced' : coldMode;      // since 3.0.10: coldMode 'small' (or cool({ mode: 'small' })) repacks idle pages in small mode: 1 to 7% fewer bytes than balanced on held-out record pages, a page then opens up to 2.5 times slower (about 0.1 ms at 2,048 rows), the background repack takes 2.3 to 3 times longer
         if (!inline) { if (coolBad) return Promise.resolve({ pages: 0, saved: 0, worker: false }); w = coolWorker(); if (!w) return Promise.resolve({ pages: 0, saved: 0, worker: false }); }
         return new Promise(function (resolve, reject) {
           var replied = false;

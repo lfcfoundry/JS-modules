@@ -2,6 +2,26 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.0.10 · API 3 · 2026-12-03
+
+### Quick
+pager option coldMode: 'small' (opt-in, owner card 12.3) and cool({ mode: 'small' }): idle pages are repacked in small mode instead of balanced.
+
+### Deep
+pager option coldMode: 'small' (opt-in, owner card 12.3) and cool({ mode: 'small' }): idle pages are repacked in small mode instead of balanced. Held-out record pages of 2,048 rows (COVID, retail, SBA, SEC): 1.0 to 6.9% fewer bytes than balanced cooling (3.6% overall); a cooled page opens 1.0 to 2.5 times slower (about 0.1 ms); the background repack takes 2.3 to 3 times longer. Default unchanged. The background worker path checked in all three browsers (rows exact). No format or pack change.
+
+## 3.0.9 · API 3 · 2026-12-03
+
+### Quick
+Faster bin choosing in the V3 number packer; same bytes, no API change.
+
+### Details
+wasm/v3/bt3e.c dpBins: ln - lg(c) from a table when the units are many for their values (K*K > 4C + 64).
+V3 pack of 512-value pages 12-24% faster in the 3 test browsers; 2,048 to 65,536-value pages unchanged within noise. Output hash identical on all SBA number columns cut to 512, 5,114 and 16,384 values.
+
+### Deep
+dpBins (the bin choice DP in the V3 WebAssembly packer) looked up lg(c) inside its K^2/2 loop; it now reads ln - lg(c) from a table built once per call when K*K > 4C + 64 (C = the units' total count), so the same numbers come out and the bytes are unchanged (output hash checked natively on all SBA number columns at 512, 5,114 and 16,384 values). Callgrind instructions: -24% at 512 values, -6% at 5,114, -3% at 16,384. Browsers, warm V3 pack: 512-value pages 12-24% faster, larger pages within noise. Tried and dropped: narrower radix digits for short sorts (no gain), a width-based prune (never fires). Tested in: Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6.
+
 ## 3.0.8 · API 3 · 2026-12-03
 
 ### Quick

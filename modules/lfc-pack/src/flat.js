@@ -267,6 +267,7 @@
     return { size: t, z: exact ? z : null };
   }
   function addCand(zs, level, best, t, p, fr, n, st) {   // -> the new best (it carries the runner-up in .next)
+    if (best && best.t === 'M' && (t === 'V' || t === 'B') && mScreen(zs, level, best, fr)) return best;
     var e = sizeOf(zs, level, fr), c = { lv: level, t: t, p: p, fr: fr, z: e.z, size: e.size, n: n, st: st, next: null, ord: best ? best.cnt : 0, cnt: best ? best.cnt + 1 : 1 };
     if (!best) return c;
     best.cnt = c.cnt;
@@ -450,6 +451,20 @@
   var MMARK = 0;   // counts the blocks' M columns (also inside N and W), so a pack call can mark its file format minor 5
   var M_MIN = 256, M_ON = !(typeof globalThis !== 'undefined' && globalThis.__NOM);
   function mWant(n, best) { return M_ON && n >= M_MIN && !!best; }
+  // since 1.4.0 the M try comes first (mLead), and a V or B frame that arrives while M is the best is first sized from 16 KB of it (mScreen): when that guess is over
+  // M_SCREEN times M's size the frame is not sized in full (a zstd pass over up to 64 KB of samples) and not kept. Columns where V or B beat M (sorted ids, near-constant
+  // columns) guess far under M and are tried as before.
+  var M_SCREEN = 1.3, MS_SL = 8192, M_LEAD = 16384;
+  function mLead(cand, values, n) { if (!(M_ON && n >= M_LEAD)) return false; tryMCand(cand, values(), n); return true; }   // smaller columns keep the old order: their frames are under the screen's size, so going first would save nothing
+  function mScreen(zs, level, best, fr) {   // true: the frames cannot come near best (an M candidate)
+    var L = 0, q, f, s, o, c, est;
+    for (q = 0; q < fr.length; q++) L += fr[q].length;
+    if (fr.length !== 1 || L <= 4 * MS_SL) return false;
+    f = fr[0]; s = new Uint8Array(2 * MS_SL); o = Math.floor((L - MS_SL) / 2) & ~7;
+    s.set(f.subarray(0, MS_SL), 0); s.set(f.subarray(o, o + MS_SL), MS_SL);
+    c = zs.compress(s, level); est = c.length * L / s.length;
+    return est > best.size * M_SCREEN;
+  }
   function tryMCand(cand, values, n) {
     var frame;
     try { frame = MCV3.pack(values); } catch (e) { return; }
@@ -529,6 +544,7 @@
       var noNegZero = pre ? !pre.nz : allOf(v, function (x) { return !(x === 0 && 1 / x < 0); });
       var allInt = noNegZero && (pre ? !!pre.ai : allOf(v, function (x) { return Number.isInteger(x) && Math.abs(x) < 9007199254740992 / 8; })), scale = 1, base = null;
       if (!noNegZero) base = null; else if (allInt) base = v; else { scale = decimalScaleW(v); base = scale ? DS_INTS : null; DS_INTS = null; if (!base) { scale = 1; base = null; } }
+      var ml = base ? mLead(cand, function () { return v instanceof Float64Array ? v : Float64Array.from(v); }, n) : false;
       if (base && n > 0) {   // scaled whole numbers: the typed-array passes the fast writer uses (same candidates, same rules, same bytes)
         numGeneral(cand, function () { return best; }, base instanceof Float64Array ? base : new Float64Array(base), n, scale);
         if (n >= NK_MIN) { NKZ.v = v; NKZ.mn = NKR.mn / scale; NKZ.mx = NKR.mx / scale; }
@@ -542,7 +558,7 @@
         if (dl2 && (B18_ALLV || sb <= sa * 1.05)) cand('V', { mono: false, scale: scale, delta: true }, [varints(dl2)]);   // differences between neighbors: slowly changing values (sensors, prices, coordinates) cost far less than their absolute values
         if (mx - mn < 16777216) { var w = Math.max(1, 32 - Math.clz32(mx - mn)), off = new Array(n); for (i = 0; i < n; i++) off[i] = base[i] - mn; cand('B', { mn: mn, w: w, scale: scale }, [bitpack(off, w)]); }
       }
-      if (mWant(n, best)) tryMCand(cand, v instanceof Float64Array ? v : Float64Array.from(v), n);   // zstd still takes 0.5% off some V3 frames (SBA), so the frame goes through the usual try
+      if (!ml && mWant(n, best)) tryMCand(cand, v instanceof Float64Array ? v : Float64Array.from(v), n);   // zstd still takes 0.5% off some V3 frames (SBA), so the frame goes through the usual try
       if (!best || best.size > n * 4) { var f = new Float64Array(v); cand('F', {}, [new Uint8Array(f.buffer)]); }   // raw doubles are only tried when the scaled whole numbers did not already get under half of their size
       return best;
     }
@@ -1488,11 +1504,12 @@
     var ENCS = [];
     function cand(tn, p, fr, n) { best = addCand(zs, clv ? FLT : level, best, tn, p, fr, n); }   // fast: text columns at the fast level
     function numCands(base, c, scale, key, zc) {   // the candidates of a number column held as scaled whole numbers (mantissas), as the general writer would try them
+        var ml = mLead(cand, function () { return numDiv(base, c, scale); }, c);
         if (c >= NK_MIN) { var R = nkRun(base, c, scale > 100 ? 0 : 1), a = R.a, dd = R.d, bb = R.b, mnk = R.mn, mxk = R.mx, wk = R.w, monok = R.mono;
           if (a) cand('V', { mono: monok, scale: scale }, [a], c);
           if (dd) cand('V', { mono: false, scale: scale, delta: true }, [dd], c);
           if (bb) cand('B', { mn: mnk, w: wk, scale: scale }, [bb], c);
-          if (mWant(c, best)) tryMCand(cand, numDiv(base, c, scale), c);   // before F: a small V3 column makes the raw-doubles try (zstd over 8 bytes a value) unneeded
+          if (!ml && mWant(c, best)) tryMCand(cand, numDiv(base, c, scale), c);   // before F: a small V3 column makes the raw-doubles try (zstd over 8 bytes a value) unneeded
           if (scale > 100) { if (!best || best.size > c * 4) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c); }
           else if (c > 1 && !monok && best.size > c * 0.25 && repeats(base, c)) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c);
           zone.push([fnvStr('.' + key), mnk / scale, mxk / scale, zc === undefined ? c : zc]);
@@ -1505,14 +1522,14 @@
           if (!dz2 || sa <= sb * 1.05) cand('V', { mono: mono, scale: scale }, [varintsT(d, c)], c);
           if (dz2 && sb <= sa * 1.05) cand('V', { mono: false, scale: scale, delta: true }, [varintsT(dz2, c)], c);
           if (mx - mn < 16777216) { var w3 = Math.max(1, 32 - Math.clz32(mx - mn)); cand('B', { mn: mn, w: w3, scale: scale }, [bitpack(numOff(base, c, mn), w3)], c); }
-          if (mWant(c, best)) tryMCand(cand, numDiv(base, c, scale), c);
+          if (!ml && mWant(c, best)) tryMCand(cand, numDiv(base, c, scale), c);
           if (!best || best.size > c * 4) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c);
           if (c) zone.push([fnvStr('.' + key), mn / scale, mx / scale, zc === undefined ? c : zc]);
         } else {
         cand('V', { mono: mono, scale: scale }, [varintsT(d, c)], c);
         if (!mono && c > 1) cand('V', { mono: false, scale: scale, delta: true }, [varintsT(numDeltaZz(base, c), c)], c);
         if (mx - mn < 16777216) { var w = Math.max(1, 32 - Math.clz32(mx - mn)); cand('B', { mn: mn, w: w, scale: scale }, [bitpack(numOff(base, c, mn), w)], c); }
-        if (mWant(c, best)) tryMCand(cand, numDiv(base, c, scale), c);
+        if (!ml && mWant(c, best)) tryMCand(cand, numDiv(base, c, scale), c);
         if (c > 1 && !mono && best.size > c * 0.25 && repeats(base, c)) cand('F', {}, [new Uint8Array(numDiv(base, c, scale).buffer)], c);   /* raw doubles win when the values repeat a long pattern (zstd finds the repeat), as in the general writer; tried only when the other forms leave more than 2 bits a value and values do repeat */
         if (c) zone.push([fnvStr('.' + key), mn / scale, mx / scale, zc === undefined ? c : zc]);
         }
