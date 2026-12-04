@@ -1,5 +1,7 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<html lang="en"><head><meta charset="utf-8">
+<script>/* finer timers: Firefox and WebKitGTK round clocks to 1 ms on pages without cross-origin isolation; the small service worker next to this page adds the two headers (one reload on the first visit). Add ?nocoi to skip. */
+(function(){try{if(self.crossOriginIsolated||!navigator.serviceWorker||!window.isSecureContext||/[?&]nocoi/.test(location.search))return;var k='coiTried',t=sessionStorage.getItem(k)==='1';navigator.serviceWorker.register('coi-sw.js').then(function(){return navigator.serviceWorker.ready;}).then(function(){if(!self.crossOriginIsolated&&!t){try{sessionStorage.setItem(k,'1');}catch(e){}location.reload();}}).catch(function(){});}catch(e){}})();</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Pack time profile</title>
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1b2433;--muted:#566277;--soft:#f1f4f9;--line:#dde3ee;--hero:#0f2a47;--hero-fg:#f3f7fc;--hero-muted:#a9bdd6;--accent:#1f7ae0;--us:#1f6fb5;--us-pale:#b9d3ea;--dot:#0b2e52;--rival:#7b8494;--bad:#c62828;--good:#1b7f4b;--font:'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace;
