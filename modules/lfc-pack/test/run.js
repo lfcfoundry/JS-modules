@@ -10,6 +10,10 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   await JF.init();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jf-py-')); let i = 0;
   for (const [, t] of cases) for (const block of [undefined, 'flat', 'nested']) for (const ex of [false, true]) { const nm = (i++) + (ex ? 'x' : ''); fs.writeFileSync(path.join(dir, nm + '.lfc'), JF.pack(t, { block, exact: ex })); fs.writeFileSync(path.join(dir, nm + '.src'), t); }
+  // 1.7.0: number columns that use memory-compression 4.0.0's context table pages (V3 kind 9): a bursty walk (steps of about 1 then about 1,000) and 2-decimal walks
+  { let s = 909 >>> 0; const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; let v = 0, k = 1, c = 0, t = '';
+    for (let q = 0; q < 74536; q++) { if (r() < 0.01) k = k > 1 ? 1 : 1000; v += Math.round((r() - 0.5) * k); c += Math.round((r() - 0.5) * (q % 3 ? 10 : 1000)); t += '{"b":' + v + ',"c":' + (c / 100) + '}\n'; }
+    fs.writeFileSync(path.join(dir, 'ctx.lfc'), JF.pack(t)); fs.writeFileSync(path.join(dir, 'ctx.src'), t); }
   const canonicalText = '{"b":0,"١":1,"2":2}\n';
   fs.writeFileSync(path.join(dir, 'canonical.lfc'), JF.pack(canonicalText));
   fs.writeFileSync(path.join(dir, 'canonical.src'), canonicalText);
