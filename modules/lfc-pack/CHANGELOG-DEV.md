@@ -2,6 +2,26 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.2 · API 1 · 2026-12-05
+
+### Quick
+lfc-pack 1.8.2, built by the thread 'Cut lfc-pack's slow first pack' (owner name card 9:39 AM Detroit: warmShared), shipped by the lfc-pack thread.
+
+### Deep
+lfc-pack 1.8.2, built by the thread 'Cut lfc-pack's slow first pack' (owner name card 9:39 AM Detroit: warmShared), shipped by the lfc-pack thread. New wasm exports in flatscan.c: dcol (a dictionary text column's block in one call: range check, shared-table keep/drop, first-seen renumber with the same stop, label join, UTF-8 check, 1/2-byte codes, bit packing; used for Uint8/Uint16/Int32 ids and n >= 64; off switch globalThis.__DCK = 0), imm (colTable id min/max), u8ok (shJoin UTF-8 check), nansplit (number columns with empty cells). New LfcPack.warmShared(n): packs a made-up Save-style table twice to warm the WebAssembly shared through modules(); Chromium and WebKitGTK share that warm-up across workers, Firefox compiles up front. Fresh helper first pack of 65,536 e-commerce rows: Chromium 81 -> 58-62 ms, Firefox 50-55 -> 41-46, WebKitGTK 94 -> 86; after a shared warm-up Chromium 57 -> 33, WebKitGTK 89 -> 56. Full app (Save thread, rebuilt Workbench, sorted e-commerce, warm at page load, same bytes 1,067,248): Chromium 160 ms (6 rounds, 146-191) vs DuckDB 197 one thread / 168 threaded; WebKitGTK 250 (4) vs 346 without the warm-up, DuckDB 378; Firefox 136 vs 128 without it (skip the warm-up there), DuckDB 152/169. Warming inside the job slows the whole job (709 vs 645 ms): call it at page load. Tests: test/dcol.cjs 207 cases and test/nansplit.cjs 40 cases give the same bytes or error with and without the wasm path; bytes identical on e-commerce rows 0-65,535 and held-out rows 300,000-365,535, tier on and off, 3 browsers. Requested by the owner.
+
+## 1.8.2 · API 1 · 2026-12-05
+
+### Quick
+New LfcPack.warmShared() and more of the Save path in WebAssembly. Same files; nothing breaks.
+
+### Details
+- `LfcPack.warmShared(n)`: call once at page load, in one worker that holds the modules from `modules()`. In Chromium and WebKitGTK every helper given those modules then starts warm. Firefox compiles up front and gains nothing. Calling it inside a job slows the job.
+- Full app, sorted e-commerce Save: Chromium 160 ms vs DuckDB 168-197, WebKitGTK 250 vs 378, Firefox 136 vs 152-169.
+
+### Deep
+- New flatscan exports dcol (a dictionary text block in one call), imm (id min/max), u8ok (UTF-8 check for the join) and nansplit (empty cells). The JavaScript path stays as the fallback (globalThis.__DCK = 0 turns dcol off). test/dcol.cjs (207 cases) and test/nansplit.cjs (40) check that both paths give the same bytes or the same error.
+
 ## 1.8.1 · API 1 · 2026-12-05
 
 ### Quick

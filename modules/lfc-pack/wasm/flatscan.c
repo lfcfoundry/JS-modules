@@ -596,3 +596,54 @@ EXPORT("bcjoinw") u32 bcjoinw(const u8*B,const int*S,const int*E,const int*idx,u
   }
   return p;
 }
+/* 1.8.2 dcol: one block of a dictionary text column (byteColDict) in one call, so a fresh helper runs no cold JavaScript loop over the rows.
+   ids: the block's n label numbers (int32); S, E: the NL label offsets into B. Every step and every stop is the JavaScript one, in row order.
+   sh=1 (a block of a bigger piece whose label table can be shared): NL>256 first counts the distinct labels (nd) and their bytes plus one (lbb) and keeps the
+   shared table only when ((bits of NL) - (bits of nd)) * n / 8 <= lbb / 4; kept: the codes as they are (range checked), 1 or 2 bytes each into c8, and
+   bit-packed at the width of NL into bp. Otherwise (sh=0, or dropped): labels renumbered in first-seen order, stopping where a new label arrives while
+   labels * 4 > n; codes into c8 (1 byte when nl <= 256, else 2) and bit-packed at the width of nl into bp; the labels joined by 0 bytes into J, checked as UTF-8 when chk.
+   res: [0] path (1 shared, 2 renumbered), [1] nl or NL, [2] joined length, [3] bit-packed length, [4] nd.
+   Returns 0 done, 1 code out of range, 2 stop (the JavaScript string path decides), 3 not valid UTF-8, 4 nl >= 65536 */
+static inline u32 bits32(u32 x){ return x?32-__builtin_clz(x):0; }
+static u32 dc_bitpack(const int*c,u32 n,u32 w,u8*out){
+  u64 acc=0; u32 nb=0,o=0,m=(1u<<w)-1;
+  for(u32 i=0;i<n;i++){ acc|=(u64)((u32)c[i]&m)<<nb; nb+=w; while(nb>=8){ out[o++]=(u8)acc; acc>>=8; nb-=8; } }
+  if(nb>0) out[o]=(u8)acc;
+  return (n*w+7)/8;
+}
+static u32 dc_utf8(const u8*u,u32 n){   /* utf8Valid: the bytes TextDecoder fatal accepts */
+  u32 i=0;
+  while(i<n){ u8 c=u[i];
+    if(c<128){ i++; while(i+8<=n){ u64 w; __builtin_memcpy(&w,u+i,8); if(w&0x8080808080808080ULL) break; i+=8; } continue; }
+    if(c<0xC2) return 0;
+    if(c<0xE0){ if(i+1>=n||(u[i+1]&0xC0)!=0x80) return 0; i+=2; continue; }
+    if(c<0xF0){ if(i+2>=n) return 0; u8 c1=u[i+1],c2=u[i+2]; if((c1&0xC0)!=0x80||(c2&0xC0)!=0x80||(c==0xE0&&c1<0xA0)||(c==0xED&&c1>0x9F)) return 0; i+=3; continue; }
+    if(c<0xF5){ if(i+3>=n) return 0; u8 c1=u[i+1],c2=u[i+2],c3=u[i+3]; if((c1&0xC0)!=0x80||(c2&0xC0)!=0x80||(c3&0xC0)!=0x80||(c==0xF0&&c1<0x90)||(c==0xF4&&c1>0x8F)) return 0; i+=4; continue; }
+    return 0; }
+  return 1;
+}
+EXPORT("dcol") u32 dcol(const int*ids,u32 n,u32 NL,const int*S,const int*E,const u8*B,u32 sh,u32 chk,int*map,u8*sn,int*cc,int*lab,u8*c8,u8*bp,u8*J,u32*res){
+  u32 i,c;
+  if(sh&&NL>256){ u32 nd=0; double lbb=0; for(i=0;i<NL;i++) sn[i]=0;
+    for(i=0;i<n;i++){ c=(u32)ids[i]; if(c<NL&&!sn[c]){ sn[c]=1; nd++; lbb+=(double)(E[c]-S[c]+1); } }
+    u32 wn=bits32(NL-1), wd=bits32(nd-1); if(wd<1) wd=1; res[4]=nd;
+    if((double)(int)(wn-wd)*(double)n/8>lbb*0.25) sh=0; }
+  if(sh){ u32 w=bits32(NL-1); if(w<1) w=1;
+    for(i=0;i<n;i++) if((u32)ids[i]>=NL) return 1;
+    if(NL>256){ for(i=0;i<n;i++){ u32 v=(u32)ids[i]; c8[2*i]=(u8)v; c8[2*i+1]=(u8)(v>>8); } } else for(i=0;i<n;i++) c8[i]=(u8)ids[i];
+    res[0]=1; res[1]=NL; res[2]=0; res[3]=dc_bitpack(ids,n,w,bp); return 0; }
+  u32 nl=0; for(i=0;i<NL;i++) map[i]=-1;
+  for(i=0;i<n;i++){ c=(u32)ids[i]; if(c>=NL) return 1; if(map[c]<0){ if(nl*4>n) return 2; map[c]=(int)nl; lab[nl++]=(int)c; } cc[i]=map[c]; }
+  if(nl*4>n) return 2; if(nl>=65536) return 4;
+  u32 p=0; for(u32 j=0;j<nl;j++){ if(j) J[p++]=0; u32 x=(u32)S[lab[j]],y=(u32)E[lab[j]]; __builtin_memcpy(J+p,B+x,y-x); p+=y-x; }
+  if(chk&&!dc_utf8(J,p)) return 3;
+  if(nl>256){ for(i=0;i<n;i++){ u32 v=(u32)cc[i]; c8[2*i]=(u8)v; c8[2*i+1]=(u8)(v>>8); } } else for(i=0;i<n;i++) c8[i]=(u8)cc[i];
+  u32 w=bits32(nl-1); if(w<1) w=1;
+  res[0]=2; res[1]=nl; res[2]=p; res[3]=dc_bitpack(cc,n,w,bp); return 0;
+}
+/* 1.8.2 imm: the smallest and largest of n int32 values into res[0], res[1] (colTable's id check on a dictionary column, without a cold JavaScript loop) */
+EXPORT("imm") void imm(const int*v,u32 n,int*res){ int lo=0x7fffffff,hi=(int)0x80000000; for(u32 i=0;i<n;i++){ int x=v[i]; if(x<lo) lo=x; if(x>hi) hi=x; } res[0]=lo; res[1]=hi; }
+/* 1.8.2 u8ok: 1 when the n bytes are well-formed UTF-8 (utf8Valid in flat.js; used on a label table joined in wasm) */
+EXPORT("u8ok") u32 u8ok(const u8*u,u32 n){ return dc_utf8(u,n); }
+/* 1.8.2 nansplit: a number column with empty cells (NaN) split as nanSplit in flat.js does: the numbers in order into o, a bit per empty cell into np (zeroed by the caller); -> how many numbers */
+EXPORT("nansplit") u32 nansplit(const double*v,u32 n,double*o,u8*np){ u32 m=0; for(u32 i=0;i<n;i++){ double x=v[i]; if(x!=x) np[i>>3]|=(u8)(1u<<(i&7)); else o[m++]=x; } return m; }
