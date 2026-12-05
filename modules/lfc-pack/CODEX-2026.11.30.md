@@ -397,3 +397,9 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - Milliseconds: tsCol and format 2 tsSec take ms holders whose values are whole ms and whole seconds (q = t / 1000 exact for integer t in range; non-integer t is refused there, as t / 1000 could round to a whole number).
 - Fast gate v2 at 4x, 4 rounds: date columns in seconds Chromium -9.0 / Firefox -17.0 / WebKitGTK -16.2%; in ms -32.3 / -21.9 / -18.8%; whole taxi table -2.7 / -3.9 / -0.4%; same-vs-same up to 2.5%.
 - Left (date path): colTable still checks every value >= 0 and formats 256 values per call; estCols walks 1,024 values per date column; the number layouts (wasm) are now most of a date column's cost, as for numbers. Bigger lever for the Workbench race is not the date path any more: the race Save is one-thread packing while the import still stores.
+
+## 1.6.4 (12.4 9:08 PM, DuckDB part 3 request for the Workbench after the owner's laptop run): opts._hold hook (same bytes)
+- packRowsBlocks' yielding loop calls opts._hold() after each block but the last; a returned thenable holds the next block until it settles (either way, so a rejected hold cannot stall). Not a function: ignored. Only the yielding path (more than one block and MessageChannel present).
+- Use: Workbench pauses background storing while a Save packs (that thread: cloud taxi Save 488-500 vs 560-650 ms).
+- test/hold.cjs: same bytes, calls = blocks - 1, every hold settled. Fast gate v2 without the hook, 2 rounds: -3.1% to +1.0% (same-vs-same up to 3.6%).
+- Owner card before merge (orchestrater 12.4 9:09 PM: new options go to the owner, precedent 12.3).

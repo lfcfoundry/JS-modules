@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.4 · API 1 · 2026-12-04
+
+### Quick
+packBlock takes opts._hold, a function called between blocks of a multi-block Save; a promise it returns holds the next block until it settles. Files are unchanged; nothing changes when it is not passed.
+
+### Deep
+packBlock (format 1, multi-block packs on the yielding path) takes opts._hold, a function called after each block but the last; when it returns a promise, the next block waits until it settles (resolved or rejected, so a failed hold cannot stall the pack). Absent or not a function: unchanged. Asked for by the 'Beat DuckDB on Save and import, part 3' thread for the Workbench: pausing background storing while a Save packs made the cloud taxi Save 10-25% faster in 3 browsers (that thread's measure; Firefox 488 vs 649.5 ms). Same bytes with and without the hook (test/hold.cjs). Fast gate v2 without the hook, 2 rounds, 6 taxi blocks: timestamps Chromium -1.9, Firefox +1.0, WebKitGTK +1.0%; Int32Array numbers -1.1 / -2.6 / -3.1% (same-vs-same up to 3.6%).
+
 ## 1.6.3 · API 1 · 2026-12-04
 
 ### Quick

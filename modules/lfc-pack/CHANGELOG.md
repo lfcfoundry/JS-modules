@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.4 · API 1 · 2026-12-04
+- Apps can pause their own background work between the blocks of a Save (packBlock option _hold). Files are unchanged.
+
 ## 1.6.3 · API 1 · 2026-12-04
 - Date-time columns save faster again: 9 to 17% for dates given in seconds, 19 to 32% for dates given in milliseconds. Files are unchanged.
 
