@@ -277,6 +277,20 @@ Data: Wikipedia, 5,000 articles (21,347,267 bytes), plus a new set never used be
 
 Repeated paired runs, including Firefox 158, are needed before quoting memory during edits.
 
+**Task B2 repeat (Codex, `results/RESULTS-B2-2026-12-05.md`), local diagnostic.** It ran 5 paired runs per browser, alternating the order, with a fresh launch each time. All 30 runs completed every save. This is "2 copies minus 1" in process memory, MiB, as the median with the range across the 5 pairs:
+
+| Browser | End of run | Highest sample | Highest growth from start |
+|---|---|---|---|
+| Firefox 158.0 (binary 158.0b5) | +134 (+104 to +268) | +119 (-49 to +154) | +98 (-5 to +186) |
+| Chromium 156.0.8078.79 | +50 (+9 to +78) | +77 (+37 to +114) | +78 (+25 to +108) |
+| WebKitGTK 2.52.6 | +69 (+63 to +75) | +9 (-14 to +28) | +10 (-13 to +26) |
+
+**Limits:**
+- Several ranges cross zero, so the repeat still gives **no stable per-copy memory figure**.
+- Each browser's gauge covers a different set of processes, so the browsers cannot be compared with each other.
+- These figures are not comparable with section 1.4.
+- Owner-device runs are still outstanding.
+
 ### 1.11.4 Wider app checks (Task C, Codex, `results/RESULTS-C-2026-12-03.md`)
 
 **Measured** (Parquet and lfc-pack 1.3.2) and **estimate** (proto8), on 44 tables. Every table read back exactly from Parquet and lfc-pack, and proto8 reported 0 bad columns.
@@ -328,6 +342,23 @@ The best cap is not always the largest. SEC num and SEC pre are smallest at 5 to
 - A higher cap means more exception rows to read, which is a read-time question for the 3 browsers, and it changes which links are chosen.
 - These are prototype totals with an estimated index, not lfc-pack files.
 
+**Task D2 (Codex, `results/RESULTS-D2-2026-12-04.md`), measured in the prototype at a 1,024-row sample and 3 candidates.** Each cell is the number of linked columns, then the total exception rows stored:
+
+| Slice (rows) | 1% cap | 5% | 10% | 25% |
+|---|---|---|---|---|
+| SEC num (200,000) | 4 / 2,214 | 5 / 19,112 | 5 / 19,112 | 5 / 54,230 |
+| SEC pre (200,000) | 2 / 0 | 3 / 9,589 | 4 / 36,327 | 4 / 74,593 |
+| e-commerce (100,000) | 5 / 2,013 | 5 / 2,013 | 5 / 2,013 | 5 / 2,013 |
+| SBA (25,000) | 66 / 2,165 | 70 / 10,491 | 73 / 22,409 | 77 / 48,572 |
+| SEC tag (91,794) | 2 / 0 | 3 / 2,147 | 3 / 2,147 | 3 / 12,734 |
+| SBA late (25,000) | 65 / 886 | 73 / 9,700 | 73 / 12,747 | 77 / 43,898 |
+| IPL (200,000) | 12 / 1,831 | 16 / 35,508 | 17 / 62,994 | 17 / 76,201 |
+| Land Registry (200,000) | 3 / 285 | 5 / 25,367 | 6 / 50,993 | 8 / 120,303 |
+| Exoplanets (6,473) | 451 / 4,524 | 512 / 25,350 | 530 / 41,205 | 547 / 111,523 |
+| Page views, Wikipedia | no change | | | |
+
+Exception rows grow 10 to 60 times from a 1% to a 25% cap on most slices. Every exception row is extra work for a reader. **Limit:** these are counts, not read times. Whether the 3 to 7% size gain is worth it still needs browser timing.
+
 ### 1.11.6 Three more held-out sets (Task E, Codex, `results/RESULTS-E-2026-12-03.md`)
 
 Snapshots fetched 2026.12.03 and pinned by SHA-256 in the report. Nothing was tuned on them.
@@ -346,6 +377,7 @@ All three read back exactly from Parquet and lfc-pack, and proto8 reported 0 bad
 - `encLink` in proto8 builds its keys from strings, so -0 and +0 share a key.
 - A forced link on `[-0, 0, -0, 0, ...]` brought back the wrong sign on 4 of 8 rows.
 - The proposed fix: keep the sign in the key, for example by checking `Object.is(v, -0)`, and add a signed-zero test. This affects the research prototype only. No module code changed.
+- **Fixed in the prototype (PR 1019).** `proto8.cjs` and `proto7.cjs` now keep -0 apart from 0, and `task-f-probes.cjs` checks it. Checked by Claude on 2026.12.05: all 8 probes pass, and the proto8 totals for e-commerce (332,034) and SEC num (1,256,610) are byte for byte the same before and after the fix.
 - A related note for the shipped code: lfc-pack 1.6.4's link check also compares numbers with `===`, which treats -0 and 0 as equal. A quick check on two constructed tables kept every sign, but a link may not have been chosen there, so this does not prove the shipped link path is safe. It was passed to the build thread as a lead.
 
 **Passed, on the constructed inputs only:**
@@ -373,7 +405,8 @@ All three read back exactly from Parquet and lfc-pack, and proto8 reported 0 bad
 - A smaller default link search (a 1,024 or 4,096-row sample with 3 candidates) where Task D shows it stays within 0.5%. SBA and exoplanets still need the larger search.
 
 **Measurements still needed:**
-- Memory during edits, with repeated runs that include Firefox 158.
+- Memory during edits on owner devices. The repeated cloud runs (B2) still give no stable per-copy figure.
+- Read time of exception rows at higher caps, in the 3 browsers (D2 gives the counts).
 - App checks inside the real apps.
 - Parquet decode time on long text.
 
@@ -458,7 +491,7 @@ Update 2026.12.04: the current open list is in section 1.11.8. The list below is
 
 ## 9. Files
 
-- Follow-up reports (section 1.11): `results/RESULTS-A-2026-12-01.md`, `results/RESULTS-CLAUDE-2026-12-03.md`, and `results/RESULTS-B-2026-12-04.md`, `-C-2026-12-03.md`, `-D-2026-12-04.md`, `-E-2026-12-03.md`, `-F-2026-12-04.md` (B to F come from PR 1019).
+- Follow-up reports (section 1.11): `results/RESULTS-A-2026-12-01.md`, `results/RESULTS-CLAUDE-2026-12-03.md`, and `results/RESULTS-B-2026-12-04.md`, `-C-2026-12-03.md`, `-D-2026-12-04.md`, `-E-2026-12-03.md`, `-F-2026-12-04.md` (B to F, B2 and D2 come from PR 1019).
 
 - Prototype: `clean-slate/proto3.cjs` (Node, sizes only; real encode and decode, checks every value). `proto.cjs` and `proto2.cjs` are the earlier steps. Results: `clean-slate/proto3-*.json` (per column: encoding picked and bytes). New slices: `clean-slate/prep2.py`.
 - Baselines and Parquet sizes: `harness/` and `harness/rivals.json` (pyarrow 26.0.1, zstd 3 and 19).
