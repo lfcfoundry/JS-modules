@@ -80,6 +80,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 <details><summary>What is measured</summary><p class="note">Three jobs, each run with the module's old default helper count and with the new one, on the same data: text-columns reading a 40 MB made-up CSV in parallel, lfc-pack packing 30 MB of made-up NDJSON in parallel, and graph-walk's betweenness on a 6,000-item made-up network. Each round closes the helpers, makes one warm-up call, then times one call; the two counts take turns and swap order every round (9 rounds in Quick, 21 in Full). The data is made up because this compares a module with itself; the answers are the same either way. A count the device gives the same both ways is skipped.</p></details>
 <details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
 </div></main>
+<script src="../tools/steady-race/steady-race.js"></script>
 <script src="../modules/core-plan/core-plan.js"></script>
 <script src="../modules/text-columns/text-columns.js"></script>
 <script src="../modules/lfc-pack/lfc-pack.js"></script>
@@ -128,27 +129,26 @@ function draw(){
  $('head').textContent=bad?'Fewer helpers was more than 5% slower in '+bad+' of '+RES.length+' races':'Fewer helpers was within 5% (or faster) in all '+RES.length+' races so far';}
 async function run(rounds,label){
  var btns=['quick','go'].map($);btns.forEach(function(b){b.disabled=true;});$('stop').disabled=false;$('copy').disabled=true;$('copy').firstChild.nodeValue='Copy results';stopped=false;report=[];RES=[];draw();
- var T0=performance.now(),todo=RACES.filter(function(r){return r.old!==r.now;}),total=todo.length*rounds*2,done=0;
+ var T0=performance.now(),todo=RACES.filter(function(r){return r.old!==r.now;}),total=todo.length*rounds,done=0;
  report.push($('plan').textContent);
- report.push('HELPER COUNT, old default against core-plan ('+label+') | '+navigator.userAgent+' | text-columns '+TextColumns.version+', lfc-pack '+LfcPack.version+', graph-walk '+GraphWalk.version+' | each round: close the helpers, one warm-up call, then one timed call; the two counts take turns, order swapped every round; ms, lower is better');show();
+ report.push('HELPER COUNT, old default against core-plan ('+label+') | '+navigator.userAgent+' | text-columns '+TextColumns.version+', lfc-pack '+LfcPack.version+', graph-walk '+GraphWalk.version+' | timed with steady-race '+SteadyRace.version+': before every timing close the helpers and make one warm-up call; the two counts take turns in mirrored rounds (A B B A), rounds go on until the ratio is sure to within 1% (at most '+rounds+'); ratio = mean of the middle half of the per-round ratios; ms, lower is better');show();
  if(!todo.length)report.push('This device gets the same helper count as before in every module, so there is nothing to race.');
  try{
   for(var ti=0;ti<todo.length&&!stopped;ti++){var rc=todo[ti],i=RACES.indexOf(rc),a=[],b=[],rt=[];
    LfcCorePlan.lastRun.step(rc.name+': making the data');st.textContent='Race '+(ti+1)+' of '+todo.length+': '+rc.name+', making the data';await tick();await rc.setup();
-   for(var r=0;r<rounds&&!stopped;r++){var ord=r%2?[rc.now,rc.old]:[rc.old,rc.now],res={};
-    for(var q=0;q<2;q++){var k=ord[q];LfcCorePlan.lastRun.step(rc.name+', '+k+' helpers, round '+(r+1));st.textContent='Race '+(ti+1)+' of '+todo.length+': '+rc.name+', '+k+' helpers, round '+(r+1)+' of '+rounds;
-     rc.reset();await tick(50);await rc.run(k);var t0=performance.now();await rc.run(k);res[k]=performance.now()-t0;done++;pb.style.width=(100*done/total)+'%';var el=(performance.now()-T0)/1000;sub.textContent='About '+clock(el/done*(total-done))+' left';await tick(50);}
-    a.push(res[rc.old]);b.push(res[rc.now]);rt.push(res[rc.now]/res[rc.old]);}
+   var mk=function(k){return{name:k+' helpers',before:function(){rc.reset();return tick(20).then(function(){return rc.run(k);});},run:function(){return rc.run(k);}};};
+   var SR=await SteadyRace.race([mk(rc.old),mk(rc.now)],{minMs:50,rounds:7,maxRounds:rounds,target:0.01,stop:function(){return stopped;},onRound:function(rr,mx){done=ti*rounds+rr;pb.style.width=(100*Math.min(1,done/total))+'%';st.textContent='Race '+(ti+1)+' of '+todo.length+': '+rc.name+', round '+rr+' (stops once sure to within 1%, at most '+mx+')';LfcCorePlan.lastRun.step(rc.name+', round '+rr);}});
+   a=SR.jobs[0].samples;b=SR.jobs[1].samples;rt=SR.vs[0].ratios;var srv=SR.vs[0];
    rc.reset();if(rt.length<3)break;
-   var so=rt.slice().sort(function(x,y){return x-y;}),mid=med(rt);RES.push({i:i,mid:mid,hi:so[so.length-1],dots:so});
-   report.push(rc.name+': '+rc.old+' helpers (old) '+med(a).toFixed(0)+' ms, '+rc.now+' helpers (core-plan) '+med(b).toFixed(0)+' ms, ratio '+mid.toFixed(3)+' (below 1 = fewer helpers faster), rounds '+rt.length+', per round '+rt.map(function(x){return x.toFixed(2);}).join(' '));show();draw();}
+   var so=rt.slice().sort(function(x,y){return x-y;}),mid=srv.ratio;RES.push({i:i,mid:mid,hi:so[so.length-1],dots:so});
+   report.push(rc.name+': '+rc.old+' helpers (old) '+med(a).toFixed(0)+' ms, '+rc.now+' helpers (core-plan) '+med(b).toFixed(0)+' ms, ratio '+mid.toFixed(3)+' (below 1 = fewer helpers faster), rounds '+rt.length+', likely error +/-'+(100*srv.err).toFixed(1)+'%, per round '+rt.map(function(x){return x.toFixed(2);}).join(' '));show();draw();}
   var ms=RES.map(function(r){return r.mid;});
   report.push((stopped?'STOPPED EARLY, results so far. ':'')+'SUMMARY: '+(ms.length?'core-plan count / old count typical '+med(ms).toFixed(3)+', worst '+Math.max.apply(null,ms).toFixed(3)+', races over 5% slower '+ms.filter(function(m){return m>1.05;}).length+' of '+ms.length:'nothing raced')+' | took '+Math.round((performance.now()-T0)/1000)+' s');
   LfcCorePlan.lastRun.done();show();st.textContent=(stopped?'Stopped. ':'Done in '+clock((performance.now()-T0)/1000)+'. ')+'Tap Copy results.';
  }catch(e){report.push('ERROR '+(e&&e.message||e)+(e&&e.stack?' | '+e.stack:''));show();$('rawd').open=true;st.textContent='Something went wrong (see Results as text). Tap Copy results.';LfcCorePlan.lastRun.done();}
  sub.textContent='';$('copy').disabled=false;btns.forEach(function(b){b.disabled=false;});$('stop').disabled=true;}
-$('quick').onclick=function(){run(9,'quick run');};
-$('go').onclick=function(){run(21,'full run');};
+$('quick').onclick=function(){run(15,'quick run');};
+$('go').onclick=function(){run(31,'full run');};
 $('stop').onclick=function(){stopped=true;st.textContent='Stopping after this round...';};
 $('copy').onclick=function(){var t=document.createElement('textarea');t.value=report.join('\n');document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(report.join('\n'));document.body.removeChild(t);this.firstChild.nodeValue='Copied';};
 draw();

@@ -62,9 +62,11 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [speed-lab](tools/speed-lab/README.md) | 1.1.1 · API 1 | [changelog](tools/speed-lab/CHANGELOG.md) |
 | [test-runner](tools/test-runner/README.md) | 1.4.0 · API 1 | [changelog](tools/test-runner/CHANGELOG.md) |
 | [speed-guard](tools/speed-guard/README.md) | 1.0.0 · API 1 | [changelog](tools/speed-guard/CHANGELOG.md) |
+| [steady-race](tools/steady-race/README.md) | 1.0.0 · API 1 | [changelog](tools/steady-race/CHANGELOG.md) |
 
 ## Changes since labels began
 
+- 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
 - 2026-12-04 · **memory-compression** 4.0.0 · API 4: New number page type for values that follow the size of earlier values, like running counts: COVID files 13% smaller and 25 to 35% faster to pack, SBA amounts 16% smaller. Files using it need 4.0.0 or newer.
 - 2026-12-04 · **lfc-pack** 1.7.2 · API 1: Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.
 - 2026-12-04 · **lfc-pack** 1.7.1 · API 1: Opening a whole table is faster: 18 to 28% on taxi and 7 to 14% on SBA awards in the 3 test browsers. Files are unchanged.
