@@ -1038,10 +1038,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // 1.6.2: a holder in seconds, form without six digits, every value whole and in range: the seconds as they are (tsTicks made them milliseconds,
   // then encDateA checked each with a remainder and divided back; remainders of doubles over 2^31 are slow). null otherwise (tsTicks decides, same errors)
-  function tsSec(v, unit, f, n) {
-    if (unit !== 's' || (f & 4)) return null;
-    var a = new Float64Array(n), i, t;
-    for (i = 0; i < n; i++) { t = v[i]; if (t !== t) { a[i] = NaN; continue; } if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) return null; a[i] = t; }
+  function tsSec(v, unit, f, n) {   // 1.6.3: whole milliseconds that are all whole seconds too (divided by 1,000 once)
+    if ((unit !== 's' && unit !== 'ms') || (f & 4)) return null;
+    var a = new Float64Array(n), i, t, q;
+    if (unit === 's') { for (i = 0; i < n; i++) { t = v[i]; if (t !== t) { a[i] = NaN; continue; } if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) return null; a[i] = t; } }
+    else for (i = 0; i < n; i++) { t = v[i]; if (t !== t) { a[i] = NaN; continue; } q = t / 1000; if (!(t >= 0 && t <= 253402300799999 && t === Math.floor(t) && q === Math.floor(q))) return null; a[i] = q; }
     return a;
   }
   function isBC(c) { return !!c && !Array.isArray(c) && !ArrayBuffer.isView(c) && c.bytes instanceof Uint8Array && c.start != null && c.end != null && typeof c.start.length === 'number' && c.start.length === c.end.length; }

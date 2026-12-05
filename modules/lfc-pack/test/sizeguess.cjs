@@ -32,5 +32,15 @@ const JF = require('../lfc-pack.js');
     let ea = '', eb = '', fa, fb; try { fa = await JF.packBlock({ t: a, x: new Float64Array(N) }, { share: false }); } catch (e) { ea = e.message; } try { fb = await JF.packBlock({ t: b, x: new Float64Array(N) }, { share: false }); } catch (e) { eb = e.message; }
     ok(ea === eb && (ea || Buffer.compare(Buffer.from(fa), Buffer.from(fb)) === 0), 'seconds as seconds ' + fmt + ' ' + kind + ': ' + (ea || eb || 'bytes differ'));
   }
+  // 1.6.3: the faster "most values different?" test for whole seconds: near the half-distinct line and over narrow and wide ranges, a holder in seconds
+  // and in milliseconds give the file the same dates as text give (the text takes the old test)
+  for (const frac of [0.3, 0.49, 0.5, 0.51, 0.9]) for (const span of [100, 1e5, 1e9]) {
+    const N = 9000, dist = Math.floor(N * frac), pool = Array.from({ length: dist }, (_, i) => 1.5e9 + i * Math.max(1, Math.floor(span / dist))), s = new Float64Array(N);
+    for (let i = 0; i < N; i++) s[i] = pool[i < dist ? i : Math.floor(r() * dist)];
+    const txt = Array.from(s, (x) => new Date(x * 1000).toISOString().slice(0, 19).replace('T', ' ')), fmt = 'YYYY-MM-DD HH:MM:SS';
+    const ft = Buffer.from(await JF.packBlock({ t: txt }, { share: false }));
+    const fs = Buffer.from(await JF.packBlock({ t: { kind: 'ts', unit: 's', fmt, values: s } }, { share: false })), fm = Buffer.from(await JF.packBlock({ t: { kind: 'ts', unit: 'ms', fmt, values: s.map((x) => x * 1000) } }, { share: false }));
+    ok(ft.equals(fs) && ft.equals(fm), 'distinct share ' + frac + ' span ' + span + ': seconds, milliseconds and text give one file');
+  }
   console.log(bad ? bad + ' of ' + n0 + ' failed' : 'sizeguess ok (' + n0 + ')'); if (bad) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.3 · API 1 · 2026-12-04
+
+### Quick
+Timestamp holders ({ kind: 'ts' }) in seconds or milliseconds pack faster in format 1 (and milliseconds in format 2); the files are byte for byte the same. Nothing to change in calling code.
+
+### Deep
+Two cuts in format 1's timestamp-holder path (tsCol), same bytes. 1) Holders in milliseconds whose values are all whole seconds take the seconds road from 1.6.2 (divided by 1,000 once; was: a remainder check per value, then a remainder check and divide in dateWrap). 2) The 'more than half the values different?' test (dateMany, about 20 ns a value, the largest date-only cost left) has a whole-seconds version, secMany: a bitmap over the block's range when it is under 64 bits a value, else an open-addressing table of the values themselves; exact (4,000 random arrays near the half line and over wide ranges agree with dateMany). Format 2 holders in milliseconds take its tsSec road too. Same bytes: 337 made-up tables, held-out e-commerce, SBA (first 60 MB) and taxi (400k rows) with dates as seconds and as milliseconds, format 2 made-up tables and taxi 100k (Node check only); test/sizeguess.cjs checks seconds, milliseconds and text give one file near the half-distinct line. Fast gate v2, 4x the work, 4 rounds, 6 taxi blocks of 16,384 rows: the two date columns in seconds Chromium -9.0%, Firefox -17.0%, WebKitGTK -16.2%; in milliseconds -32.3 / -21.9 / -18.8%; all 19 columns -2.7 / -3.9 / -0.4%; same-vs-same up to 2.5%.
+
 ## 1.6.2 · API 1 · 2026-12-04
 
 ### Quick
