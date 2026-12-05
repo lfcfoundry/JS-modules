@@ -39,6 +39,12 @@
   }
   function bitpack(codes, w) {
     var n = codes.length, out = new Uint8Array(Math.ceil(n * w / 8) + 5), bp = 0, i, byte, sh, v;
+    if (w <= 24 && w > 0) {   // 1.8.1: one running value, whole bytes written as they fill (the same bytes; fewer steps per code, which matters most on a cold first call)
+      var acc = 0, nb = 0, o = 0, m = w === 32 ? -1 : (1 << w) - 1;
+      for (i = 0; i < n; i++) { acc |= (codes[i] & m) << nb; nb += w; while (nb >= 8) { out[o++] = acc & 255; acc >>>= 8; nb -= 8; } }
+      if (nb > 0) out[o] = acc & 255;
+      return out.subarray(0, Math.ceil(n * w / 8));
+    }
     for (i = 0; i < n; i++) { byte = bp >> 3; sh = bp & 7; v = codes[i] << sh; out[byte] |= v & 255; if (w + sh > 8) out[byte + 1] |= (v >> 8) & 255; if (w + sh > 16) out[byte + 2] |= (v >> 16) & 255; if (w + sh > 24) out[byte + 3] |= (v >>> 24) & 255; bp += w; }
     return out.subarray(0, Math.ceil(n * w / 8));
   }
@@ -1299,6 +1305,9 @@
     var B = D.bytes, S = D.start, E = D.end, NL = S.length, r = LBL_CHK && LBL_CHK.get(D), i, k, s, e, hi = 0;
     if (r && r.B === B && r.NL === NL && r.BL === B.length) return r;
     r = { B: B, NL: NL, BL: B.length, bad: -1, zero: false, hi: 0 };
+    // 1.8.1: checked in WebAssembly first (bcscan: offsets, a 0 byte, the high bit; the cold JavaScript loop cost Chromium 9 ms on the first Save); anything it flags takes the loop below for the exact answer
+    var bk = V8 && NL >= 16 ? bkLoad() : null, KL = bk && bkPrep(bk, B, S, E, 0, NL, 1024), fl;   // Chromium only: in Firefox and WebKitGTK the copy into wasm cost more than the loop (first Save +10 to 14%)
+    if (KL) { fl = bk.x.bcscan(KL.B, KL.BL, KL.S, KL.E, NL); if (!(fl & 3)) { r.hi = fl & 4 ? 128 : 0; if (LBL_CHK) LBL_CHK.set(D, r); return r; } }
     for (i = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) { r.bad = i; break; } for (k = s; k < e; k++) { if (B[k] === 0) r.zero = true; hi |= B[k]; } }
     r.hi = hi; if (LBL_CHK) LBL_CHK.set(D, r); return r;
   }
@@ -1326,9 +1335,9 @@
       }
       if (sj) {
         if (!SHW.tabs[sj.id]) { SHW.tabs[sj.id] = sj; SHW.n++; }
-        var cg = new Array(n), cx, wg = Math.max(1, 32 - Math.clz32(NL - 1)), cbg, bestg = null;
+        var cg = new Int32Array(n), cx, wg = Math.max(1, 32 - Math.clz32(NL - 1)), cbg, bestg = null;
         for (i = 0; i < n; i++) { cx = codes[a + i]; if (!(cx >= 0 && cx < NL)) throw new Error('LfcPack: text column "' + key + '": code out of range'); cg[i] = cx; }
-        if (NL > 256) { var u16g = new Uint16Array(n); for (i = 0; i < n; i++) u16g[i] = cg[i]; cbg = new Uint8Array(u16g.buffer); } else { cbg = new Uint8Array(n); for (i = 0; i < n; i++) cbg[i] = cg[i]; }
+        cbg = NL > 256 ? new Uint8Array(new Uint16Array(cg).buffer) : new Uint8Array(cg);
         bestg = addCand(zs, level, bestg, 'D', { w: 0, wide: NL > 256, sh: sj.id }, [new Uint8Array(0), cbg], n, { distinct: NL });
         bestg = addCand(zs, level, bestg, 'D', { w: wg, wide: false, sh: sj.id }, [new Uint8Array(0), bitpack(cg, wg)], n, { distinct: NL });
         return settle(zs, level, bestg);
@@ -1339,9 +1348,8 @@
     var nl = lab.length; if (nl * 4 > n || nl >= 65536) return fb();
     if (hi & 128) { if (!BC_UTF8) BC_UTF8 = new TextDecoder('utf-8', { fatal: true }); for (i = 0; i < nl; i++) try { BC_UTF8.decode(B.subarray(S[lab[i]], E[lab[i]])); } catch (er) { throw new Error('LfcPack: text column "' + key + '" is not valid UTF-8'); } }
     var len = 0, j, p = 0, o; for (j = 0; j < nl; j++) len += E[lab[j]] - S[lab[j]]; o = new Uint8Array(len + (nl ? nl - 1 : 0)); for (j = 0; j < nl; j++) { if (j) o[p++] = 0; o.set(B.subarray(S[lab[j]], E[lab[j]]), p); p += E[lab[j]] - S[lab[j]]; }
-    var lb = o, wd = Math.max(1, 32 - Math.clz32(nl - 1)), cb, ca = new Array(n);
-    for (i = 0; i < n; i++) ca[i] = cc[i];
-    if (nl > 256) { var u16 = new Uint16Array(n); for (i = 0; i < n; i++) u16[i] = cc[i]; cb = new Uint8Array(u16.buffer); } else { cb = new Uint8Array(n); for (i = 0; i < n; i++) cb[i] = cc[i]; }
+    var lb = o, wd = Math.max(1, 32 - Math.clz32(nl - 1)), cb, ca = cc;   // 1.8.1: the codes stay one Int32Array; the 8- and 16-bit copies are made by the typed-array constructors (no JavaScript loop to warm up on the first Save)
+    cb = nl > 256 ? new Uint8Array(new Uint16Array(cc).buffer) : new Uint8Array(cc);
     function cand(t, p2, frames, st) { best = addCand(zs, level, best, t, p2, frames, n, st); }
     cand('D', { w: 0, wide: nl > 256 }, [lb, cb], { distinct: nl });
     cand('D', { w: wd, wide: false }, [lb, bitpack(ca, wd)], { distinct: nl });
