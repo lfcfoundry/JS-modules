@@ -233,7 +233,10 @@ static int binIdx(const u64 *lat, u32 n, const u64 *c, u32 K2, u16 *idx, u32 *cn
     for (k = 0; k < 72; k++) cp[k] = k < K2 ? c[k] - c0 : ~0ull;
     if (K2 < 2) mo = 5; else { while ((sp1 >> sh) >= 1024) sh++; }
     tb[0] = 0; if (K2 > 1) for (q = 0, a = 1; q < 1025; q++) { u64 s0 = c1 + ((u64)q << sh); u32 a0; while (a + 1 < K2 && cp[a + 1] <= s0) a++; tb[q + 1] = (u8)a; a0 = a; while (a0 + 1 < K2 && cp[a0 + 1] < s0 + (1ull << sh)) a0++; mo = a0 - a > mo ? a0 - a : mo; }
-    if (mo <= 4) for (q = 0; q < n; q++) { u64 v = lat[q], x = v - c0, y = (x - c1) >> sh, h2; u32 z2; const u64 *cq = cp + tb[x < c1 ? 0 : y < 1024 ? (u32)y + 1 : 1025]; a = (u32)(cq - cp) + (u32)(cq[1] <= x) + (u32)(cq[2] <= x) + (u32)(cq[3] <= x) + (u32)(cq[4] <= x);
+    if (mo <= 1 && !mx) for (q = 0; q < n; q++) { u64 x = lat[q] - c0, y = (x - c1) >> sh; const u64 *cq = cp + tb[x < c1 ? 0 : y < 1024 ? (u32)y + 1 : 1025]; a = (u32)(cq - cp) + (u32)(cq[1] <= x); idx[q] = (u16)a; c2[2 * a + (q & 1)]++; }      /* at most 1 more bound in a step */
+    else if (mo <= 2 && !mx) for (q = 0; q < n; q++) { u64 x = lat[q] - c0, y = (x - c1) >> sh; const u64 *cq = cp + tb[x < c1 ? 0 : y < 1024 ? (u32)y + 1 : 1025]; a = (u32)(cq - cp) + (u32)(cq[1] <= x) + (u32)(cq[2] <= x);      /* at most 2 more bounds in a step, no widths kept (most pages of 16,384 or more) */
+      idx[q] = (u16)a; c2[2 * a + (q & 1)]++; }
+    else if (mo <= 4) for (q = 0; q < n; q++) { u64 v = lat[q], x = v - c0, y = (x - c1) >> sh, h2; u32 z2; const u64 *cq = cp + tb[x < c1 ? 0 : y < 1024 ? (u32)y + 1 : 1025]; a = (u32)(cq - cp) + (u32)(cq[1] <= x) + (u32)(cq[2] <= x) + (u32)(cq[3] <= x) + (u32)(cq[4] <= x);
       idx[q] = (u16)a; z2 = 2 * a + (q & 1); c2[z2]++; if (mx) { h2 = m2[z2]; m2[z2] = v > h2 ? v : h2; } }
     else for (q = 0; q < n; q++) { u64 v = lat[q], x = v - c0, h2; u32 z2, h; a = 0; for (h = P >> 1; h; h >>= 1) a += cp[a + h] <= x ? h : 0;
       idx[q] = (u16)a; z2 = 2 * a + (q & 1); c2[z2]++; if (mx) { h2 = m2[z2]; m2[z2] = v > h2 ? v : h2; } }

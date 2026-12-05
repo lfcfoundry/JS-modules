@@ -198,3 +198,9 @@ New V3 page kind 9: 16 tANS tables, the table for value i picked by the size gro
 - First look and decimal sample cut from 2,048 to 1,024 values (16 runs of 64): identical sizes on all 19 test and held-out columns (7 test, 4 held-out SBA-file columns, 8 held-out taxi columns). This is a choice-rule change, not a proof of same bytes: on other data a page near the bars could choose differently.
 - Gate vs 3.0.10 (fast gate v2, 4x work, 4 rounds, Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): retail quantity +1.6 / +3.6 / +1.9%, SBA amounts +2.3 / +2.6 / +1.0%, SBA city code (held-out) -0.8 / +1.2 / -2.6%, retail unit price +0.7 / +2.6 / +0.2%; same-vs-same within 3.8%. COVID deaths -25..-26%, confirmed -32..-35%.
 - Bug-hunt lead: a 3.0.10 copy reading a kind 9 page reports 'an adaptive number array is damaged' rather than 'needs a newer version'. A future format could carry a minimum reader version so old copies can say so.
+
+### 15e. Owner pick 12.4 9:06 PM "Keep cutting" (Claude)
+- binIdx (K <= 64 table path): separate loops when a 1,024-step table cell holds at most 1 or 2 more bounds and no widths are kept (big pages): 1 or 2 compares instead of 4. SBA kind 9 page: binIdx step 350 -> 245 us (wasm micro-check). Same bytes on 19 columns.
+- Tried, slower: a 4,096-step table (more bounds checks avoided, but the bigger table cost more).
+- Gate g8 vs 3.0.10 (4x, 4 rounds): SBA +1.1 / -0.8 / -2.5%, retail quantity +0.2 / +2.5 / +0.8%, city code +1.1 / +1.0 / -4.0%, retail unit price level, SEC +2.0 / -2.4 / -3.0%; A/A within 4.0%. All inside the noise.
+- Leads left: tANS pass (~230 us) and bit writing (~160 us) of a kind 9 SBA page; retail first look (~6 us per 16,384 values).
