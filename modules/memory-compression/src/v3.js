@@ -503,7 +503,7 @@
     // Kind 10 (fast-read setting, 4.1.0): blocks of 1,024 whole numbers bit-packed at one width per block, from the block's lowest value or as steps from
     // the value before; decimals as whole numbers times 10^-e (or divided by 10^e). No entropy coding: about 2.4 times the bytes of the other kinds and 2 to 3
     // times faster to read. null when the page has a value it cannot hold exactly (not a decimal of up to 15 places, -0, NaN, endless, over 2^52).
-    var PKB = 1024, P52 = 4503599627370496;
+    var PLE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1, PKB = 1024, P52 = 4503599627370496;
     function packedPage(x) {
       var n = x.length, e, dv = 0, i, v, d, k, X = new Float64Array(n), mk = new Uint8Array(n), hist = new Float64Array(17), lim = Math.floor(n / 16), ex = [], acc0, best;
       for (i = 0; i < n; i++) {      // each value's fewest decimal places (16: none up to 15, or -0, NaN, endless)
@@ -526,10 +526,11 @@
           for (i0 = s0; i0 < t0; i0++) { v0 = Y[i0]; if (v0 < a0) a0 = v0; if (v0 > b0) b0 = v0; if (i0 > s0) { p0 = v0 - Y[i0 - 1]; if (p0 < d0) d0 = p0; if (p0 > e0) e0 = p0; } }
           c += (t0 - s0) * Math.min(Math.log2(b0 - a0 + 1), t0 - s0 > 1 ? Math.log2(e0 - d0 + 1) + 0.01 : 99) / 8; } return c; }
       var bc = est(X, ex.length), tz, cnt = new Float64Array(16), Z, zx, zj, zq;
-      for (i = 0; i < n; i++) { v = x[i]; if (mk[i] === 0) for (tz = 1; tz <= 15 && v % F10[tz] === 0; tz++) cnt[tz]++; }
+      var tzv = new Uint8Array(n);      // each whole number's count of trailing zeros (0 counts as 15); dividing by 10 is exact while it divides
+      for (i = 0; i < n; i++) if (mk[i] === 0) { v = x[i]; if (v === 0) tz = 15; else for (tz = 0; tz < 15; tz++) { d = v / 10; if (d !== Math.floor(d)) break; v = d; } tzv[i] = tz; for (k = 1; k <= tz; k++) cnt[k]++; }
       for (tz = 1; tz <= 15; tz++) if (n - cnt[tz] <= lim && cnt[tz] > n / 2) {
         Z = new Float64Array(n); zx = [];
-        for (zj = 0; zj < n; zj++) { zq = x[zj]; if (mk[zj] === 0 && zq % F10[tz] === 0) Z[zj] = zq / F10[tz]; else { zx.push(zj); Z[zj] = zj ? Z[zj - 1] : 0; } }
+        for (zj = 0; zj < n; zj++) { zq = x[zj]; if (mk[zj] === 0 && tzv[zj] >= tz) Z[zj] = zq / F10[tz]; else { zx.push(zj); Z[zj] = zj ? Z[zj - 1] : 0; } }
         zq = est(Z, zx.length); if (zq < bc) { bc = zq; X = Z; ex = zx; up = tz; dv = 0; e = 0; } }
       var cap = 2 + Math.ceil(n / PKB) * 34 + n * 7 + 8 + 5 + lim * 14, u = new Uint8Array(cap), o = 0, acc = 0, nb = 0, s, t, m, mn, mx, dn, dx, wp, wd, useD, w, k, q;
       function i64(val) { var lo = val >= 0 ? val % 4294967296 : (4294967296 - (-val % 4294967296)) % 4294967296, hi = Math.floor((val - lo) / 4294967296); hi = hi < 0 ? hi + 4294967296 : hi;
@@ -550,10 +551,10 @@
         nw = (w > 32 ? m4 : 0) + Math.ceil(m4 * wl / 32); W32 = new Uint32Array(nw * 4);      // over 32 bits: the low 32 bits of every number first, then the rest at w - 32 bits
         if (w > 32) for (i = 0; i < m; i++) { W32[i] = U[i] % 4294967296; U[i] = Math.floor(U[i] / 4294967296); }
         if (wl) for (L = 0; L < 4; L++) for (j = 0, bp = 0; 4 * j + L < m; j++, bp += wl) {
-          rem = wl; part = U[4 * j + L]; wi = bp;
-          while (rem > 0) { sh = wi & 31; take = 32 - sh < rem ? 32 - sh : rem; take = take > 16 ? 16 : take; W32[off + 4 * (wi >>> 5) + L] = (W32[off + 4 * (wi >>> 5) + L] | (part % (1 << take)) * Math.pow(2, sh)) >>> 0; part = Math.floor(part / (1 << take)); wi += take; rem -= take; }
+          part = U[4 * j + L] >>> 0; sh = bp & 31; wi = off + 4 * (bp >>> 5) + L;      // under 2^32 here
+          W32[wi] |= part << sh; if (sh + wl > 32) W32[wi + 4] |= part >>> (32 - sh);
         }
-        for (k = 0; k < W32.length; k++) { u[o++] = W32[k] & 255; u[o++] = (W32[k] >>> 8) & 255; u[o++] = (W32[k] >>> 16) & 255; u[o++] = W32[k] >>> 24; }
+        if (PLE) { u.set(new Uint8Array(W32.buffer), o); o += W32.length * 4; } else for (k = 0; k < W32.length; k++) { u[o++] = W32[k] & 255; u[o++] = (W32[k] >>> 8) & 255; u[o++] = (W32[k] >>> 16) & 255; u[o++] = W32[k] >>> 24; }
       }
       return u.slice(0, o);
     }
