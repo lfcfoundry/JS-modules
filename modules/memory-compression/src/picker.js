@@ -1176,9 +1176,21 @@
       try { return V3.open(r.b, r.p, n); } catch (e) { pfail('damaged V3 column (' + e.message + ')'); }
     }
     function v3Page(bytes, P, k, out, wasm) { try { V3.page(bytes, P, k, out, wasm); } catch (e) { pfail('damaged V3 page (' + e.message + ')'); } }
+    // Spare (as pcodec-js 1.6.2): the first write to a freshly made big array costs about 0.7 ms per MB (the system hands over untouched memory).
+    // After a big V3 read the page, when idle, makes and touches one array of the same length; the next read of that length fills it instead
+    // of a new one (columns of one table share their length). Dropped after 4 s unused.
+    var SPARE = null, SPT = null;
+    function spareTake(n) { var a = SPARE; if (!a || a.length !== n) return null; SPARE = null; if (SPT && SPT !== -1) { clearTimeout(SPT); SPT = null; } return a; }
+    function spareLater(n) {
+      if (SPARE || SPT || typeof setTimeout !== 'function') return;
+      var go = function () { var a = new Float64Array(n), i; SPT = null; for (i = 0; i < n; i += 512) a[i] = 0; SPARE = a; SPT = setTimeout(function () { SPT = null; SPARE = null; }, 4000); if (SPT && typeof SPT.unref === 'function') SPT.unref(); };
+      if (typeof requestIdleCallback === 'function') { SPT = -1; requestIdleCallback(function () { SPT = null; go(); }, { timeout: 1000 }); }
+      else { SPT = setTimeout(go, 0); if (SPT && typeof SPT.unref === 'function') SPT.unref(); }
+    }
     function unpackRun(bytes, count, into) {
       var r = new Rd(bytes), n = r.vi(), c = r.vi(), out, i, len, c2, t2 = c > TBL_MARK, P;
       if (c === V3.MARK) { P = v3Open(r, n, count); out = into instanceof Float64Array && into.length === n && into.buffer !== bytes.buffer ? into : null;
+        if (!out && n >= 131072 && n <= 1048576) { out = spareTake(n); spareLater(n); }      // a big new result (1 to 8 MB): a ready array of this length when there is one; never more than 8 MB kept
         if (!out && KWC && V3.one && n >= 131072 && (out = V3.all(bytes, P))) return out;      // a new result of 1 MB or more: the pages are read in one place and copied out once (no zeroed array to fill: WebKitGTK reads 4 to 11% faster; under 1 MB Firefox makes a fresh array faster than a copy)
         if (!out) out = new Float64Array(n);      // since 3.0.7 into is written page by page: 30-54% faster repeated reads in Chromium and Firefox, 10-17% in WebKitGTK (a new array pays for touching fresh memory)
       for (i = 0; i < P.ms.length; i++) v3Page(bytes, P, i, out, KWC ? undefined : false); return out; }
