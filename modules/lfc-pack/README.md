@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.7.0 · API 1**
+**Version 1.7.1 · API 1**
 
 **Tested in:** not recorded.
 

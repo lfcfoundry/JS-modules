@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.1 · API 1 · 2026-12-04
+
+### Quick
+Format 2 number pages are read straight into the column array (opts.into reaches the V3 page reader). Same files, no API change.
+
+### Deep
+mc-slim unpack read an adaptive number array into a fresh Float64Array and then copied it into opts.into (10% of a taxi readAll in a Chromium profile). It now passes into to PK.unpack, which already wrote V3 pages in place. Fast gate v2, 1.7.0 vs 1.7.1, 2 rounds, readAll taxi 98,304 numbers / SBA numbers / pack taxi (canary): Chromium -28.0 / -13.9 / -0.6, Firefox -18.8 / -6.8 / -2.4, WebKitGTK -17.9 / -7.8 / -2.1 (%).
+
 ## 1.7.0 · API 1 · 2026-12-04
 
 ### Quick
