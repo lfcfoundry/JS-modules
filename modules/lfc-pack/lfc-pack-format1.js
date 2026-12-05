@@ -2609,14 +2609,14 @@
   var BK = (typeof globalThis !== 'undefined' && globalThis.__BK !== undefined) ? globalThis.__BK : 1;
   function bkLoad() { if (!BK) return null; try { var K = sdw(); return K.x.bcscanw ? K : null; } catch (e) { return null; } }
   function bkPrep(K, B, S, E, a, n, HB) {
-    var X = K.x, blen = B.length, p = K.heap, L = {}, lo = 0, i, s, e, lo1 = blen, hi1 = 0;
-    // since 1.8.1: only the bytes this block's values use are copied in (a 16K-row block of a whole-table column copied the whole table's text), offsets moved by the same amount;
+    var X = K.x, blen = B.length, p = K.heap, L = {}, lo = 0, i, s, e, lo1 = blen, hi1 = 0, tl = 0;
+    // since 1.8.0: only the bytes this block's values use are copied in (a 16K-row block of a whole-table column copied the whole table's text), offsets moved by the same amount;
     // any offset outside the bytes keeps the old whole copy, so the checks report it as before
-    for (i = 0; i < n; i++) { s = S[a + i]; e = E[a + i]; if (!(s >= 0 && e >= s && e <= blen)) { lo1 = 0; hi1 = blen; break; } if (s < lo1) lo1 = s; if (e > hi1) hi1 = e; }
+    for (i = 0; i < n; i++) { s = S[a + i]; e = E[a + i]; if (!(s >= 0 && e >= s && e <= blen)) { lo1 = 0; hi1 = blen; break; } if (s < lo1) lo1 = s; if (e > hi1) hi1 = e; tl += e - s; }
     if (i === n && n && (hi1 - lo1) * 2 < blen) { lo = lo1; B = B.subarray(lo1, hi1); blen = B.length; }
     L.BL = blen;
     function take(z) { var r = p; p = (p + z + 15) & ~15; return r; }
-    L.B = take(blen + 16); L.S = take(n * 4); L.E = take(n * 4); L.codes = take(n * 4); L.lab = take(n * 4); L.lh = take(n * 4); L.tab = take(HB * 4); L.idx = take(n * 4); L.out = take(blen + n + 16);
+    L.B = take(blen + 16); L.S = take(n * 4); L.E = take(n * 4); L.codes = take(n * 4); L.lab = take(n * 4); L.lh = take(n * 4); L.tab = take(HB * 4); L.idx = take(n * 4); L.out = take((tl > blen ? tl : blen) + n + 16);   // tl: the rows' bytes, over blen when rows share bytes (a dictionary column given as text bytes repeats its labels)
     if (p > 1610612736) return null;
     if (p > X.memory.buffer.byteLength) X.memory.grow(Math.ceil((p - X.memory.buffer.byteLength) / 65536));
     var buf = X.memory.buffer; new Uint8Array(buf, L.B, blen).set(B); var s32 = new Int32Array(buf, L.S, n), e32 = new Int32Array(buf, L.E, n); s32.set(S.subarray(a, a + n)); e32.set(E.subarray(a, a + n));
@@ -2639,6 +2639,53 @@
     if (x.fmt === undefined) return x.unit === 's' ? 1 : x.unit === 'ms' ? 0 : 4;
     m = /^YYYY-MM-DD([T ])HH:MM:SS(?:\.(f{3}|f{6}))?$/.exec(String(x.fmt)); if (!m) throw new Error('LfcPack: timestamp column fmt must be YYYY-MM-DD[T or space]HH:MM:SS with no fraction, .fff or .ffffff');
     f = !m[2] ? 1 : m[2].length === 3 ? 0 : 4; return m[1] === ' ' ? f | 2 : f;
+  }
+  // 1.8.0: a timestamp column in another layout (fmt like 'M/D/YYYY H:MM', 'DD.MM.YYYY HH:MM:SS', 'MM/DD/YYYY hh:MM A'): written as the text of that layout, so the file is
+  // the same bytes as the same text handed over as { bytes, start, end }; the digits are made here, with no JavaScript strings. Tokens: YYYY; M, MM (month, or minute after an
+  // hour token); D, DD; H, HH (0-23); h, hh (1-12); SS; .fff or .ffffff; A or a (AM / am). Any other letter is refused. NaN is empty text.
+  var TSL = {};
+  function tsLayout(fmt) {
+    if (typeof fmt !== 'string' || /^YYYY-MM-DD([T ])HH:MM:SS(?:\.(f{3}|f{6}))?$/.test(fmt)) return null;
+    if (TSL[fmt] !== undefined) return TSL[fmt];
+    var re = /YYYY|MM|M|DD|D|HH|H|hh|h|SS|\.ffffff|\.fff|A|a|[^A-Za-z]+/g, m, out = [], hr = false, cut = 0, x, bad = false, last = 0;
+    while ((m = re.exec(fmt)) !== null) { x = m[0]; if (m.index !== last) { bad = true; break; } last = re.lastIndex;
+      if (x === 'YYYY') out.push(['Y']); else if (x === 'MM' || x === 'M') { out.push([hr ? 'i' : 'o', x.length]); if (hr) cut = Math.max(cut, 1); }
+      else if (x === 'DD' || x === 'D') out.push(['d', x.length]); else if (x === 'HH' || x === 'H') { out.push(['H', x.length]); hr = true; } else if (x === 'hh' || x === 'h') { out.push(['h', x.length]); hr = true; }
+      else if (x === 'SS') { out.push(['s']); cut = Math.max(cut, 2); } else if (x === '.fff') { out.push(['f', 3]); cut = Math.max(cut, 3); } else if (x === '.ffffff') { out.push(['f', 6]); cut = 4; }
+      else if (x === 'A' || x === 'a') out.push(['A', x === 'A' ? 1 : 0]); else out.push(['L', x]); }
+    if (bad || last !== fmt.length || !out.some(function (t) { return t[0] === 'Y'; })) return (TSL[fmt] = false);
+    return (TSL[fmt] = { t: out, cut: cut });   // cut: the finest field (0 day/hour, 1 minute, 2 second, 3 ms, 4 us)
+  }
+  function tsLayoutDict(x, L) {   // -> { kind: 'dict', labels, ids }: each different time is written once (the same bytes as its text, as a dictionary column is)
+    var v = x.values, n = v.length, ids = new Int32Array(n), map = new Map(), u = [], i, t, c, last = NaN, lc = -1, nanId = -1;
+    for (i = 0; i < n; i++) { t = v[i];
+      if (t !== t) { if (nanId < 0) { nanId = u.length; u.push(NaN); } ids[i] = nanId; continue; }
+      if (t === last) { ids[i] = lc; continue; }
+      c = map.get(t); if (c === undefined) { c = u.length; map.set(t, c); u.push(t); } ids[i] = lc = c; last = t; }
+    var lab; try { lab = tsLayoutBytes({ unit: x.unit, values: Float64Array.from(u) }, L); } catch (e) { for (i = 0; i < n; i++) if (v[i] === v[i]) { try { tsLayoutBytes({ unit: x.unit, values: v.subarray(i, i + 1) }, L); } catch (e2) { throw new Error(e2.message.replace('value 0', 'value ' + i)); } } throw e; }
+    return { kind: 'dict', labels: lab, ids: ids };
+  }
+  function tsLayoutBytes(x, L) {   // -> { bytes, start, end } of the column's text in layout L; throws as tsStore does when a value is out of range or finer than the layout
+    var v = x.values, n = v.length, T = L.t, toUs = x.unit === 's' ? 1e6 : x.unit === 'ms' ? 1000 : 1, step = [3600e6, 60e6, 1e6, 1000, 1][L.cut], cap = 0, j, i, k, o = 0, t, us, day, sod, y, mo, d, z, era, doe, yoe, doy, mp, H, B, S = new Int32Array(n), E = new Int32Array(n), q, lit = [];
+    for (j = 0; j < T.length; j++) { k = T[j]; cap += k[0] === 'Y' ? 4 : k[0] === 'f' ? k[1] + 1 : k[0] === 'A' ? 2 : k[0] === 'L' ? (lit[j] = new TextEncoder().encode(k[1])).length : 2; }
+    B = new Uint8Array(n * cap);
+    function two(q, w) { if (w === 2 || q >= 10) { B[o++] = 48 + (q / 10 | 0); } B[o++] = 48 + q % 10; }
+    for (i = 0; i < n; i++) { S[i] = o; t = v[i]; if (t !== t) { E[i] = o; continue; } us = t * toUs;
+      if (!(us >= 0 && us <= 253402300799999999 && us % step === 0 && us === Math.floor(us))) throw new Error('LfcPack: timestamp column value ' + i + ' is outside the years 1970 to 9999 or has more precision than its fmt');
+      day = Math.floor(us / 86400e6); sod = us - day * 86400e6;
+      z = day + 719468; era = Math.floor(z / 146097); doe = z - era * 146097; yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+      y = yoe + era * 400; doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)); mp = Math.floor((5 * doy + 2) / 153); d = doy - Math.floor((153 * mp + 2) / 5) + 1; mo = mp < 10 ? mp + 3 : mp - 9; if (mo <= 2) y++;
+      H = Math.floor(sod / 3600e6);
+      for (j = 0; j < T.length; j++) { k = T[j];
+        switch (k[0]) {
+          case 'Y': B[o++] = 48 + (y / 1000 | 0); B[o++] = 48 + (y / 100 | 0) % 10; B[o++] = 48 + (y / 10 | 0) % 10; B[o++] = 48 + y % 10; break;
+          case 'o': two(mo, k[1]); break; case 'd': two(d, k[1]); break; case 'H': two(H, k[1]); break; case 'h': two(H % 12 === 0 ? 12 : H % 12, k[1]); break;
+          case 'i': two(Math.floor(sod / 60e6) % 60, k[1]); break; case 's': two(Math.floor(sod / 1e6) % 60, 2); break;
+          case 'f': B[o++] = 46; q = sod % 1e6; if (k[1] === 3) q = q / 1000; for (var p = k[1] === 3 ? 100 : 100000; p >= 1; p /= 10) B[o++] = 48 + (Math.floor(q / p) % 10); break;
+          case 'A': B[o++] = H < 12 ? (k[1] ? 65 : 97) : (k[1] ? 80 : 112); B[o++] = k[1] ? 77 : 109; break;
+          default: B.set(lit[j], o); o += lit[j].length; } }
+      E[i] = o; }
+    return { bytes: B.subarray(0, o), start: S, end: E };
   }
   function tsStore(x, a0, n, f) {   // the values a0..a0+n as stored numbers (ms, or us for the six-digit forms); null when one is NaN; throws when a value does not fit its form
     var v = x.values, out = new Float64Array(n), mul = x.unit === 's' ? (f & 4 ? 1e6 : 1000) : x.unit === 'ms' ? (f & 4 ? 1000 : 1) : (f & 4 ? 1 : 0.001), i, t, nan = false, lim = f & 4 ? 9007199254740991 : 253402300799999, cut = f & 1 ? (f & 4 ? 1e6 : 1000) : 1;
@@ -2706,9 +2753,9 @@
   }
   function byteColDict(dc, a, n, zs, level, tmode, key) {
     var D = dc.labels, B = D.bytes, S = D.start, E = D.end, NL = S.length, codes = dc.ids, i, k, s, e, hi = 0, best = null;
-    var fb = function () { var bc = dictAsBytes(dc, a, n); return bc ? byteCol(bc, 0, n, zs, level, tmode, key) : encodeColumn(dictStrings(dc, a, n), zs, level, tmode, undefined, key); };   // since 1.8.1: as text bytes (no JavaScript strings), same bytes
+    var fb = function () { var bc = dictAsBytes(dc, a, n); return bc ? byteCol(bc, 0, n, zs, level, tmode, key) : encodeColumn(dictStrings(dc, a, n), zs, level, tmode, undefined, key); };   // since 1.8.0: as text bytes (no JavaScript strings), same bytes
     if (!n || tmode === 2) return fb();
-    var lc = lblCheck(D);   // since 1.8.1: the label table is checked once per table, not once per block (a 16K-row block of a 25,000-label column read every label)
+    var lc = lblCheck(D);   // since 1.8.0: the label table is checked once per table, not once per block (a 16K-row block of a 25,000-label column read every label)
     if (lc.bad >= 0) throw new Error('LfcPack: text column "' + key + '": label ' + lc.bad + ' has offsets outside its bytes');
     if (lc.zero) return fb(); hi = lc.hi;
     var c0 = codes[a]; if (!(c0 >= 0 && c0 < NL)) throw new Error('LfcPack: text column "' + key + '": code out of range');
@@ -6206,9 +6253,11 @@
   }
   // a column table ({ key: column }) as the row-like object packRowsBlocks reads: columns are arrays, number typed arrays, or text as { bytes, start, end } (since 0.10.27); null when there are no columns or rows, an Error when a column is not one of those
   function colTable(obj, who) {
-    var keys = Object.keys(obj || {}), A = [], G = [], n = -1, j, a;
+    var keys = Object.keys(obj || {}), A = [], G = [], n = -1, j, a, L0, o2 = null;
+    for (j = 0; j < keys.length; j++) { a = obj[keys[j]]; if (isTsCol(a) && a.fmt !== undefined && (L0 = tsLayout(String(a.fmt)))) { if (!o2) o2 = Object.assign({}, obj); try { o2[keys[j]] = tsLayoutDict(a, L0); } catch (e8) { return e8; } } }   // 1.8.0: other date layouts become their text as bytes
+    if (o2) obj = o2;
     for (j = 0; j < keys.length; j++) { a = obj[keys[j]];
-      if (isDictCol(a)) { var lc8 = lblCheck(a.labels), i8, NL8 = a.labels.start.length; if (lc8.bad >= 0) return new Error('LfcPack: text column "' + keys[j] + '": label ' + lc8.bad + ' has offsets outside its bytes');   // since 1.8.1: checked once per label table
+      if (isDictCol(a)) { var lc8 = lblCheck(a.labels), i8, NL8 = a.labels.start.length; if (lc8.bad >= 0) return new Error('LfcPack: text column "' + keys[j] + '": label ' + lc8.bad + ' has offsets outside its bytes');   // since 1.8.0: checked once per label table
         for (i8 = 0; i8 < a.ids.length; i8++) if (!(a.ids[i8] >= 0 && a.ids[i8] < NL8)) return new Error('LfcPack: text column "' + keys[j] + '": id out of range at row ' + i8); }
       if (isTsCol(a)) { var tf; try { tf = tsForm(a); } catch (e7) { return e7; } for (var i7 = 0, v7; i7 < a.values.length; i7++) { v7 = a.values[i7]; if (v7 === v7 && !(v7 >= 0)) return new Error('LfcPack: timestamp column "' + keys[j] + '": value ' + i7 + ' is not a time since 1970'); } G.push(function (tc, ff) { var ch = -1, tx = null, nn = tc.values.length; return function (i) { var c = i >> 8; if (c !== ch) { tx = tsText(tc, c << 8, Math.min(256, nn - (c << 8)), ff); ch = c; } return tx[i & 255]; }; }(a, tf)); }   // the text of a value comes from a chunk of 256 formatted at once (the same strings as formatting one at a time; the row previews every packBlock call takes read 1,024 rows in order)
       else if (isDictCol(a)) { G.push(function (dc) { var cache = []; return function (i) { var c = dc.ids[i]; return cache[c] !== undefined ? cache[c] : (cache[c] = td.decode(dc.labels.bytes.subarray(dc.labels.start[c], dc.labels.end[c]))); }; }(a)); }

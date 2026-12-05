@@ -55,6 +55,25 @@ const J = require('../lfc-pack.js');
       ok(eq(pf, uf), fmt + ': a value with milliseconds keeps the old road');
     }
   }
+  { // 1.8.0: dictionary rows that repeat labels, given as text bytes, join to more bytes than the label table holds (the join's room was the table's size)
+    const te = new TextEncoder();
+    for (const [NL, R, long] of [[15000, 30000, 0], [20000, 30000, 0], [3000, 40000, 1], [40, 20000, 1], [29000, 30000, 0]]) {
+      const labs = Array.from({ length: NL }, (_, i) => (long ? 'a fairly long label number ' : '12/') + i), lb = labs.map((x) => te.encode(x)), tot = lb.reduce((a, b) => a + b.length, 0), B = new Uint8Array(tot), S = new Int32Array(NL), E = new Int32Array(NL);
+      let q = 0; lb.forEach((b, i) => { S[i] = q; B.set(b, q); q += b.length; E[i] = q; });
+      for (const ids of [Int32Array.from({ length: R }, (_, i) => Math.floor(i * NL / R)), Int32Array.from({ length: R }, () => Math.floor(rnd() * NL))]) for (const oo of [{}, o]) {
+        const p1 = await J.packBlock({ t: { kind: 'dict', labels: { bytes: B, start: S, end: E }, ids } }, oo), p2 = await J.packBlock({ t: Array.from(ids, (c) => labs[c]) }, oo);
+        ok(eq(p1, p2), 'dictionary ' + NL + ' labels, ' + R + ' rows: same bytes as strings'); } }
+  }
+  { // 1.8.0: other date layouts (as the text of that layout, same bytes as the strings)
+    const p2 = (x) => String(x).padStart(2, '0'), n = 20000, v = new Float64Array(n); let t = Date.UTC(2010, 11, 1); for (let i = 0; i < n; i++) { t += Math.floor(rnd() * 3) * 60000 * 7; v[i] = t; } v[9] = NaN;
+    const txt = (x, k) => { if (x !== x) return ''; const D = new Date(x), H = D.getUTCHours(); return k === 0 ? (D.getUTCMonth() + 1) + '/' + D.getUTCDate() + '/' + D.getUTCFullYear() + ' ' + H + ':' + p2(D.getUTCMinutes())
+      : p2(D.getUTCDate()) + '.' + p2(D.getUTCMonth() + 1) + '.' + D.getUTCFullYear() + ' ' + p2(H % 12 || 12) + ':' + p2(D.getUTCMinutes()) + ':' + p2(D.getUTCSeconds()) + ' ' + (H < 12 ? 'AM' : 'PM'); };
+    for (const [k, fmt] of [[0, 'M/D/YYYY H:MM'], [1, 'DD.MM.YYYY hh:MM:SS A']]) for (const oo of [{}, o]) {
+      const a = await J.packBlock({ d: { kind: 'ts', unit: 'ms', values: v, fmt } }, oo), b = await J.packBlock({ d: Array.from(v, (x) => txt(x, k)) }, oo), c = await J.packBlock({ d: { kind: 'ts', unit: 's', values: v.map((x) => x / 1000), fmt } }, oo);
+      ok(eq(a, b) && eq(c, b), fmt + ': same bytes as its text'); }
+    let er = null; try { await J.packBlock({ d: { kind: 'ts', unit: 'ms', values: new Float64Array([Date.UTC(2010, 0, 1, 1, 2, 3)]), fmt: 'M/D/YYYY H:MM' } }); } catch (e) { er = e.message; } ok(er && /precision/.test(er), 'seconds in a layout without seconds are refused');
+    er = null; try { await J.packBlock({ d: { kind: 'ts', unit: 'ms', values: new Float64Array([0]), fmt: 'Q/YYYY' } }); } catch (e) { er = e.message; } ok(!!er, 'an unknown letter in a layout is refused');
+  }
   J.trim && J.trim();
   console.log(bad ? 'tier-save: ' + bad + ' bad of ' + n : 'tier-save ok, ' + n + ' checks'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e && e.stack || e); process.exit(1); });
