@@ -76,7 +76,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.8.0 (API 1)
+ * Version 1.8.1 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -1562,6 +1562,12 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
   }
   function bitpack(codes, w) {
     var n = codes.length, out = new Uint8Array(Math.ceil(n * w / 8) + 5), bp = 0, i, byte, sh, v;
+    if (w <= 24 && w > 0) {   // 1.8.1: one running value, whole bytes written as they fill (the same bytes; fewer steps per code, which matters most on a cold first call)
+      var acc = 0, nb = 0, o = 0, m = w === 32 ? -1 : (1 << w) - 1;
+      for (i = 0; i < n; i++) { acc |= (codes[i] & m) << nb; nb += w; while (nb >= 8) { out[o++] = acc & 255; acc >>>= 8; nb -= 8; } }
+      if (nb > 0) out[o] = acc & 255;
+      return out.subarray(0, Math.ceil(n * w / 8));
+    }
     for (i = 0; i < n; i++) { byte = bp >> 3; sh = bp & 7; v = codes[i] << sh; out[byte] |= v & 255; if (w + sh > 8) out[byte + 1] |= (v >> 8) & 255; if (w + sh > 16) out[byte + 2] |= (v >> 16) & 255; if (w + sh > 24) out[byte + 3] |= (v >>> 24) & 255; bp += w; }
     return out.subarray(0, Math.ceil(n * w / 8));
   }
@@ -2822,6 +2828,9 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     var B = D.bytes, S = D.start, E = D.end, NL = S.length, r = LBL_CHK && LBL_CHK.get(D), i, k, s, e, hi = 0;
     if (r && r.B === B && r.NL === NL && r.BL === B.length) return r;
     r = { B: B, NL: NL, BL: B.length, bad: -1, zero: false, hi: 0 };
+    // 1.8.1: checked in WebAssembly first (bcscan: offsets, a 0 byte, the high bit; the cold JavaScript loop cost Chromium 9 ms on the first Save); anything it flags takes the loop below for the exact answer
+    var bk = V8 && NL >= 16 ? bkLoad() : null, KL = bk && bkPrep(bk, B, S, E, 0, NL, 1024), fl;   // Chromium only: in Firefox and WebKitGTK the copy into wasm cost more than the loop (first Save +10 to 14%)
+    if (KL) { fl = bk.x.bcscan(KL.B, KL.BL, KL.S, KL.E, NL); if (!(fl & 3)) { r.hi = fl & 4 ? 128 : 0; if (LBL_CHK) LBL_CHK.set(D, r); return r; } }
     for (i = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) { r.bad = i; break; } for (k = s; k < e; k++) { if (B[k] === 0) r.zero = true; hi |= B[k]; } }
     r.hi = hi; if (LBL_CHK) LBL_CHK.set(D, r); return r;
   }
@@ -2849,9 +2858,9 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
       }
       if (sj) {
         if (!SHW.tabs[sj.id]) { SHW.tabs[sj.id] = sj; SHW.n++; }
-        var cg = new Array(n), cx, wg = Math.max(1, 32 - Math.clz32(NL - 1)), cbg, bestg = null;
+        var cg = new Int32Array(n), cx, wg = Math.max(1, 32 - Math.clz32(NL - 1)), cbg, bestg = null;
         for (i = 0; i < n; i++) { cx = codes[a + i]; if (!(cx >= 0 && cx < NL)) throw new Error('LfcPack: text column "' + key + '": code out of range'); cg[i] = cx; }
-        if (NL > 256) { var u16g = new Uint16Array(n); for (i = 0; i < n; i++) u16g[i] = cg[i]; cbg = new Uint8Array(u16g.buffer); } else { cbg = new Uint8Array(n); for (i = 0; i < n; i++) cbg[i] = cg[i]; }
+        cbg = NL > 256 ? new Uint8Array(new Uint16Array(cg).buffer) : new Uint8Array(cg);
         bestg = addCand(zs, level, bestg, 'D', { w: 0, wide: NL > 256, sh: sj.id }, [new Uint8Array(0), cbg], n, { distinct: NL });
         bestg = addCand(zs, level, bestg, 'D', { w: wg, wide: false, sh: sj.id }, [new Uint8Array(0), bitpack(cg, wg)], n, { distinct: NL });
         return settle(zs, level, bestg);
@@ -2862,9 +2871,8 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     var nl = lab.length; if (nl * 4 > n || nl >= 65536) return fb();
     if (hi & 128) { if (!BC_UTF8) BC_UTF8 = new TextDecoder('utf-8', { fatal: true }); for (i = 0; i < nl; i++) try { BC_UTF8.decode(B.subarray(S[lab[i]], E[lab[i]])); } catch (er) { throw new Error('LfcPack: text column "' + key + '" is not valid UTF-8'); } }
     var len = 0, j, p = 0, o; for (j = 0; j < nl; j++) len += E[lab[j]] - S[lab[j]]; o = new Uint8Array(len + (nl ? nl - 1 : 0)); for (j = 0; j < nl; j++) { if (j) o[p++] = 0; o.set(B.subarray(S[lab[j]], E[lab[j]]), p); p += E[lab[j]] - S[lab[j]]; }
-    var lb = o, wd = Math.max(1, 32 - Math.clz32(nl - 1)), cb, ca = new Array(n);
-    for (i = 0; i < n; i++) ca[i] = cc[i];
-    if (nl > 256) { var u16 = new Uint16Array(n); for (i = 0; i < n; i++) u16[i] = cc[i]; cb = new Uint8Array(u16.buffer); } else { cb = new Uint8Array(n); for (i = 0; i < n; i++) cb[i] = cc[i]; }
+    var lb = o, wd = Math.max(1, 32 - Math.clz32(nl - 1)), cb, ca = cc;   // 1.8.1: the codes stay one Int32Array; the 8- and 16-bit copies are made by the typed-array constructors (no JavaScript loop to warm up on the first Save)
+    cb = nl > 256 ? new Uint8Array(new Uint16Array(cc).buffer) : new Uint8Array(cc);
     function cand(t, p2, frames, st) { best = addCand(zs, level, best, t, p2, frames, n, st); }
     cand('D', { w: 0, wide: nl > 256 }, [lb, cb], { distinct: nl });
     cand('D', { w: wd, wide: false }, [lb, bitpack(ca, wd)], { distinct: nl });
@@ -6332,7 +6340,9 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     if (o2) obj = o2;
     for (j = 0; j < keys.length; j++) { a = obj[keys[j]];
       if (isDictCol(a)) { var lc8 = lblCheck(a.labels), i8, NL8 = a.labels.start.length; if (lc8.bad >= 0) return new Error('LfcPack: text column "' + keys[j] + '": label ' + lc8.bad + ' has offsets outside its bytes');   // since 1.8.0: checked once per label table
-        for (i8 = 0; i8 < a.ids.length; i8++) if (!(a.ids[i8] >= 0 && a.ids[i8] < NL8)) return new Error('LfcPack: text column "' + keys[j] + '": id out of range at row ' + i8); }
+        var ID8 = a.ids, n8 = ID8.length, mx8 = 0, bd8 = false;   // since 1.8.0: one max over the ids (none needed when the id type cannot reach NL8), the row found only for the error
+        if (!((ID8 instanceof Uint8Array && NL8 > 255) || (ID8 instanceof Uint16Array && NL8 > 65535))) { if (ID8 instanceof Uint8Array || ID8 instanceof Uint16Array || ID8 instanceof Uint32Array) { for (i8 = 0; i8 < n8; i8++) if (ID8[i8] > mx8) mx8 = ID8[i8]; bd8 = mx8 >= NL8; } else bd8 = true;
+          if (bd8) for (i8 = 0; i8 < n8; i8++) if (!(ID8[i8] >= 0 && ID8[i8] < NL8)) return new Error('LfcPack: text column "' + keys[j] + '": id out of range at row ' + i8); } }
       if (isTsCol(a)) { var tf; try { tf = tsForm(a); } catch (e7) { return e7; } for (var i7 = 0, v7; i7 < a.values.length; i7++) { v7 = a.values[i7]; if (v7 === v7 && !(v7 >= 0)) return new Error('LfcPack: timestamp column "' + keys[j] + '": value ' + i7 + ' is not a time since 1970'); } G.push(function (tc, ff) { var ch = -1, tx = null, nn = tc.values.length; return function (i) { var c = i >> 8; if (c !== ch) { tx = tsText(tc, c << 8, Math.min(256, nn - (c << 8)), ff); ch = c; } return tx[i & 255]; }; }(a, tf)); }   // the text of a value comes from a chunk of 256 formatted at once (the same strings as formatting one at a time; the row previews every packBlock call takes read 1,024 rows in order)
       else if (isDictCol(a)) { G.push(function (dc) { var cache = []; return function (i) { var c = dc.ids[i]; return cache[c] !== undefined ? cache[c] : (cache[c] = td.decode(dc.labels.bytes.subarray(dc.labels.start[c], dc.labels.end[c]))); }; }(a)); }
       else if (isByteCol(a)) { for (var i9 = 0, BL9 = a.bytes.length, s9, e9; i9 < a.start.length; i9++) { s9 = a.start[i9]; e9 = a.end[i9]; if (!(s9 >= 0 && e9 >= s9 && e9 <= BL9)) return new Error('LfcPack: text column "' + keys[j] + '": value ' + i9 + ' has offsets outside its bytes'); } G.push(function (bc) { return function (i) { return td.decode(bc.bytes.subarray(bc.start[i], bc.end[i])); }; }(a)); }
@@ -6478,7 +6488,9 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     if (ctx.pick == null && opts.paths !== 'auto' && !PATHS_RULE) ctx.pick = 1;
     if (ctx.pick == null && opts.paths !== false && opts.paths !== 'only' && PATHS_RULE) ctx.pick = 2;
     if (ctx.pick == null && !opts._tryFirst) ctx.pick = 1;   // no input text: as packManyNow decides for a row input
-    var est = (!opts._hb && RA.length <= 1024) ? 0 : (RA.__ct && estCols(RA.__ct, Math.min(1024, RA.length))) || JSON.stringify(RA.__ct ? RA.slice(0, 1024).map(function (r) { return Object.values(r); }) : RA.slice(0, 1024)).length / Math.min(1024, RA.length) + 1, stp = est ? Math.max(1024, Math.floor(bb / est)) : 1024;   // since 0.14.10: up to 1,024 rows and no head block make one block whatever the size estimate says, so it is not made
+    var est = (!opts._hb && RA.length <= 1024) ? 0 : (RA.__ct && estCols(RA.__ct, Math.min(1024, RA.length))) || JSON.stringify(RA.__ct ? RA.slice(0, 1024).map(function (r) { return Object.values(r); }) : RA.slice(0, 1024)).length / Math.min(1024, RA.length) + 1, stp = est ? Math.max(1024, Math.floor(bb / est)) : 1024;
+    if (opts.evenBlocks && est && RA.length > stp) stp = Math.ceil(RA.length / Math.ceil(RA.length / stp));   // 1.8.1 option (idea: the Save thread): equal blocks instead of full ones plus a small, poorly packed last one
+    // since 0.14.10: up to 1,024 rows and no head block make one block whatever the size estimate says, so it is not made
     // 1.6.4: opts._hold (a caller hook, off when absent): called after each block of a multi-block pack; when it returns a promise, the next block waits
     // for it (settled either way). Workbench pauses its background storing this way while a Save packs. Changes no bytes
     // B31 (research): yield to the event loop between blocks (a MessageChannel task, which browsers do not clamp like nested setTimeout), so the calling thread is never busy for more than one block

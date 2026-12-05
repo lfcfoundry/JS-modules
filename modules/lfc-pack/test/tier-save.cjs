@@ -74,6 +74,11 @@ const J = require('../lfc-pack.js');
     let er = null; try { await J.packBlock({ d: { kind: 'ts', unit: 'ms', values: new Float64Array([Date.UTC(2010, 0, 1, 1, 2, 3)]), fmt: 'M/D/YYYY H:MM' } }); } catch (e) { er = e.message; } ok(er && /precision/.test(er), 'seconds in a layout without seconds are refused');
     er = null; try { await J.packBlock({ d: { kind: 'ts', unit: 'ms', values: new Float64Array([0]), fmt: 'Q/YYYY' } }); } catch (e) { er = e.message; } ok(!!er, 'an unknown letter in a layout is refused');
   }
+  { // 1.8.1: evenBlocks (equal blocks instead of full ones plus a small last one): a different file that reads back the same rows
+    const n = 5000, id = new Int32Array(n), v = new Float64Array(n), s = []; for (let i = 0; i < n; i++) { id[i] = i; v[i] = Math.round(rnd() * 1e6) / 100; s.push('k' + (i % 37)); }
+    for (const bb of [40000, 100000]) { const a = await J.packColumnsParallel({ id, v, s }, { format: 1, blockBytes: bb }), f = await J.packColumnsParallel({ id, v, s }, { format: 1, blockBytes: bb, evenBlocks: true }), back = await J.unpackRows(f);
+      ok(!eq(a, f), 'evenBlocks ' + bb + ': other block sizes'); ok(back.length === n && back.every((r, i) => r.id === id[i] && r.v === v[i] && r.s === s[i]), 'evenBlocks ' + bb + ': same rows back'); }
+  }
   J.trim && J.trim();
   console.log(bad ? 'tier-save: ' + bad + ' bad of ' + n : 'tier-save ok, ' + n + ' checks'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e && e.stack || e); process.exit(1); });
