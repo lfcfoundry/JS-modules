@@ -5,6 +5,7 @@ Design owner: thread "Analyze LFCP ground-up redesign". Build, browser timing, o
 Status: draft 1. The size results are measured with a working prototype that round-trips every value. Speed is not measured yet; it goes through the build thread's harness in the 3 test browsers.
 
 Update 2026.12.04, 10:30 PM Detroit: the design shipped as lfc-pack 1.0.0 and later (format 2). The follow-up results from Tasks A to F and the 12.3 measurements are in section 1.11. The older sections below are kept as written on 11.29, so where they differ, section 1.11 is newer.
+Update 2026.12.05: section 1.11.9 adds the Codex follow-up (PR 1019), and section 1.11.10 adds the Codex Task G review, the corrections made from it, and local read-time diagnostics for higher exception caps. The cap question stays open.
 
 ## 0. What makes it next generation (summary, 10:22 AM Detroit)
 
@@ -211,7 +212,9 @@ Reports are in `results/`. The B to F reports arrived in pull request 1019, whic
 
 ### 1.11.1 Long free text (Task A, Codex, `results/RESULTS-A-2026-12-01.md`)
 
-Data: Wikipedia, 5,000 articles (21,347,267 bytes), plus a new set never used before: Open Food Facts `ingredients_text`, the first 50,000 non-empty rows (10,831,823 bytes).
+Data: Wikipedia, 5,000 articles (21,347,267 bytes), plus a new set never used before: Open Food Facts `ingredients_text`, the first 50,000 non-empty values (10,831,823 bytes).
+
+**Limit, Open Food Facts sample:** it is a fixed prefix taken from source records 1 to 51,602, not a random sample, and its entries are much shorter than Wikipedia articles (median 177 bytes per row). Its results may not hold for other parts of that data set or for long articles.
 
 **Measured, compressed text only.** These are frame totals with no container, page index or headers. The Parquet figures are text-only Parquet files.
 
@@ -224,10 +227,12 @@ Data: Wikipedia, 5,000 articles (21,347,267 bytes), plus a new set never used be
 
 **Local diagnostic:**
 - The zstd-19 pages decode at close to zstd-3 speed, at 1.4 to 3.6 ms per MiB across the runs.
-- PPMd decodes 30 to 66 times slower.
+- PPMd 4 MiB pages decode 32.2 to 66.4 times slower than zstd-3 (Wikipedia 61.1x, 66.4x and 62.2x in Firefox, Chromium and WebKitGTK; Open Food Facts 32.6x and 32.2x in Chromium and WebKitGTK). These ratios come from median cloud browser times.
 - Browser coverage: Wikipedia ran in all 3 browsers. Open Food Facts ran in Chromium and WebKitGTK only, because Firefox reported 162 partway through and those runs were dropped.
 
-**Limit:** Parquet decode time was not measured. These are payload sizes, not whole files.
+**Limits:**
+- Parquet decode time was not measured. These are payload sizes, not whole files.
+- The Open Food Facts results come from the fixed-prefix sample described above, not a random sample.
 
 ### 1.11.2 Whole-file level 19, edits and a link bug (Claude, 2026.12.03, `results/RESULTS-CLAUDE-2026-12-03.md`)
 
@@ -319,9 +324,9 @@ This widens each app's check from 2 files to 3 graphs, 2 stories and 12 fonts. I
 - SBA and exoplanets need the larger settings at some caps: exoplanets used 16,384 / 10 at 5 of the 6 caps, with 11,933 to 16,273 pair attempts.
 - **A higher exception cap is smaller in the prototype.** This is the bounded reference at a 25% cap against a 1% cap:
 
-| Slice | SBA | SBA late | Exoplanets | e-commerce | Land Registry | IPL | SEC pre | SEC num | SEC tag | Page views, Wikipedia |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 25% cap vs 1% | -6.8% | -7.0% | -7.4% | -5.3% | -4.5% | -3.3% | -3.0% | -0.6% | 0.0% | 0.0% |
+| Slice | SBA | SBA late | Exoplanets | e-commerce | Land Registry | IPL | SEC pre | SEC num | SEC tag | Page views | Wikipedia |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 25% cap vs 1% | -6.8% | -7.0% | -7.4% | -5.3% | -4.5% | -3.3% | -3.0% | -0.6% | 0.0% | 0.0% | 0.0% |
 
 The best cap is not always the largest. SEC num and SEC pre are smallest at 5 to 10%.
 
@@ -373,7 +378,7 @@ All three read back exactly from Parquet and lfc-pack, and proto8 reported 0 bad
 2. **Any change to the 1% exception cap** that turns out slower to read. This first needs browser read timing from the build thread.
 
 **Leads for the build thread (no card unless a measured loss appears):**
-- A higher exception cap, at 5 to 25%. It made the prototype 3 to 7% smaller on 6 of 11 slices.
+- A higher exception cap, at 5 to 25%. At a 25% cap the prototype was 3.3% to 7.4% smaller than at 1% on 6 of 11 slices (IPL 3.3%, Land Registry 4.5%, e-commerce 5.3%, SBA 6.8%, SBA late 7.0%, exoplanets 7.4%), and SEC pre was 3.0% smaller. These are size-only prototype figures; the read cost is still open (section 1.11.10).
 - Signed zero in the link check (fixed in lfc-pack 1.7.0; see 1.11.9).
 - A smaller default link search (a 1,024 or 4,096-row sample with 3 candidates) where Task D shows it stays within 0.5%. SBA and exoplanets still need the larger search.
 
@@ -394,7 +399,8 @@ This section adds the follow-up results and changes nothing above it. The labels
 **Signed zero, research prototypes only (measured).**
 - Codex changed `scripts/proto8.cjs` and `scripts/proto7.cjs` so that link keys keep -0 apart from +0. It made no change under `modules/`.
 - `scripts/task-f-probes.cjs` now passes 8 of 8 checks. One is a linked round trip with 4 signed-zero exceptions and 0 wrong-sign rows out of 8. NaN still maps to null under the documented convention.
-- The proto8 sizes are unchanged: e-commerce 332,034 bytes and SEC num 1,256,610 bytes. Claude reran the probes and both sizes against the earlier proto8 on 2026.12.05 and got the same results.
+- The proto8 sizes are unchanged: e-commerce 332,034 bytes and SEC num 1,256,610 bytes.
+- **Evidence for the post-fix checks:** PR 1019 itself carries no dated results report for these post-fix probe and size checks. Claude reran them at PR 1019 head `07dcc4c` on 2026.12.05 (about 9:14 to 9:16 AM Detroit) and recorded the commands and exact output lines in `results/RESULTS-CLAUDE-2026-12-05-signed-zero.md`. These are Node pass/fail and byte-count checks only, with no timing.
 
 **Signed zero, the separate shipped fix (from current main, not from PR 1019).**
 - lfc-pack 1.7.0 (PR 1021, merged 2026.12.04) changed the number comparison in its link check so that -0 and +0 no longer compare equal.
@@ -447,6 +453,31 @@ Each cell is the number of linked columns, then the total exception rows stored:
 **Unchanged by these results:**
 - The Task A zstd-19 trade-off stays an owner decision (section 1.11.8).
 - No broader performance or memory gain follows from this follow-up.
+
+### 1.11.10 Review and cap read-cost diagnostics, 2026.12.05 (Task G, Codex, branch `codex/lfcp-design-G-2026-12-05`, not merged)
+
+This section adds dated notes and changes nothing above it, except the corrections listed here.
+
+**Review of this section (Task G1, `results/REVIEW-1020-2026-12-05.md` on that branch).** Claude checked each item against the cited reports and made these corrections on 2026.12.05:
+- The 1.11.5 cap table had "Page views, Wikipedia" as one column. It now has two columns. Both are 0.0% in `results/RESULTS-D-2026-12-04.md`.
+- "3 to 7% smaller" in 1.11.8 is now the exact 3.3% to 7.4%, taken from the same Task D report.
+- The Open Food Facts fixed-prefix limit (records 1 to 51,602, not random, much shorter entries than Wikipedia) now sits beside the 1.11.1 results, as `results/RESULTS-A-2026-12-01.md` states it.
+- "PPMd decodes 30 to 66 times slower" is now the exact 32.2 to 66.4 times from the same report.
+- The 1.11.9 post-fix signed-zero checks had no dated results report. Claude's own rerun output is now recorded in `results/RESULTS-CLAUDE-2026-12-05-signed-zero.md`. Codex did not produce that file.
+- The review also asked whether the D2 exception-row table was missing. It is present in 1.11.9, so no change was needed there.
+
+**Read cost of a higher cap (Task G2, `results/RESULTS-G-2026-12-05.md` on that branch, local diagnostic).**
+- Codex packed scratch copies of lfc-pack 1.8.1 at 1%, 5%, 10% and 25% caps with `packColumnsParallel` and pair links on, 44 files in all, every value checked exact.
+- **Measured sizes, 25% cap vs 1%:** SBA -8.2%, SBA late -7.9%, IPL -6.8%, Land Registry -3.7%, exoplanets -3.5%, SEC pre -1.0%, SEC tag -0.3%, the other slices 0.0%.
+- **Local diagnostic, whole-file read time against the 1% cap, 7 paired runs per cell:** mixed and noisy.
+  - SBA read 10 to 17% faster and SBA late 25 to 39% faster at the 5% and 10% caps, but both read 17 to 27% slower at 25%.
+  - IPL read 16 to 70% slower at every higher cap. Exoplanets read 25 to 40% slower at 5%. Land Registry read 10 to 30% slower at 10% and 25%.
+  - Of the 33 comparisons per browser, 24 in Chromium, 23 in Firefox and 16 in WebKitGTK fell inside that slice's same-versus-same range. That range is a rough noise check, not a confidence interval.
+- **Limits:** cloud browsers, not owner devices. Codex measured no owner-device result. These runs do not show that the read cost is acceptable and do not justify a new default.
+
+**Still open:**
+- Whether to raise the 1% exception cap. The default stays at 1%. It needs the build thread's browser read timing first, and any slower read is an owner card.
+- Level 19 versus level 9 for long text in the idle repack (section 1.11.8) stays an owner decision.
 
 ## 2. Principles
 
@@ -529,7 +560,7 @@ Update 2026.12.04: the current open list is in section 1.11.8. The list below is
 
 ## 9. Files
 
-- Follow-up reports (section 1.11): `results/RESULTS-A-2026-12-01.md`, `results/RESULTS-CLAUDE-2026-12-03.md`, and `results/RESULTS-B-2026-12-04.md`, `-C-2026-12-03.md`, `-D-2026-12-04.md`, `-E-2026-12-03.md`, `-F-2026-12-04.md` (B to F, B2 and D2 come from PR 1019).
+- Follow-up reports (section 1.11): `results/RESULTS-A-2026-12-01.md`, `results/RESULTS-CLAUDE-2026-12-03.md`, and `results/RESULTS-B-2026-12-04.md`, `-C-2026-12-03.md`, `-D-2026-12-04.md`, `-E-2026-12-03.md`, `-F-2026-12-04.md` (B to F, B2 and D2 come from PR 1019); `results/RESULTS-CLAUDE-2026-12-05-signed-zero.md` (Claude's post-fix rerun, section 1.11.9); Task G review and results on branch `codex/lfcp-design-G-2026-12-05` (section 1.11.10).
 
 - Prototype: `clean-slate/proto3.cjs` (Node, sizes only; real encode and decode, checks every value). `proto.cjs` and `proto2.cjs` are the earlier steps. Results: `clean-slate/proto3-*.json` (per column: encoding picked and bytes). New slices: `clean-slate/prep2.py`.
 - Baselines and Parquet sizes: `harness/` and `harness/rivals.json` (pyarrow 26.0.1, zstd 3 and 19).
