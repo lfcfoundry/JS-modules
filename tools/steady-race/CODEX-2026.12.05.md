@@ -1,0 +1,8 @@
+# CODEX: steady-race (shared tester timing), written 2:43 AM Detroit (Sat Dec 5)
+
+- Branch lfcfoundry/JS-modules claude/project-thread-u03ybb (pushed, no PR yet: JS-modules already had 3 open PRs, 1019/1020/1024).
+- New tool tools/steady-race/steady-race.js 1.0.0 (README, CHANGELOG, test/run.js 12 Node checks, test/same-vs-same.html browser check page). Registered in modules.json tools, tests/kits.js, llms.txt.
+- Fitted: testers/lfc-laptop-tester-3.html (inline copy between "steady-race BEGIN/END" markers, checked byte-for-byte by test/run.js; one frame per build, fresh frames every 3 rounds), testers/helper-count-tester.html (before() hook closes helpers + warm call before each timed batch), modules/lz4-kit/bench/laptop-tester.html (all libraries in one race per chunk size and direction, ratios to lz4-kit shown as [xN +/-err]).
+- Design (each measured in the 3 browsers): batches >= 50-100 ms; cold first call kept apart; mirrored rounds A B B A; steady = mean of 3 fastest rounds; comparison = middle-half mean of per-round ratios; rounds 7..maxRounds until likely error <= target (1%).
+- Dropped after measuring: 60 ms x 7 rounds, 60 ms x 15, 200 ms x 7, mirrored 100 ms x 9 (worst 5-16%), fastest-3 ratio, round-pair ratios.
+- Open leads: Chromium allocation-heavy jobs under 4 ms still read up to 8% (needs more rounds or a fresh frame per few rounds as in tester 3); lz4 4 KB-chunk copy cells up to 17%; helper-count Firefox 7%. Netflow race page (netflow-map) still on the old thread's patch (lowest-3 mean); moving it onto steady-race is the next step for that repo's owner thread.

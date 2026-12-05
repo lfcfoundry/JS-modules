@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.1 · API 1 · 2026-12-05
+- Saving text columns is faster on a fresh page: first Save 5 to 9% faster in Chromium and Firefox, about the same in WebKitGTK. Files are unchanged.
+- New option evenBlocks: true for column tables saved as format 1: equal blocks instead of full ones plus a small last one. Files change only when you set it.
+
+## 1.8.0 · API 1 · 2026-12-05
+- New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged.
+- Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged.
+- New LfcPack.modules(): build the WebAssembly once and hand it to your workers with init({ modules }). 16 workers in WebKitGTK pack 3 times faster. The library's own helpers do this by themselves. Files are unchanged.
+- Timestamp columns can now use other layouts, such as fmt 'M/D/YYYY H:MM' or 'DD.MM.YYYY hh:MM:SS A'. The file is the same as packing that text, without making the text first.
+- Saving date columns written with six zero fraction digits (like 00:57:55.000000) is faster: taxi Save 1 to 5% faster in the 3 test browsers. Files are unchanged.
+
 ## 1.7.2 · API 1 · 2026-12-04
 - Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.
 

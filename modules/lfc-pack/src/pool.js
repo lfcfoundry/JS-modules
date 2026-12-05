@@ -9,11 +9,15 @@
   }
 
   // ================================================================ helper workers: only byte work moves (CRC, zstd, number columns); strings and rows are built on the calling thread
-  function workerSource(full) {
-    return 'var JF = (' + jfFactory.toString() + ')(), ready = JF.init(' + (full ? '{ _v1: true }' : '{ readOnly: true, _v1: true }') + '), send, onMsg;\n' +
+  // 1.8.0: in browsers a helper gets the page's compiled wasm modules in its first message ({ kind: 'mods' }) and starts from them instead of compiling its own copy
+  // (16 helpers compiling at once kept WebKitGTK's on the slow tier: a helper's first taxi piece 1.2 s, 0.2-0.5 s with the page's modules)
+  function modsNow() { var o = null, k; if (typeof Worker !== 'function' || typeof WebAssembly !== 'object') return null; for (k in MODS) if (MODS[k] instanceof WebAssembly.Module) (o = o || {})[k] = MODS[k]; return o; }
+  function workerSource(full, wm) {
+    var io = full ? '{ _v1: true' : '{ readOnly: true, _v1: true';
+    return 'var JF = (' + jfFactory.toString() + ')(), ready = ' + (wm ? 'null' : 'JF.init(' + io + ' })') + ', send, onMsg;\n' +
       'if (typeof self === "undefined" && typeof require === "function") { var wt = require("worker_threads"); send = function (m, t) { wt.parentPort.postMessage(m, t); }; wt.parentPort.on("message", function (m) { onMsg(m); }); }\n' +
       'else { send = function (m, t) { self.postMessage(m, t); }; self.onmessage = function (e) { onMsg(e.data); }; }\n' +
-      'onMsg = function (m) { ready.then(function () { if (m.kind === "t") { JF._trimPacker(); return; } if (m.kind === "p") send({ id: m.id, started: true }, []); var go = function () { var r = JF._job(m); send(r.msg, r.transfer); }; if (m.blob) m.blob.slice(m.a, m.e).arrayBuffer().then(function (x) { m.buf = new Uint8Array(x); m.blob = null; go(); }, function (er) { send({ id: m.id, error: "blob read failed: " + (er && er.message || er) }, []); }); else go(); }); };\n';
+      'onMsg = function (m) { if (m.kind === "mods") { if (!ready) ready = JF.init(' + io + ', modules: m.mods }); return; } if (!ready) ready = JF.init(' + io + ' }); ready.then(function () { if (m.kind === "t") { JF._trimPacker(); return; } if (m.kind === "p") send({ id: m.id, started: true }, []); var go = function () { var r = JF._job(m); send(r.msg, r.transfer); }; if (m.blob) m.blob.slice(m.a, m.e).arrayBuffer().then(function (x) { m.buf = new Uint8Array(x); m.blob = null; go(); }, function (er) { send({ id: m.id, error: "blob read failed: " + (er && er.message || er) }, []); }); else go(); }); };\n';
   }
   function runJob(m) {   // in a helper: { id, kind, buf, crc, want } -> { msg, transfer }
     try {
@@ -33,10 +37,10 @@
   function makePool(opts) {   // -> Promise of { unpack(bytes, opts), size, close() }
     opts = opts || {};
     var hc = planHelpers(0);
-    var size = opts.workers || Math.min(2, planHelpers(1)), src = workerSource(), ws = [], i, url = null, W, inflight = [], pending = new Map(), nextJob = 0;
+    var size = opts.workers || Math.min(2, planHelpers(1)), mods0 = modsNow(), src = workerSource(false, !!mods0), ws = [], i, url = null, W, inflight = [], pending = new Map(), nextJob = 0;
     function spawn() {
       var w;
-      if (typeof Worker === 'function') { url = url || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = function (e) { done(w, e.data); }; w.onerror = function (e) { failAll(new Error('helper worker failed: ' + (e && e.message))); }; w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; }
+      if (typeof Worker === 'function') { url = url || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = function (e) { done(w, e.data); }; w.onerror = function (e) { failAll(new Error('helper worker failed: ' + (e && e.message))); }; w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; if (mods0) w.postMessage({ kind: 'mods', mods: mods0 }); }
       else { W = W || require('worker_threads').Worker; w = new W(src, { eval: true }); w.on('message', function (m) { done(w, m); }); w.on('error', failAll); w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; }
       w.busy = 0; return w;
     }
@@ -207,7 +211,7 @@
       });
     });
   }
-  var idleHelpers = [], idleTimer = null, trimTimer = null, HELPER_TRIM_MS = -1, packUrl = null;
+  var idleHelpers = [], idleTimer = null, trimTimer = null, HELPER_TRIM_MS = -1, packUrl = null, packUrlM = null;
   // packRowsParallel(rows, opts) -> Promise of the same bytes packRows writes. B28 (research): the rows are scattered into columns on this thread as packRows does; big number
   // columns (B28_MIN values or more) move to pack helpers (their Float64Arrays are transferred), which encode and compress them while this thread encodes the other columns.
   // Inputs packRows would not send down the row path (exact, block, share, small or not flat) are packed by packRows itself.
@@ -315,10 +319,14 @@
   }
   // a column table ({ key: column }) as the row-like object packRowsBlocks reads: columns are arrays, number typed arrays, or text as { bytes, start, end } (since 0.10.27); null when there are no columns or rows, an Error when a column is not one of those
   function colTable(obj, who) {
-    var keys = Object.keys(obj || {}), A = [], G = [], n = -1, j, a;
+    var keys = Object.keys(obj || {}), A = [], G = [], n = -1, j, a, L0, o2 = null;
+    for (j = 0; j < keys.length; j++) { a = obj[keys[j]]; if (isTsCol(a) && a.fmt !== undefined && (L0 = tsLayout(String(a.fmt)))) { if (!o2) o2 = Object.assign({}, obj); try { o2[keys[j]] = tsLayoutDict(a, L0); } catch (e8) { return e8; } } }   // 1.8.0: other date layouts become their text as bytes
+    if (o2) obj = o2;
     for (j = 0; j < keys.length; j++) { a = obj[keys[j]];
-      if (isDictCol(a)) { for (var i8 = 0, NL8 = a.labels.start.length, BL8 = a.labels.bytes.length, s8, e8; i8 < NL8; i8++) { s8 = a.labels.start[i8]; e8 = a.labels.end[i8]; if (!(s8 >= 0 && e8 >= s8 && e8 <= BL8)) return new Error('LfcPack: text column "' + keys[j] + '": label ' + i8 + ' has offsets outside its bytes'); }
-        for (i8 = 0; i8 < a.ids.length; i8++) if (!(a.ids[i8] >= 0 && a.ids[i8] < NL8)) return new Error('LfcPack: text column "' + keys[j] + '": id out of range at row ' + i8); }
+      if (isDictCol(a)) { var lc8 = lblCheck(a.labels), i8, NL8 = a.labels.start.length; if (lc8.bad >= 0) return new Error('LfcPack: text column "' + keys[j] + '": label ' + lc8.bad + ' has offsets outside its bytes');   // since 1.8.0: checked once per label table
+        var ID8 = a.ids, n8 = ID8.length, mx8 = 0, bd8 = false;   // since 1.8.0: one max over the ids (none needed when the id type cannot reach NL8), the row found only for the error
+        if (!((ID8 instanceof Uint8Array && NL8 > 255) || (ID8 instanceof Uint16Array && NL8 > 65535))) { if (ID8 instanceof Uint8Array || ID8 instanceof Uint16Array || ID8 instanceof Uint32Array) { for (i8 = 0; i8 < n8; i8++) if (ID8[i8] > mx8) mx8 = ID8[i8]; bd8 = mx8 >= NL8; } else bd8 = true;
+          if (bd8) for (i8 = 0; i8 < n8; i8++) if (!(ID8[i8] >= 0 && ID8[i8] < NL8)) return new Error('LfcPack: text column "' + keys[j] + '": id out of range at row ' + i8); } }
       if (isTsCol(a)) { var tf; try { tf = tsForm(a); } catch (e7) { return e7; } for (var i7 = 0, v7; i7 < a.values.length; i7++) { v7 = a.values[i7]; if (v7 === v7 && !(v7 >= 0)) return new Error('LfcPack: timestamp column "' + keys[j] + '": value ' + i7 + ' is not a time since 1970'); } G.push(function (tc, ff) { var ch = -1, tx = null, nn = tc.values.length; return function (i) { var c = i >> 8; if (c !== ch) { tx = tsText(tc, c << 8, Math.min(256, nn - (c << 8)), ff); ch = c; } return tx[i & 255]; }; }(a, tf)); }   // the text of a value comes from a chunk of 256 formatted at once (the same strings as formatting one at a time; the row previews every packBlock call takes read 1,024 rows in order)
       else if (isDictCol(a)) { G.push(function (dc) { var cache = []; return function (i) { var c = dc.ids[i]; return cache[c] !== undefined ? cache[c] : (cache[c] = td.decode(dc.labels.bytes.subarray(dc.labels.start[c], dc.labels.end[c]))); }; }(a)); }
       else if (isByteCol(a)) { for (var i9 = 0, BL9 = a.bytes.length, s9, e9; i9 < a.start.length; i9++) { s9 = a.start[i9]; e9 = a.end[i9]; if (!(s9 >= 0 && e9 >= s9 && e9 <= BL9)) return new Error('LfcPack: text column "' + keys[j] + '": value ' + i9 + ' has offsets outside its bytes'); } G.push(function (bc) { return function (i) { return td.decode(bc.bytes.subarray(bc.start[i], bc.end[i])); }; }(a)); }
@@ -426,7 +434,7 @@
       function rcol(j, pre, col, key, level, tm, chk, sq) {
         var best = hs[0], i; for (i = 1; i < hs.length; i++) if (hs[i].q.length < best.q.length) best = hs[i];
         if (!best || best.q.length >= 2) { if (hs.length < w) { best = helperQ(takeHelper()); hs.push(best); } }
-        var nb = pre === 2 ? col.nb : col, msg = { id: nextId++, kind: 'c', pre: pre, nb: nb, np: pre === 2 ? col.np : null, m: pre === 2 ? col.m : 0, c: pre === 2 ? col.c : nb.length, key: key, level: level, tm: tm, chk: chk, sq: sq || null, mo: M_OFF }, tr = [nb.buffer];
+        var nb = pre === 2 ? col.nb : col, msg = { id: nextId++, kind: 'c', pre: pre, nb: nb, np: pre === 2 ? col.np : null, m: pre === 2 ? col.m : 0, c: pre === 2 ? col.c : nb.length, key: key, level: level, tm: tm, chk: chk, sq: sq || null, mo: M_OFF, ts: T_SAVE }, tr = [nb.buffer];
         if (pre === 2 && col.np) tr.push(col.np.buffer);
         return new Promise(function (res, rej) { best.q.push([res, rej]); best.h.post(msg, tr); });
       }
@@ -464,7 +472,9 @@
     if (ctx.pick == null && opts.paths !== 'auto' && !PATHS_RULE) ctx.pick = 1;
     if (ctx.pick == null && opts.paths !== false && opts.paths !== 'only' && PATHS_RULE) ctx.pick = 2;
     if (ctx.pick == null && !opts._tryFirst) ctx.pick = 1;   // no input text: as packManyNow decides for a row input
-    var est = (!opts._hb && RA.length <= 1024) ? 0 : (RA.__ct && estCols(RA.__ct, Math.min(1024, RA.length))) || JSON.stringify(RA.__ct ? RA.slice(0, 1024).map(function (r) { return Object.values(r); }) : RA.slice(0, 1024)).length / Math.min(1024, RA.length) + 1, stp = est ? Math.max(1024, Math.floor(bb / est)) : 1024;   // since 0.14.10: up to 1,024 rows and no head block make one block whatever the size estimate says, so it is not made
+    var est = (!opts._hb && RA.length <= 1024) ? 0 : (RA.__ct && estCols(RA.__ct, Math.min(1024, RA.length))) || JSON.stringify(RA.__ct ? RA.slice(0, 1024).map(function (r) { return Object.values(r); }) : RA.slice(0, 1024)).length / Math.min(1024, RA.length) + 1, stp = est ? Math.max(1024, Math.floor(bb / est)) : 1024;
+    if (opts.evenBlocks && est && RA.length > stp) stp = Math.ceil(RA.length / Math.ceil(RA.length / stp));   // 1.8.1 option (idea: the Save thread): equal blocks instead of full ones plus a small, poorly packed last one
+    // since 0.14.10: up to 1,024 rows and no head block make one block whatever the size estimate says, so it is not made
     // 1.6.4: opts._hold (a caller hook, off when absent): called after each block of a multi-block pack; when it returns a promise, the next block waits
     // for it (settled either way). Workbench pauses its background storing this way while a Save packs. Changes no bytes
     // B31 (research): yield to the event loop between blocks (a MessageChannel task, which browsers do not clamp like nested setTimeout), so the calling thread is never busy for more than one block
@@ -589,13 +599,14 @@
     return newHelper();
   }
   function newHelper() {
-    var src = workerSource(true), w;
+    var mods = modsNow(), src, w;
     if (typeof Worker === 'function') {
-      packUrl = packUrl || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(packUrl);
+      if (mods) { packUrlM = packUrlM || URL.createObjectURL(new Blob([workerSource(true, true)], { type: 'text/javascript' })); w = new Worker(packUrlM); w.postMessage({ kind: 'mods', mods: mods }); }
+      else { packUrl = packUrl || URL.createObjectURL(new Blob([workerSource(true)], { type: 'text/javascript' })); w = new Worker(packUrl); }
       w.listen = function (onm, one) { w.onmessage = function (ev) { onm(ev.data); }; w.onerror = function (ev) { one(new Error('helper worker failed: ' + (ev && ev.message))); }; };
       w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); };
     } else {
-      w = new (require('worker_threads').Worker)(src, { eval: true });
+      src = workerSource(true); w = new (require('worker_threads').Worker)(src, { eval: true });
       w.listen = function (onm, one) { w.removeAllListeners('message'); w.removeAllListeners('error'); w.on('message', onm); w.on('error', one); };
       w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); };
     }

@@ -24,11 +24,12 @@ textarea{height:220px}.ok{color:var(--ok)}.bad{color:var(--bad)}
 <h1>lz4-kit tester</h1>
 <p>Runs lz4-kit, the browser's gzip and four other LZ4 libraries on the same 4 MB of generated log lines, then checks that they read each other's output. Leave the tab in front and close heavy tabs first. Measure only; nothing is sent anywhere.</p>
 <p id="plan" style="font-weight:600">Reading this device...</p><p id="prev" class="bad" style="display:none"></p>
-<p><button id="quick">Quick run<small>under 30 seconds</small></button><button id="go" class="alt">Full run<small>about 1 minute</small></button><button id="stop" class="alt" disabled>Stop<small>keeps results</small></button><button id="copy" class="alt" disabled>Copy results<small>as text</small></button><span id="msg" class="mut"></span></p>
+<p><button id="quick">Quick run<small>about 1 minute</small></button><button id="go" class="alt">Full run<small>about 3 minutes</small></button><button id="stop" class="alt" disabled>Stop<small>keeps results</small></button><button id="copy" class="alt" disabled>Copy results<small>as text</small></button><span id="msg" class="mut"></span></p>
 <progress id="pg" value="0" max="1"></progress>
 <pre id="out">Press "Run the test".</pre>
 <p class="mut">If Copy results does nothing, select the box below with a long press or Ctrl+A, copy it, and paste it into the chat.</p>
 <textarea id="ta" readonly placeholder="Results appear here"></textarea>
+<script src="../../../tools/steady-race/steady-race.js"></script>
 <script src="../../core-plan/core-plan.js"></script>
 <script>
 (function () {
@@ -135,33 +136,37 @@ var SC = [['4 MiB in one call', 4 << 20], ['64 KiB x 64 calls', 64 << 10], ['4 K
 function perChunk(list, fn) { for (var i = 0; i < list.length; i++) fn(list[i], i); }
 
 async function speed(data) {
-  var o = ops(), keys = Object.keys(o), rounds = QUICK ? 1 : 3, total = SC.length * rounds * keys.length, done = 0;
+  // timed with steady-race: every library takes its turn in mirrored rounds (batches of at least 50 ms), rounds go on until
+  // each library's ratio to lz4-kit is sure to within 1.5% (quick: 7 to 11 rounds; full: 7 to 31)
+  var o = ops(), keys = Object.keys(o), maxR = QUICK ? 11 : 31, total = SC.length * 2 * maxR, done = 0;
   SC.forEach(function (s) { res.speed[s[0]] = {}; keys.forEach(function (k) { res.speed[s[0]][k] = { name: o[k].name, c: [], d: [], cf: [], df: [], size: 0 }; }); });
-  var kitFrames = {};
-  for (var round = 0; round < rounds && !stopped; round++) {
-    for (var si = 0; si < SC.length && !stopped; si++) {
-      step('speed: ' + SC[si][0] + ', round ' + (round + 1));
-      var list = chunks(data, SC[si][1]), nm = SC[si][0];
-      var order = keys.slice(round % keys.length).concat(keys.slice(0, round % keys.length));
-      for (var ki = 0; ki < order.length; ki++) {
-        var k = order[ki], L = o[k], R = res.speed[nm][k], comp = [];
-        say(nm + ': ' + L.name + ', round ' + (round + 1) + ' of ' + rounds); $('pg').value = ++done / total; await tick();
-        if (L.c) {
-          var t = timeIt(function () { comp = []; perChunk(list, function (x) { var c = L.c(x); comp.push(L.view ? c.slice() : c); }); });
-          if (L.view) { // measure the view calls without the private copy the page needs to keep them
-            t = timeIt(function () { perChunk(list, function (x) { L.c(x); }); });
-          }
-          R.c.push(t.steady); R.cf.push(t.first); R.size = comp.reduce(function (a, c) { return a + c.length; }, 0);
-          var t2 = timeIt(function () { perChunk(comp, function (c, i) { L.d(c, list[i].length); }); });
-          R.d.push(t2.steady); R.df.push(t2.first);
-          for (var j = 0; j < comp.length; j += Math.max(1, comp.length >> 3)) { if (!same(L.d(comp[j], list[j].length), list[j])) { res.checks.push('FAIL ' + nm + ' ' + L.name + ' round trip, chunk ' + j); } }
-        } else {  // wasm-lz4: decompress only, from lz4-kit frames
-          if (!kitFrames[nm]) kitFrames[nm] = list.map(function (x) { return libs.kit.compress(x, 0); });
-          var fr = kitFrames[nm], t3 = timeIt(function () { perChunk(fr, function (c, i) { L.d(c, list[i].length); }); });
-          R.d.push(t3.steady); R.df.push(t3.first); R.size = fr.reduce(function (a, c) { return a + c.length; }, 0);
-          if (!same(L.d(fr[0], list[0].length), list[0])) res.checks.push('FAIL ' + nm + ' wasm-lz4 decode');
-        }
+  res.ratio = {};
+  for (var si = 0; si < SC.length && !stopped; si++) {
+    var list = chunks(data, SC[si][1]), nm = SC[si][0], comp = {};
+    step('speed: ' + SC[si][0] + ', checking every library');
+    keys.forEach(function (k) {   // one checked pass per library: makes the compressed data the decompress race reads
+      var L = o[k], R = res.speed[nm][k];
+      if (L.c) {
+        var cc = []; perChunk(list, function (x) { var c = L.c(x); cc.push(L.view ? c.slice() : c); }); comp[k] = cc;
+        R.size = cc.reduce(function (a, c) { return a + c.length; }, 0);
+        for (var j = 0; j < cc.length; j += Math.max(1, cc.length >> 3)) { if (!same(L.d(cc[j], list[j].length), list[j])) res.checks.push('FAIL ' + nm + ' ' + L.name + ' round trip, chunk ' + j); }
+      } else {
+        comp[k] = list.map(function (x) { return libs.kit.compress(x, 0); }); R.size = comp[k].reduce(function (a, c) { return a + c.length; }, 0);
+        if (!same(L.d(comp[k][0], list[0].length), list[0])) res.checks.push('FAIL ' + nm + ' wasm-lz4 decode');
       }
+    });
+    res.ratio[nm] = {};
+    for (var op of ['c', 'd']) {
+      if (stopped) break;
+      var ks = keys.filter(function (k) { return op === 'd' || o[k].c; });
+      var jobs = ks.map(function (k) { var L = o[k];
+        return { name: k, run: op === 'c' ? function () { perChunk(list, function (x) { L.c(x); }); } : function () { perChunk(comp[k], function (c, i) { L.d(c, list[i].length); }); } }; });
+      step('speed: ' + nm + (op === 'c' ? ', compress' : ', decompress'));
+      var R0 = await SteadyRace.race(jobs, { minMs: 50, rounds: 7, maxRounds: maxR, target: 0.015, stop: function () { return stopped; },
+        onRound: function (rr) { say(nm + (op === 'c' ? ': compress' : ': decompress') + ', round ' + rr + ' (at most ' + maxR + ')'); $('pg').value = Math.min(1, ++done / total); } });
+      R0.jobs.forEach(function (j) { var R = res.speed[nm][j.name]; R[op].push(j.steady); R[op + 'f'].push(j.first); });
+      R0.vs.forEach(function (v) { res.ratio[nm][op + ':' + v.b] = v; });
+      await tick();
     }
   }
   // gzip: the browser's own, one buffer, 3 runs (it is asynchronous)
@@ -207,10 +212,11 @@ function report() {
   L.push('lz4-kit ' + (libs.kit ? libs.kit.version + ' (LZ4 ' + libs.kit.lz4Version + ')' : 'NOT LOADED'));
   Object.keys(res.loads).forEach(function (k) { L.push('load ' + k + ': ' + res.loads[k]); });
   Object.keys(hashes).forEach(function (k) { L.push('  sha256 ' + k + ' ' + hashes[k]); });
-  L.push(''); L.push('Speed, ms per 4 MiB of data, steady (first call in brackets), median of ' + (QUICK ? '1 round' : '3 rounds') + '. Lower is faster.');
+  L.push(''); L.push('Speed, ms per 4 MiB of data, steady (first call in brackets), timed with steady-race ' + SteadyRace.version + ': libraries take turns in mirrored rounds, steady = mean of the 3 fastest rounds; [xN] = time against lz4-kit (copy) from the middle half of the per-round ratios, with its likely error. Lower is faster.');
   SC.forEach(function (s) {
-    var r = res.speed[s[0]]; if (!r) return; L.push(''); L.push(s[0]); L.push(pad('library', 46) + pad('compress', 17) + pad('decompress', 17) + 'bytes out');
-    Object.keys(r).forEach(function (k) { var x = r[k]; L.push(pad(x.name, 46) + pad(x.c.length ? f1(med(x.c)) + ' (' + f1(med(x.cf)) + ')' : '-', 17) + pad(x.d.length ? f1(med(x.d)) + ' (' + f1(med(x.df)) + ')' : '-', 17) + x.size); });
+    var r = res.speed[s[0]]; if (!r) return; L.push(''); L.push(s[0]); L.push(pad('library', 46) + pad('compress', 30) + pad('decompress', 30) + 'bytes out');
+    var RT = (res.ratio || {})[s[0]] || {}; function rx(op, k) { var v = RT[op + ':' + k]; return v ? ' [x' + v.ratio.toFixed(2) + ' +/-' + (100 * v.err).toFixed(1) + '%]' : ''; }
+    Object.keys(r).forEach(function (k) { var x = r[k]; L.push(pad(x.name, 46) + pad(x.c.length ? f1(med(x.c)) + ' (' + f1(med(x.cf)) + ')' + rx('c', k) : '-', 30) + pad(x.d.length ? f1(med(x.d)) + ' (' + f1(med(x.df)) + ')' + rx('d', k) : '-', 30) + x.size); });
   });
   L.push(''); L.push('Checks: ' + res.checkCount + ' run, ' + res.checks.length + ' failed'); res.checks.forEach(function (c) { L.push('  ' + c); });
   L.push(''); L.push('Notes: "view" rows return a window into the library\'s own memory without copying (valid until the next call); "copy" rows return a private copy. gzip is the browser\'s CompressionStream (level 6).');

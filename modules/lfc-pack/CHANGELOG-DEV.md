@@ -2,6 +2,45 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.1 · API 1 · 2026-12-05
+
+### Quick
+lfc-pack 1.8.1, held back from PR 1024 by the orchestrater and opened after 1.8.0 merged (Sat Dec 5 9:27 AM Detroit).
+
+### Deep
+lfc-pack 1.8.1, held back from PR 1024 by the orchestrater and opened after 1.8.0 merged (Sat Dec 5 9:27 AM Detroit). Same bytes, all callers: lblCheck runs the flatscan bcscan through bkPrep in Chromium only before the JS loop; byteColDict codes in an Int32Array and its u8/u16 copies made by typed-array constructors (no plain Array, no copy loops); bitpack keeps a running value for widths up to 24 (same bytes on 217 cases); colTable checks dictionary ids with one max per column, skipped when the id type cannot reach the label count. Fresh-page first pack medians 1.8.0 vs 1.8.1: Chromium 72.8 vs 68.8 ms, Firefox 45.0 vs 40.8, WebKitGTK 67.6 vs 68.6. Save thread full flow (rebuilt Workbench, Chromium 156, sorted e-commerce, 5 rounds): Save 226 -> 189 ms, whole job 659 -> 620 ms; DuckDB in the same harness 188 (one thread) / 192 (threaded). Fast gate v2 vs 1.8.0 (7 cells: taxi tier/no tier/default, e-commerce tier/no tier, SBA tier/no tier; 3 rounds; Chromium 156, Firefox 158, WebKitGTK 2.52.6): all within noise, worst +2.9% (taxi no tier, Chromium). Bytes identical on taxi, SBA and e-commerce x 3 settings. New option evenBlocks: true (idea from the Save thread) for column tables packed as format 1: block rows = ceil(rows / ceil(rows / step)), so blocks are equal instead of full ones plus a small, poorly packed last one; files differ only when it is set. Tried and dropped: renumber and bitpack in flatscan wasm (Save thread full flow 213 vs 189 ms). test/tier-save.cjs 1,576 checks (adds evenBlocks round trips). Requested by the owner.
+
+## 1.8.1 · API 1 · 2026-12-05
+
+### Quick
+Faster first Save of text columns (same bytes) and a new option evenBlocks: true. Nothing breaks.
+
+### Details
+- Fresh-page first pack medians 1.8.0 vs 1.8.1: Chromium 156 72.8 -> 68.8 ms, Firefox 158 45.0 -> 40.8, WebKitGTK 2.52.6 67.6 -> 68.6. Fast gate v2 on 7 cells: within noise, worst +2.9% (taxi no tier, Chromium).
+- evenBlocks: true (format 1 column tables): block rows = ceil(rows / ceil(rows / step)), so the last block is not a small leftover. Files differ only when it is set.
+
+### Deep
+- Same bytes on taxi, SBA and e-commerce x 3 settings. lblCheck uses the flatscan bcscan in Chromium only; byteColDict codes in an Int32Array with typed-array copies; bitpack keeps a running value for widths up to 24; colTable checks dictionary ids with one max.
+- Dropped: renumber and bitpack in flatscan wasm (slower in the full Save flow, 213 vs 189 ms in Chromium).
+
+## 1.8.0 · API 1 · 2026-12-05
+
+### Quick
+New packBlock / packColumnsParallel option tier: 'save' (number columns pick one layout from samples). Nothing breaks; output without the option is byte-identical to 1.7.2.
+
+### Details
+- Timestamp holders take other layouts: fmt tokens YYYY, M/MM (month, or minute after an hour token), D/DD, H/HH, h/hh, SS, .fff/.ffffff, A/a; other letters are refused. Packed as a dictionary of each distinct time's text: same bytes as the strings. Values finer than the layout are refused. Fixed (unreleased, earlier in 1.8.0): dictionary rows that repeat labels overran the join buffer in the text-bytes path.
+- New `LfcPack.modules()` -> Promise of { name: WebAssembly.Module } and `init({ modules })`. Workers that start from the page's modules skip compiling; 16 workers each packing a 16K-row taxi piece: WebKitGTK 2.52.6 2.5 s -> 0.6-0.9 s wall (first piece 1.2 s -> 0.2-0.5 s), Chromium 156 -13%, Firefox 158 -19%. Library helpers (packColumnsParallel, pool) get the page's modules in their first message. Same bytes.
+- Timestamp holders with fmt .ffffff and unit 's' or 'ms' whose values are all whole seconds now take the seconds road (taxi Save pack -1 to -5% in the 3 browsers). Same bytes. The footer checksum uses wasm crc32 for footers of 4 KB or more.
+tier: 'save': each whole-number or decimal column of 4,096+ values runs the layout trial on 4 slices of 256 values (zstd level 1); when one layout wins by more than 10%, a new wasm call (numone) writes only that layout over the full column and it is compressed once. Close calls fall back to the full trial.
+Fast gate v2, 13 taxi Save pieces of 16K rows (200,293 rows), vs 1.7.2: Chromium 156 -18.5%, Firefox 158 -18.2%, WebKitGTK 2.52.6 -21.5% (2 rounds each). Files: those pieces +0.32%; packColumnsParallel taxi +0.4%, SBA +0.1%, e-commerce identical.
+Readers: unchanged; any reader of format 1 reads the files.
+Also (all callers, same bytes): a dictionary text column's label table is checked once per table (lblCheck, remembered per labels object) instead of on every block. E-commerce Save in 16K pieces (200K rows, fast gate v2): Chromium -10.6%, Firefox -14.3%, WebKitGTK -8.8% (4 rounds).
+Also (same bytes): a text column given as bytes copies only the bytes its block uses into wasm (was the whole table's text for every block): SBA Save -11.6/-9.9/-5.0%. A dictionary column with too many labels per block for the dictionary layout is encoded from its label bytes (dictAsBytes, byteCol) instead of JavaScript strings: e-commerce a further -3.2/-6.1/-4.2%. colTable checks label offsets once per label table.
+
+### Deep
+lfc-pack 1.8.0 (PR pending), the first step of the packer rebuild the owner ordered (Rebuild packer and save, Sat Dec 5 1:09 AM Detroit). Option tier: 'save' on packBlock, packColumnsParallel and pack helpers (passed to helper jobs as ts). Number columns with 4,096+ values: tierForm runs numcol on 4 slices x 256 values, compresses each available form (first form, differences, bit-packed) at level 1, and picks the smallest; if another form is within 10% it returns -1 and the full trial runs. Otherwise numone (new flatscan.wasm export, same bytes and regions as numcol for that form) writes one form and only that form is compressed. Columns under 4,096 values: the layout is guessed from 4 x 512-byte slices of each candidate (tierEst). Profile before (Chromium, one core, Save settings): 157 ms per pass = guessing and checking 39, zstd 41, number encoding 38, date and text 14, joins 12, engine 13. Fast gate v2 old 1.7.2 vs new on save-cells (13 taxi pieces of 16K rows, tier save in the cell options; the old build ignores it): Chromium -18.5/-18.4, Firefox -17.7/-18.7, WebKitGTK -19.7/-23.2 (mean -18.5/-18.2/-21.5). Earlier variant without the 10% close-call rule: -24.6/-22.9/-25.3 but files +1.46%. Sizes: save pieces 2,298,896 -> 2,306,260 bytes (+0.32%); packColumnsParallel format 1: taxi +0.4%, SBA +0.1%, e-commerce identical. Read back exactly: 8.8M numbers (taxi, SBA, e-commerce) and test/tier-save.cjs (1,527 checks: sorted, random, cents, small and wide ranges, walks, shape changes, NaN, -0, Int32Array; 16,384/3,000/300-row pieces). Without the option the bytes equal 1.7.2 (checked on the 13 taxi pieces). Tried and dropped: reusing each column's layout from the previous piece (-18%, but money columns up to +5%), picking by raw size (+3% to +13%), handing in facts (no measurable time), larger samples 512x8 (+0.19% files but only -7 to -10% time). Requested by the owner.
+
 ## 1.7.2 · API 1 · 2026-12-04
 
 ### Quick
