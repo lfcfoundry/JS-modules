@@ -793,6 +793,19 @@
       "file": [
         "tools/speed-guard/speed-guard.py"
       ]
+    },
+    {
+      "id": "steady-race",
+      "version": "1.0.0",
+      "api": 1,
+      "summary": "In-page timing for speed testers: times two or more jobs in batches, in mirrored turns, until their ratio is sure to within a set error, so the same build reads the same from one launch to the next.",
+      "short": "Speed-tester timing that reads the same twice: batched, turn-taking, stops when sure.",
+      "folder": "tools/steady-race",
+      "readme": "tools/steady-race/README.md",
+      "category": "testing",
+      "file": [
+        "tools/steady-race/steady-race.js"
+      ]
     }
   ],
   "related": {
@@ -835,7 +848,7 @@
       },
       {
         "id": "story-diff",
-        "summary": "Says in plain words what one edit did to a story, such as \"Add page \u201cThe Cellar\u201d\".",
+        "summary": "Says in plain words what one edit did to a story, such as \"Add page “The Cellar”\".",
         "short": "Says in plain words what one edit did to a story.",
         "version": "1.0.0",
         "readme": "https://github.com/lfcfoundry/story-editor/blob/main/packages/story-diff/README.md",

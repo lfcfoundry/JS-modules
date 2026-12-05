@@ -62,9 +62,11 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [speed-lab](tools/speed-lab/README.md) | 1.1.1 · API 1 | [changelog](tools/speed-lab/CHANGELOG.md) |
 | [test-runner](tools/test-runner/README.md) | 1.4.0 · API 1 | [changelog](tools/test-runner/CHANGELOG.md) |
 | [speed-guard](tools/speed-guard/README.md) | 1.0.0 · API 1 | [changelog](tools/speed-guard/CHANGELOG.md) |
+| [steady-race](tools/steady-race/README.md) | 1.0.0 · API 1 | [changelog](tools/steady-race/CHANGELOG.md) |
 
 ## Changes since labels began
 
+- 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
 - 2026-12-05 · **lfc-pack** 1.8.0 · API 1: New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged. Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged. New LfcPack.modules(): build the WebAssembly once and hand it to your workers with init({ modules }). 16 workers in WebKitGTK pack 3 times faster. The library's own helpers do this by themselves. Files are unchanged. Timestamp columns can now use other layouts, such as fmt 'M/D/YYYY H:MM' or 'DD.MM.YYYY hh:MM:SS A'. The file is the same as packing that text, without making the text first. Saving date columns written with six zero fraction digits (like 00:57:55.000000) is faster: taxi Save 1 to 5% faster in the 3 test browsers. Files are unchanged.
 - 2026-12-04 · **memory-compression** 4.0.0 · API 4: New number page type for values that follow the size of earlier values, like running counts: COVID files 13% smaller and 25 to 35% faster to pack, SBA amounts 16% smaller. Files using it need 4.0.0 or newer.
 - 2026-12-04 · **lfc-pack** 1.7.2 · API 1: Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.
