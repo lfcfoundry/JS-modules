@@ -35,6 +35,11 @@
   var unified = {}, key;
   for (key in MC) unified[key] = MC[key];                                                     // lz4Compress, deflate, inflate, zlib, gzip, shuffle, crc32 ... as in memory-compression 1.x
   unified.pack = autoPack; unified.unpack = autoUnpack; unified.view = autoView;
+  unified.eachPage = function (bytes, fn, opts) {                                           // 4.1.0: a packed number array one page at a time to fn(values, start); values are good only until fn returns
+    if (typeof fn !== 'function') throw new Error('MemoryCompression: eachPage needs a function');
+    if (layerOf(bytes) === 'objects') return jso.eachPage(bytes, fn, opts);
+    fn(MC.unpack(bytes, opts), 0);
+  };
   unified.packAsync = function (value, opts) {                                               // the same bytes as pack(); the number picker runs on workers (opts.workers: a pool from MemoryCompression.pool())
     opts = opts || {}; var layer = opts.layer === undefined ? 'auto' : opts.layer;
     if (layer === 'core' || (layer === 'auto' && isBytesLike(value) && !(isNumberArray(value) && (opts.mode === 'balanced' || opts.picker === true)))) return Promise.resolve(autoPack(value, opts));
