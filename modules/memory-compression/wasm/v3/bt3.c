@@ -3,7 +3,7 @@
    the step after it (plain, delta, delta 2, decimal scale, dictionary, lookback) runs inside the same loop as the offsets.
    Idea credit: Pcodec format (bins + 4-way interleaved tANS + batches of 256), https://github.com/pcodec/pcodec/blob/main/docs/format.md
    ALP: Afroozeh, Kuffo and Boncz, SIGMOD 2024, https://doi.org/10.1145/3626717 */
-typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64;
+typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64; typedef long long i64;
 #define EXPORT __attribute__((visibility("default")))
 void *memcpy(void *d, const void *s, unsigned long n) { u8 *o = (u8 *)d; const u8 *q = (const u8 *)s; while (n >= 8) { u64 w; __builtin_memcpy(&w, q, 8); __builtin_memcpy(o, &w, 8); o += 8; q += 8; n -= 8; } while (n--) *o++ = *q++; return d; }
 static u32 tt[4096];      /* per state: symbol (12 bits) | bits to read << 12 | next state base << 16 */
@@ -193,6 +193,54 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
     a.act = A_LOOK; a.nv = nv; a.nnv = nn; a.k = 0; if (bins(pd, ld2, n, out, &a)) return -1;
     if (a.k != nn) return -1;
     for (i = 0; i < ne; i++) out[pos[i]] = raw[i];
+    return 0;
+  }
+  if (kind == 9) {      /* context tables: one set of bins, a tANS table per size group; each value's table is the one the bin of the value before names */
+    u32 ord = r8(&r), isA = r8(&r), e = 0, f = 0, dv = 0, K, L, T, k, t, b0; i64 mn; u64 prev = 0; const u8 *th, *s; u32 *tt9; u8 *cm9; u32 bl2;
+    if (isA) { e = r8(&r); f = r8(&r); dv = e >> 7; e &= 127; if (e > 22 || f > e) return -1; }
+    { double mz = rzi(&r); if (!(mz >= -4503599627370496.0 && mz <= 4503599627370496.0)) return -1; mn = (i64)mz; }
+    K = (u32)rvd(&r); L = r8(&r);
+    if (r.bad || K < 2 || K > 4096 || L < 4 || L > 12) return -1;
+    T = 1u << L;
+    for (k = 0; k < K; k++) { double st = rvd(&r); if (r.bad || st > 4503599627370496.0) return -1; prev += (u64)st; lou[k] = prev; ob[k] = (u8)r8(&r); if (r.bad || ob[k] > 53 || prev > 4503599627370496ull) return -1; om[k] = (1ull << ob[k]) - 1; prev += 1; }
+    if (r.p + 15 > r.len) return -1; th = src + r.p; r.p += 15;
+    tt9 = (u32 *)al((u64)16 * T * 4); cm9 = (u8 *)al(K); if (!tt9 || !cm9) return -1;
+    for (k = 0; k < K; k++) { i64 c0 = mn + (i64)lou[k] + (ob[k] ? (i64)1 << (ob[k] - 1) : 0); u64 a0 = c0 < 0 ? (u64)0 - (u64)c0 : (u64)c0; u32 ky = a0 ? 64 - (u32)__builtin_clzll(a0) : 0, q = 0, g;
+      for (g = 0; g < 15; g++) q += ky >= th[g]; cm9[k] = (u8)q; lou[k] += (u64)mn; }
+    for (t = 0; t < 16; t++) {
+      u32 *tq = tt9 + t * T; u32 tot = 0, step = (T >> 1) + (T >> 3) + 3, mask = T - 1, q = 0, sy2, j; int c;
+      if (!r8(&r)) { for (j = 0; j < T; j++) tq[j] = 0; if (r.bad) return -1; continue; }
+      for (k = 0; k < K; k++) { wt[k] = (int)rvd(&r); tot += (u32)wt[k]; if (r.bad || tot > T) return -1; }
+      if (tot != T) return -1;
+      for (sy2 = 0; sy2 < K; sy2++) for (c = 0; c < wt[sy2]; c++) { sy[q] = (u16)sy2; q = (q + step) & mask; }
+      for (sy2 = 0; sy2 < K; sy2++) nx[sy2] = wt[sy2];
+      for (j = 0; j < T; j++) { u32 sym = sy[j], x = (u32)nx[sym]++, nb = L - (31 - (u32)__builtin_clz(x)); tq[j] = sym | nb << 12 | (((x << nb) - T) + cm9[sym] * T) << 16; }      /* the next state of this lane, in the table its bin names (contexts 4 values back: each lane keeps its own chain) */
+    }
+    bl2 = (u32)rvd(&r); if (r.bad || bl2 > r.len - r.p) return -1;
+    s = pad(src + r.p, bl2); if (!s) return -1;
+    { u64 pos = 0, maxbits = (u64)bl2 * 8, iv = 0; u32 x0, x1, x2, x3; u16 bi[256]; double a1 = F10[f], b1 = F10[e], c1 = IF10[e]; int sc = isA ? (dv ? 2 : 1) : 0;
+      x0 = (u32)(ld(s, pos) & (T - 1)); pos += L; x1 = (u32)(ld(s, pos) & (T - 1)); pos += L; x2 = (u32)(ld(s, pos) & (T - 1)); pos += L; x3 = (u32)(ld(s, pos) & (T - 1)); pos += L;
+      for (b0 = 0; b0 < n; b0 += 256) {
+        u32 m = n - b0 < 256 ? n - b0 : 256, j; double *op = out + b0;
+        for (j = 0; j + 4 <= m; j += 4) {      /* as tansB(): one load for 4 states */
+          u64 w4 = ld(s, pos); u32 e0 = tt9[x0], e1 = tt9[x1], e2 = tt9[x2], e3 = tt9[x3], n0 = (e0 >> 12) & 15, n1 = (e1 >> 12) & 15, n2 = (e2 >> 12) & 15, n3 = (e3 >> 12) & 15, c1 = n0, c2 = n0 + n1, c3 = c2 + n2;
+          bi[j] = (u16)(e0 & 4095); bi[j + 1] = (u16)(e1 & 4095); bi[j + 2] = (u16)(e2 & 4095); bi[j + 3] = (u16)(e3 & 4095);
+          x0 = (e0 >> 16) + (u32)(w4 & ((1u << n0) - 1)); x1 = (e1 >> 16) + (u32)((w4 >> c1) & ((1u << n1) - 1));
+          x2 = (e2 >> 16) + (u32)((w4 >> c2) & ((1u << n2) - 1)); x3 = (e3 >> 16) + (u32)((w4 >> c3) & ((1u << n3) - 1)); pos += c3 + n3; }
+#define S9(X, I) { u32 e_ = tt9[X], nb_ = (e_ >> 12) & 15; bi[I] = (u16)(e_ & 4095); X = (e_ >> 16) + (u32)(ld(s, pos) & ((1u << nb_) - 1)); pos += nb_; }
+        for (; j < m; j++) { u32 l = j & 3; if (l == 0) S9(x0, j) else if (l == 1) S9(x1, j) else if (l == 2) S9(x2, j) else S9(x3, j) }
+#undef S9
+        if (pos > maxbits) return -1;      /* no check of the bins: every table place holds a bin under K (or 0 in an empty table) */
+#define OF9 (lou[kk] + (ld(s, pos) & om9))
+        if (ord) { if (sc == 0) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; iv += OF9; op[j] = (double)(i64)iv; pos += ob[kk]; }
+          else if (sc == 1) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; iv += OF9; op[j] = (double)(i64)iv * a1 * c1; pos += ob[kk]; }
+          else for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; iv += OF9; op[j] = (double)(i64)iv * a1 / b1; pos += ob[kk]; } }
+        else { if (sc == 0) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; op[j] = (double)(i64)OF9; pos += ob[kk]; }
+          else if (sc == 1) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; op[j] = (double)(i64)OF9 * a1 * c1; pos += ob[kk]; }
+          else for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; op[j] = (double)(i64)OF9 * a1 / b1; pos += ob[kk]; } }
+#undef OF9
+        if (pos > maxbits) return -1;
+      } }
     return 0;
   }
   if (kind == 3) {

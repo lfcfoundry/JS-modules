@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.0.0 · API 4 · 2026-12-04
+- New number page type for values that follow the size of earlier values, like running counts: COVID files 13% smaller and 25 to 35% faster to pack, SBA amounts 16% smaller. Files using it need 4.0.0 or newer.
+
 ## 3.0.10 · API 3 · 2026-12-03
 - New opt-in pager option coldMode: 'small' cools idle pages 1 to 7% smaller.
 

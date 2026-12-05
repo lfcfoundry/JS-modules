@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 3.0.10 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.0.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 1.6.4 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-04 · **memory-compression** 4.0.0 · API 4: New number page type for values that follow the size of earlier values, like running counts: COVID files 13% smaller and 25 to 35% faster to pack, SBA amounts 16% smaller. Files using it need 4.0.0 or newer.
 - 2026-12-04 · **lfc-pack** 1.6.4 · API 1: Apps can pause their own background work between the blocks of a Save (packBlock option _hold). Files are unchanged.
 - 2026-12-04 · **lfc-pack** 1.6.3 · API 1: Date-time columns save faster again: 9 to 17% for dates given in seconds, 19 to 32% for dates given in milliseconds. Files are unchanged.
 - 2026-12-04 · **lfc-pack** 1.6.2 · API 1: Date-time columns given as seconds save faster (format 1 date columns 4 to 22% faster, format 2 6 to 10%). Files are unchanged.
