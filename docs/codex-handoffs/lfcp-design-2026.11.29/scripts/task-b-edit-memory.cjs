@@ -6,15 +6,22 @@ const path = require('node:path');
 const http = require('node:http');
 const os = require('node:os');
 const cp = require('node:child_process');
+const crypto = require('node:crypto');
 
 const repo = path.resolve(__dirname, '../../../..');
 const handoff = path.join(repo, 'docs/codex-handoffs/lfcp-design-2026.11.29');
 const chrome = process.env.CHROMIUM || path.join(os.homedir(), '.local/opt/lfcfoundry-js-modules/browsers/ungoogled-chromium-156.0.8078.79-1-x86_64_linux/chrome');
 const wkPrefix = process.env.WEBKIT_PREFIX || path.join(os.homedir(), '.local/opt/lfcfoundry-js-modules/webkitgtk-2.52.6/prefix');
 const wkDriver = path.join(wkPrefix, 'bin/WebKitWebDriver');
+const packRef = '854c082452a25267d3192206e6f6c7222f5cf1f3';
+const packBundle = cp.execFileSync('git', ['show', packRef + ':modules/lfc-pack/lfc-pack.js'], { cwd: repo, maxBuffer: 32 * 1024 * 1024 });
+const packSha256 = crypto.createHash('sha256').update(packBundle).digest('hex');
+if (packSha256 !== 'd69310b8c6fa62f85949ee5605856599b383e7fe9eff71d21d752aac2b72c732') {
+  throw new Error('Pinned lfc-pack bundle checksum did not match: ' + packSha256);
+}
 const files = new Map([
   ['/scripts/task-b-edit-memory.html', path.join(handoff, 'scripts/task-b-edit-memory.html')],
-  ['/modules/lfc-pack/lfc-pack.js', path.join(repo, 'modules/lfc-pack/lfc-pack.js')],
+  ['/modules/lfc-pack/lfc-pack.js', packBundle],
   ...['sba', 'ecom', 'sec_num', 'landreg'].map((name) => [
     '/docs/codex-handoffs/lfcp-design-2026.11.29/work/out/' + name + '.par.lfc',
     path.join(handoff, 'work/out/' + name + '.par.lfc')
@@ -69,10 +76,11 @@ function serve() {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (req.method !== 'GET' || !files.has(url.pathname)) { res.writeHead(404); return res.end(); }
     const file = files.get(url.pathname);
-    if (!fs.existsSync(file)) { res.writeHead(404); return res.end('Missing test input: ' + url.pathname); }
-    const ext = path.extname(file);
+    if (!Buffer.isBuffer(file) && !fs.existsSync(file)) { res.writeHead(404); return res.end('Missing test input: ' + url.pathname); }
+    const ext = path.extname(url.pathname);
     res.setHeader('Content-Type', ext === '.html' ? 'text/html; charset=utf-8' : ext === '.js' ? 'text/javascript; charset=utf-8' : 'application/octet-stream');
-    fs.createReadStream(file).pipe(res);
+    if (Buffer.isBuffer(file)) res.end(file);
+    else fs.createReadStream(file).pipe(res);
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({
     server, url: 'http://127.0.0.1:' + server.address().port + '/scripts/task-b-edit-memory.html'
@@ -142,7 +150,7 @@ async function main() {
     const endRss = browserName === 'chromium' ? processTree(rootPid) : webkitRss();
     const heaps = result.steps.map((step) => step.heapBytes).filter((x) => Number.isFinite(x));
     const final = {
-      browser: version, copies, share, saves, datasets: result.datasets,
+      browser: version, lfcPackRef: packRef, lfcPackSha256: packSha256, copies, share, saves, datasets: result.datasets,
       plan: result.plan.map((p) => ({ name: p.name, rows: p.rows, columns: p.columns, textColumnCount: p.textColumns.length, textCells: p.cells, editsPerSave: p.perSave })),
       completedSaveSteps: result.completed, totalSaveSteps: result.total, retainedFiles: result.retained,
       pageHeapMaxBytes: heaps.length ? Math.max(...heaps) : null, pageHeapFinalBytes: result.finalHeapBytes,
