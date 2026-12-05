@@ -330,8 +330,10 @@
     function rowsOf(i0, i1) { var out = new Array(Math.max(0, i1 - i0)), i, r, q; for (i = i0; i < i1; i++) { r = {}; for (q = 0; q < keys.length; q++) r[keys[q]] = G[q] ? G[q](i) : A[q][i]; out[i - i0] = r; } return out; }
     var CT = { __ct: { keys: keys, A: A }, length: n, slice: function (s0, s1) { if (s0 < 0) s0 = Math.max(0, n + s0); if (s1 == null || s1 > n) s1 = n; return rowsOf(s0, s1); } }, z;
     var anyTs = false; for (z = 0; z < A.length; z++) if (isTsCol(A[z])) anyTs = true;
-    if (anyTs) { try { for (z = 0; z < Math.min(256, n); z++) CT[z] = rowsOf(z, z + 1)[0]; } catch (e8) { return e8 instanceof Error ? e8 : new Error(String(e8)); } }   // a timestamp column value that does not fit its fmt is refused here
-    else for (z = 0; z < Math.min(256, n); z++) (function (zz) { var memo; Object.defineProperty(CT, zz, { enumerable: true, configurable: true, get: function () { return memo || (memo = rowsOf(zz, zz + 1)[0]); } }); })(z);   // since 0.14.10: the 256 preview rows are made when read (a timestamp column keeps the eager check above)
+    // a timestamp value in the first 256 rows that does not fit its fmt is refused here; since 1.6.1 only the timestamp columns are formatted for
+    // this check (it made 256 whole row objects), and the preview rows are made when read, as for every other table
+    if (anyTs) { try { for (j = 0; j < A.length; j++) if (isTsCol(A[j])) for (z = 0; z < Math.min(256, n); z++) G[j](z); } catch (e8) { return e8 instanceof Error ? e8 : new Error(String(e8)); } }
+    for (z = 0; z < Math.min(256, n); z++) (function (zz) { var memo; Object.defineProperty(CT, zz, { enumerable: true, configurable: true, get: function () { return memo || (memo = rowsOf(zz, zz + 1)[0]); } }); })(z);   // since 0.14.10: the 256 preview rows are made when read
     return { CT: CT, empty: !keys.length || n === 0, rowsOf: rowsOf, n: n };
   }
   // Save path (since 0.13.3): a piece of plain string arrays that is cut into several blocks gets its low-variety text columns turned into { kind: 'dict' } inputs first, so the blocks share one
@@ -436,17 +438,22 @@
     });
   }
   // The block-size estimate of packRowsBlocks for a column table, worked out from the bytes (since 0.14.5): the same number as JSON.stringify of the first rows divided by the row count plus 1
-  // (so blocks are cut where they were), without making a string and an object per cell. Only for text given as bytes, dictionary columns and Float64Array columns; 0 otherwise (the caller then takes the old way).
+  // (so blocks are cut where they were), without making a string and an object per cell. For text given as bytes, dictionary columns, number typed arrays (Float64Array only before 1.6.1)
+  // and timestamp columns (1.6.1: their text has a fixed width per fmt); 0 otherwise (the caller then takes the old way). A timestamp value the old way would refuse also returns 0, so it is refused as before.
+  function numTA(a) { return ArrayBuffer.isView(a) && !(a instanceof DataView) && !(typeof BigInt64Array !== 'undefined' && (a instanceof BigInt64Array || a instanceof BigUint64Array)); }
   function jsonStrLen(B, a, b) { var n = 2, i, c; for (i = a; i < b; i++) { c = B[i]; if (c < 128) { n += c === 34 || c === 92 || c === 8 || c === 9 || c === 10 || c === 12 || c === 13 ? 2 : c < 32 ? 6 : 1; } else if (c >= 192) n += c >= 240 ? 2 : 1; } return n; }
   function estCols(ct, rows) {
     var A = ct.A, keys = ct.keys, fixed = 2 + rows - 1 + 1, per = 0, perRow = 0, q, a, i, j, c, tot, lc, nd, v, av, dl, pw;
     if (!rows) return 0;
-    for (q = 0; q < A.length; q++) { a = A[q]; if (!isByteCol(a) && !isDictCol(a) && !(a instanceof Float64Array)) return 0; if (a instanceof Float64Array && a.length < rows) return 0; }
+    for (q = 0; q < A.length; q++) { a = A[q]; if (isTsCol(a)) { if (a.values.length < rows) return 0; continue; } if (!isByteCol(a) && !isDictCol(a) && !numTA(a)) return 0; if (numTA(a) && a.length < rows) return 0; }
     for (q = 0; q < A.length; q++) { a = A[q]; perRow += q ? 1 : 0; }   // 0.26.18: the values and their commas only, as the JSON sample of the values (column names are not stored per row)
     perRow += 2;   // the braces
     tot = perRow * rows;
     for (q = 0; q < A.length; q++) { a = A[q];
-      if (a instanceof Float64Array) { for (i = 0; i < rows; i++) { v = a[i]; if (v !== v || v === Infinity || v === -Infinity) tot += 4; else if (v === Math.floor(v) && v > -1e15 && v < 1e15) { av = v < 0 ? -v : v; dl = v < 0 ? 2 : 1; pw = 10; while (av >= pw) { dl++; pw *= 10; } tot += dl; } else tot += String(v).length; } }   // since 0.14.10: a whole number under 1e15 is counted by powers of ten, not by making its text (-0 prints as 0 and counts 1)
+      if (isTsCol(a)) {   // 1.6.1: "YYYY-MM-DD HH:MM:SS" with its quotes, plus 4 or 7 for a fraction; null (NaN) is 4; checked as tsText checks it
+        var f9 = tsForm(a), V9 = a.values, mul9 = a.unit === 's' ? (f9 & 4 ? 1e6 : 1000) : a.unit === 'ms' ? (f9 & 4 ? 1000 : 1) : (f9 & 4 ? 1 : 0.001), lim9 = f9 & 4 ? 9007199254740991 : 253402300799999, cut9 = f9 & 1 ? (f9 & 4 ? 1e6 : 1000) : 1, w9 = f9 & 1 ? 21 : f9 & 4 ? 28 : 25;
+        for (i = 0; i < rows; i++) { v = V9[i]; if (v !== v) { tot += 4; continue; } v *= mul9; if (!(v >= 0 && v <= lim9 && v % cut9 === 0)) return 0; tot += w9; } }
+      else if (numTA(a)) { for (i = 0; i < rows; i++) { v = a[i]; if (v !== v || v === Infinity || v === -Infinity) tot += 4; else if (v === Math.floor(v) && v > -1e15 && v < 1e15) { av = v < 0 ? -v : v; dl = v < 0 ? 2 : 1; pw = 10; while (av >= pw) { dl++; pw *= 10; } tot += dl; } else tot += String(v).length; } }   // since 0.14.10: a whole number under 1e15 is counted by powers of ten, not by making its text (-0 prints as 0 and counts 1)
       else if (isDictCol(a)) { lc = []; for (i = 0; i < rows; i++) { c = a.ids[i]; if (lc[c] === undefined) lc[c] = jsonStrLen(a.labels.bytes, a.labels.start[c], a.labels.end[c]); tot += lc[c]; } }
       else for (i = 0; i < rows; i++) tot += jsonStrLen(a.bytes, a.start[i], a.end[i]); }
     return (2 + tot + rows - 1) / rows + 1;
