@@ -1,8 +1,10 @@
-# lfc-pack handoff, 12.4 7:45 PM Detroit
+# lfc-pack handoff, 12.4 10:30 PM Detroit
 
 Owner: the "Rewrite LFCP from scratch" project thread. Read CODEX-2026.11.30.md (this folder) first; its last section is the state at this hold.
 
 ## Where things are
+- **1.7.0** on branch claude/project-thread-lykxid (not merged, no PR yet): memory-compression 4.0.0 built in (V3 kind 9 pages), Python and Go readers read kind 9. Needs an owner ship card (older copies cannot read the new pages). See CODEX 1.7.0.
+- 1.6.4 (PR 1017): packBlock opts._hold.
 - main has lfc-pack **1.6.0** (PR 1013, owner card 12.4 4:07 PM "Add date-times to format 2"): date-time columns in format 2 (format 2.2).
 - **1.6.1** (PR 1014), **1.6.2** (PR 1015, seconds kept as seconds) and **1.6.3** (ms holders on the same road, faster distinct test): format 1 column tables with timestamp or small number typed-array columns guess the block size from the columns, not 1,024 row objects. Same bytes. See CODEX 1.6.1.
 - Rival race: RACE-2026.12.04.md (this folder).

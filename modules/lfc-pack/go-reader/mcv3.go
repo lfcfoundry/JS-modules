@@ -274,6 +274,8 @@ func v3page(u []byte, n int) []float64 {
 			out[i] = r.f64()
 		}
 		return out
+	case 9:
+		return v3ctx(r, u, n, out)
 	case 5, 7:
 		isAlp := r.u8()
 		e7, f := 0, 0
@@ -446,6 +448,141 @@ func v3column(u []byte, n int) []float64 {
 	}
 	if r.p != len(u) {
 		fail("M column: extra data")
+	}
+	return out
+}
+
+// kind 9 (memory-compression 4.0.0, context tables): bins coded with 16 tables; each value's table is picked by the size group of the value
+// before it in its lane. A port of decodeIP in modules/memory-compression/src/v3.js.
+func v3ctx(r *v3r, u []byte, n int, out []float64) []float64 {
+	const C = 16
+	ord := r.u8()
+	isA := r.u8()
+	e7, af := 0, 0
+	if isA != 0 {
+		e7 = r.u8()
+		af = r.u8()
+	}
+	if e7&127 > 22 || af > 22 {
+		fail("M column: bad exponent")
+	}
+	mn := r.zi()
+	K := int(r.vi())
+	L := r.u8()
+	if K < 2 || K > 4096 || L < 4 || L > 12 {
+		fail("M column: bad bins")
+	}
+	lo := make([]float64, K)
+	ob := make([]uint, K)
+	prev := 0.0
+	for k := 0; k < K; k++ {
+		lo[k] = prev + float64(r.vi())
+		ob[k] = uint(r.u8())
+		if ob[k] > 53 {
+			fail("M column: bad bins")
+		}
+		prev = lo[k] + 1
+	}
+	th := r.sub(C - 1)
+	T := 1 << L
+	TS, TN, TB := make([]int, C*T), make([]uint, C*T), make([]int, C*T)
+	var pres [C]bool
+	wt := make([]int, K)
+	sym := make([]int, T)
+	nxt := make([]int, K)
+	step, mask := (T>>1)+(T>>3)+3, T-1
+	for t := 0; t < C; t++ {
+		if r.u8() == 0 {
+			continue
+		}
+		pres[t] = true
+		tot := 0
+		for k := range wt {
+			wt[k] = int(r.vi())
+			tot += wt[k]
+		}
+		if tot != T {
+			fail("M column: bad weights")
+		}
+		p := 0
+		for s := 0; s < K; s++ {
+			for k := 0; k < wt[s]; k++ {
+				sym[p] = s
+				p = (p + step) & mask
+			}
+		}
+		if p != 0 {
+			fail("M column: bad table")
+		}
+		copy(nxt, wt)
+		o := t * T
+		for x0 := 0; x0 < T; x0++ {
+			s := sym[x0]
+			x := nxt[s]
+			nxt[s]++
+			nb := uint(L - (bits.Len(uint(x)) - 1))
+			TS[o+x0], TN[o+x0], TB[o+x0] = s, nb, (x<<nb)-T
+		}
+	}
+	CM := make([]int, K)
+	for k := 0; k < K; k++ {
+		c0 := mn + lo[k]
+		if ob[k] > 0 {
+			c0 += math.Pow(2, float64(ob[k]-1))
+		}
+		ky := bits.Len64(uint64(math.Abs(c0)))
+		q := 0
+		for g := 0; g < C-1; g++ {
+			if ky >= int(th[g]) {
+				q++
+			}
+		}
+		CM[k] = q
+		lo[k] += mn
+	}
+	for x0 := 0; x0 < C*T; x0++ {
+		if pres[x0/T] {
+			TB[x0] += CM[TS[x0]] * T
+		}
+	}
+	bs := r.sub(r.vi())
+	br := &v3bits{b: bs}
+	var xs [4]int
+	for j := range xs {
+		xs[j] = int(br.get(uint(L)))
+	}
+	var bi [256]int
+	for b0 := 0; b0 < n; b0 += 256 {
+		b1 := b0 + 256
+		if b1 > n {
+			b1 = n
+		}
+		for i := b0; i < b1; i++ {
+			j := i & 3
+			x := xs[j]
+			bi[i-b0] = TS[x]
+			xs[j] = TB[x] + int(br.get(TN[x]))
+		}
+		for i := b0; i < b1; i++ {
+			k := bi[i-b0]
+			out[i] = lo[k] + float64(br.get(ob[k]))
+		}
+	}
+	if br.pos > uint(len(bs))*8 {
+		fail("M column cut off")
+	}
+	if ord != 0 {
+		acc := 0.0
+		for i := 0; i < n; i++ {
+			acc += out[i]
+			out[i] = acc
+		}
+	}
+	if isA != 0 {
+		e, dv := e7&127, e7>>7
+		for i := 0; i < n; i++ {
+			out[i] = v3scl(out[i], e, af, dv)
+		}
 	}
 	return out
 }
