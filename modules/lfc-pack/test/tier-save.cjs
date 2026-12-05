@@ -35,6 +35,17 @@ const J = require('../lfc-pack.js');
     for (let i = 0; i < parts.length; i++) { const back = await J.unpackColumns(parts[i]), b0 = Object.values(back)[0], a = i * rows;
       for (const k of Object.keys(cols)) ok(same(cols[k].subarray(a, Math.min(N, a + rows)), b0.cols[k]), rows + '-row piece ' + i + ': ' + k + ' reads back exactly'); }
   }
+  { // 1.8.1 paths (same bytes as text given as bytes): a dictionary column with many different labels per block, ASCII and UTF-8; one whole-table text column cut into blocks
+    const te = new TextEncoder(), L = Array.from({ length: 30000 }, (_, i) => i % 3 ? 'k' + i : 'é' + i), lb = L.map((x) => te.encode(x)), tot = lb.reduce((x, b) => x + b.length, 0), B = new Uint8Array(tot), S = new Int32Array(L.length), E = new Int32Array(L.length);
+    let q = 0; lb.forEach((b, i) => { S[i] = q; B.set(b, q); q += b.length; E[i] = q; });
+    const ids = Int32Array.from({ length: 50000 }, () => Math.floor(rnd() * L.length)), dict = { kind: 'dict', labels: { bytes: B, start: S, end: E }, ids };
+    for (const [a, z] of [[0, 16384], [16384, 32768], [40000, 50000]]) {
+      const p1 = await J.packBlock({ t: { kind: 'dict', labels: dict.labels, ids: ids.subarray(a, z) } }, o), ss = Int32Array.from(ids.subarray(a, z), (c) => S[c]), ee = Int32Array.from(ids.subarray(a, z), (c) => E[c]);
+      const p2 = await J.packBlock({ t: { bytes: B, start: ss, end: ee } }, o);
+      ok(eq(p1, p2), 'dictionary with many labels, rows ' + a + '-' + z + ': same bytes as the same text given as bytes');
+      const back = Object.values(await J.unpackColumns(p1))[0].cols.t; ok(back.length === z - a && back[0] === L[ids[a]] && back[z - a - 1] === L[ids[z - 1]], 'dictionary rows ' + a + '-' + z + ' read back'); }
+    const bad = { kind: 'dict', labels: { bytes: B, start: S, end: Int32Array.from(E, (x, i) => i === 7 ? tot + 5 : x) }, ids: ids.subarray(0, 100) }; let er = null; try { await J.packBlock({ t: bad }, o); } catch (x) { er = x; } ok(er !== null && /label 7/.test(String(er && er.message)), 'a label with offsets outside its bytes is still refused (label 7)');
+  }
   J.trim && J.trim();
   console.log(bad ? 'tier-save: ' + bad + ' bad of ' + n : 'tier-save ok, ' + n + ' checks'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e && e.stack || e); process.exit(1); });

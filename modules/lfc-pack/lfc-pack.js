@@ -2609,12 +2609,18 @@
   var BK = (typeof globalThis !== 'undefined' && globalThis.__BK !== undefined) ? globalThis.__BK : 1;
   function bkLoad() { if (!BK) return null; try { var K = sdw(); return K.x.bcscanw ? K : null; } catch (e) { return null; } }
   function bkPrep(K, B, S, E, a, n, HB) {
-    var X = K.x, blen = B.length, p = K.heap, L = {};
+    var X = K.x, blen = B.length, p = K.heap, L = {}, lo = 0, i, s, e, lo1 = blen, hi1 = 0;
+    // since 1.8.1: only the bytes this block's values use are copied in (a 16K-row block of a whole-table column copied the whole table's text), offsets moved by the same amount;
+    // any offset outside the bytes keeps the old whole copy, so the checks report it as before
+    for (i = 0; i < n; i++) { s = S[a + i]; e = E[a + i]; if (!(s >= 0 && e >= s && e <= blen)) { lo1 = 0; hi1 = blen; break; } if (s < lo1) lo1 = s; if (e > hi1) hi1 = e; }
+    if (i === n && n && (hi1 - lo1) * 2 < blen) { lo = lo1; B = B.subarray(lo1, hi1); blen = B.length; }
+    L.BL = blen;
     function take(z) { var r = p; p = (p + z + 15) & ~15; return r; }
     L.B = take(blen + 16); L.S = take(n * 4); L.E = take(n * 4); L.codes = take(n * 4); L.lab = take(n * 4); L.lh = take(n * 4); L.tab = take(HB * 4); L.idx = take(n * 4); L.out = take(blen + n + 16);
     if (p > 1610612736) return null;
     if (p > X.memory.buffer.byteLength) X.memory.grow(Math.ceil((p - X.memory.buffer.byteLength) / 65536));
-    var buf = X.memory.buffer; new Uint8Array(buf, L.B, blen).set(B); new Int32Array(buf, L.S, n).set(S.subarray(a, a + n)); new Int32Array(buf, L.E, n).set(E.subarray(a, a + n));
+    var buf = X.memory.buffer; new Uint8Array(buf, L.B, blen).set(B); var s32 = new Int32Array(buf, L.S, n), e32 = new Int32Array(buf, L.E, n); s32.set(S.subarray(a, a + n)); e32.set(E.subarray(a, a + n));
+    if (lo) for (i = 0; i < n; i++) { s32[i] -= lo; e32[i] -= lo; }
     return L;
   }
   function bkJoin(K, L, rows, cnt) {
@@ -2662,6 +2668,14 @@
     if (a && n >= 2 && DATE_MODE && dateMany(a, n)) { w = dateWrap({ f: f, a: a }, zs, level, key); if (w) return w; }
     return encodeColumn(tsText(x, a0, n, f), zs, level, tmode, undefined, key);   // empty cells, few different values or a short column: the text path decides, so the bytes are the text's
   }
+  function dictAsBytes(dc, a, n) {   // a dictionary column's rows a..a+n as a text column over the label bytes ({ bytes, start, end }, no copy of the text); null when the labels hold a 0 byte, bad offsets or invalid UTF-8 (the string path keeps those)
+    var D = dc.labels, lc = lblCheck(D), S = D.start, E = D.end, NL = S.length, ids = dc.ids, ss, ee, i, c;
+    if (lc.bad >= 0 || lc.zero) return null;
+    if (lc.hi & 128) { if (lc.u8 === undefined) { lc.u8 = true; for (i = 0; i < NL && lc.u8; i++) if (!utf8Valid(D.bytes.subarray(S[i], E[i]))) lc.u8 = false; } if (!lc.u8) return null; }
+    ss = new Int32Array(n); ee = new Int32Array(n);
+    for (i = 0; i < n; i++) { c = ids[a + i]; if (!(c >= 0 && c < NL)) return null; ss[i] = S[c]; ee[i] = E[c]; }
+    return { bytes: D.bytes, start: ss, end: ee };
+  }
   function dictStrings(dc, a, n) { var D = dc.labels, B = D.bytes, out = new Array(n), cache = new Array(D.start.length), i, c; for (i = 0; i < n; i++) { c = dc.ids[a + i]; out[i] = cache[c] !== undefined ? cache[c] : (cache[c] = td.decode(B.subarray(D.start[c], D.end[c]))); } return out; }
   function dcUniqueFixed(D, ids, a, n) { var m = n < 8 ? n : 8, i, j, k, l = D.end[ids[a]] - D.start[ids[a]], s0, s1, B = D.bytes; for (i = 1; i < m; i++) if (D.end[ids[a + i]] - D.start[ids[a + i]] !== l) return false; for (i = 1; i < m; i++) for (j = 0; j < i; j++) { s0 = D.start[ids[a + i]]; s1 = D.start[ids[a + j]]; for (k = 0; k < l && B[s0 + k] === B[s1 + k]; k++); if (k === l) return false; } return true; }   // bcUniqueFixed on a dictionary column's first values
   // Shared label tables (since 0.13.0): a dictionary column that a caller hands over whole (packBlock, { kind: 'dict', labels, ids }) and that is cut into several blocks writes its labels once, in a footer table (section 19)
@@ -2684,12 +2698,12 @@
     var B = D.bytes, S = D.start, E = D.end, NL = S.length, r = LBL_CHK && LBL_CHK.get(D), i, k, s, e, hi = 0;
     if (r && r.B === B && r.NL === NL && r.BL === B.length) return r;
     r = { B: B, NL: NL, BL: B.length, bad: -1, zero: false, hi: 0 };
-    for (i = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) { r.bad = i; break; } for (k = s; k < e; k++) { if (B[k] === 0) { r.zero = true; break; } hi |= B[k]; } if (r.zero) break; }
+    for (i = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) { r.bad = i; break; } for (k = s; k < e; k++) { if (B[k] === 0) r.zero = true; hi |= B[k]; } }
     r.hi = hi; if (LBL_CHK) LBL_CHK.set(D, r); return r;
   }
   function byteColDict(dc, a, n, zs, level, tmode, key) {
     var D = dc.labels, B = D.bytes, S = D.start, E = D.end, NL = S.length, codes = dc.ids, i, k, s, e, hi = 0, best = null;
-    var fb = function () { return encodeColumn(dictStrings(dc, a, n), zs, level, tmode, undefined, key); };
+    var fb = function () { var bc = dictAsBytes(dc, a, n); return bc ? byteCol(bc, 0, n, zs, level, tmode, key) : encodeColumn(dictStrings(dc, a, n), zs, level, tmode, undefined, key); };   // since 1.8.1: as text bytes (no JavaScript strings), same bytes
     if (!n || tmode === 2) return fb();
     var lc = lblCheck(D);   // since 1.8.1: the label table is checked once per table, not once per block (a 16K-row block of a 25,000-label column read every label)
     if (lc.bad >= 0) throw new Error('LfcPack: text column "' + key + '": label ' + lc.bad + ' has offsets outside its bytes');
@@ -2736,7 +2750,7 @@
     var B = bc.bytes, S = bc.start, E = bc.end, BL = B.length, i, k, s, e, tot = 0, hi = 0, best = null;
     var bk = n >= 16 ? bkLoad() : null, KL = null, wide = false, fl = 0, HB = 1 << Math.max(10, Math.min(20, 32 - Math.clz32(n * 2)));
     if (bk) { for (i = 0, k = n < 64 ? n : 64, s = 0; i < k; i++) s += E[a + i] - S[a + i]; wide = s >= k * 16;   // values of 16 bytes or more on average (first 64 sampled): the 16-byte-at-a-time scan, 8-byte hash and memory.copy join; short values keep the byte loops, which are faster for them
-      KL = bkPrep(bk, B, S, E, a, n, HB); if (KL) { KL.w = wide; fl = (wide ? bk.x.bcscanw : bk.x.bcscan)(KL.B, BL, KL.S, KL.E, n); if (fl & 3) KL = null; else { hi = fl & 4 ? 128 : 0; tot = bk.x.bctot(); } } }
+      KL = bkPrep(bk, B, S, E, a, n, HB); if (KL) { KL.w = wide; fl = (wide ? bk.x.bcscanw : bk.x.bcscan)(KL.B, KL.BL, KL.S, KL.E, n); if (fl & 3) KL = null; else { hi = fl & 4 ? 128 : 0; tot = bk.x.bctot(); } } }
     if (!KL) { for (i = 0; i < n; i++) { s = S[a + i]; e = E[a + i]; if (!(s >= 0 && e >= s && e <= BL)) throw new Error('LfcPack: text column "' + key + '": value ' + (a + i) + ' has offsets outside its bytes'); for (k = s; k < e; k++) { if (B[k] === 0) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key); hi |= B[k]; } tot += e - s; } }
     if (n >= 2 && DATE_MODE) { var dnC = dateNumsBC(B, S, E, a, n), wC = dnC && dateWrap(dnC, zs, level, key); if (wC) return wC; }
     if (!n || tmode === 2) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key);
@@ -6175,7 +6189,7 @@
   function colTable(obj, who) {
     var keys = Object.keys(obj || {}), A = [], G = [], n = -1, j, a;
     for (j = 0; j < keys.length; j++) { a = obj[keys[j]];
-      if (isDictCol(a)) { for (var i8 = 0, NL8 = a.labels.start.length, BL8 = a.labels.bytes.length, s8, e8; i8 < NL8; i8++) { s8 = a.labels.start[i8]; e8 = a.labels.end[i8]; if (!(s8 >= 0 && e8 >= s8 && e8 <= BL8)) return new Error('LfcPack: text column "' + keys[j] + '": label ' + i8 + ' has offsets outside its bytes'); }
+      if (isDictCol(a)) { var lc8 = lblCheck(a.labels), i8, NL8 = a.labels.start.length; if (lc8.bad >= 0) return new Error('LfcPack: text column "' + keys[j] + '": label ' + lc8.bad + ' has offsets outside its bytes');   // since 1.8.1: checked once per label table
         for (i8 = 0; i8 < a.ids.length; i8++) if (!(a.ids[i8] >= 0 && a.ids[i8] < NL8)) return new Error('LfcPack: text column "' + keys[j] + '": id out of range at row ' + i8); }
       if (isTsCol(a)) { var tf; try { tf = tsForm(a); } catch (e7) { return e7; } for (var i7 = 0, v7; i7 < a.values.length; i7++) { v7 = a.values[i7]; if (v7 === v7 && !(v7 >= 0)) return new Error('LfcPack: timestamp column "' + keys[j] + '": value ' + i7 + ' is not a time since 1970'); } G.push(function (tc, ff) { var ch = -1, tx = null, nn = tc.values.length; return function (i) { var c = i >> 8; if (c !== ch) { tx = tsText(tc, c << 8, Math.min(256, nn - (c << 8)), ff); ch = c; } return tx[i & 255]; }; }(a, tf)); }   // the text of a value comes from a chunk of 256 formatted at once (the same strings as formatting one at a time; the row previews every packBlock call takes read 1,024 rows in order)
       else if (isDictCol(a)) { G.push(function (dc) { var cache = []; return function (i) { var c = dc.ids[i]; return cache[c] !== undefined ? cache[c] : (cache[c] = td.decode(dc.labels.bytes.subarray(dc.labels.start[c], dc.labels.end[c]))); }; }(a)); }

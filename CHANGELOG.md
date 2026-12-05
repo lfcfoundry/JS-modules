@@ -65,7 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
-- 2026-12-05 · **lfc-pack** 1.8.0 · API 1: New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged. Saving tables with repeated text (like e-commerce) is 9 to 14% faster in the 3 test browsers, with or without the option. Files are unchanged.
+- 2026-12-05 · **lfc-pack** 1.8.0 · API 1: New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged. Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged.
 - 2026-12-04 · **memory-compression** 4.0.0 · API 4: New number page type for values that follow the size of earlier values, like running counts: COVID files 13% smaller and 25 to 35% faster to pack, SBA amounts 16% smaller. Files using it need 4.0.0 or newer.
 - 2026-12-04 · **lfc-pack** 1.7.2 · API 1: Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.
 - 2026-12-04 · **lfc-pack** 1.7.1 · API 1: Opening a whole table is faster: 18 to 28% on taxi and 7 to 14% on SBA awards in the 3 test browsers. Files are unchanged.
