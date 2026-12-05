@@ -1178,7 +1178,9 @@
     function v3Page(bytes, P, k, out, wasm) { try { V3.page(bytes, P, k, out, wasm); } catch (e) { pfail('damaged V3 page (' + e.message + ')'); } }
     function unpackRun(bytes, count, into) {
       var r = new Rd(bytes), n = r.vi(), c = r.vi(), out, i, len, c2, t2 = c > TBL_MARK, P;
-      if (c === V3.MARK) { P = v3Open(r, n, count); out = into instanceof Float64Array && into.length === n && into.buffer !== bytes.buffer ? into : new Float64Array(n);      // since 3.0.7 into is written page by page: 30-54% faster repeated reads in Chromium and Firefox, 10-17% in WebKitGTK (a new array pays for touching fresh memory)
+      if (c === V3.MARK) { P = v3Open(r, n, count); out = into instanceof Float64Array && into.length === n && into.buffer !== bytes.buffer ? into : null;
+        if (!out && KWC && V3.one && n >= 131072 && (out = V3.all(bytes, P))) return out;      // a new result of 1 MB or more: the pages are read in one place and copied out once (no zeroed array to fill: WebKitGTK reads 4 to 11% faster; under 1 MB Firefox makes a fresh array faster than a copy)
+        if (!out) out = new Float64Array(n);      // since 3.0.7 into is written page by page: 30-54% faster repeated reads in Chromium and Firefox, 10-17% in WebKitGTK (a new array pays for touching fresh memory)
       for (i = 0; i < P.ms.length; i++) v3Page(bytes, P, i, out, KWC ? undefined : false); return out; }
       if (t2) c -= TBL_MARK;
       if (n !== count || c < 1 || c > 1048576) pfail('the data does not match the column');
