@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.0.2 · API 4 · 2026-12-05
+
+### Quick
+4.0.2: idle-time spare result array (as pcodec-js 1.6.2) in picker.js unpackRun for V3 columns of 131,072 to 1,048,576 values (1 to 8 MB): after a big read the page makes and touches one Float64Array of that length when idle (requestIdleCa…
+
+### Deep
+4.0.2: idle-time spare result array (as pcodec-js 1.6.2) in picker.js unpackRun for V3 columns of 131,072 to 1,048,576 values (1 to 8 MB): after a big read the page makes and touches one Float64Array of that length when idle (requestIdleCallback, else setTimeout 0), dropped after 4 s unused; the next read of that length fills it. Same bytes and values. Fast gate v2, 4 rounds, reads with 8 ms pauses vs 4.0.1 (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): COVID deaths -36.5/-32.7/-9.4%, confirmed -34.7/-31.9/-8.2%, SEC -10.4/-11.8/-1.2%, SBA -36.7/-40.3/-9.9%, held-out city code -24.7/-24.9/-10.5%; A/A 3.2%. Back-to-back reads and retail (under 1 MB) within 2.3%. Paired gate vs Pcodec (pcodec-js): our read time 63-87% of Pcodec's on SEC and SBA; the 4.0.1 race's 3 Pcodec read losses were race noise. Requested by the owner.
+
 ## 4.0.1 · API 4 · 2026-12-05
 
 ### Quick

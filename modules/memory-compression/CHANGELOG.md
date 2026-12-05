@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.0.2 · API 4 · 2026-12-05
+- Big reads (1 to 8 MB) with pauses between them are 10 to 40% faster: after a big read, a ready array of the same size is made while the page is idle and kept up to 4 seconds. Files and values are unchanged.
+
 ## 4.0.1 · API 4 · 2026-12-05
 - Reading running counts (like COVID data) is faster: up to 24% in WebKitGTK and 8 to 10% in Chromium and Firefox. Files and values are unchanged.
 
