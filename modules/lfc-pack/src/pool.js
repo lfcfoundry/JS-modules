@@ -318,6 +318,14 @@
     });
   }
   // a column table ({ key: column }) as the row-like object packRowsBlocks reads: columns are arrays, number typed arrays, or text as { bytes, start, end } (since 0.10.27); null when there are no columns or rows, an Error when a column is not one of those
+  function idsMinMax(ids) {   // 1.8.2: [smallest, largest] of a dictionary column's ids as int32 (imm in wasm/flatscan.c; a cold JavaScript loop over every row cost a fresh helper's first Save about 6 ms); null: no kernel, or ids it does not take
+    if (!(DCK && (ids instanceof Int32Array || ids instanceof Uint16Array || ids instanceof Uint8Array))) return null;
+    var K = bkLoad(); if (!K || !K.x.imm) return null;
+    var X = K.x, n = ids.length, p = K.heap, q = p + ((n * 4 + 15) & ~15);
+    if (q + 16 > 1610612736) return null;
+    if (q + 16 > X.memory.buffer.byteLength) X.memory.grow(Math.ceil((q + 16 - X.memory.buffer.byteLength) / 65536));
+    new Int32Array(X.memory.buffer, p, n).set(ids); X.imm(p, n, q); var r = new Int32Array(X.memory.buffer, q, 2); return [r[0], r[1]];
+  }
   function colTable(obj, who) {
     var keys = Object.keys(obj || {}), A = [], G = [], n = -1, j, a, L0, o2 = null;
     for (j = 0; j < keys.length; j++) { a = obj[keys[j]]; if (isTsCol(a) && a.fmt !== undefined && (L0 = tsLayout(String(a.fmt)))) { if (!o2) o2 = Object.assign({}, obj); try { o2[keys[j]] = tsLayoutDict(a, L0); } catch (e8) { return e8; } } }   // 1.8.0: other date layouts become their text as bytes
@@ -325,7 +333,7 @@
     for (j = 0; j < keys.length; j++) { a = obj[keys[j]];
       if (isDictCol(a)) { var lc8 = lblCheck(a.labels), i8, NL8 = a.labels.start.length; if (lc8.bad >= 0) return new Error('LfcPack: text column "' + keys[j] + '": label ' + lc8.bad + ' has offsets outside its bytes');   // since 1.8.0: checked once per label table
         var ID8 = a.ids, n8 = ID8.length, mx8 = 0, bd8 = false;   // since 1.8.0: one max over the ids (none needed when the id type cannot reach NL8), the row found only for the error
-        if (!((ID8 instanceof Uint8Array && NL8 > 255) || (ID8 instanceof Uint16Array && NL8 > 65535))) { if (ID8 instanceof Uint8Array || ID8 instanceof Uint16Array || ID8 instanceof Uint32Array) { for (i8 = 0; i8 < n8; i8++) if (ID8[i8] > mx8) mx8 = ID8[i8]; bd8 = mx8 >= NL8; } else bd8 = true;
+        if (!((ID8 instanceof Uint8Array && NL8 > 255) || (ID8 instanceof Uint16Array && NL8 > 65535))) { if (n8 >= 1024 && (mx8 = idsMinMax(ID8)) !== null) bd8 = mx8[0] < 0 || mx8[1] >= NL8; else if (ID8 instanceof Uint8Array || ID8 instanceof Uint16Array || ID8 instanceof Uint32Array) { for (i8 = 0; i8 < n8; i8++) if (ID8[i8] > mx8) mx8 = ID8[i8]; bd8 = mx8 >= NL8; } else bd8 = true;
           if (bd8) for (i8 = 0; i8 < n8; i8++) if (!(ID8[i8] >= 0 && ID8[i8] < NL8)) return new Error('LfcPack: text column "' + keys[j] + '": id out of range at row ' + i8); } }
       if (isTsCol(a)) { var tf; try { tf = tsForm(a); } catch (e7) { return e7; } for (var i7 = 0, v7; i7 < a.values.length; i7++) { v7 = a.values[i7]; if (v7 === v7 && !(v7 >= 0)) return new Error('LfcPack: timestamp column "' + keys[j] + '": value ' + i7 + ' is not a time since 1970'); } G.push(function (tc, ff) { var ch = -1, tx = null, nn = tc.values.length; return function (i) { var c = i >> 8; if (c !== ch) { tx = tsText(tc, c << 8, Math.min(256, nn - (c << 8)), ff); ch = c; } return tx[i & 255]; }; }(a, tf)); }   // the text of a value comes from a chunk of 256 formatted at once (the same strings as formatting one at a time; the row previews every packBlock call takes read 1,024 rows in order)
       else if (isDictCol(a)) { G.push(function (dc) { var cache = []; return function (i) { var c = dc.ids[i]; return cache[c] !== undefined ? cache[c] : (cache[c] = td.decode(dc.labels.bytes.subarray(dc.labels.start[c], dc.labels.end[c]))); }; }(a)); }

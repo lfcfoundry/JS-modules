@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.2 · API 1 · 2026-12-05
+- New LfcPack.warmShared(): call it once at page load and every helper's first Save starts warm in Chromium and WebKitGTK. E-commerce Save now beats DuckDB in all 3 test browsers. Same files.
+- Text columns, id checks and number columns with empty cells now run in WebAssembly, so a fresh helper's first Save is faster. Same files.
+- Fixed: LfcPack.version said 1.8.0 in 1.8.1.
+- Built on memory-compression 4.0.1: number columns read faster, by up to 24% in WebKitGTK. Same files.
+
 ## 1.8.1 · API 1 · 2026-12-05
 - Saving text columns is faster on a fresh page: first Save 5 to 9% faster in Chromium and Firefox, about the same in WebKitGTK. Files are unchanged.
 - New option evenBlocks: true for column tables saved as format 1: equal blocks instead of full ones plus a small last one. Files change only when you set it.

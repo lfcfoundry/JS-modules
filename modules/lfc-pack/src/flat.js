@@ -1293,11 +1293,24 @@
   function shJoin(dc, hi) {   // the labels joined by 0 and their name, or null when this column cannot be shared
     var D = dc.labels, B = D.bytes, S = D.start, E = D.end, NL = S.length, len = 0, i, p = 0, o, j, id;
     if (!(S3_OK && NL > 1)) return null;
+    var kj = shJoinK(D, NL, hi);   // 1.8.2: joined (and checked) in wasm: a fresh helper ran this loop over every label cold (InvoiceNo: 4 ms on the first Save)
+    if (kj) { if (!kj.ok) return null; o = kj.o; try { id = hash(o, 'xxh64'); } catch (e3) { return null; } return { j: o, id: id, n: NL }; }
     for (i = 0; i < NL; i++) len += E[i] - S[i];
     o = new Uint8Array(len + NL - 1); for (i = 0; i < NL; i++) { if (i) o[p++] = 0; o.set(B.subarray(S[i], E[i]), p); p += E[i] - S[i]; }
     if ((hi & 128) && !utf8Valid(o)) return null;
     try { id = hash(o, 'xxh64'); } catch (e2) { return null; }
     return { j: o, id: id, n: NL };
+  }
+  function shJoinK(D, NL, hi) {   // -> { o: the labels joined by 0 bytes, ok: valid UTF-8 } from bcjoin and u8ok, or null (the JavaScript loop runs)
+    if (!DCK) return null; var lc = lblCheck(D); if (!(lc.tl >= 0) || lc.bad >= 0) return null;
+    var K = bkLoad(); if (!K || !K.x.u8ok) return null;
+    var X = K.x, B = D.bytes, bl = B.length, p = K.heap, P = {}; function lay(k, z) { P[k] = p; p = (p + z + 15) & ~15; }
+    lay('B', bl + 16); lay('S', NL * 4); lay('E', NL * 4); lay('o', lc.tl + NL + 16);
+    if (p > 1610612736) return null;
+    if (p > X.memory.buffer.byteLength) X.memory.grow(Math.ceil((p - X.memory.buffer.byteLength) / 65536));
+    var buf = X.memory.buffer; new Uint8Array(buf, P.B, bl).set(B); new Int32Array(buf, P.S, NL).set(D.start); new Int32Array(buf, P.E, NL).set(D.end);
+    var len = X.bcjoin(P.B, P.S, P.E, 0, NL, P.o);
+    return { o: new Uint8Array(X.memory.buffer, P.o, len).slice(), ok: !(hi & 128) || X.u8ok(P.o, len) === 1 };
   }
   var S3_OK = true;
   var LBL_CHK = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -1307,9 +1320,25 @@
     r = { B: B, NL: NL, BL: B.length, bad: -1, zero: false, hi: 0 };
     // 1.8.1: checked in WebAssembly first (bcscan: offsets, a 0 byte, the high bit; the cold JavaScript loop cost Chromium 9 ms on the first Save); anything it flags takes the loop below for the exact answer
     var bk = V8 && NL >= 16 ? bkLoad() : null, KL = bk && bkPrep(bk, B, S, E, 0, NL, 1024), fl;   // Chromium only: in Firefox and WebKitGTK the copy into wasm cost more than the loop (first Save +10 to 14%)
-    if (KL) { fl = bk.x.bcscan(KL.B, KL.BL, KL.S, KL.E, NL); if (!(fl & 3)) { r.hi = fl & 4 ? 128 : 0; if (LBL_CHK) LBL_CHK.set(D, r); return r; } }
-    for (i = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) { r.bad = i; break; } for (k = s; k < e; k++) { if (B[k] === 0) r.zero = true; hi |= B[k]; } }
+    if (KL) { fl = bk.x.bcscan(KL.B, KL.BL, KL.S, KL.E, NL); if (!(fl & 3)) { r.hi = fl & 4 ? 128 : 0; r.tl = bk.x.bctot(); if (LBL_CHK) LBL_CHK.set(D, r); return r; } }
+    for (i = 0, r.tl = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) { r.bad = i; break; } r.tl += e - s; for (k = s; k < e; k++) { if (B[k] === 0) r.zero = true; hi |= B[k]; } }
     r.hi = hi; if (LBL_CHK) LBL_CHK.set(D, r); return r;
+  }
+  var DCK = (typeof globalThis !== 'undefined' && globalThis.__DCK !== undefined) ? globalThis.__DCK : 1;
+  function dcKern(dc, a, n, sh, chk, lc) {   // -> { st, sh, nl, w, c8, bp, J } from dcol, or null (no kernel here: the JavaScript path runs)
+    var ids = dc.ids; if (!(ids instanceof Int32Array || ids instanceof Uint16Array || ids instanceof Uint8Array) || !(lc.tl >= 0)) return null;
+    var K = bkLoad(); if (!K || !K.x.dcol) return null;
+    var X = K.x, D = dc.labels, NL = D.start.length, B = D.bytes, bl = (!sh || NL > 256) ? B.length : 0, p = K.heap, P = {};
+    function lay(k, z) { P[k] = p; p = (p + z + 15) & ~15; }
+    lay('ids', n * 4); lay('S', NL * 4); lay('E', NL * 4); lay('B', bl + 16); lay('map', NL * 4); lay('sn', NL); lay('cc', n * 4); lay('lab', n * 4); lay('c8', n * 2); lay('bp', n * 2 + 16); lay('J', bl ? lc.tl + NL + 16 : 16); lay('res', 32);
+    if (p > 1610612736) return null;
+    if (p > X.memory.buffer.byteLength) X.memory.grow(Math.ceil((p - X.memory.buffer.byteLength) / 65536));
+    var buf = X.memory.buffer, R;
+    new Int32Array(buf, P.ids, n).set(ids.subarray(a, a + n)); new Int32Array(buf, P.S, NL).set(D.start); new Int32Array(buf, P.E, NL).set(D.end); if (bl) new Uint8Array(buf, P.B, bl).set(B);
+    var st = X.dcol(P.ids, n, NL, P.S, P.E, P.B, sh, chk, P.map, P.sn, P.cc, P.lab, P.c8, P.bp, P.J, P.res);
+    if (st) return { st: st };
+    R = new Uint32Array(buf, P.res, 5); var sh2 = R[0] === 1, nl = R[1], w = Math.max(1, 32 - Math.clz32(nl - 1));
+    return { st: 0, sh: sh2, nl: nl, w: w, c8: new Uint8Array(buf, P.c8, nl > 256 ? 2 * n : n).slice(), bp: new Uint8Array(buf, P.bp, R[3]).slice(), J: sh2 ? null : new Uint8Array(buf, P.J, R[2]).slice() };
   }
   function byteColDict(dc, a, n, zs, level, tmode, key) {
     var D = dc.labels, B = D.bytes, S = D.start, E = D.end, NL = S.length, codes = dc.ids, i, k, s, e, hi = 0, best = null;
@@ -1326,8 +1355,26 @@
     if (cap === 2) return fb();
     if (FAST_ON && FLT !== null) level = FLT;   // fast: text frames at the faster zstd level, as the string path does
     if (FAST_ON && FSK && n >= 4096 && manyDistinctDC(dc, a)) return fb();
-    if (SHW && n < codes.length && NL * 4 <= codes.length && NL < 65536) {   // a block of a bigger piece: the labels go once into the piece's table, the codes stay the piece's own
-      var sj = dc.__shj; if (sj === undefined) { sj = dc.__shj = shJoin(dc, hi); }
+    var shOk = SHW && n < codes.length && NL * 4 <= codes.length && NL < 65536, sj = null;
+    if (shOk) { sj = dc.__shj; if (sj === undefined) { sj = dc.__shj = shJoin(dc, hi); } }
+    // 1.8.2: the whole block of the column in one WebAssembly call (dcol in wasm/flatscan.c): the same checks, stops, renumbering, joins and code bytes as the
+    // JavaScript below, which a fresh helper otherwise runs cold (interpreted) on its first Save; the WebAssembly code is compiled once per page and shared by every helper
+    var dk = DCK && n >= 64 ? dcKern(dc, a, n, sj ? 1 : 0, hi & 128 ? 1 : 0, lc) : null;
+    if (dk) {
+      if (dk.st === 1) throw new Error('LfcPack: text column "' + key + '": code out of range');
+      if (dk.st === 3) throw new Error('LfcPack: text column "' + key + '" is not valid UTF-8');
+      if (dk.st !== 0) return fb();
+      if (dk.sh) {
+        if (!SHW.tabs[sj.id]) { SHW.tabs[sj.id] = sj; SHW.n++; }
+        best = addCand(zs, level, best, 'D', { w: 0, wide: NL > 256, sh: sj.id }, [new Uint8Array(0), dk.c8], n, { distinct: NL });
+        best = addCand(zs, level, best, 'D', { w: dk.w, wide: false, sh: sj.id }, [new Uint8Array(0), dk.bp], n, { distinct: NL });
+        return settle(zs, level, best);
+      }
+      best = addCand(zs, level, best, 'D', { w: 0, wide: dk.nl > 256 }, [dk.J, dk.c8], n, { distinct: dk.nl });
+      best = addCand(zs, level, best, 'D', { w: dk.w, wide: false }, [dk.J, dk.bp], n, { distinct: dk.nl });
+      return settle(zs, level, best);
+    }
+    if (shOk) {   // a block of a bigger piece: the labels go once into the piece's table, the codes stay the piece's own
       if (sj && NL > 256) {   // wider piece-wide codes than the block needs: share only when the labels saved pay for the extra code bits (taxi fares)
         var sn = new Uint8Array(NL), nd = 0, lbb = 0, ex;
         for (i = 0; i < n; i++) { ex = codes[a + i]; if (ex >= 0 && ex < NL && !sn[ex]) { sn[ex] = 1; nd++; lbb += E[ex] - S[ex] + 1; } }
@@ -1413,8 +1460,17 @@
   }
   var B28_MIN = 2048;   // 0.27.2: was 8192. Wide tables get blocks of a few thousand rows (SBA awards, 116 columns: about 4,200 rows a block), so no column reached 8,192 and every helper sat idle during the save; same bytes
   // B74p6: a Float64Array column with NaN (an empty cell) becomes the numbers-and-nulls state the row loop builds ({ nb: the numbers, np: null plane, m, c }), in one pass: the same bytes as a plain array with nulls, without the generic path (7-9x slower in Chromium and Firefox)
+  function nanSplitK(v, n, pb) {   // 1.8.2: nanSplit's split in wasm (nansplit in flatscan.c) when the number kernel already found a NaN: a fresh helper ran these two loops over every row cold
+    if (!DCK) return null; var K = bkLoad(); if (!K || !K.x.nansplit) return null;
+    var X = K.x, p = K.heap, po = p + n * 8, pn = po + n * 8, e = pn + pb + 16;
+    if (e > 1610612736) return null; if (e > X.memory.buffer.byteLength) X.memory.grow(Math.ceil((e - X.memory.buffer.byteLength) / 65536));
+    var buf = X.memory.buffer; new Float64Array(buf, p, n).set(v.length === n ? v : v.subarray(0, n)); new Uint8Array(buf, pn, pb).fill(0);
+    var m = X.nansplit(p, n, po, pn), o; if (m === n) return false;   // no NaN (the flag was an infinity): as the loop below, null
+    o = new Float64Array(n); o.set(new Float64Array(X.memory.buffer, po, m));
+    return { a: null, nb: o, np: new Uint8Array(X.memory.buffer, pn, pb).slice(), m: m, c: n };
+  }
   var NANFL = null;   // the flags the kernel computed for the column nanSplit just found free of NaN (so b28Col does not read the column again)
-  function nanSplit(v, n, pb) { var i, m = 0, np = null, o; NANFL = null; if (n >= NK_MIN && v instanceof Float64Array) { var f0 = nkFlags(v, n); if (!f0.nf) { NANFL = f0; return null; } } for (i = 0; i < n; i++) if (v[i] !== v[i]) break; if (i === n) return null; o = new Float64Array(n); np = new Uint8Array(pb); for (i = 0; i < n; i++) { if (v[i] !== v[i]) np[i >> 3] |= 1 << (i & 7); else o[m++] = v[i]; } return { a: null, nb: o, np: np, m: m, c: n }; }
+  function nanSplit(v, n, pb) { var i, m = 0, np = null, o; NANFL = null; if (n >= NK_MIN && v instanceof Float64Array) { var f0 = nkFlags(v, n); if (!f0.nf) { NANFL = f0; return null; } if (n >= 1024 && (o = nanSplitK(v, n, pb)) !== null) return o === false ? null : o; } for (i = 0; i < n; i++) if (v[i] !== v[i]) break; if (i === n) return null; o = new Float64Array(n); np = new Uint8Array(pb); for (i = 0; i < n; i++) { if (v[i] !== v[i]) np[i >> 3] |= 1 << (i & 7); else o[m++] = v[i]; } return { a: null, nb: o, np: np, m: m, c: n }; }
   // B34 (research): a block given as columns ({ keys, A: one array per key, a, b }) fills the same column state the B21a row loop builds, with no row objects. Every row holds every key.
   var INT_FL = { nz: 0, ai: 1, nf: 0 };
   function INT_TA(x) { return x instanceof Int32Array || x instanceof Uint32Array || x instanceof Int16Array || x instanceof Uint16Array || x instanceof Int8Array || x instanceof Uint8Array || x instanceof Uint8ClampedArray; }
