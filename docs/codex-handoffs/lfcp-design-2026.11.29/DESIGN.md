@@ -277,19 +277,7 @@ Data: Wikipedia, 5,000 articles (21,347,267 bytes), plus a new set never used be
 
 Repeated paired runs, including Firefox 158, are needed before quoting memory during edits.
 
-**Task B2 repeat (Codex, `results/RESULTS-B2-2026-12-05.md`), local diagnostic.** It ran 5 paired runs per browser, alternating the order, with a fresh launch each time. All 30 runs completed every save. This is "2 copies minus 1" in process memory, MiB, as the median with the range across the 5 pairs:
-
-| Browser | End of run | Highest sample | Highest growth from start |
-|---|---|---|---|
-| Firefox 158.0 (binary 158.0b5) | +134 (+104 to +268) | +119 (-49 to +154) | +98 (-5 to +186) |
-| Chromium 156.0.8078.79 | +50 (+9 to +78) | +77 (+37 to +114) | +78 (+25 to +108) |
-| WebKitGTK 2.52.6 | +69 (+63 to +75) | +9 (-14 to +28) | +10 (-13 to +26) |
-
-**Limits:**
-- Several ranges cross zero, so the repeat still gives **no stable per-copy memory figure**.
-- Each browser's gauge covers a different set of processes, so the browsers cannot be compared with each other.
-- These figures are not comparable with section 1.4.
-- Owner-device runs are still outstanding.
+The repeated runs (Task B2) are in section 1.11.9.
 
 ### 1.11.4 Wider app checks (Task C, Codex, `results/RESULTS-C-2026-12-03.md`)
 
@@ -342,22 +330,7 @@ The best cap is not always the largest. SEC num and SEC pre are smallest at 5 to
 - A higher cap means more exception rows to read, which is a read-time question for the 3 browsers, and it changes which links are chosen.
 - These are prototype totals with an estimated index, not lfc-pack files.
 
-**Task D2 (Codex, `results/RESULTS-D2-2026-12-04.md`), measured in the prototype at a 1,024-row sample and 3 candidates.** Each cell is the number of linked columns, then the total exception rows stored:
-
-| Slice (rows) | 1% cap | 5% | 10% | 25% |
-|---|---|---|---|---|
-| SEC num (200,000) | 4 / 2,214 | 5 / 19,112 | 5 / 19,112 | 5 / 54,230 |
-| SEC pre (200,000) | 2 / 0 | 3 / 9,589 | 4 / 36,327 | 4 / 74,593 |
-| e-commerce (100,000) | 5 / 2,013 | 5 / 2,013 | 5 / 2,013 | 5 / 2,013 |
-| SBA (25,000) | 66 / 2,165 | 70 / 10,491 | 73 / 22,409 | 77 / 48,572 |
-| SEC tag (91,794) | 2 / 0 | 3 / 2,147 | 3 / 2,147 | 3 / 12,734 |
-| SBA late (25,000) | 65 / 886 | 73 / 9,700 | 73 / 12,747 | 77 / 43,898 |
-| IPL (200,000) | 12 / 1,831 | 16 / 35,508 | 17 / 62,994 | 17 / 76,201 |
-| Land Registry (200,000) | 3 / 285 | 5 / 25,367 | 6 / 50,993 | 8 / 120,303 |
-| Exoplanets (6,473) | 451 / 4,524 | 512 / 25,350 | 530 / 41,205 | 547 / 111,523 |
-| Page views, Wikipedia | no change | | | |
-
-Exception rows grow 10 to 60 times from a 1% to a 25% cap on most slices. Every exception row is extra work for a reader. **Limit:** these are counts, not read times. Whether the 3 to 7% size gain is worth it still needs browser timing.
+The exception-row counts per cap (Task D2) are in section 1.11.9.
 
 ### 1.11.6 Three more held-out sets (Task E, Codex, `results/RESULTS-E-2026-12-03.md`)
 
@@ -377,7 +350,7 @@ All three read back exactly from Parquet and lfc-pack, and proto8 reported 0 bad
 - `encLink` in proto8 builds its keys from strings, so -0 and +0 share a key.
 - A forced link on `[-0, 0, -0, 0, ...]` brought back the wrong sign on 4 of 8 rows.
 - The proposed fix: keep the sign in the key, for example by checking `Object.is(v, -0)`, and add a signed-zero test. This affects the research prototype only. No module code changed.
-- **Fixed in the prototype (PR 1019).** `proto8.cjs` and `proto7.cjs` now keep -0 apart from 0, and `task-f-probes.cjs` checks it. Checked by Claude on 2026.12.05: all 8 probes pass, and the proto8 totals for e-commerce (332,034) and SEC num (1,256,610) are byte for byte the same before and after the fix.
+- The prototype fix and the later shipped fix are in section 1.11.9.
 - A related note for the shipped code: lfc-pack 1.6.4's link check also compares numbers with `===`, which treats -0 and 0 as equal. A quick check on two constructed tables kept every sign, but a link may not have been chosen there, so this does not prove the shipped link path is safe. It was passed to the build thread as a lead.
 
 **Passed, on the constructed inputs only:**
@@ -401,14 +374,79 @@ All three read back exactly from Parquet and lfc-pack, and proto8 reported 0 bad
 
 **Leads for the build thread (no card unless a measured loss appears):**
 - A higher exception cap, at 5 to 25%. It made the prototype 3 to 7% smaller on 6 of 11 slices.
-- Signed zero in the link check.
+- Signed zero in the link check (fixed in lfc-pack 1.7.0; see 1.11.9).
 - A smaller default link search (a 1,024 or 4,096-row sample with 3 candidates) where Task D shows it stays within 0.5%. SBA and exoplanets still need the larger search.
 
 **Measurements still needed:**
-- Memory during edits on owner devices. The repeated cloud runs (B2) still give no stable per-copy figure.
-- Read time of exception rows at higher caps, in the 3 browsers (D2 gives the counts).
+- Memory during edits on owner devices. The repeated cloud runs (1.11.9) still give no stable per-copy figure.
+- Read time of exception rows at higher caps, in the 3 browsers (1.11.9 gives the counts).
 - App checks inside the real apps.
 - Parquet decode time on long text.
+
+### 1.11.9 Follow-up, 2026.12.05: signed zero, repeated edit memory, exception rows (Codex, PR 1019)
+
+This section adds the follow-up results and changes nothing above it. The labels mean:
+- **Measured**: exact byte counts or exact checks.
+- **Local diagnostic**: cloud browser runs, not owner devices.
+- **Reused**: earlier outputs read again, not rerun.
+- **Limit**: what a result does not show.
+
+**Signed zero, research prototypes only (measured).**
+- Codex changed `scripts/proto8.cjs` and `scripts/proto7.cjs` so that link keys keep -0 apart from +0. It made no change under `modules/`.
+- `scripts/task-f-probes.cjs` now passes 8 of 8 checks. One is a linked round trip with 4 signed-zero exceptions and 0 wrong-sign rows out of 8. NaN still maps to null under the documented convention.
+- The proto8 sizes are unchanged: e-commerce 332,034 bytes and SEC num 1,256,610 bytes. Claude reran the probes and both sizes against the earlier proto8 on 2026.12.05 and got the same results.
+
+**Signed zero, the separate shipped fix (from current main, not from PR 1019).**
+- lfc-pack 1.7.0 (PR 1021, merged 2026.12.04) changed the number comparison in its link check so that -0 and +0 no longer compare equal.
+- Its changelog says that before this fix, a -0 in a number column that follows another column could read back as 0, and that the held-out files are unchanged.
+- This answers the lead in section 1.11.7. It was not re-measured here.
+
+**Task B2, repeated memory during edits (local diagnostic, `results/RESULTS-B2-2026-12-05.md`).**
+- There were 5 one-copy and 5 two-copy runs in each browser, and every run completed every save step.
+- Copy counts alternated within each browser, with a fresh browser process for every run.
+- Figures are paired "two copies minus one copy" in MiB, as the median followed by the range in brackets:
+
+| Browser | End process RSS | Highest sampled RSS | Highest RSS growth from start | Final page JS heap |
+|---|---|---|---|---|
+| Firefox 158.0 | +134.09 (103.99 to 267.60) | +118.72 (-49.40 to 153.85) | +98.16 (-4.75 to 186.36) | not exposed |
+| Ungoogled Chromium 156.0.8078.79 | +49.75 (8.95 to 77.83) | +76.53 (36.98 to 113.79) | +77.52 (25.17 to 108.46) | +1.21 (-50.86 to 56.38) |
+| WebKitGTK 2.52.6 | +69.43 (63.21 to 74.96) | +9.24 (-13.59 to 28.00) | +9.65 (-13.08 to 26.18) | not exposed |
+
+**Limits:**
+- These are not owner-device measurements, not a performance comparison, and not a stable per-copy memory figure. Several ranges cross zero.
+- The process memory gauges cover different processes in each browser. Firefox's process tree includes geckodriver. Only Chromium exposed the page-heap measure.
+- The installed Firefox binary reported 158.0b5.
+- The browser-policy README used for each run came from the cached `knowledge-base` `browsers` ref `64968b0023fbaa054b5e8d8426511737496793bb`. A live refresh of that branch failed on DNS at the time, so its current remote tip was not verified.
+- These figures are not comparable with section 1.4.
+
+**Task D2, exception rows per cap (size-only, `results/RESULTS-D2-2026-12-04.md`, `results/EXCEPTION-ROWS-D2-2026-12-04.csv`).**
+- It covers 11 slices x 4 caps, 44 combinations in all, at one fixed Task D grid setting: a 1,024-row sample with 3 pair candidates.
+- The CSV gives a count for every linked target column, including linked columns with no exceptions.
+- **Reused:** 40 cells were read from the matching Task D outputs, because those ten inputs contain no negative zero.
+- **Recomputed:** the 4 exoplanet cells, with the fixed prototype, because that set contains negative zero.
+- **Excluded:** an earlier attempt at 4,096 / 6 stopped after 32 cells and is not part of the final inventory.
+
+Each cell is the number of linked columns, then the total exception rows stored:
+
+| Slice | 1% cap | 5% | 10% | 25% |
+|---|---|---|---|---|
+| SEC num | 4 / 2,214 | 5 / 19,112 | 5 / 19,112 | 5 / 54,230 |
+| SEC pre | 2 / 0 | 3 / 9,589 | 4 / 36,327 | 4 / 74,593 |
+| e-commerce | 5 / 2,013 | 5 / 2,013 | 5 / 2,013 | 5 / 2,013 |
+| SBA | 66 / 2,165 | 70 / 10,491 | 73 / 22,409 | 77 / 48,572 |
+| SEC tag | 2 / 0 | 3 / 2,147 | 3 / 2,147 | 3 / 12,734 |
+| SBA late | 65 / 886 | 73 / 9,700 | 73 / 12,747 | 77 / 43,898 |
+| IPL | 12 / 1,831 | 16 / 35,508 | 17 / 62,994 | 17 / 76,201 |
+| Land Registry | 3 / 285 | 5 / 25,367 | 6 / 50,993 | 8 / 120,303 |
+| Exoplanets | 451 / 4,524 | 512 / 25,350 | 530 / 41,205 | 547 / 111,523 |
+| Page views | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 |
+| Wikipedia | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+**Limit:** this is size-only evidence. It does not measure decode time or establish the read cost of a higher cap.
+
+**Unchanged by these results:**
+- The Task A zstd-19 trade-off stays an owner decision (section 1.11.8).
+- No broader performance or memory gain follows from this follow-up.
 
 ## 2. Principles
 
