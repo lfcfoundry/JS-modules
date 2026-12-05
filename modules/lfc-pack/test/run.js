@@ -93,6 +93,8 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('packColumnsParallel (B34)', 'node', ['b34.cjs']);
   step('numberTrial: false (1.4.0)', 'node', ['numbertrial.cjs']);
   step("tier: 'save' (1.8.0)", 'node', ['tier-save.cjs']);
+  step('dictionary text blocks in one wasm call (1.8.2)', 'node', ['dcol.cjs']);
+  step('number columns with empty cells split in wasm (1.8.2)', 'node', ['nansplit.cjs']);
   step('unpackColumnsParallel (B35)', 'node', ['b35.cjs']);
   step('aggregate (B40)', 'node', ['aggregate.cjs']);
   step("nulls: 'NaN' (B42)", 'node', ['nullsnan.cjs']);
