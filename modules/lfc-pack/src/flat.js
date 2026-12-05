@@ -1024,7 +1024,7 @@
   }
   function b26Rows(rows, n) { for (var i = 0, r, t; i < n; i++) { r = rows[i]; if (r === null || typeof r !== 'object' || Array.isArray(r) || ((t = Object.getPrototypeOf(r)) !== OP26 && t !== null)) throw B26_BAIL; } }
   function b26Vals(a) { for (var i = 0, x, t; i < a.length; i++) { x = a[i]; t = typeof x; if (t === 'number') { if (x - x !== 0 || (x === 0 && 1 / x < 0)) throw B26_BAIL; } else if (t !== 'string' && t !== 'boolean' && x !== null) throw B26_BAIL; } }
-  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP, mo0 = M_OFF, ts0 = T_SAVE; M_OFF = !!(opts && opts.numberTrial === false); T_SAVE = !!(opts && opts.tier === 'save'); SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; M_OFF = mo0; T_SAVE = ts0; } }
+  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP, mo0 = M_OFF, ts0 = T_SAVE, tq0 = T_QUICK; T_QUICK = !!(opts && opts.tier === 'quick'); M_OFF = !!(opts && opts.numberTrial === false) || T_QUICK; T_SAVE = !!(opts && opts.tier === 'save') || T_QUICK; SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; M_OFF = mo0; T_SAVE = ts0; T_QUICK = tq0; } }
   function b21Generic(c) { var a = new Array(c.c), i, k = 0; for (i = 0; i < c.c; i++) a[i] = c.np !== null && (c.np[i >> 3] >> (i & 7)) & 1 ? null : c.nb[k++]; return a; }   // B21c: back to a generic array (values in order)
   function b21Flags(a, m) { if (m >= NK_MIN) return nkFlags(a, m); return b21FlagsJ(a, m); }
   function b21FlagsJ(a, m) { var nz = 0, ai = 1, nf = 0, i, x; for (i = 0; i < m; i++) { x = a[i]; if (ai && !(x % 1 === 0 && x < 1125899906842624 && x > -1125899906842624)) ai = 0; if (x === 0 && 1 / x < 0) nz = 1; if (x - x !== 0) nf = 1; } return { nz: nz, ai: ai, nf: nf }; }
@@ -1102,7 +1102,7 @@
   }
   function writeFlatBlock0(ctx, input, opts) {
     FAST_ON = opts.fast === undefined ? FAST_DEFAULT : !!opts.fast;
-    var zs = ctx.zs, level = opts.level == null ? LV_FLAT : opts.level, colsIn = input && input.colsIn || null, rowsIn = input && (input.rowsIn || (colsIn ? [] : null)), text = rowsIn ? '' : td.decode(input), lines, rows = rowsIn || [], i, j, r, nl = 0, at = -1;
+    var zs = ctx.zs, level = T_QUICK ? QLV : opts.level == null ? LV_FLAT : opts.level, colsIn = input && input.colsIn || null, rowsIn = input && (input.rowsIn || (colsIn ? [] : null)), text = rowsIn ? '' : td.decode(input), lines, rows = rowsIn || [], i, j, r, nl = 0, at = -1;
     if (!rowsIn) {   // B18b: row objects given, no text to parse
     // fast path: one JSON.parse of the whole block as an array (same row count as lines, or fall back to line by line)
     while ((at = text.indexOf('\n', at + 1)) >= 0) nl++;
@@ -1137,7 +1137,7 @@
       if (rc && pre21[j] && pre21[j] !== 3 && (pre21[j] === 1 ? cols[j].length : cols[j].c) >= B28_MIN) {   // B28: a big typed number column is encoded in a helper (its Float64Array moves there)
         (wait || (wait = [])).push(rc(j, pre21[j], cols[j], keys[j], level, tm21, chk26, sqB && (pre21[j] === 1 ? cols[j].length : cols[j].c) === n ? sqB : null).then(function (j2) { return function (r) { if (r.bail) throw B26_BAIL; if (r.e.t === 'N') NMARK++; if (r.e.t === 'W') WMARK++; if (r.sb && capB) capPut(capB, keys[j2], r.sb); es[j2] = r; }; }(j)));
         cols[j] = []; continue; }
-      es[j] = b28Col(pre21[j], cols[j], keys[j], zs, level, tm21, chk26, fl21[j], sqB && (pre21[j] === 1 || pre21[j] === 2) && (pre21[j] === 1 ? cols[j].length : cols[j].c) === n ? sqB : null); if (es[j].sb && capB) capPut(capB, keys[j], es[j].sb);
+      es[j] = (T_QUICK && quickCol(pre21[j], cols[j], zs)) || b28Col(pre21[j], cols[j], keys[j], zs, level, tm21, chk26, fl21[j], sqB && (pre21[j] === 1 || pre21[j] === 2) && (pre21[j] === 1 ? cols[j].length : cols[j].c) === n ? sqB : null); if (es[j].sb && capB) capPut(capB, keys[j], es[j].sb);
     }
     function finish() {
       for (j = 0; j < cols.length; j++) {
@@ -1213,16 +1213,46 @@
     if (bad || last !== fmt.length || !out.some(function (t) { return t[0] === 'Y'; })) return (TSL[fmt] = false);
     return (TSL[fmt] = { t: out, cut: cut });   // cut: the finest field (0 day/hour, 1 minute, 2 second, 3 ms, 4 us)
   }
+  var TSH_F = new Float64Array(1), TSH_U = new Uint32Array(TSH_F.buffer);
   function tsLayoutDict(x, L) {   // -> { kind: 'dict', labels, ids }: each different time is written once (the same bytes as its text, as a dictionary column is)
-    var v = x.values, n = v.length, ids = new Int32Array(n), map = new Map(), u = [], i, t, c, last = NaN, lc = -1, nanId = -1;
+    // 1.8.3: an open-addressing table over the doubles instead of a Map (same first-seen order, so the same file; WebKitGTK spent about 20 ms here on 129K rows in a fresh helper)
+    var v = x.values, n = v.length, ids = new Int32Array(n), cap = 1024, i, t, c, h, last = NaN, lc = -1, nanId = -1, k = 0;
+    while (cap < n * 2) cap *= 2;
+    var K = qK(n * 8 + cap * 4 + n * 4 + n * 8 + 64);
+    if (K) { var pV = K.heap, pT = q16(pV + n * 8), pI = q16(pT + cap * 4), pU = q16(pI + n * 4); new Float64Array(K.x.memory.buffer, pV, n).set(v); k = K.x.qtsd(pV, n, pT, cap, pI, pU);
+      ids = new Int32Array(K.x.memory.buffer, pI, n).slice(); var uk = new Float64Array(K.x.memory.buffer, pU, k).slice(); v = null; return tsLayoutLabels(x, L, ids, uk); }
+    var tab = new Int32Array(cap).fill(-1), u = new Float64Array(n + 1), msk = cap - 1;
     for (i = 0; i < n; i++) { t = v[i];
-      if (t !== t) { if (nanId < 0) { nanId = u.length; u.push(NaN); } ids[i] = nanId; continue; }
+      if (t !== t) { if (nanId < 0) { nanId = k; u[k++] = NaN; } ids[i] = nanId; continue; }
       if (t === last) { ids[i] = lc; continue; }
-      c = map.get(t); if (c === undefined) { c = u.length; map.set(t, c); u.push(t); } ids[i] = lc = c; last = t; }
-    var lab; try { lab = tsLayoutBytes({ unit: x.unit, values: Float64Array.from(u) }, L); } catch (e) { for (i = 0; i < n; i++) if (v[i] === v[i]) { try { tsLayoutBytes({ unit: x.unit, values: v.subarray(i, i + 1) }, L); } catch (e2) { throw new Error(e2.message.replace('value 0', 'value ' + i)); } } throw e; }
+      if (t === 0) t = 0; TSH_F[0] = t; h = (Math.imul(TSH_U[0] ^ Math.imul(TSH_U[1], 0x9E3779B1), 0x85EBCA6B) >>> 15) & msk;
+      while ((c = tab[h]) >= 0 && u[c] !== t) h = (h + 1) & msk;
+      if (c < 0) { c = k; tab[h] = c; u[k++] = t; } ids[i] = lc = c; last = t; }
+    return tsLayoutLabels(x, L, ids, u.slice(0, k));
+  }
+  function tsLayoutLabels(x, L, ids, u) {
+    var v = x.values, n = v.length, i;
+    var lab; try { lab = tsLayoutBytes({ unit: x.unit, values: u }, L); } catch (e) { for (i = 0; i < n; i++) if (v[i] === v[i]) { try { tsLayoutBytes({ unit: x.unit, values: v.subarray(i, i + 1) }, L); } catch (e2) { throw new Error(e2.message.replace('value 0', 'value ' + i)); } } throw e; }
     return { kind: 'dict', labels: lab, ids: ids };
   }
-  function tsLayoutBytes(x, L) {   // -> { bytes, start, end } of the column's text in layout L; throws as tsStore does when a value is out of range or finer than the layout
+  function tsLayoutProg(L) {   // the layout as qtsfmt's byte program (cached on L)
+    if (L.prog !== undefined) return L.prog; var out = [], j, k, b;
+    for (j = 0; j < L.t.length; j++) { k = L.t[j];
+      switch (k[0]) { case 'Y': out.push(1, 0); break; case 'o': out.push(2, k[1]); break; case 'd': out.push(3, k[1]); break; case 'H': out.push(4, k[1]); break; case 'h': out.push(5, k[1]); break;
+        case 'i': out.push(6, k[1]); break; case 's': out.push(7, 2); break; case 'f': out.push(8, k[1]); break; case 'A': out.push(9, k[1]); break;
+        default: b = te.encode(k[1]); if (b.length > 255) return (L.prog = null); out.push(10, b.length); for (var q = 0; q < b.length; q++) out.push(b[q]); } }
+    return (L.prog = new Uint8Array(out)); }
+  function tsLayoutBytesK(x, L) {   // 1.8.3: tsLayoutBytes in WebAssembly (qtsfmt); null when it cannot run or a value is refused (the JavaScript path then gives the error)
+    var pg = tsLayoutProg(L), v = x.values, n = v.length; if (!pg || n < 64) return null;
+    var per = 0, j, k; for (j = 0; j < L.t.length; j++) { k = L.t[j]; per += k[0] === 'Y' ? 4 : k[0] === 'f' ? k[1] + 1 : k[0] === 'L' ? 255 : 2; }
+    var K = qK(n * 8 + pg.length + n * per + n * 8 + 128); if (!K || !K.x.qtsfmt) return null;
+    var pV = K.heap, pP = q16(pV + n * 8), pO = q16(pP + pg.length), pS = q16(pO + n * per), pE = q16(pS + n * 4), buf = K.x.memory.buffer;
+    new Float64Array(buf, pV, n).set(v); new Uint8Array(buf, pP, pg.length).set(pg);
+    var len = K.x.qtsfmt(pV, n, x.unit === 's' ? 1e6 : x.unit === 'ms' ? 1000 : 1, [3600e6, 60e6, 1e6, 1000, 1][L.cut], pP, pg.length, pO, pS, pE, 0); if (len < 0) return null;
+    buf = K.x.memory.buffer; return { bytes: new Uint8Array(buf, pO, len).slice(), start: new Int32Array(buf, pS, n).slice(), end: new Int32Array(buf, pE, n).slice() };
+  }
+  function tsLayoutBytes(x, L) { return tsLayoutBytesK(x, L) || tsLayoutBytes0(x, L); }
+  function tsLayoutBytes0(x, L) {   // -> { bytes, start, end } of the column's text in layout L; throws as tsStore does when a value is out of range or finer than the layout
     var v = x.values, n = v.length, T = L.t, toUs = x.unit === 's' ? 1e6 : x.unit === 'ms' ? 1000 : 1, step = [3600e6, 60e6, 1e6, 1000, 1][L.cut], cap = 0, j, i, k, o = 0, t, us, day, sod, y, mo, d, z, era, doe, yoe, doy, mp, H, B, S = new Int32Array(n), E = new Int32Array(n), q, lit = [];
     for (j = 0; j < T.length; j++) { k = T[j]; cap += k[0] === 'Y' ? 4 : k[0] === 'f' ? k[1] + 1 : k[0] === 'A' ? 2 : k[0] === 'L' ? (lit[j] = new TextEncoder().encode(k[1])).length : 2; }
     B = new Uint8Array(n * cap);
@@ -1480,13 +1510,165 @@
       if (isDictCol(arr)) { cs21.push({ a: null, nb: null, np: null, m: 0, c: n, bc: arr, a0: a, dc: true }); continue; }
       if (isTsCol(arr)) { cs21.push({ a: null, nb: null, np: null, m: 0, c: n, bc: arr, a0: a, ts: true }); continue; }
       if (isByteCol(arr)) { cs21.push({ a: null, nb: null, np: null, m: 0, c: n, bc: arr, a0: a }); continue; }   // a text column as UTF-8 bytes plus value offsets: encoded from the bytes (byteCol), no strings
-      if (!Array.isArray(arr)) { if (ci.view && arr instanceof Float64Array) { var vw = arr.subarray(a, a + n); c21 = nanSplit(vw, n, pb); cs21.push(c21 || { a: null, nb: vw, np: null, m: n, c: n, fl: NANFL }); continue; } c21 = { a: null, nb: new Float64Array(n), np: null, m: n, c: n }; c21.nb.set(arr.subarray(a, a + n));
+      if (!Array.isArray(arr)) { if (T_QUICK && arr instanceof Int32Array) { cs21.push({ a: null, nb: arr.subarray(a, a + n), np: null, m: n, c: n, fl: INT_FL }); continue; } if (ci.view && arr instanceof Float64Array) { var vw = arr.subarray(a, a + n); c21 = nanSplit(vw, n, pb); cs21.push(c21 || { a: null, nb: vw, np: null, m: n, c: n, fl: NANFL }); continue; } c21 = { a: null, nb: new Float64Array(n), np: null, m: n, c: n }; c21.nb.set(arr.subarray(a, a + n));
         // 1.7.2: whole-number typed arrays (Int32Array and the like) hold no NaN, -0 or fractions, so their flags are known without a pass;
         // other arrays keep the flags nanSplit found (the column was scanned a second time before it was encoded). Same bytes.
         if (INT_TA(arr)) c21.fl = INT_FL; else { var sp = nanSplit(c21.nb, n, pb); if (sp) c21 = sp; else c21.fl = NANFL; } cs21.push(c21); continue; }   // ci.view (packBlock(columns), no helpers): a Float64Array is read in place, not copied   // a typed number column: one copy, no per-value work
       c21 = { a: null, nb: new Float64Array(n), np: null, m: 0, c: 0 }; cs21.push(c21);
       for (i = 0; i < n; i++) { x = arr[a + i];
         if (c21.a !== null) c21.a.push(x); else if (typeof x === 'number') { c21.nb[c21.m++] = x; c21.c++; } else if (x === null) { if (c21.np === null) c21.np = new Uint8Array(pb); c21.np[c21.c >> 3] |= 1 << (c21.c & 7); c21.c++; } else { c21.a = b21Generic(c21); c21.a.push(x); c21.nb = null; } } }
+  }
+  // ---- quick Save tier (draft, tier: 'quick'): each column goes straight to one fixed layout every reader since 0.10 knows, with no trials and light zstd (level 1):
+  // dictionary text as 'D' with plain 1- or 2-byte codes, numbers as 'B' (bit-packed, scale 1 or 100) or 'F' (doubles), empty cells as 'N'. A column it cannot take
+  // (plain text, ISO dates, -0, infinities, bad UTF-8, a 0 byte in a label, over 65,536 labels) is written as tier 'save' writes it. The file is bigger than tier 'save'
+  // (no number forms tried, light compression) and is meant to be repacked when the page is idle.
+  var T_QUICK = false, QLV = 1, QU8 = new Uint8Array(0);
+  function qz(zs, raw) { var c = zs.compress(raw, QLV); return c.length < raw.length ? [raw.length, c, 1] : [raw.length, raw, 0]; }
+  function qUtf8(B, s, e) { var i = s, c, k; while (i < e) { c = B[i]; if (c < 128) { if (c === 0) return false; i++; continue; }
+      k = c >= 0xC2 && c <= 0xDF ? 1 : c >= 0xE0 && c <= 0xEF ? 2 : c >= 0xF0 && c <= 0xF4 ? 3 : -1; if (k < 0 || i + k >= e) return false;
+      var c1 = B[i + 1]; if (c === 0xE0 && c1 < 0xA0 || c === 0xED && c1 > 0x9F || c === 0xF0 && c1 < 0x90 || c === 0xF4 && c1 > 0x8F) return false;
+      for (var q = 1; q <= k; q++) if ((B[i + q] & 0xC0) !== 0x80) return false; i += k + 1; } return true; }
+  function qK(need) {   // the flatscan instance with room for need bytes at K.heap, or null (then the JavaScript loops run)
+    var K = bkLoad(); if (!K || !K.x.qdict) return null; var e = K.heap + need + 64; if (e > 1610612736) return null;
+    if (e > K.x.memory.buffer.byteLength) K.x.memory.grow(Math.ceil((e - K.x.memory.buffer.byteLength) / 65536)); return K; }
+  function q16(p) { return (p + 15) & ~15; }
+  function quickDict(dc, a0, n, zs) {   // -> column { t: 'D', ... } or null
+    var L = dc.labels, NL = L.start.length, ids = dc.ids, i, c, r, k = 0, LB = L.bytes, LS = L.start, LE = L.end, tl = 0, lab = null, codes, order;
+    if (NL > 65536 || n < 1) return null;
+    var idw = ids.BYTES_PER_ELEMENT, cw = NL > 256 ? 2 : 1, BL = LB.length, K = (idw === 1 || idw === 2 || ids instanceof Int32Array || ids instanceof Uint32Array) ? qK(n * idw + NL * 16 + n * 2 + BL * 2 + NL + 128) : null;
+    if (K) { var pI = K.heap, pM = q16(pI + n * idw), pO = q16(pM + NL * 4), pC = q16(pO + NL * 4), pB = q16(pC + n * cw), pS = q16(pB + BL), pE = q16(pS + NL * 4), pJ = q16(pE + NL * 4), buf = K.x.memory.buffer;
+      new Uint8Array(buf, pI, n * idw).set(new Uint8Array(ids.buffer, ids.byteOffset + a0 * idw, n * idw)); k = K.x.qdict(pI, idw, n, NL, pM, pO, pC, cw);
+      if (k < 0) return null;
+      new Uint8Array(buf, pB, BL).set(LB); new Int32Array(buf, pS, NL).set(LS); new Int32Array(buf, pE, NL).set(LE);
+      for (i = 0; i < NL; i++) if (!(LS[i] >= 0 && LE[i] >= LS[i] && LE[i] <= BL)) return null;   // colTable checked the ids; the offsets of every label once here (cheap: one pass over the label table)
+      tl = K.x.qjoin(pB, pS, pE, pO, k, pJ); if (tl < 0) return null;
+      lab = new Uint8Array(buf, pJ, tl).slice();
+      if (cw === 2 && k <= 256) { K.x.qnarrow(pC, n, pI); codes = new Uint8Array(buf, pI, n).slice(); }
+      else codes = cw === 2 ? new Uint8Array(buf, pC, n * 2).slice() : new Uint8Array(buf, pC, n).slice(); }
+    else { var map = new Int32Array(NL).fill(-1), cd = NL > 256 ? new Uint16Array(n) : new Uint8Array(n); order = new Int32Array(Math.min(NL, n));
+      for (i = 0; i < n; i++) { c = ids[a0 + i]; if (!(c >= 0 && c < NL)) return null; r = map[c]; if (r < 0) { r = map[c] = k; order[k++] = c; } cd[i] = r; }
+      for (i = 0; i < k; i++) { c = order[i]; if (!qUtf8(LB, LS[c], LE[c])) return null; tl += LE[c] - LS[c]; }
+      lab = new Uint8Array(tl + k - 1); var o = 0, s, e;
+      for (i = 0; i < k; i++) { if (i) lab[o++] = 0; c = order[i]; s = LS[c]; e = LE[c]; if (e - s < 24) { while (s < e) lab[o++] = LB[s++]; } else { lab.set(LB.subarray(s, e), o); o += e - s; } }
+      if (k > 256) codes = new Uint8Array(cd.buffer, 0, n * 2); else if (cd instanceof Uint8Array) codes = cd; else { codes = new Uint8Array(n); for (i = 0; i < n; i++) codes[i] = cd[i]; } }
+    return { t: 'D', p: { w: 0, wide: k > 256 }, n: n, z: [qz(zs, lab), qz(zs, codes)], distinct: k };
+  }
+  function qBits(v, n, mn, w, sc) {   // bit-pack (v[i] * sc - mn) at width w (LAYOUT-SPEC 1.2)
+    var out = new Uint8Array(Math.ceil(n * w / 8)), acc = 0, nb = 0, o = 0, i, x;
+    if (w === 8 && sc === 1) { for (i = 0; i < n; i++) out[i] = v[i] - mn; return out; }
+    if (w === 16 && sc === 1) { for (i = 0; i < n; i++) { x = v[i] - mn; out[o++] = x & 255; out[o++] = x >>> 8; } return out; }
+    for (i = 0; i < n; i++) { x = (sc === 1 ? v[i] : Math.round(v[i] * sc)) - mn; acc += x * (nb < 31 ? 1 << nb : Math.pow(2, nb)); nb += w;   // acc holds at most 7 + 24 bits
+      while (nb >= 8) { out[o++] = acc & 255; acc = Math.floor(acc / 256); nb -= 8; } }
+    if (nb > 0) out[o] = acc & 255; return out;
+  }
+  function qBitsK(K, pV, isI, n, mn, w, sc) { var nb = Math.ceil(n * w / 8), pO = q16(pV + n * (isI ? 4 : 8)), e = pO + nb + 64; if (e > K.x.memory.buffer.byteLength) K.x.memory.grow(Math.ceil((e - K.x.memory.buffer.byteLength) / 65536));
+    K.x.qbits(pV, isI ? 1 : 0, n, mn, w, sc, pO); return new Uint8Array(K.x.memory.buffer, pO, nb).slice(); }
+  function quickNums(v, n, zs) {   // -> { e, mn, mx } for n numbers with no NaN, or null
+    var mn = Infinity, mx = -Infinity, ai = true, i, x, isI = v instanceof Int32Array, f8 = -1, K = qK(n * 8 + 64), pV = K ? K.heap : 0, pO = q16(pV + n * 8);
+    if (K && (isI || v instanceof Float64Array)) { new Uint8Array(K.x.memory.buffer, pV, n * v.BYTES_PER_ELEMENT).set(new Uint8Array(v.buffer, v.byteOffset, n * v.BYTES_PER_ELEMENT));
+      if (isI) K.x.qnumi(pV, n, pO); else f8 = K.x.qnumf(pV, n, pO, 0); var mo = new Float64Array(K.x.memory.buffer, pO, 2); mn = mo[0]; mx = mo[1]; ai = isI || !!(f8 & 1); if (!isI && (f8 & 22)) return null; }
+    else { K = null; for (i = 0; i < n; i++) { x = v[i]; if (x < mn) mn = x; if (x > mx) mx = x; if (ai && x !== Math.floor(x)) ai = false; if (x === 0 && 1 / x < 0 || x !== x) return null; }
+      if (!(mn > -Infinity && mx < Infinity)) return null; }
+    var sc = 1, w;
+    if (!ai) { var lo = Math.round(mn * 100), hi = Math.round(mx * 100); sc = 100; if (hi - lo < 16777216 && lo > -9e15 && hi < 9e15) { if (K) { if (!(f8 & 8)) sc = 0; } else for (i = 0; i < n; i++) { x = v[i]; if (Math.round(x * 100) / 100 !== x) { sc = 0; break; } } } else sc = 0; }
+    if (sc) { var bmn = sc === 1 ? mn : Math.round(mn * 100), bmx = sc === 1 ? mx : Math.round(mx * 100);
+      if (bmx - bmn < 16777216 && bmn >= -9007199254740991 && bmx <= 9007199254740991) { w = Math.max(1, 32 - Math.clz32(bmx - bmn)); if (n >= 4096 && w > 4) w = w <= 8 ? 8 : w <= 16 ? 16 : 24;   // byte-aligned codes: plain stores and better zstd matches
+        return { e: { t: 'B', p: { mn: bmn, w: w, scale: sc }, n: n, z: [qz(zs, K ? qBitsK(K, pV, isI, n, bmn, w, sc) : qBits(v, n, bmn, w, sc))] }, mn: mn, mx: mx }; } }
+    var f = v instanceof Float64Array ? (v.length === n ? v : v.slice(0, n)) : Float64Array.from(v.subarray ? v.subarray(0, n) : v);
+    return { e: { t: 'F', p: {}, n: n, z: [qz(zs, new Uint8Array(f.buffer, f.byteOffset, n * 8))] }, mn: mn, mx: mx };
+  }
+  function quickText(bc, a0, n, zs) {   // a text column given as bytes: 's' (the values joined with 0 bytes), checked in WebAssembly (qjoin); null on a 0 byte, bad UTF-8 or bad offsets
+    var B = bc.bytes, S = bc.start, E = bc.end, lo = Infinity, hi = 0, i, s, e;
+    for (i = 0; i < n; i++) { s = S[a0 + i]; e = E[a0 + i]; if (!(s >= 0 && e >= s && e <= B.length)) return null; if (s < lo) lo = s; if (e > hi) hi = e; }
+    if (lo > hi) lo = hi = 0; var BL = hi - lo, K = qK(BL + n * 8 + BL + n + 128); if (!K) return null;
+    var pB = K.heap, pS = q16(pB + BL), pE = q16(pS + n * 4), pJ = q16(pE + n * 4), buf = K.x.memory.buffer, s32 = new Int32Array(buf, pS, n), e32 = new Int32Array(buf, pE, n);
+    new Uint8Array(buf, pB, BL).set(B.subarray(lo, hi)); s32.set(S.subarray(a0, a0 + n)); e32.set(E.subarray(a0, a0 + n)); if (lo) for (i = 0; i < n; i++) { s32[i] -= lo; e32[i] -= lo; }
+    var tl = K.x.qjoin(pB, pS, pE, 0, n, pJ); if (tl < 0) return null;
+    return { t: 's', p: {}, n: n, z: [qz(zs, new Uint8Array(K.x.memory.buffer, pJ, tl).slice())] };
+  }
+  function qVarK(K, pSrc, after, n, mode) {   // n whole doubles at pSrc as varints (qvar), written after the byte offset 'after' -> bytes
+    var pO = q16(after), e = pO + n * 10 + 64; if (e > K.x.memory.buffer.byteLength) K.x.memory.grow(Math.ceil((e - K.x.memory.buffer.byteLength) / 65536));
+    var len = K.x.qvar(pSrc, n, mode, pO); return new Uint8Array(K.x.memory.buffer, pO, len).slice(); }
+  function quickF64(v, n, zs) {   // quickPiece's Float64Array column: one copy into WebAssembly; NaN cells become an 'N' column. -> { e, zn } or null
+    var pb = (n + 7) >> 3, K = qK(n * 16 + pb + 128); if (!K || !K.x.qnansplit) return null;
+    var pV = K.heap, pO = q16(pV + n * 8), pR = q16(pO + 16), pP = q16(pR + n * 8), m = n, f8, mn, mx, sc = 0, e, w;
+    new Float64Array(K.x.memory.buffer, pV, n).set(v); f8 = K.x.qnumf(pV, n, pO, pR);
+    if (f8 & 16) { m = K.x.qnansplit(pV, n, pP); if (!m) return null; f8 = K.x.qnumf(pV, m, pO, pR); }
+    if (f8 & 22) return null; var mo = new Float64Array(K.x.memory.buffer, pO, 2); mn = mo[0]; mx = mo[1];
+    var bmn = mn, bmx = mx; if (f8 & 1) sc = 1; else if (f8 & 8) { sc = 100; bmn = Math.round(mn * 100); bmx = Math.round(mx * 100); }
+    if (sc && bmx - bmn >= 65536 && bmx - bmn < 16777216 && K.x.qvar && !globalThis.__QNOV) e = { t: 'V', p: { mono: false, scale: sc }, n: m, z: [qz(zs, qVarK(K, sc === 1 ? pV : pR, pP + pb, m, 0))] };   // a wide range: varints, as tier save mostly picks there (smaller than 3-byte codes)
+    else if (sc && bmx - bmn < 16777216 && bmn >= -9007199254740991 && bmx <= 9007199254740991) { w = Math.max(1, 32 - Math.clz32(bmx - bmn)); if (m >= 4096 && w > 4) w = w <= 8 ? 8 : w <= 16 ? 16 : 24;
+      var nbt = Math.ceil(m * w / 8), pB = q16(pP + pb); if (pB + nbt + 64 > K.x.memory.buffer.byteLength) K.x.memory.grow(Math.ceil((pB + nbt + 64 - K.x.memory.buffer.byteLength) / 65536));
+      K.x.qbits(sc === 1 ? pV : pR, 0, m, bmn, w, 1, pB); e = { t: 'B', p: { mn: bmn, w: w, scale: sc }, n: m, z: [qz(zs, new Uint8Array(K.x.memory.buffer, pB, nbt).slice())] }; }
+    else e = { t: 'F', p: {}, n: m, z: [qz(zs, new Uint8Array(K.x.memory.buffer, pV, m * 8).slice())] };
+    if (m < n) { NMARK++; e = { t: 'N', p: { t: e.t, p: e.p, m: m }, n: n, z: [qz(zs, new Uint8Array(K.x.memory.buffer, pP, pb).slice())].concat(e.z) }; }
+    return { e: e, zn: [mn, mx, n] };
+  }
+  function quickCol(pre, a, zs) {   // -> { e, zn } like b28Col, or null to write the column as tier 'save' does
+    var r;
+    if (pre === 3) return a.dc && !a.ts ? (r = quickDict(a.bc, a.a0, a.c, zs)) && { e: r, zn: null } : null;
+    if (pre === 1) { r = quickNums(a, a.length, zs); return r && { e: r.e, zn: [r.mn, r.mx, a.length] }; }
+    if (pre === 2) { if (!a.m || a.a !== null) return null; r = quickNums(a.nb, a.m, zs); if (!r) return null; var pb = (a.c + 7) >> 3, pl = a.np ? (a.np.length === pb ? a.np : a.np.subarray(0, pb)) : new Uint8Array(pb);
+      NMARK++; return { e: { t: 'N', p: { t: r.e.t, p: r.e.p, m: a.m }, n: a.c, z: [qz(zs, pl)].concat(r.e.z) }, zn: [r.mn, r.mx, a.c] }; }
+    return null;
+  }
+  // quickPiece (tier 'quick', 1.8.3): packBlock(columns) straight to its piece when every column is a dictionary text column, an Int32Array, a Float64Array or a
+  // timestamp column in a layout other than ISO, and every column takes a quick layout; no row view, size estimate or per-column trial. Blocks of up to QROWS rows
+  // (each block carries its own label list). -> piece bytes, or null (the general path then writes it, as tier 'save' with level 1)
+  var QROWS = 131072;
+  function quickTsL(x, L, a0, n, zs) {   // a timestamp column in another layout straight to 'D': distinct times in first-seen order (qtsd) are the codes, their text joined with 0 bytes (qtsfmt); null to take the general road
+    var pg = tsLayoutProg(L), j; if (!pg || n < 1) return null;   // literals are the UTF-8 of the layout text; one holding a 0 byte takes the general road
+    if (/\u0000/.test(L.t.map(function (t) { return t[0] === 'L' ? t[1] : ''; }).join(''))) return null;
+    var per = 0, k, cap = 1024; for (j = 0; j < L.t.length; j++) { k = L.t[j]; per += k[0] === 'Y' ? 4 : k[0] === 'f' ? k[1] + 1 : k[0] === 'L' ? te.encode(k[1]).length : 2; }
+    while (cap < n * 2) cap *= 2;
+    var K = qK(n * 8 + cap * 4 + n * 4 + n * 8 + pg.length + n * (per + 1) + n * 2 + 256); if (!K || !K.x.qtsfmt || !K.x.qi2u16) return null;
+    var pV = K.heap, pT = q16(pV + n * 8), pI = q16(pT + cap * 4), pU = q16(pI + n * 4), pP = q16(pU + n * 8), pO = q16(pP + pg.length), pC = q16(pO + n * (per + 1)), buf = K.x.memory.buffer;
+    new Float64Array(buf, pV, n).set(x.values.subarray(a0, a0 + n)); new Uint8Array(buf, pP, pg.length).set(pg);
+    var kk = K.x.qtsd(pV, n, pT, cap, pI, pU); if (kk > 65536) return null;
+    var len = K.x.qtsfmt(pU, kk, x.unit === 's' ? 1e6 : x.unit === 'ms' ? 1000 : 1, [3600e6, 60e6, 1e6, 1000, 1][L.cut], pP, pg.length, pO, 0, 0, 1); if (len < 0) return null;
+    var wide = kk > 256; if (wide) K.x.qi2u16(pI, n, pC); else K.x.qi2u8(pI, n, pC); buf = K.x.memory.buffer;
+    return { t: 'D', p: { w: 0, wide: wide }, n: n, z: [qz(zs, new Uint8Array(buf, pO, len).slice()), qz(zs, new Uint8Array(buf, pC, wide ? n * 2 : n).slice())], distinct: kk };
+  }
+  function quickTs(x, f, a0, n, zs) {   // an ISO timestamp column as 'W' over whole seconds (f | 8), as tsCol's seconds road writes the numbers; null when a value is not a whole second, empty or out of range
+    var mode = f & 4 ? (x.unit === 's' ? 2 : 3) : x.unit === 's' ? 0 : 1, K = qK(n * 16 + 64), s;
+    if (!K || !K.x.qtssec || n < 2) return null; var pV = K.heap, pS = q16(pV + n * 8);
+    new Float64Array(K.x.memory.buffer, pV, n).set(x.values.subarray(a0, a0 + n)); if (!K.x.qtssec(pV, n, mode, pS)) return null;
+    if (K.x.qvar && !globalThis.__QNOV) { var vz = qVarK(K, pS, pS + n * 8, n, 1); WMARK++; W3MARK++; return { t: 'W', p: { t: 'V', p: { mono: false, scale: 1, delta: true }, f: f | 8 }, n: n, z: [qz(zs, vz)] }; }   // times: differences as varints (V delta), as tier save writes them
+    s = new Float64Array(K.x.memory.buffer, pS, n).slice(); var r = quickNums(s, n, zs); if (!r || r.e.t === 'F') return null;
+    WMARK++; W3MARK++; return { t: 'W', p: { t: r.e.t, p: r.e.p, f: f | 8 }, n: n, z: r.e.z };
+  }
+  function quickPiece(obj, opts) {
+    if (!obj || opts.exact || opts.share || opts._side || opts._rcol) return null;
+    var keys = Object.keys(obj), K = keys.length, n = -1, j, a, len, A = [], L0;
+    if (!K) return null;
+    for (j = 0; j < K; j++) { a = obj[keys[j]];
+      L0 = null; len = isDictCol(a) ? a.ids.length : isByteCol(a) && a.start instanceof Int32Array && a.end instanceof Int32Array && a.bytes instanceof Uint8Array ? a.start.length : (a instanceof Float64Array || a instanceof Int32Array) ? a.length : isTsCol(a) && (a.unit === 's' || a.unit === 'ms') && (a.fmt === undefined || (L0 = tsLayout(String(a.fmt))) || /^YYYY-MM-DD([T ])HH:MM:SS(?:\.(f{3}|f{6}))?$/.test(String(a.fmt))) ? a.values.length : -1;
+      if (len < 0) return null; if (n < 0) n = len; else if (len !== n) return null; A.push(isTsCol(a) ? (L0 ? { ts: a, L: L0 } : { iso: a, f: tsForm(a) }) : a); }
+    if (n < 1) return null;
+    for (j = 0; j < K; j++) if (A[j].ts && globalThis.__QOLDTS) { try { A[j] = tsLayoutDict(A[j].ts, A[j].L); } catch (e) { return null; } }   // the general path reports the bad value
+    var zs = S.zfull, nm0 = NMARK, w3 = false, blocks = [], zone = [], parts = [], off = 0, a0, nb, pb, q, e, r, zn, sp, x;
+    for (a0 = 0; a0 < n; a0 += QROWS) { nb = Math.min(QROWS, n - a0); pb = (nb + 7) >> 3;
+      var meta = { keys: keys, cols: [] }, frames = [], zb = [];
+      for (j = 0; j < K; j++) { a = A[j]; zn = null;
+        if (isDictCol(a)) { e = quickDict(a, a0, nb, zs); if (!e) return null; }
+        else if (a.ts) { e = quickTsL(a.ts, a.L, a0, nb, zs); if (!e) return null; }
+        else if (isByteCol(a)) { e = quickText(a, a0, nb, zs); if (!e) return null; }
+        else if (a.iso) { e = quickTs(a.iso, a.f, a0, nb, zs); if (!e) return null; w3 = true; }
+        else { x = a.subarray(a0, a0 + nb); r = a instanceof Float64Array ? quickF64(x, nb, zs) : quickCol(1, x, zs); if (!r) return null; e = r.e; zn = r.zn; }
+        meta.cols.push(e.t === 'D' ? { t: e.t, p: e.p, n: e.n, f: e.z.map(function (z) { return [z[0], z[1].length, z[2]]; }), distinct: e.distinct, _z: e.z } : { t: e.t, p: e.p, n: e.n, f: e.z.map(function (z) { return [z[0], z[1].length, z[2]]; }), _z: e.z });
+        for (q = 0; q < e.z.length; q++) frames.push(e.z[q][1]);
+        if (zn) zb.push([fnvStr('.' + keys[j]), zn[0], zn[1], zn[2]]); }
+      var planes = new Uint8Array(pb * K).fill(255); if (nb & 7) for (j = 0; j < K; j++) planes[j * pb + pb - 1] = (1 << (nb & 7)) - 1;
+      var mB = te.encode(JSON.stringify(withColumnInfo(meta, opts, zs))), zm = zs.compress(mB, QLV), zp = zs.compress(planes, QLV);
+      var hdr = te.encode(JSON.stringify({ k: 'f', n: nb, m: [mB.length, zm.length], pl: [planes.length, zp.length] }));
+      var out = concat([u32le(hdr.length), hdr, zm, zp].concat(frames));
+      blocks.push(blockEntry(opts, off, out, nb, 'f', 0, out.length - colBytes(meta))); zone.push(zb); parts.push(out); off += out.length; }
+    parts.push(writeFooter(zs, [
+      { id: SEC_HEADER, flags: 1, payload: te.encode(JSON.stringify({ rows: n, blocks: blocks.length, writer: 'lfc-pack 0.1.5' })) },
+      { id: SEC_BLOCKS, flags: 1, payload: te.encode(JSON.stringify(blocks)) },
+      { id: SEC_ZONE, flags: 0, payload: te.encode(JSON.stringify(zone)) },
+      { id: SEC_FLAGS, flags: 1, payload: te.encode(JSON.stringify({ exact: false, tail: true })) }].concat(metaSecs(opts)), true, w3 ? 3 : NMARK > nm0 ? 1 : 0));
+    return concat(parts);
   }
   // one column of the general flat writer, as writeFlatBlock0 encodes it: pre 1 = a typed number column, 2 = numbers and nulls ({ nb, np, m, c }), else a generic array; -> { e, zn: zone entry [min, max, count] or null }
   function nz0(pre, a) { var v = pre === 2 ? a.nb.slice(0, a.m) : new a.constructor(a), i; for (i = 0; i < v.length; i++) if (v[i] === 0) v[i] = 0; return pre === 2 ? { a: a.a, nb: v, np: a.np, m: a.m, c: a.c } : v; }   // a copy with every -0 made 0 (the caller's arrays are never changed)

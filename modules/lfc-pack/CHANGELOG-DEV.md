@@ -2,6 +2,26 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.3 · API 1 · 2026-12-05
+
+### Quick
+lfc-pack 1.8.3, built by the thread 'Build a quick Save mode in lfc-pack' (draft 5, library sha256 03dbf715 before the version bump), name picked by the owner on a card (tier: 'quick', 1:17 PM Detroit).
+
+### Deep
+lfc-pack 1.8.3, built by the thread 'Build a quick Save mode in lfc-pack' (draft 5, library sha256 03dbf715 before the version bump), name picked by the owner on a card (tier: 'quick', 1:17 PM Detroit). Direct packBlock(columns) path with fixed layouts (D w0, s, B byte widths, F, N, W seconds), zstd level 1, per-value loops in flatscan.wasm; same format, older readers (1.0.0, 1.4.0, Go) read it. Default-tier date layouts go through WebAssembly (qtsfmt hash and formatter) with the same bytes (63 layout cases match 1.8.2; e-commerce default hash ad82eb1e). Full-app race (Save thread, rebuild, medians): WebKitGTK e-commerce 180 ms (123 with per-helper warm-up) vs Arrow 177, DuckDB 402; taxi 145 vs Arrow 353, DuckDB 779; Chromium e-commerce 166 vs 161 for 1.8.2 tier save (+3%, miss) and DuckDB threaded 157; taxi 129 vs 203; Firefox e-commerce 96 vs 149-191, taxi 140 vs 234. Files: e-commerce 1.107 MB vs Parquet (DuckDB) 1.503; taxi 2.284 vs 4.506; SBA 5.08 MB vs 5.55 with tier save. Step-alone first pack WK/Chr/FF: e-commerce 74/45/37 vs 130/97/88 ms; taxi 85/74/69 vs 182/167/134; SBA 189/162/176 vs 567/502/451. Also built on memory-compression 4.0.2 (picker.js idle spare array): lfc-pack format 2 whole-table read fast gate v2 vs 1.8.2, 3 rounds, with a 400 ms pause before each read: taxi -0.8/+4.5/+3.0%, SBA -0.3/+2.9/-0.5% (Chromium/Firefox/WebKitGTK): level, no gain. test/quickmode.cjs added. Requested by the owner.
+
+## 1.8.3 · API 1 · 2026-12-05
+
+### Quick
+New packBlock option tier: 'quick' (fixed layouts, zstd level 1, no layout tries). Nothing breaks; output without it is byte-identical to 1.8.2.
+
+### Details
+- Full app Save (rebuilt Workbench): WebKitGTK e-commerce 180 ms (123 with helper warm-up) vs Arrow 177; taxi 145 vs 353. Firefox e-commerce 96, taxi 140. Chromium e-commerce 166 (1.8.2 tier save 161), taxi 129.
+- Files: e-commerce 1.11 MB and taxi 2.28 MB, against Parquet's 1.50 and 4.51.
+
+### Deep
+- quickPiece writes D (word list + codes), s, B, F, N and W (seconds) layouts straight from typed columns; per-value loops are in flatscan.wasm. Values a fixed layout cannot hold (-0, a bad label id) go through the general path. test/quickmode.cjs checks that tier quick reads back like tier save.
+
 ## 1.8.2 · API 1 · 2026-12-05
 
 ### Quick
