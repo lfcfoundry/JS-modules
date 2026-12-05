@@ -257,6 +257,7 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
       } }
     return 0;
   }
+#define PB10 256u      /* values a fastRead block */
   if (kind == 10) {      /* fast-read pages: blocks of 1,024 whole numbers at one width, from a base (mode 0) or as steps (mode 1); 4 lanes side by side, 4 numbers a step */
     u32 e7 = r8(&r), e = e7 & 63, dv = e7 >> 7, up = e7 >> 6 & 1, b0, i, ne; double F, I, pp = -1; u32 *xp; double *xr;
     if (r.bad || e > 15 || (up && dv)) return -1;
@@ -264,8 +265,8 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
     xp = (u32 *)al((u64)ne * 4 + 4); xr = (double *)al((u64)ne * 8 + 8); if (!xp || !xr) return -1;
     for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; xp[i] = (u32)pp; xr[i] = rf64(&r); }
     F = F10[e]; I = up ? F10[e] : IF10[e];      /* up: whole numbers kept divided by 10^e */
-    for (b0 = 0; b0 < n; b0 += 1024) {
-      u32 m = n - b0 < 1024 ? n - b0 : 1024, mode = r8(&r), w = r8(&r), m4 = (m + 3) >> 2, nw, j; i64 base, dm = 0; const u8 *s; double *o = out + b0, tmp[4];
+    for (b0 = 0; b0 < n; b0 += PB10) {
+      u32 m = n - b0 < PB10 ? n - b0 : PB10, mode = r8(&r), w = r8(&r), m4 = (m + 3) >> 2, nw, j; i64 base, dm = 0; const u8 *s; double *o = out + b0, tmp[4];
       if (r.bad || mode > 1 || w > 53 || r.p + 8 > r.len) return -1;
       __builtin_memcpy(&base, src + r.p, 8); r.p += 8;
       if (mode) { if (r.p + 8 > r.len) return -1; __builtin_memcpy(&dm, src + r.p, 8); r.p += 8; }

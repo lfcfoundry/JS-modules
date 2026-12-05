@@ -965,11 +965,12 @@ EXPORT int v3_enc(const double *x, u32 n, u8 *out, u32 cap, u8 *scratch, u32 sca
 
 /* fastRead pages (kind 10), byte for byte packedPage() in src/v3.js. x: n values; out: cap bytes; scr: scap bytes of working memory.
    Returns the page length, -1 when the page cannot be a fastRead page (the caller packs it the normal way), -2 when out or scr is too small. */
+#define PB10 256u      /* values a fastRead block (PKB in src/v3.js) */
 static double jround(double v) { double r = __builtin_floor(v); return v - r >= 0.5 ? r + 1 : r; }      /* Math.round */
 static u32 pbl(double r) { u64 q; if (!(r >= 1)) return 0; if (r >= 18446744073709551616.0) return 65; q = (u64)r; return 64 - (u32)__builtin_clzll(q); }      /* bits to hold r (a whole number) */
 static double pest(const double *Y, u32 n, u32 nx) {
   double c = nx * 9.0; u32 s, t, i;
-  for (s = 0; s < n; s = t) { double a, b, d = 1.0 / 0.0, e = -1.0 / 0.0, p, bp, bd; t = n - s < 1024 ? n : s + 1024; a = b = Y[s];
+  for (s = 0; s < n; s = t) { double a, b, d = 1.0 / 0.0, e = -1.0 / 0.0, p, bp, bd; t = n - s < PB10 ? n : s + PB10; a = b = Y[s];
     for (i = s; i < t; i++) { double v = Y[i]; if (v < a) a = v; if (v > b) b = v; if (i > s) { p = v - Y[i - 1]; if (p < d) d = p; if (p > e) e = p; } }
     bp = pbl(b - a); bd = t - s > 1 ? pbl(e - d) + 0.01 : 99; c += (t - s) * (bp < bd ? bp : bd) / 8; }
   return c;
@@ -1005,9 +1006,9 @@ EXPORT int v3_pk10(const double *x, u32 n, u8 *out, u32 cap, u8 *scr, u32 scap) 
   PO = out; PN = 0; PC = cap;
   pb(10); pb(up ? up | 64 : e ? e | dv << 7 : 0);
   pvi(nx); { double d = -1; for (k = 0; k < nx; k++) { u64 b; double v = x[xs[k]]; pvi(xs[k] - d - 1); d = xs[k]; __builtin_memcpy(&b, &v, 8); for (i = 0; i < 8; i++) pb((u32)(b >> (8 * i)) & 255); } }
-  { u32 s, t; u32 *W; TAKE(W, u32, 2 * 1024 + 16); double U[1024];
+  { u32 s, t; u32 *W; TAKE(W, u32, 2 * PB10 + 16); double U[PB10];
     for (s = 0; s < n; s = t) { u32 m, m4, wl, off, nw, w, useD, wp, wd, j, L; double mn, mx, dn = 1.0 / 0.0, dx = -1.0 / 0.0, v, d;
-      t = n - s < 1024 ? n : s + 1024; m = t - s; mn = mx = X[s];
+      t = n - s < PB10 ? n : s + PB10; m = t - s; mn = mx = X[s];
       for (i = s; i < t; i++) { v = X[i]; if (v < mn) mn = v; if (v > mx) mx = v; if (i > s) { d = v - X[i - 1]; if (d < dn) dn = d; if (d > dx) dx = d; } }
       wp = pbl(mx - mn); wd = m > 1 ? pbl(dx - dn) : 99; useD = wd + 1 < wp; w = useD ? wd : wp; if (w > 53) return -1;
       pb(useD); pb(w); pi64(useD ? X[s] - dn : mn); if (useD) pi64(dn);
