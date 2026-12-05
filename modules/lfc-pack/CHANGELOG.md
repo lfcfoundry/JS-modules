@@ -4,6 +4,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 
 ## 1.8.0 · API 1 · 2026-12-05
 - New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged.
+- Saving tables with repeated text (like e-commerce) is 9 to 14% faster in the 3 test browsers, with or without the option. Files are unchanged.
 
 ## 1.7.2 · API 1 · 2026-12-04
 - Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.

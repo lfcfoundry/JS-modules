@@ -2753,11 +2753,21 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     return { j: o, id: id, n: NL };
   }
   var S3_OK = true;
+  var LBL_CHK = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function lblCheck(D) {   // -> { bad: first label with offsets outside the bytes or -1, zero: a label holds a 0 byte, hi: OR of every label byte }, remembered per label table (same table, same lengths)
+    var B = D.bytes, S = D.start, E = D.end, NL = S.length, r = LBL_CHK && LBL_CHK.get(D), i, k, s, e, hi = 0;
+    if (r && r.B === B && r.NL === NL && r.BL === B.length) return r;
+    r = { B: B, NL: NL, BL: B.length, bad: -1, zero: false, hi: 0 };
+    for (i = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) { r.bad = i; break; } for (k = s; k < e; k++) { if (B[k] === 0) { r.zero = true; break; } hi |= B[k]; } if (r.zero) break; }
+    r.hi = hi; if (LBL_CHK) LBL_CHK.set(D, r); return r;
+  }
   function byteColDict(dc, a, n, zs, level, tmode, key) {
     var D = dc.labels, B = D.bytes, S = D.start, E = D.end, NL = S.length, codes = dc.ids, i, k, s, e, hi = 0, best = null;
     var fb = function () { return encodeColumn(dictStrings(dc, a, n), zs, level, tmode, undefined, key); };
     if (!n || tmode === 2) return fb();
-    for (i = 0; i < NL; i++) { s = S[i]; e = E[i]; if (!(s >= 0 && e >= s && e <= B.length)) throw new Error('LfcPack: text column "' + key + '": label ' + i + ' has offsets outside its bytes'); for (k = s; k < e; k++) { if (B[k] === 0) return fb(); hi |= B[k]; } }
+    var lc = lblCheck(D);   // since 1.8.1: the label table is checked once per table, not once per block (a 16K-row block of a 25,000-label column read every label)
+    if (lc.bad >= 0) throw new Error('LfcPack: text column "' + key + '": label ' + lc.bad + ' has offsets outside its bytes');
+    if (lc.zero) return fb(); hi = lc.hi;
     var c0 = codes[a]; if (!(c0 >= 0 && c0 < NL)) throw new Error('LfcPack: text column "' + key + '": code out of range');
     s = S[c0]; e = E[c0]; var L0 = e - s, ip = L0 >= 7 && L0 <= 15, dots = 0;
     for (k = s; k < e && ip; k++) { if (B[k] === 46) dots++; else if (B[k] < 48 || B[k] > 57) ip = false; }
