@@ -204,3 +204,10 @@ New V3 page kind 9: 16 tANS tables, the table for value i picked by the size gro
 - Tried, slower: a 4,096-step table (more bounds checks avoided, but the bigger table cost more).
 - Gate g8 vs 3.0.10 (4x, 4 rounds): SBA +1.1 / -0.8 / -2.5%, retail quantity +0.2 / +2.5 / +0.8%, city code +1.1 / +1.0 / -4.0%, retail unit price level, SEC +2.0 / -2.4 / -3.0%; A/A within 4.0%. All inside the noise.
 - Leads left: tANS pass (~230 us) and bit writing (~160 us) of a kind 9 SBA page; retail first look (~6 us per 16,384 values).
+
+### 15f. 4.0.1 faster reads (Claude, Dec 4-5, PR 1027)
+- Size leads checked and parked: no gates on kind 9 saves only 0.02%; contexts from 1 value back save 0.04% on held-out data and would need a new page kind; contexts from 2 values at once were worse.
+- Reader: kind 9 loops now live in small noinline functions (`tans9B`, plus the shared `aPlain`/`aDelta`). Tried and dropped after browser timing: one packed (lower bound, width) table (+5 to 11%), table lookups in the first pass (+3 to 6%), special offset loops (level).
+- One copy out (`V3.all`, used by `unpackRun` for new results of 131,072+ values): every page is decoded into one wasm region and the result is a copy-made Float64Array. Only where engine errors carry `line` (JavaScriptCore) or `lineNumber` (SpiderMonkey): Chromium makes fresh arrays lazily and lost 2 to 4%. Firefox under 1 MB makes fresh arrays faster than copies (retail quantity +23% without the 1 MB rule).
+- Lead: a fresh 1 MB result array costs about half the read time in Chromium and Firefox. Callers that pass `into` skip it.
+- Test tip: Node is V8, so the one-copy path only runs in Node if `TypeError.prototype.line` is set before loading the module.
