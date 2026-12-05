@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.1 · API 1 · 2026-12-04
+- Opening a whole table is faster: 18 to 28% on taxi and 7 to 14% on SBA awards in the 3 test browsers. Files are unchanged.
+
 ## 1.7.0 · API 1 · 2026-12-04
 - Number columns that grow in bursts can use a new, smaller number page (held-out taxi numbers 0.4 to 0.9% smaller; speed within noise). Files using it need lfc-pack 1.7.0 or newer.
 - Fixed: in format 2 tables, a -0 in a number column that follows another column could read back as 0. Held-out files are unchanged.
