@@ -155,3 +155,4 @@ Status values: `open`, `in progress`, `done`, `blocked`.
 | LFCP design Codex task D: link-search cost sweep (size only) | open | Codex | same brief |
 | LFCP design Codex task E: more held-out data | open | Codex | same brief |
 | LFCP design Codex task F: prototype bug hunt | open | Codex | same brief |
+| LFCP design Codex task G: review section 1.11 and measure exception-cap read costs | in progress 2026-12-05 | Codex | Review PR 1020 findings against reports; compare 1%, 5%, 10% and 25% link exception caps across the 11 slices |
