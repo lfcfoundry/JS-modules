@@ -1171,6 +1171,12 @@
       KWC = wasm === false ? null : kwGet();
       try { return unpackRun(bytes, count, into); } finally { KWC = null; }
     }
+    // eachPage(bytes, count, fn, wasm) (4.1.0): a V3 column page by page to fn(values, start) (values good only until fn returns); any other column whole, once
+    function eachPage(bytes, count, fn, wasm) {
+      var r = new Rd(bytes), n = r.vi(), c = r.vi(), P;
+      if (c === V3.MARK) { P = v3Open(r, n, count); try { V3.each(bytes, P, fn, wasm); } catch (e) { if (e && (e.pageFn || /^MemoryCompression/.test(e.message))) throw e; pfail('damaged V3 page (' + e.message + ')'); } return; }
+      fn(unpack(bytes, count, wasm), 0);
+    }
     function v3Open(r, n, count) {        // the pages of a V3 column (its mark already read)
       if (n !== count) pfail('the data does not match the column');
       try { return V3.open(r.b, r.p, n); } catch (e) { pfail('damaged V3 column (' + e.message + ')'); }
@@ -1259,6 +1265,6 @@
       return { n: n, c: V3.PAGE, out: out, block: function (b) { for (var k = pg[b], e = (b + 1) * V3.PAGE; k < P.ms.length && P.at[k] < e; k++) one(k); }, all: function () { for (var k = 0; k < P.ms.length; k++) one(k); return out; } };
     }
     function v3For(opts) { return LE && !(opts && (opts.noEntropy || opts.format === 2)); }      // pack() writes V3 (unless the look at the values sends it to the 2.x blocks)
-    return { pack: pack, unpack: unpack, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
+    return { pack: pack, unpack: unpack, eachPage: eachPage, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
   })();
 

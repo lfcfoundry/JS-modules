@@ -29,7 +29,7 @@ out = head + """(function (root, factory) {
 
 """ + layer + """
   var jso = {
-    pack: pack, packColumns: packColumns, unpack: unpack, view: view, freeBuffers: freeBuffers, packAsync: packAsync, unpackAsync: unpackAsync, adapt: adaptFor, cols: colsFor,
+    pack: pack, packColumns: packColumns, unpack: unpack, view: view, freeBuffers: freeBuffers, packAsync: packAsync, unpackAsync: unpackAsync, eachPage: eachPage, adapt: adaptFor, cols: colsFor,
     ready: MC.ready, accelerated: MC.accelerated,
     keeper: keeper, pager: pager, heap: heapInfo, profile: profile, estimateBytes: estimateBytes,
     core: MC, picker: PK

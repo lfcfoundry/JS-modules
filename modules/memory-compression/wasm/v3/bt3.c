@@ -5,6 +5,7 @@
    ALP: Afroozeh, Kuffo and Boncz, SIGMOD 2024, https://doi.org/10.1145/3626717 */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64; typedef long long i64;
 #define EXPORT __attribute__((visibility("default")))
+#include <wasm_simd128.h>
 void *memcpy(void *d, const void *s, unsigned long n) { u8 *o = (u8 *)d; const u8 *q = (const u8 *)s; while (n >= 8) { u64 w; __builtin_memcpy(&w, q, 8); __builtin_memcpy(o, &w, 8); o += 8; q += 8; n -= 8; } while (n--) *o++ = *q++; return d; }
 static u32 tt[4096];      /* per state: symbol (12 bits) | bits to read << 12 | next state base << 16 */
  static double lod[4096]; static u64 lou[4096]; static u8 ob[4096]; static u64 om[4096]; static int wt[4096], nx[4096]; static u16 sy[4096];
@@ -256,7 +257,7 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
       } }
     return 0;
   }
-  if (kind == 10) {      /* fast-read pages: blocks of 1,024 whole numbers at one width each, from the block's lowest value (mode 0) or as steps (mode 1) */
+  if (kind == 10) {      /* fast-read pages: blocks of 1,024 whole numbers at one width, from a base (mode 0) or as steps (mode 1); 4 lanes side by side, 4 numbers a step */
     u32 e7 = r8(&r), e = e7 & 127, dv = e7 >> 7, b0, i, ne; double F, I, pp = -1; u32 *xp; double *xr;
     if (r.bad || e > 15) return -1;
     ne = (u32)rvd(&r); if (r.bad || ne > n) return -1;
@@ -264,19 +265,34 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
     for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; xp[i] = (u32)pp; xr[i] = rf64(&r); }
     F = F10[e]; I = IF10[e];
     for (b0 = 0; b0 < n; b0 += 1024) {
-      u32 m = n - b0 < 1024 ? n - b0 : 1024, mode = r8(&r), w = r8(&r); i64 base, dm = 0; u64 msk, pos = 0, nbytes; const u8 *s; double *o = out + b0;
+      u32 m = n - b0 < 1024 ? n - b0 : 1024, mode = r8(&r), w = r8(&r), m4 = (m + 3) >> 2, nw, j; i64 base, dm = 0; const u8 *s; double *o = out + b0, tmp[4];
       if (r.bad || mode > 1 || w > 53 || r.p + 8 > r.len) return -1;
       __builtin_memcpy(&base, src + r.p, 8); r.p += 8;
       if (mode) { if (r.p + 8 > r.len) return -1; __builtin_memcpy(&dm, src + r.p, 8); r.p += 8; }
-      nbytes = ((u64)(mode ? m - 1 : m) * w + 7) >> 3; if (nbytes > r.len - r.p) return -1;
-      s = src + r.p; r.p += (u32)nbytes; msk = (1ull << w) - 1;      /* the page has 16 readable bytes after it (pad()) */
-      if (mode) { i64 v = base; o[0] = e ? (dv ? (double)v / F : (double)v * I) : (double)v;
-        if (!e) for (i = 1; i < m; i++, pos += w) { v += dm + (i64)(ld(s, pos) & msk); o[i] = (double)v; }
-        else if (dv) for (i = 1; i < m; i++, pos += w) { v += dm + (i64)(ld(s, pos) & msk); o[i] = (double)v / F; }
-        else for (i = 1; i < m; i++, pos += w) { v += dm + (i64)(ld(s, pos) & msk); o[i] = (double)v * I; } }
-      else if (!e) for (i = 0; i < m; i++, pos += w) o[i] = (double)(base + (i64)(ld(s, pos) & msk));
-      else if (dv) for (i = 0; i < m; i++, pos += w) o[i] = (double)(base + (i64)(ld(s, pos) & msk)) / F;
-      else for (i = 0; i < m; i++, pos += w) o[i] = (double)(base + (i64)(ld(s, pos) & msk)) * I;
+      nw = w <= 32 ? (m4 * w + 31) >> 5 : m4 + ((m4 * (w - 32) + 31) >> 5); if ((u64)nw * 16 > r.len - r.p) return -1;
+      s = src + r.p; r.p += nw * 16;      /* the page has 16 readable bytes after it (pad()); over 32 bits: the low 32 bits of every number, then the rest */
+      {
+        u32 wl = w <= 32 ? w : w - 32; const u8 *sh2 = s + 16 * m4;
+        v128_t bv = wasm_f64x2_splat((double)base), dmv = wasm_f64x2_splat((double)dm), Fv = wasm_f64x2_splat(F), Iv = wasm_f64x2_splat(I), P32 = wasm_f64x2_splat(4294967296.0),
+          mk = wasm_i32x4_splat(wl == 32 ? -1 : (int)((1u << wl) - 1)); double prev = (double)base; const u8 *sb = w <= 32 ? s : sh2;
+        for (j = 0; j < m4; j++) {
+          u32 bp = j * wl, k = bp >> 5, sh = bp & 31; v128_t v = wasm_u32x4_shr(wasm_v128_load(sb + 16 * k), sh), a, c;
+          if (sh + wl > 32) v = wasm_v128_or(v, wasm_i32x4_shl(wasm_v128_load(sb + 16 * k + 16), 32 - sh));
+          v = wasm_v128_and(v, mk);
+          a = wasm_f64x2_convert_low_u32x4(v); c = wasm_f64x2_convert_low_u32x4(wasm_i32x4_shuffle(v, v, 2, 3, 0, 1));
+          if (w > 32) { v128_t lo = wasm_v128_load(s + 16 * j);      /* high part times 2^32 plus the low 32 bits: exact below 2^53 */
+            a = wasm_f64x2_add(wasm_f64x2_mul(a, P32), wasm_f64x2_convert_low_u32x4(lo)); c = wasm_f64x2_add(wasm_f64x2_mul(c, P32), wasm_f64x2_convert_low_u32x4(wasm_i32x4_shuffle(lo, lo, 2, 3, 0, 1))); }
+          if (mode) {      /* running sum of the 4 steps, then the value before: whole numbers below 2^53, so exact */
+            a = wasm_f64x2_add(a, dmv); c = wasm_f64x2_add(c, dmv);
+            a = wasm_f64x2_add(a, wasm_i64x2_shuffle(wasm_f64x2_splat(0), a, 0, 2)); c = wasm_f64x2_add(c, wasm_i64x2_shuffle(wasm_f64x2_splat(0), c, 0, 2));
+            a = wasm_f64x2_add(a, wasm_f64x2_splat(prev)); c = wasm_f64x2_add(c, wasm_f64x2_splat(wasm_f64x2_extract_lane(a, 1)));
+            prev = wasm_f64x2_extract_lane(c, 1);
+          } else { a = wasm_f64x2_add(a, bv); c = wasm_f64x2_add(c, bv); }
+          if (e) { if (dv) { a = wasm_f64x2_div(a, Fv); c = wasm_f64x2_div(c, Fv); } else { a = wasm_f64x2_mul(a, Iv); c = wasm_f64x2_mul(c, Iv); } }
+          if (4 * j + 4 <= m) { wasm_v128_store(o + 4 * j, a); wasm_v128_store(o + 4 * j + 2, c); }
+          else { u32 q; wasm_v128_store(tmp, a); wasm_v128_store(tmp + 2, c); for (q = 0; 4 * j + q < m; q++) o[4 * j + q] = tmp[q]; }
+        }
+      }
     }
     if (r.bad) return -1;
     for (i = 0; i < ne; i++) out[xp[i]] = xr[i];
