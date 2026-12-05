@@ -35,7 +35,7 @@ const J = require('../lfc-pack.js');
     for (let i = 0; i < parts.length; i++) { const back = await J.unpackColumns(parts[i]), b0 = Object.values(back)[0], a = i * rows;
       for (const k of Object.keys(cols)) ok(same(cols[k].subarray(a, Math.min(N, a + rows)), b0.cols[k]), rows + '-row piece ' + i + ': ' + k + ' reads back exactly'); }
   }
-  { // 1.8.1 paths (same bytes as text given as bytes): a dictionary column with many different labels per block, ASCII and UTF-8; one whole-table text column cut into blocks
+  { // 1.8.0 paths (same bytes as text given as bytes): a dictionary column with many different labels per block, ASCII and UTF-8; one whole-table text column cut into blocks
     const te = new TextEncoder(), L = Array.from({ length: 30000 }, (_, i) => i % 3 ? 'k' + i : 'é' + i), lb = L.map((x) => te.encode(x)), tot = lb.reduce((x, b) => x + b.length, 0), B = new Uint8Array(tot), S = new Int32Array(L.length), E = new Int32Array(L.length);
     let q = 0; lb.forEach((b, i) => { S[i] = q; B.set(b, q); q += b.length; E[i] = q; });
     const ids = Int32Array.from({ length: 50000 }, () => Math.floor(rnd() * L.length)), dict = { kind: 'dict', labels: { bytes: B, start: S, end: E }, ids };
@@ -45,6 +45,15 @@ const J = require('../lfc-pack.js');
       ok(eq(p1, p2), 'dictionary with many labels, rows ' + a + '-' + z + ': same bytes as the same text given as bytes');
       const back = Object.values(await J.unpackColumns(p1))[0].cols.t; ok(back.length === z - a && back[0] === L[ids[a]] && back[z - a - 1] === L[ids[z - 1]], 'dictionary rows ' + a + '-' + z + ' read back'); }
     const bad = { kind: 'dict', labels: { bytes: B, start: S, end: Int32Array.from(E, (x, i) => i === 7 ? tot + 5 : x) }, ids: ids.subarray(0, 100) }; let er = null; try { await J.packBlock({ t: bad }, o); } catch (x) { er = x; } ok(er !== null && /label 7/.test(String(er && er.message)), 'a label with offsets outside its bytes is still refused (label 7)');
+  }
+  { // 1.8.0: six-digit timestamp forms whose values are whole seconds take the seconds road; the same bytes as the same times handed as microseconds (the old road)
+    const N = 20000, sec = new Float64Array(N); let t = 1704067200; for (let i = 0; i < N; i++) { t += Math.floor(rnd() * 7); sec[i] = t; }
+    for (const fmt of ['YYYY-MM-DD HH:MM:SS.ffffff', 'YYYY-MM-DDTHH:MM:SS.ffffff']) for (const oo of [{}, o]) {
+      const us = await J.packBlock({ d: { kind: 'ts', unit: 'us', values: sec.map((x) => x * 1e6), fmt } }, oo);
+      for (const [unit, m] of [['ms', 1000], ['s', 1]]) { const p = await J.packBlock({ d: { kind: 'ts', unit, values: sec.map((x) => x * m), fmt } }, oo); ok(eq(p, us), fmt + ' unit ' + unit + ': same bytes as microseconds'); }
+      const fr = sec.map((x) => x * 1000); fr[3] += 1; const pf = await J.packBlock({ d: { kind: 'ts', unit: 'ms', values: fr, fmt } }, oo), uf = await J.packBlock({ d: { kind: 'ts', unit: 'us', values: fr.map((x) => x * 1000), fmt } }, oo);
+      ok(eq(pf, uf), fmt + ': a value with milliseconds keeps the old road');
+    }
   }
   J.trim && J.trim();
   console.log(bad ? 'tier-save: ' + bad + ' bad of ' + n : 'tier-save ok, ' + n + ' checks'); process.exit(bad ? 1 : 0);

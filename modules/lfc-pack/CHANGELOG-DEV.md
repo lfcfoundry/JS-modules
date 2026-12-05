@@ -8,6 +8,7 @@ What changed in each version, newest first, for developers, in three depths: Qui
 New packBlock / packColumnsParallel option tier: 'save' (number columns pick one layout from samples). Nothing breaks; output without the option is byte-identical to 1.7.2.
 
 ### Details
+- Timestamp holders with fmt .ffffff and unit 's' or 'ms' whose values are all whole seconds now take the seconds road (taxi Save pack -1 to -5% in the 3 browsers). Same bytes. The footer checksum uses wasm crc32 for footers of 4 KB or more.
 tier: 'save': each whole-number or decimal column of 4,096+ values runs the layout trial on 4 slices of 256 values (zstd level 1); when one layout wins by more than 10%, a new wasm call (numone) writes only that layout over the full column and it is compressed once. Close calls fall back to the full trial.
 Fast gate v2, 13 taxi Save pieces of 16K rows (200,293 rows), vs 1.7.2: Chromium 156 -18.5%, Firefox 158 -18.2%, WebKitGTK 2.52.6 -21.5% (2 rounds each). Files: those pieces +0.32%; packColumnsParallel taxi +0.4%, SBA +0.1%, e-commerce identical.
 Readers: unchanged; any reader of format 1 reads the files.

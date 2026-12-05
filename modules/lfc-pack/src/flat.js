@@ -1209,9 +1209,12 @@
     // checked with a remainder each, then divided back by dateWrap; remainders of doubles over 2^31 are slow). The same numbers and bytes as below;
     // any other value takes the path below unchanged (same errors)
     // 1.6.3: milliseconds that are all whole seconds take the same road (whole ms, divided by 1,000 once: the seconds dateWrap would make)
-    if ((x.unit === 's' || x.unit === 'ms') && !(f & 4) && !SUMCAP && n >= 2 && DATE_MODE) {
-      var v = x.values, s = new Float64Array(n), i, t, q, lo = Infinity, hi = -Infinity;
-      if (x.unit === 's') { for (i = 0; i < n; i++) { t = v[a0 + i]; if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) break; s[i] = t; if (t < lo) lo = t; if (t > hi) hi = t; } }
+    // 1.8.0: the six-digit forms take it too when every value is a whole second (taxi files write .000000): the microseconds tsStore would make are
+    // these seconds times 1e6, and dateWrap would divide them back (same seconds, same f | 8, same bytes); the limit is tsStore's, so a value it would refuse leaves this road
+    if ((x.unit === 's' || x.unit === 'ms') && !SUMCAP && n >= 2 && DATE_MODE) {
+      var v = x.values, s = new Float64Array(n), i, t, q, lo = Infinity, hi = -Infinity, m4 = x.unit === 's' ? 1e6 : 1000;
+      if (f & 4) { for (i = 0; i < n; i++) { t = v[a0 + i]; q = m4 === 1000 ? t / 1000 : t; if (!(t >= 0 && t * m4 <= 9007199254740991 && t === Math.floor(t) && q === Math.floor(q))) break; s[i] = q; if (q < lo) lo = q; if (q > hi) hi = q; } }
+      else if (x.unit === 's') { for (i = 0; i < n; i++) { t = v[a0 + i]; if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) break; s[i] = t; if (t < lo) lo = t; if (t > hi) hi = t; } }
       else for (i = 0; i < n; i++) { t = v[a0 + i]; q = t / 1000; if (!(t >= 0 && t <= 253402300799999 && t === Math.floor(t) && q === Math.floor(q))) break; s[i] = q; if (q < lo) lo = q; if (q > hi) hi = q; }
       if (i === n) { if (secMany(s, n, lo, hi)) { w = dateWrap({ f: f, a: s, sec: true }, zs, level, key); if (w) return w; } return encodeColumn(tsText(x, a0, n, f), zs, level, tmode, undefined, key); }
     }

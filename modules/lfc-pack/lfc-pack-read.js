@@ -2658,9 +2658,12 @@
     // checked with a remainder each, then divided back by dateWrap; remainders of doubles over 2^31 are slow). The same numbers and bytes as below;
     // any other value takes the path below unchanged (same errors)
     // 1.6.3: milliseconds that are all whole seconds take the same road (whole ms, divided by 1,000 once: the seconds dateWrap would make)
-    if ((x.unit === 's' || x.unit === 'ms') && !(f & 4) && !SUMCAP && n >= 2 && DATE_MODE) {
-      var v = x.values, s = new Float64Array(n), i, t, q, lo = Infinity, hi = -Infinity;
-      if (x.unit === 's') { for (i = 0; i < n; i++) { t = v[a0 + i]; if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) break; s[i] = t; if (t < lo) lo = t; if (t > hi) hi = t; } }
+    // 1.8.0: the six-digit forms take it too when every value is a whole second (taxi files write .000000): the microseconds tsStore would make are
+    // these seconds times 1e6, and dateWrap would divide them back (same seconds, same f | 8, same bytes); the limit is tsStore's, so a value it would refuse leaves this road
+    if ((x.unit === 's' || x.unit === 'ms') && !SUMCAP && n >= 2 && DATE_MODE) {
+      var v = x.values, s = new Float64Array(n), i, t, q, lo = Infinity, hi = -Infinity, m4 = x.unit === 's' ? 1e6 : 1000;
+      if (f & 4) { for (i = 0; i < n; i++) { t = v[a0 + i]; q = m4 === 1000 ? t / 1000 : t; if (!(t >= 0 && t * m4 <= 9007199254740991 && t === Math.floor(t) && q === Math.floor(q))) break; s[i] = q; if (q < lo) lo = q; if (q > hi) hi = q; } }
+      else if (x.unit === 's') { for (i = 0; i < n; i++) { t = v[a0 + i]; if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) break; s[i] = t; if (t < lo) lo = t; if (t > hi) hi = t; } }
       else for (i = 0; i < n; i++) { t = v[a0 + i]; q = t / 1000; if (!(t >= 0 && t <= 253402300799999 && t === Math.floor(t) && q === Math.floor(q))) break; s[i] = q; if (q < lo) lo = q; if (q > hi) hi = q; }
       if (i === n) { if (secMany(s, n, lo, hi)) { w = dateWrap({ f: f, a: s, sec: true }, zs, level, key); if (w) return w; } return encodeColumn(tsText(x, a0, n, f), zs, level, tmode, undefined, key); }
     }
@@ -3557,7 +3560,7 @@
     var parts = [], i, s, h;
     for (i = 0; i < sections.length; i++) { s = sections[i]; h = new Uint8Array(8); h[0] = s.id; h[1] = s.id >> 8; h[2] = s.flags; h[3] = s.flags >> 8; h.set(u32le(s.payload.length), 4); parts.push(h, s.payload); }
     var body = concat(parts), f = compress ? concat([new Uint8Array([1]), zs.compress(body, 3)]) : concat([new Uint8Array([0]), body]);
-    var t = new Uint8Array(16); t.set(u32le(f.length), 0); t.set(u32le(crcJS(f, 0)), 4); t[8] = MAJOR; t[10] = minor > MINOR ? minor : MINOR; t.set(MAGIC, 12);
+    var t = new Uint8Array(16); t.set(u32le(f.length), 0); t.set(u32le(crcOf(f)), 4); t[8] = MAJOR; t[10] = minor > MINOR ? minor : MINOR; t.set(MAGIC, 12);
     return concat([f, t]);
   }
   function readFooter(zs, file) {

@@ -5,6 +5,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 ## 1.8.0 · API 1 · 2026-12-05
 - New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged.
 - Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged.
+- Saving date columns written with six zero fraction digits (like 00:57:55.000000) is faster: taxi Save 1 to 5% faster in the 3 test browsers. Files are unchanged.
 
 ## 1.7.2 · API 1 · 2026-12-04
 - Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.
