@@ -218,6 +218,7 @@
     this.picker = opts && opts.mode === 'balanced' ? opts.picker !== false : this.mode === 'small' ? !(opts && opts.picker === false) : !!(opts && opts.picker);     // fast: off unless asked; balanced and small: on
     this.level = opts && opts.level;
     this.refs = !!(opts && opts.refs);
+    this.fastRead = !!(opts && opts.fastRead);                         // opt-in (4.1.0): number columns in kind 10 pages (bigger, 2 to 3 times faster to read)
     this.chunkInts = !!(opts && opts.chunks);                          // opt-in: long whole-number columns are packed in pieces of 64 KB, so view() can open one piece at a time (same format, older readers read these files)
     this.front = !(opts && opts.front === false);                       // text columns that share long starts with the row before (sorted words, paths) may be stored as 'start length + new end'
     this.fsst = !!(opts && opts.fsst);                                  // opt-in: text columns may be stored as FSST codes (any one string readable alone); costs training time
@@ -539,7 +540,7 @@
   Enc.prototype.adaptBytes = function (src) {
     var a = PK, small = this.mode === 'small', best, z = 0, p, ne, probe, got, got0, plain, tryNe = true, i, gain = 0, seed = {};
     if (!small && a.v3For(null)) {                  // since 3.0.0: the V3 format packs every column at least as small as plain doubles, so no first try on 8,192 numbers; over 6 bytes a number counts as no gain (the caller then also tries the general compressor)
-      try { best = a.pack(src, { wasm: this.mcOpts.wasm }); } catch (err) { return null; }
+      try { best = a.pack(src, { wasm: this.mcOpts.wasm, fastRead: this.fastRead }); } catch (err) { return null; }
       return { bytes: best, z: 0, gain: best.length < src.length * 6 ? 99 : 0, v3: true };
     }
     try {
@@ -3176,7 +3177,7 @@
     runner = opts.workers && typeof opts.workers.run === 'function' ? opts.workers.run : function (jobs) {
       return Promise.resolve().then(function () { return jobs.map(function (j) { return j.kind === 1 ? colsFor(j.src, j.n, j.a, j.wopts) : adaptFor(j.src, e.mode, e.mcOpts.wasm, e.quick); }); });
     };
-    var tB = T ? performance.now() : 0, wopts = { mode: opts.mode, picker: opts.picker, level: opts.level, float32: opts.float32, quickTries: opts.quickTries, autoTries: opts.autoTries, wasm: opts.wasm };
+    var tB = T ? performance.now() : 0, wopts = { mode: opts.mode, picker: opts.picker, level: opts.level, float32: opts.float32, quickTries: opts.quickTries, autoTries: opts.autoTries, wasm: opts.wasm, fastRead: opts.fastRead };
     var jobsMsg = defer.jobs.map(function (j) { return j.kind === 1 ? { kind: 1, src: j.src, n: j.n, a: j.a, wopts: wopts, mode: e.mode, wasm: e.mcOpts.wasm } : { kind: 0, src: j.src, n: j.n, e: j.e, plainLen: j.plainLen, mode: e.mode, wasm: e.mcOpts.wasm, quick: e.quick }; });
     var pr = runner(jobsMsg); if (T) T.post = performance.now() - tB;
     return pr.then(function (res) {

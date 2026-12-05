@@ -96,6 +96,20 @@ static NOI u64 aLook(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u32 
 static NOI u64 aU32(const u8 *s, u64 pos, const u16 *bi, u32 m, u32 *u) {
   u32 j; for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 x = lou[kk] + OFF; pos += w; if (x > 0xFFFFFFFFull) return ~0ull; u[j] = (u32)x; } return pos;
 }
+static NOI u64 a9Plain(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, int sc, double ff, double fe) {
+  u32 j;
+  if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(lou[kk] + OFF) * ff / fe; pos += w; }
+  else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(lou[kk] + OFF) * ff * fe; pos += w; }
+  else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(lou[kk] + OFF); pos += w; }
+  return pos;
+}
+static NOI u64 a9Delta(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u64 *ivp, int sc, double ff, double fe) {
+  u32 j; u64 iv = *ivp;
+  if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += lou[kk] + OFF; o[j + 1] = (double)(long long)iv * ff / fe; pos += w; }
+  else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += lou[kk] + OFF; o[j + 1] = (double)(long long)iv * ff * fe; pos += w; }
+  else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += lou[kk] + OFF; o[j + 1] = (double)(long long)iv; pos += w; }
+  *ivp = iv; return pos;
+}
 #undef OFF
 static int bins(const u8 *src, u32 len, u32 n, double *out, ACT *a) {
   RD r = { src, len, 0, 0 }; u32 K, L, T, k; double prev = 0;
@@ -237,9 +251,35 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
         u32 m = n - b0 < 256 ? n - b0 : 256; double *op = out + b0;
         pos = tans9B(s, pos, m, xs, bi, tt9);
         if (pos > maxbits) return -1;      /* no check of the bins: every table place holds a bin under K (or 0 in an empty table) */
-        pos = ord ? aDelta(s, pos, bi, m, op - 1, &iv, 1, 0, sc, a1, fe) : aPlain(s, pos, bi, m, op, 0, 1, sc, a1, fe);
+        pos = ord ? a9Delta(s, pos, bi, m, op - 1, &iv, sc, a1, fe) : a9Plain(s, pos, bi, m, op, sc, a1, fe);      /* no base or step math: kind 9 has none */
         if (pos > maxbits) return -1;
       } }
+    return 0;
+  }
+  if (kind == 10) {      /* fast-read pages: blocks of 1,024 whole numbers at one width each, from the block's lowest value (mode 0) or as steps (mode 1) */
+    u32 e7 = r8(&r), e = e7 & 127, dv = e7 >> 7, b0, i, ne; double F, I, pp = -1; u32 *xp; double *xr;
+    if (r.bad || e > 15) return -1;
+    ne = (u32)rvd(&r); if (r.bad || ne > n) return -1;
+    xp = (u32 *)al((u64)ne * 4 + 4); xr = (double *)al((u64)ne * 8 + 8); if (!xp || !xr) return -1;
+    for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; xp[i] = (u32)pp; xr[i] = rf64(&r); }
+    F = F10[e]; I = IF10[e];
+    for (b0 = 0; b0 < n; b0 += 1024) {
+      u32 m = n - b0 < 1024 ? n - b0 : 1024, mode = r8(&r), w = r8(&r); i64 base, dm = 0; u64 msk, pos = 0, nbytes; const u8 *s; double *o = out + b0;
+      if (r.bad || mode > 1 || w > 53 || r.p + 8 > r.len) return -1;
+      __builtin_memcpy(&base, src + r.p, 8); r.p += 8;
+      if (mode) { if (r.p + 8 > r.len) return -1; __builtin_memcpy(&dm, src + r.p, 8); r.p += 8; }
+      nbytes = ((u64)(mode ? m - 1 : m) * w + 7) >> 3; if (nbytes > r.len - r.p) return -1;
+      s = src + r.p; r.p += (u32)nbytes; msk = (1ull << w) - 1;      /* the page has 16 readable bytes after it (pad()) */
+      if (mode) { i64 v = base; o[0] = e ? (dv ? (double)v / F : (double)v * I) : (double)v;
+        if (!e) for (i = 1; i < m; i++, pos += w) { v += dm + (i64)(ld(s, pos) & msk); o[i] = (double)v; }
+        else if (dv) for (i = 1; i < m; i++, pos += w) { v += dm + (i64)(ld(s, pos) & msk); o[i] = (double)v / F; }
+        else for (i = 1; i < m; i++, pos += w) { v += dm + (i64)(ld(s, pos) & msk); o[i] = (double)v * I; } }
+      else if (!e) for (i = 0; i < m; i++, pos += w) o[i] = (double)(base + (i64)(ld(s, pos) & msk));
+      else if (dv) for (i = 0; i < m; i++, pos += w) o[i] = (double)(base + (i64)(ld(s, pos) & msk)) / F;
+      else for (i = 0; i < m; i++, pos += w) o[i] = (double)(base + (i64)(ld(s, pos) & msk)) * I;
+    }
+    if (r.bad) return -1;
+    for (i = 0; i < ne; i++) out[xp[i]] = xr[i];
     return 0;
   }
   if (kind == 3) {
