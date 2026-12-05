@@ -150,8 +150,8 @@ Status values: `open`, `in progress`, `done`, `blocked`.
 | Claude preparation: next five module-specific test and performance handoffs | done 2026-11-20 (branch pushed; no PR) | Codex | Docs-only benchmark and correctness handoffs for sticker-text, hold-press, fx-governor, idle-core and cartoon-3d-kit. See `docs/claude-handoffs/2026-11-20-next-module-performance/README.md` on `codex-next-five-module-designs-2026-11-20`. |
 | `modules/text-columns` 0.8.0 and real-data races (netflow-sankey, memory-compression next) | in progress 2026-11-22 | real-data thread (branch claude/project-thread-ai2s3v) | non-ASCII text decoded once; Papa Parse races on real files in 3 browsers |
 | LFCP design Codex task A: long free text vs Parquet at zstd-like read speed | done 2026-12-01 | Codex | Brief: `docs/codex-handoffs/lfcp-design-2026.11.29/README.md`; results to its `results/` folder |
-| LFCP design Codex task B: measured edit-in-place | in progress 2026-12-03 | Codex | browser memory during edits only; remaining B work per brief |
+| LFCP design Codex task B: measured edit-in-place | done 2026-12-04 | Codex | Node edit measurements are in `results/RESULTS-CLAUDE-2026-12-03.md`; browser memory page and local diagnostics are in `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-B-2026-12-04.md` |
 | LFCP design Codex task C: widen app checks (Typeface, Netflow, Story Editor) | done 2026-12-03 | Codex | Results: `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-C-2026-12-03.md` |
-| LFCP design Codex task D: link-search cost sweep (size only) | in progress 2026-12-03 | Codex | same brief |
+| LFCP design Codex task D: link-search cost sweep (size only) | done 2026-12-04 | Codex | Results: `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-D-2026-12-04.md` |
 | LFCP design Codex task E: more held-out data | done 2026-12-03 | Codex | Results: `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-E-2026-12-03.md` |
-| LFCP design Codex task F: prototype bug hunt | in progress 2026-12-03 | Codex | same brief |
+| LFCP design Codex task F: prototype bug hunt | done 2026-12-04 | Codex | Results: docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-F-2026-12-04.md |

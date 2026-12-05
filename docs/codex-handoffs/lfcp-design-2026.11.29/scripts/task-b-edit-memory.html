@@ -1,0 +1,107 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : LFCP Edit Memory Research
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and
+    associated project identities are reserved. If you fork, significantly modify,
+    or commercially redistribute this software, you must change the external public
+    product name and branding.
+    ===================================================================================
+-->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LFCP edit memory research</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;color:#17212b}
+label{display:inline-block;margin:.4rem 1rem .4rem 0}button,select{font:inherit;padding:.35rem .6rem}
+pre{white-space:pre-wrap;background:#f2f5f8;padding:1rem;border-radius:.4rem;min-height:5rem}
+</style>
+<h1>LFCP memory during edits</h1>
+<p>This research page edits the four real handoff tables with the format 2 edit API.</p>
+<label>Copies <select id="copies"><option>1</option><option>2</option></select></label>
+<label>Edited text cells <select id="share"><option value="0.001">0.1%</option><option value="0.01">1%</option><option value="0.1">10%</option></select></label>
+<label>Saves <select id="saves"><option>10</option><option>30</option><option>100</option></select></label>
+<button id="run">Run</button>
+<pre id="status">Ready.</pre>
+<script src="/modules/lfc-pack/lfc-pack.js"></script>
+<script>
+(function(){
+  'use strict';
+  var names=['sba','ecom','sec_num','landreg'];
+  var state=window.__editMemory={done:false,phase:'ready',completed:0,total:0,steps:[],error:null};
+  var status=document.getElementById('status');
+  function show(){status.textContent=JSON.stringify(state,null,2);}
+  function heap(){return performance.memory?performance.memory.usedJSHeapSize:null;}
+  function rng(seed){return function(){seed=(Math.imul(seed,1103515245)+12345)>>>0;return seed/4294967296;};}
+  function setStatus(phase,detail){state.phase=phase;state.detail=detail||'';show();}
+  async function run(copies,share,saves){
+    state.done=false;state.error=null;state.steps=[];state.completed=0;state.phase='loading';
+    state.copies=copies;state.share=share;state.saves=saves;state.datasets=names.slice();show();
+    try{
+      await LfcPack.init();
+      var source={};
+      for(var i=0;i<names.length;i++){
+        var n=names[i],res=await fetch('/docs/codex-handoffs/lfcp-design-2026.11.29/work/out/'+n+'.par.lfc');
+        if(!res.ok)throw new Error('Could not load '+n+'.par.lfc ('+res.status+')');
+        source[n]=new Uint8Array(await res.arrayBuffer());
+      }
+      var tables=LfcPack.tables,plan=[];
+      for(var j=0;j<names.length;j++){
+        var h=tables.open(source[names[j]]),text=h.cols.filter(function(c){return c.kind===1;});
+        var cells=h.rows*text.length,per=Math.max(1,Math.round(cells*share/saves));
+        plan.push({name:names[j],rows:h.rows,columns:h.cols.length,textColumns:text.map(function(c){return c.name;}),cells:cells,perSave:per});
+      }
+      state.plan=plan;state.total=plan.length*copies*saves;state.phase='editing';show();
+      var kept=[];
+      for(var copy=0;copy<copies;copy++){
+        for(var d=0;d<plan.length;d++){
+          var p=plan[d],f=source[p.name].slice(),random=rng(12345+d*7919+copy*131071);
+          for(var s=0;s<saves;s++){
+            var ed=tables.edit(f);
+            for(var k=0;k<p.perSave;k++){
+              var col=p.textColumns[(random()*p.textColumns.length)|0];
+              var row=(random()*p.rows)|0,from=(random()*p.rows)|0,value=ed.get(col,from);
+              if(random()>=.7)value=(value==null?'x':value)+' '+((random()*1000)|0);
+              ed.set(col,row,value);
+            }
+            f=ed.save();
+            if(ed.needsRepack())f=tables.edit(f).save({compact:true});
+            state.completed++;
+            state.steps.push({copy:copy+1,dataset:p.name,save:s+1,heapBytes:heap(),bytes:f.length});
+            state.detail='copy '+(copy+1)+' / '+copies+', '+p.name+', save '+(s+1)+' / '+saves;
+            show();
+            await new Promise(function(resolve){setTimeout(resolve,0);});
+          }
+          kept.push({dataset:p.name,copy:copy+1,bytes:f.length,file:f});
+        }
+      }
+      state.retained=kept.map(function(x){return {dataset:x.dataset,copy:x.copy,bytes:x.bytes};});
+      state.phase='complete';state.done=true;state.finalHeapBytes=heap();show();
+    }catch(e){state.phase='error';state.error=String(e&&e.stack||e);state.done=true;show();}
+  }
+  window.startTaskB=function(){
+    var q=new URLSearchParams(location.search),copies=+(q.get('copies')||document.getElementById('copies').value),
+      share=+(q.get('share')||document.getElementById('share').value),saves=+(q.get('saves')||document.getElementById('saves').value);
+    return run(copies,share,saves);
+  };
+  document.getElementById('run').addEventListener('click',function(){window.startTaskB();});
+  show();
+})();
+</script>
+</html>
