@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.2 · API 1 · 2026-12-04
+- Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.
+
 ## 1.7.1 · API 1 · 2026-12-04
 - Opening a whole table is faster: 18 to 28% on taxi and 7 to 14% on SBA awards in the 3 test browsers. Files are unchanged.
 
