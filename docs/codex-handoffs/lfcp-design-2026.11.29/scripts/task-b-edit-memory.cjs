@@ -1,9 +1,10 @@
 // Copyright (c) 2026 LFC Foundry. MIT License
-// Run the Task B edit-memory page in Chromium 156 or WebKitGTK 2.52.6.
+// Run the Task B edit-memory page in Firefox 158, Chromium 156 or WebKitGTK 2.52.6.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
+const net = require('node:net');
 const os = require('node:os');
 const cp = require('node:child_process');
 const crypto = require('node:crypto');
@@ -11,6 +12,8 @@ const crypto = require('node:crypto');
 const repo = path.resolve(__dirname, '../../../..');
 const handoff = path.join(repo, 'docs/codex-handoffs/lfcp-design-2026.11.29');
 const chrome = process.env.CHROMIUM || path.join(os.homedir(), '.local/opt/lfcfoundry-js-modules/browsers/ungoogled-chromium-156.0.8078.79-1-x86_64_linux/chrome');
+const firefox = process.env.FIREFOX_PATH || path.join(os.homedir(), '.local/opt/lfcfoundry-js-modules/browsers/firefox/firefox');
+const geckodriver = process.env.GECKODRIVER_PATH || path.join(os.homedir(), '.local/opt/lfcfoundry-js-modules/bin/geckodriver');
 const wkPrefix = process.env.WEBKIT_PREFIX || path.join(os.homedir(), '.local/opt/lfcfoundry-js-modules/webkitgtk-2.52.6/prefix');
 const wkDriver = path.join(wkPrefix, 'bin/WebKitWebDriver');
 const packRef = '854c082452a25267d3192206e6f6c7222f5cf1f3';
@@ -28,6 +31,86 @@ const files = new Map([
   ])
 ]);
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const port = server.address().port;
+      server.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+}
+
+function webDriverCall(port, method, route, body) {
+  return new Promise((resolve, reject) => {
+    const data = body === undefined ? null : Buffer.from(JSON.stringify(body));
+    const request = http.request({ host: '127.0.0.1', port, method, path: route,
+      headers: data ? { 'Content-Type': 'application/json', 'Content-Length': data.length } : {} }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('end', () => {
+        let result;
+        try { result = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+        catch (_) { return reject(new Error('WebDriver returned invalid JSON: ' + Buffer.concat(chunks).toString('utf8').slice(0, 200))); }
+        const value = result && result.value;
+        if (response.statusCode >= 400 || (value && value.error)) {
+          return reject(new Error((value && value.error ? value.error + ': ' : '') + ((value && value.message) || 'HTTP ' + response.statusCode)));
+        }
+        resolve(value);
+      });
+    });
+    request.on('error', reject);
+    request.setTimeout(30000, () => request.destroy(new Error('WebDriver request timed out: ' + method + ' ' + route)));
+    if (data) request.write(data);
+    request.end();
+  });
+}
+
+async function launchFirefox() {
+  if (!fs.existsSync(firefox)) throw new Error('Firefox executable not found: ' + firefox);
+  if (!fs.existsSync(geckodriver)) throw new Error('geckodriver executable not found: ' + geckodriver);
+  const port = await freePort();
+  const driver = cp.spawn(geckodriver, ['--host', '127.0.0.1', '--port', String(port)], {
+    env: process.env, detached: true, stdio: 'ignore'
+  });
+  let sessionId = null;
+  const closeDriver = () => { try { process.kill(-driver.pid, 'SIGTERM'); } catch (_) { /* already stopped */ } };
+  try {
+    let ready = false;
+    for (let attempt = 0; attempt < 100 && !ready; attempt++) {
+      try { await webDriverCall(port, 'GET', '/status'); ready = true; }
+      catch (_) { if (driver.exitCode !== null) throw new Error('geckodriver exited before becoming ready'); await delay(100); }
+    }
+    if (!ready) throw new Error('geckodriver did not become ready');
+    const session = await webDriverCall(port, 'POST', '/session', {
+      capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { binary: firefox, args: ['-headless'] } } }
+    });
+    sessionId = session.sessionId;
+    if (!sessionId) throw new Error('geckodriver did not return a WebDriver session');
+    const version = session.capabilities && session.capabilities.browserVersion || 'unknown';
+    if (!version.startsWith('158.0')) throw new Error('Unexpected Firefox runtime: ' + version);
+    await webDriverCall(port, 'POST', '/session/' + sessionId + '/timeouts', { script: 300000, pageLoad: 120000 });
+    const page = {
+      goto: (url) => webDriverCall(port, 'POST', '/session/' + sessionId + '/url', { url }),
+      evaluate: (fn) => webDriverCall(port, 'POST', '/session/' + sessionId + '/execute/sync', {
+        script: 'return (' + fn.toString() + ').apply(window, arguments);', args: []
+      })
+    };
+    return {
+      page, version: 'Firefox ' + version, process: () => ({ pid: driver.pid }),
+      close: async () => {
+        try { await webDriverCall(port, 'DELETE', '/session/' + sessionId); } catch (_) { /* session may have closed */ }
+        closeDriver();
+      }
+    };
+  } catch (error) {
+    if (sessionId) { try { await webDriverCall(port, 'DELETE', '/session/' + sessionId); } catch (_) { /* cleanup */ } }
+    closeDriver();
+    throw error;
+  }
+}
 
 function processTree(rootPid) {
   const parents = new Map();
@@ -92,8 +175,8 @@ async function main() {
   const copies = Number(process.argv[3] || 1);
   const share = Number(process.argv[4] || 0.001);
   const saves = Number(process.argv[5] || 10);
-  if (!['chromium', 'webkit'].includes(browserName) || ![1, 2].includes(copies) || ![0.001, 0.01, 0.1].includes(share) || ![10, 30, 100].includes(saves)) {
-    throw new Error('Usage: node scripts/task-b-edit-memory.cjs chromium|webkit 1|2 [share:0.001|0.01|0.1] [saves:10|30|100]');
+  if (!['firefox', 'chromium', 'webkit'].includes(browserName) || ![1, 2].includes(copies) || ![0.001, 0.01, 0.1].includes(share) || ![10, 30, 100].includes(saves)) {
+    throw new Error('Usage: node scripts/task-b-edit-memory.cjs firefox|chromium|webkit 1|2 [share:0.001|0.01|0.1] [saves:10|30|100]');
   }
   const temp = path.join('/var/tmp', 'tb' + process.pid);
   fs.mkdirSync(temp, { recursive: true });
@@ -119,7 +202,7 @@ async function main() {
       console.log('QA browser: ungoogled Chromium ' + version.replace(/^Chrome\//, ''));
       page = await browser.newPage();
       await page.goto(site.url + '?copies=' + copies + '&share=' + share + '&saves=' + saves, { waitUntil: 'load' });
-    } else {
+    } else if (browserName === 'webkit') {
       const WD = require(path.join(repo, 'tools/webkit-driver/webkit-driver.js'));
       browser = await WD.launch({ driver: wkDriver, width: 1280, height: 1024, timeout: 300000 });
       version = browser.version;
@@ -127,9 +210,16 @@ async function main() {
       console.log('QA browser: WebKitGTK ' + version);
       page = browser.page;
       await page.goto(site.url + '?copies=' + copies + '&share=' + share + '&saves=' + saves);
+    } else {
+      browser = await launchFirefox();
+      version = browser.version;
+      rootPid = browser.process().pid;
+      console.log('QA browser: ' + version);
+      page = browser.page;
+      await page.goto(site.url + '?copies=' + copies + '&share=' + share + '&saves=' + saves);
     }
 
-    const startRss = browserName === 'chromium' ? processTree(rootPid) : webkitRss();
+    const startRss = browserName === 'webkit' ? webkitRss() : processTree(rootPid);
     await page.evaluate(() => { window.startTaskB(); return true; });
     const samples = [];
     let lastAt = 0;
@@ -137,7 +227,7 @@ async function main() {
     const started = Date.now();
     while (Date.now() - started < 300000) {
       const state = await page.evaluate(() => window.__editMemory);
-      const rss = browserName === 'chromium' ? processTree(rootPid) : webkitRss();
+      const rss = browserName === 'webkit' ? webkitRss() : processTree(rootPid);
       if (Date.now() - lastAt >= 100 || state.done) {
         samples.push({ elapsedMs: Date.now() - started, phase: state.phase, completed: state.completed, rssBytes: rss });
         lastAt = Date.now();
@@ -147,7 +237,7 @@ async function main() {
     }
     if (!result) throw new Error('Timed out after 300000 ms; last state: ' + JSON.stringify(await page.evaluate(() => window.__editMemory)));
     if (result.error) throw new Error(result.error);
-    const endRss = browserName === 'chromium' ? processTree(rootPid) : webkitRss();
+    const endRss = browserName === 'webkit' ? webkitRss() : processTree(rootPid);
     const heaps = result.steps.map((step) => step.heapBytes).filter((x) => Number.isFinite(x));
     const final = {
       browser: version, lfcPackRef: packRef, lfcPackSha256: packSha256, copies, share, saves, datasets: result.datasets,
@@ -161,8 +251,7 @@ async function main() {
     console.log(JSON.stringify(final));
   } finally {
     if (browser) {
-      if (browserName === 'chromium') await browser.close();
-      else await browser.close();
+      await browser.close();
     }
     site.server.close();
   }

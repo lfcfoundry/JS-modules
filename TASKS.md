@@ -155,4 +155,4 @@ Status values: `open`, `in progress`, `done`, `blocked`.
 | LFCP design Codex task D: link-search cost sweep (size only) | done 2026-12-04 | Codex | Results: `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-D-2026-12-04.md` |
 | LFCP design Codex task E: more held-out data | done 2026-12-03 | Codex | Results: `docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-E-2026-12-03.md` |
 | LFCP design Codex task F: prototype bug hunt | done 2026-12-04 | Codex | Results: docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-F-2026-12-04.md |
-| LFCP design follow-up: signed-zero prototype fix, repeated edit-memory runs, and linked-column exception counts | in progress 2026-12-04 | Codex | Authorized follow-up to Task F1, B and D on `codex/lfcp-design-CDEF-2026-12-03`; research-only, no `modules/` changes. |
+| LFCP design follow-up: signed-zero prototype fix, repeated edit-memory runs, and linked-column exception counts | done 2026-12-05 | Codex | Prototype regression passed; B2 reports 30 pinned-browser runs; D2 records 44 size-only cells and per-column exception counts in the LFCP design handoff. No `modules/` changes. |

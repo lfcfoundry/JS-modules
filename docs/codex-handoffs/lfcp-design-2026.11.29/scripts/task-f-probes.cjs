@@ -14,7 +14,7 @@ const end = source.indexOf(marker);
 if (end < 0) throw new Error('Could not locate proto8 runner boundary');
 const context = vm.createContext({
   require: createRequire(protoPath),
-  process: { env: { ...process.env, STREAM: '1', EXC: '0.25' } },
+  process: { env: { ...process.env, STREAM: '1', EXC: '1' } },
   Buffer, TextEncoder, TextDecoder, Float64Array, Uint8Array, console,
 });
 vm.runInContext(source.slice(0, end) +
@@ -33,8 +33,8 @@ const p = context.taskF;
   const linked = p.encLink(Array(8).fill('same'), [-0, 0, -0, 0, -0, 0, -0, 0], true, Infinity);
   const linkedValues = p.decLink(linked, Array(8).fill('same'));
   const wrong = linkedValues.reduce((n, value, i) => n + (Object.is(value, [-0, 0, -0, 0, -0, 0, -0, 0][i]) ? 0 : 1), 0);
-  check('F1 signed-zero key collision', p.key(-0) === p.key(0) && linked.ne === 0 && wrong > 0,
-    `key(-0)===key(0) ${p.key(-0) === p.key(0)}; link exceptions ${linked.ne}; wrong signed-zero rows ${wrong}/8`);
+  check('F1 signed-zero link round trip', p.key(-0) !== p.key(0) && !!linked && linked.ne === 4 && wrong === 0,
+    `key(-0)!==key(0) ${p.key(-0) !== p.key(0)}; link exceptions ${linked && linked.ne}; wrong signed-zero rows ${wrong}/8`);
   const nanLink = p.encLink(['group', 'group'], [NaN, null], true, Infinity);
   const nanDecoded = p.decLink(nanLink, ['group', 'group']);
   check('F1 NaN/null convention', p.key(NaN) === p.key(null) && p.same(NaN, null) &&
@@ -114,5 +114,5 @@ const p = context.taskF;
     `A->B/C links ${linkedBack}; pair-derived A link rejected ${targetUnlinked}; round-trip bad columns ${cycle.roundTripBadCols}; selected pair links ${cycle.pairLinks}`);
 
   if (checks.some(item => !item.pass)) process.exitCode = 1;
-  else console.log(`All ${checks.length} probe assertions passed (including expected F1 defect reproduction).`);
+  else console.log(`All ${checks.length} probe assertions passed (including the F1 signed-zero regression).`);
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
