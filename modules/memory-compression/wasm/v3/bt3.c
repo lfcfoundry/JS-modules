@@ -258,12 +258,12 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
     return 0;
   }
   if (kind == 10) {      /* fast-read pages: blocks of 1,024 whole numbers at one width, from a base (mode 0) or as steps (mode 1); 4 lanes side by side, 4 numbers a step */
-    u32 e7 = r8(&r), e = e7 & 127, dv = e7 >> 7, b0, i, ne; double F, I, pp = -1; u32 *xp; double *xr;
-    if (r.bad || e > 15) return -1;
+    u32 e7 = r8(&r), e = e7 & 63, dv = e7 >> 7, up = e7 >> 6 & 1, b0, i, ne; double F, I, pp = -1; u32 *xp; double *xr;
+    if (r.bad || e > 15 || (up && dv)) return -1;
     ne = (u32)rvd(&r); if (r.bad || ne > n) return -1;
     xp = (u32 *)al((u64)ne * 4 + 4); xr = (double *)al((u64)ne * 8 + 8); if (!xp || !xr) return -1;
     for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; xp[i] = (u32)pp; xr[i] = rf64(&r); }
-    F = F10[e]; I = IF10[e];
+    F = F10[e]; I = up ? F10[e] : IF10[e];      /* up: whole numbers kept divided by 10^e */
     for (b0 = 0; b0 < n; b0 += 1024) {
       u32 m = n - b0 < 1024 ? n - b0 : 1024, mode = r8(&r), w = r8(&r), m4 = (m + 3) >> 2, nw, j; i64 base, dm = 0; const u8 *s; double *o = out + b0, tmp[4];
       if (r.bad || mode > 1 || w > 53 || r.p + 8 > r.len) return -1;
@@ -274,7 +274,7 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
       {
         u32 wl = w <= 32 ? w : w - 32; const u8 *sh2 = s + 16 * m4;
         v128_t bv = wasm_f64x2_splat((double)base), dmv = wasm_f64x2_splat((double)dm), Fv = wasm_f64x2_splat(F), Iv = wasm_f64x2_splat(I), P32 = wasm_f64x2_splat(4294967296.0),
-          mk = wasm_i32x4_splat(wl == 32 ? -1 : (int)((1u << wl) - 1)); double prev = (double)base; const u8 *sb = w <= 32 ? s : sh2;
+          mk = wasm_i32x4_splat(wl == 32 ? -1 : (int)((1u << wl) - 1)); v128_t pv = wasm_f64x2_splat((double)base); const u8 *sb = w <= 32 ? s : sh2;
         for (j = 0; j < m4; j++) {
           u32 bp = j * wl, k = bp >> 5, sh = bp & 31; v128_t v = wasm_u32x4_shr(wasm_v128_load(sb + 16 * k), sh), a, c;
           if (sh + wl > 32) v = wasm_v128_or(v, wasm_i32x4_shl(wasm_v128_load(sb + 16 * k + 16), 32 - sh));
@@ -285,8 +285,8 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
           if (mode) {      /* running sum of the 4 steps, then the value before: whole numbers below 2^53, so exact */
             a = wasm_f64x2_add(a, dmv); c = wasm_f64x2_add(c, dmv);
             a = wasm_f64x2_add(a, wasm_i64x2_shuffle(wasm_f64x2_splat(0), a, 0, 2)); c = wasm_f64x2_add(c, wasm_i64x2_shuffle(wasm_f64x2_splat(0), c, 0, 2));
-            a = wasm_f64x2_add(a, wasm_f64x2_splat(prev)); c = wasm_f64x2_add(c, wasm_f64x2_splat(wasm_f64x2_extract_lane(a, 1)));
-            prev = wasm_f64x2_extract_lane(c, 1);
+            c = wasm_f64x2_add(c, wasm_i64x2_shuffle(a, a, 1, 1));      /* sums inside the 4 first, so only one add waits on the value before */
+            a = wasm_f64x2_add(a, pv); c = wasm_f64x2_add(c, pv); pv = wasm_i64x2_shuffle(c, c, 1, 1);
           } else { a = wasm_f64x2_add(a, bv); c = wasm_f64x2_add(c, bv); }
           if (e) { if (dv) { a = wasm_f64x2_div(a, Fv); c = wasm_f64x2_div(c, Fv); } else { a = wasm_f64x2_mul(a, Iv); c = wasm_f64x2_mul(c, Iv); } }
           if (4 * j + 4 <= m) { wasm_v128_store(o + 4 * j, a); wasm_v128_store(o + 4 * j + 2, c); }
@@ -323,6 +323,7 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
 /* decodes one page of n values into out. scratch: scap bytes of working memory. 0, or -1 when the data is damaged or the scratch is too small. */
 EXPORT int v3_page(const u8 *src, u32 len, u32 n, double *out, u8 *scratch, u32 scap) {
   int rc; SP = scratch; SE = scratch + scap;
+  if (len && src[0] == 10) return page(src, len, n, out, 0);      /* fast-read pages need no zero padding: they only read bytes inside wasm memory and mask what lies past the page */
   { const u8 *q = pad(src, len); if (!q) return -1; rc = page(q, len, n, out, 0); }
   return rc;
 }
