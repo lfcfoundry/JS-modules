@@ -61,5 +61,12 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
     const G = ng(f, N), m = new Map(); let ok = true;
     for (let i = 0; i < N; i++) { const k = f[i] !== f[i] ? 'n' : f[i] === 0 ? 0 : f[i]; if (!m.has(k)) m.set(k, m.size); if (G.codes[i] !== m.get(k)) { ok = false; break; } }
     assert.ok(ok && G.groups === m.size, 'number groups'); }
+  // 1.7.0: a linked number column keeps -0 apart from 0 (a -0 row in a group whose value is 0 used to read back as 0)
+  { const N = 60000, code = [], val = new Float64Array(N);
+    for (let i = 0; i < N; i++) { let s = Math.imul(i + 1, 2654435761) >>> 0; s ^= s >>> 15; s = Math.imul(s, 2246822519) >>> 0; s ^= s >>> 13; const g = s % 3000;
+      code.push('k' + g); val[i] = g < 300 ? ((s >>> 20) & 1 ? -0 : 0) : Math.sin(g) * 12345.678; }
+    for (const o of [{}, { pairs: true }]) { const got = T.read(T.pack({ code, val }, o), 'val'); let w = 0; for (let i = 0; i < N; i++) if (!Object.is(got[i], val[i])) w++; assert.strictEqual(w, 0, 'linked -0 kept'); }
+    const vb = new Float64Array(N); for (let i = 0; i < N; i++) vb[i] = val[i] === 0 ? 0 : val[i];   // without -0 the link is still found
+    assert.strictEqual(T.head(T.pack({ code, val: vb })).cols[1].encoding, 10, 'link still found without -0'); }
   console.log('both formats: all checks passed'); process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });

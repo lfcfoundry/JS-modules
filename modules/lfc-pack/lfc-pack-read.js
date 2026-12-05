@@ -9596,20 +9596,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { at: first, exc: exc };
   }
   // the same for typed values (numbers, or word codes): each group's value is kept in a small table instead of read back
-  // from the column at random (1.5.7: those reads missed the cache on taxi's 1.5 million rows); NaN equals NaN
+  // from the column at random (1.5.7: those reads missed the cache on taxi's 1.5 million rows); NaN equals NaN, and -0 differs
+  // from 0 (1.7.0: a -0 row in a group whose value is 0 read back as 0)
   function linkRepT(gA, kA, colB, n, lim) {
     var first = new Int32Array(kA).fill(-1), rv = new Float64Array(kA), exc = [], i, g, v, r;
-    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; if (first[g] < 0) { first[g] = i; rv[g] = v; } else { r = rv[g]; if (r !== v && (r === r || v === v)) { exc.push(i); if (exc.length > lim) break; } } }
+    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; if (first[g] < 0) { first[g] = i; rv[g] = v; } else { r = rv[g]; if (r === v ? r === 0 && 1 / r !== 1 / v : r === r || v === v) { exc.push(i); if (exc.length > lim) break; } } }
     if (exc.length <= lim) return { at: first, exc: exc };
     var cnt = new Int32Array(kA), lost = 0;
-    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; if (cnt[g] === 0) { first[g] = i; rv[g] = v; cnt[g] = 1; } else { r = rv[g]; if (r === v || (r !== r && v !== v)) cnt[g]++; else { cnt[g]--; if (++lost > lim) return null; } } }
+    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; if (cnt[g] === 0) { first[g] = i; rv[g] = v; cnt[g] = 1; } else { r = rv[g]; if (r === v ? r !== 0 || 1 / r === 1 / v : r !== r && v !== v) cnt[g]++; else { cnt[g]--; if (++lost > lim) return null; } } }
     exc = [];
-    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; r = rv[g]; if (r !== v && (r === r || v === v)) { exc.push(i); if (exc.length > lim) return null; } }
+    for (i = 0; i < n; i++) { g = gA[i]; v = colB[i]; r = rv[g]; if (r === v ? r === 0 && 1 / r !== 1 / v : r === r || v === v) { exc.push(i); if (exc.length > lim) return null; } }
     return { at: first, exc: exc };
   }
   // colB: the values, or for text given as bytes { codes, str(row) }: its word codes (equal codes = equal text) and one value as a string
   function tryLink(gA, kA, colB, n, isNum, curSize) {
-    var lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b || (a !== a && b !== b); } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
+    var lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
     var bw = !isNum && colB && colB.str ? colB : null;
     if (bw) { colB = bw.codes; eqf = function (a, b) { return a === b; }; }
     var rep = ArrayBuffer.isView(colB) ? linkRepT(gA, kA, colB, n, lim) : linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
