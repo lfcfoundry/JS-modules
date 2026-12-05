@@ -259,11 +259,14 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
   }
 #define PB10 256u      /* values a fastRead block */
   if (kind == 10) {      /* fast-read pages: blocks of 1,024 whole numbers at one width, from a base (mode 0) or as steps (mode 1); 4 lanes side by side, 4 numbers a step */
-    u32 e7 = r8(&r), e = e7 & 63, dv = e7 >> 7, up = e7 >> 6 & 1, b0, i, ne; double F, I, pp = -1; u32 *xp; double *xr;
+    u32 e7 = r8(&r), e = e7 & 63, dv = e7 >> 7, up = e7 >> 6 & 1, b0, i, ne; double F, I; u32 *xp; double *xr;
     if (r.bad || e > 15 || (up && dv)) return -1;
     ne = (u32)rvd(&r); if (r.bad || ne > n) return -1;
     xp = (u32 *)al((u64)ne * 4 + 4); xr = (double *)al((u64)ne * 8 + 8); if (!xp || !xr) return -1;
-    for (i = 0; i < ne; i++) { pp += rvd(&r) + 1; if (r.bad || pp >= n) return -1; xp[i] = (u32)pp; xr[i] = rf64(&r); }
+    { u32 q = r.p, at = (u32)-1; for (i = 0; i < ne; i++) {      /* gaps as 32-bit varints, then the value: a tight loop (3,000 a page on SEC) */
+        u32 g = 0, sh = 0, c; do { if (q >= r.len || sh > 28) return -1; c = src[q++]; g |= (c & 127) << sh; sh += 7; } while (c & 128);
+        at += g + 1; if (at >= n || q + 8 > r.len) return -1; xp[i] = at; __builtin_memcpy(xr + i, src + q, 8); q += 8; }
+      r.p = q; }
     F = F10[e]; I = up ? F10[e] : IF10[e];      /* up: whole numbers kept divided by 10^e */
     for (b0 = 0; b0 < n; b0 += PB10) {
       u32 m = n - b0 < PB10 ? n - b0 : PB10, mode = r8(&r), w = r8(&r), m4 = (m + 3) >> 2, nw, j; i64 base, dm = 0; const u8 *s; double *o = out + b0, tmp[4];
