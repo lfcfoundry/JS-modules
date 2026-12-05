@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.2 · API 1 · 2026-12-04
+
+### Quick
+packBlock and other column-array saves: whole-number typed arrays (Int32Array and the like) skip the flag passes, and other arrays reuse the flags nanSplit found. Same files, no API change.
+
+### Deep
+b34Fill copied a non-Float64 typed column into a Float64Array, scanned it with numflags in nanSplit, then b28Col scanned it again because the flags were not passed on (fl21 was null on that path). Whole-number typed arrays now get { nz: 0, ai: 1, nf: 0 } without a pass; other copied arrays keep NANFL. Workbench Save bench (13 taxi Save batches, 200,293 rows, numberTrial false, level 3), fast gate v2, 1.7.0 vs 1.7.2: Chromium -10.0% (4 rounds: -6.3/-15.0/-10.3/-8.5), Firefox -8.2%, WebKitGTK -7.2% (2 rounds). Byte-identical output on the bench.
+
+### Deep
+b34Fill: whole-number typed arrays skip the flag passes
+
 ## 1.7.1 · API 1 · 2026-12-04
 
 ### Quick
