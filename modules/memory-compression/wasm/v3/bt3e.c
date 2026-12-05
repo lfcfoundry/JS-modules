@@ -962,3 +962,60 @@ EXPORT int v3_enc(const double *x, u32 n, u8 *out, u32 cap, u8 *scratch, u32 sca
   memcpy(out, b.b, b.n);
   return (int)b.n;
 }
+
+/* fastRead pages (kind 10), byte for byte packedPage() in src/v3.js. x: n values; out: cap bytes; scr: scap bytes of working memory.
+   Returns the page length, -1 when the page cannot be a fastRead page (the caller packs it the normal way), -2 when out or scr is too small. */
+static double jround(double v) { double r = __builtin_floor(v); return v - r >= 0.5 ? r + 1 : r; }      /* Math.round */
+static u32 pbl(double r) { u64 q; if (!(r >= 1)) return 0; if (r >= 18446744073709551616.0) return 65; q = (u64)r; return 64 - (u32)__builtin_clzll(q); }      /* bits to hold r (a whole number) */
+static double pest(const double *Y, u32 n, u32 nx) {
+  double c = nx * 9.0; u32 s, t, i;
+  for (s = 0; s < n; s = t) { double a, b, d = 1.0 / 0.0, e = -1.0 / 0.0, p, bp, bd; t = n - s < 1024 ? n : s + 1024; a = b = Y[s];
+    for (i = s; i < t; i++) { double v = Y[i]; if (v < a) a = v; if (v > b) b = v; if (i > s) { p = v - Y[i - 1]; if (p < d) d = p; if (p > e) e = p; } }
+    bp = pbl(b - a); bd = t - s > 1 ? pbl(e - d) + 0.01 : 99; c += (t - s) * (bp < bd ? bp : bd) / 8; }
+  return c;
+}
+static u8 *PO; static u32 PN, PC;
+static void pb(u32 b) { if (PN < PC) PO[PN] = (u8)b; PN++; }
+static void pvi(double v) { u64 q = (u64)v; while (q >= 128) { pb((u32)(q & 127) | 128); q >>= 7; } pb((u32)q); }
+static void pi64(double v) { i64 q = (i64)v; u32 k; for (k = 0; k < 8; k++) pb((u32)((u64)q >> (8 * k)) & 255); }
+EXPORT int v3_pk10(const double *x, u32 n, u8 *out, u32 cap, u8 *scr, u32 scap) {
+  u32 lim = n / 16, i, k, e, dv = 0, up = 0, nx, nx1, tz; double acc0, hist[17], cnt[16], bc;
+  u8 *mk, *tzv; double *Y0, *Y1, *Z, *X; u32 *x0, *x1, *xz, *xs; u8 *sp = scr;
+  #define TAKE(p, T, cnt_) do { p = (T *)sp; sp += (((u64)(cnt_) * sizeof(T)) + 15) & ~15ull; } while (0)
+  if ((u64)n * 46 + 256 > scap) return -2;
+  TAKE(mk, u8, n); TAKE(tzv, u8, n); TAKE(Y0, double, n); TAKE(Y1, double, n); TAKE(Z, double, n); TAKE(x0, u32, lim + 1); TAKE(x1, u32, lim + 1); TAKE(xz, u32, lim + 1);
+  for (k = 0; k < 17; k++) hist[k] = 0;
+  for (i = 0; i < n; i++) { double v = x[i]; k = 16;
+    if (v == v && __builtin_fabs(v) <= 4503599627370496.0 && !(v == 0 && __builtin_signbit(v))) for (k = 0; k <= 15; k++) { double d = jround(v * F10[k]); if (d / F10[k] == v || d * IF10[k] == v) break; }
+    mk[i] = (u8)k; hist[k]++; }
+  for (e = 0, acc0 = hist[0]; e < 15 && n - acc0 > n / 64.0; ) { e++; acc0 += hist[e]; }
+  { int ok0 = 1, ok1 = 0; u32 j;      /* trial(0), then trial(1) when it may help */
+    nx = 0; for (j = 0; j < n; j++) { double w2 = x[j], q2 = jround(w2 * F10[e]);
+      if (mk[j] <= e && __builtin_fabs(q2) <= 4503599627370496.0 && (e ? q2 * IF10[e] : q2) == w2) Y0[j] = q2; else { if (nx >= lim) { ok0 = 0; break; } x0[nx++] = j; Y0[j] = j ? Y0[j - 1] : 0; } }
+    if (e && (!ok0 || nx)) { ok1 = 1; nx1 = 0; for (j = 0; j < n; j++) { double w2 = x[j], q2 = jround(w2 * F10[e]);
+        if (mk[j] <= e && __builtin_fabs(q2) <= 4503599627370496.0 && q2 / F10[e] == w2) Y1[j] = q2; else { if (nx1 >= lim) { ok1 = 0; break; } x1[nx1++] = j; Y1[j] = j ? Y1[j - 1] : 0; } } }
+    if (ok1 && (!ok0 || nx1 < nx)) { X = Y1; xs = x1; nx = nx1; dv = 1; } else if (ok0) { X = Y0; xs = x0; } else return -1; }
+  bc = pest(X, n, nx);
+  for (k = 0; k < 16; k++) cnt[k] = 0;
+  for (i = 0; i < n; i++) if (mk[i] == 0) { double v = x[i], d; if (v == 0) tz = 15; else for (tz = 0; tz < 15; tz++) { d = v / 10; if (d != __builtin_floor(d)) break; v = d; } tzv[i] = (u8)tz; for (k = 1; k <= tz; k++) cnt[k]++; }
+  for (tz = 1; tz <= 15; tz++) if (n - cnt[tz] <= lim && cnt[tz] > n / 2.0) { u32 zn = 0, j; double zq;
+    for (j = 0; j < n; j++) { double v = x[j]; if (mk[j] == 0 && tzv[j] >= tz) Z[j] = v / F10[tz]; else { xz[zn++] = j; Z[j] = j ? Z[j - 1] : 0; } }
+    zq = pest(Z, n, zn);
+    if (zq < bc) { double *t1 = X; u32 *t2 = xs; bc = zq; X = Z; xs = xz; nx = zn; up = tz; dv = 0; e = 0; Z = t1; xz = t2; } }      /* the old best's room holds the next try */
+  PO = out; PN = 0; PC = cap;
+  pb(10); pb(up ? up | 64 : e ? e | dv << 7 : 0);
+  pvi(nx); { double d = -1; for (k = 0; k < nx; k++) { u64 b; double v = x[xs[k]]; pvi(xs[k] - d - 1); d = xs[k]; __builtin_memcpy(&b, &v, 8); for (i = 0; i < 8; i++) pb((u32)(b >> (8 * i)) & 255); } }
+  { u32 s, t; u32 *W; TAKE(W, u32, 2 * 1024 + 16); double U[1024];
+    for (s = 0; s < n; s = t) { u32 m, m4, wl, off, nw, w, useD, wp, wd, j, L; double mn, mx, dn = 1.0 / 0.0, dx = -1.0 / 0.0, v, d;
+      t = n - s < 1024 ? n : s + 1024; m = t - s; mn = mx = X[s];
+      for (i = s; i < t; i++) { v = X[i]; if (v < mn) mn = v; if (v > mx) mx = v; if (i > s) { d = v - X[i - 1]; if (d < dn) dn = d; if (d > dx) dx = d; } }
+      wp = pbl(mx - mn); wd = m > 1 ? pbl(dx - dn) : 99; useD = wd + 1 < wp; w = useD ? wd : wp; if (w > 53) return -1;
+      pb(useD); pb(w); pi64(useD ? X[s] - dn : mn); if (useD) pi64(dn);
+      for (i = 0; i < m; i++) U[i] = useD ? (i ? X[s + i] - X[s + i - 1] - dn : 0) : X[s + i] - mn;
+      m4 = (m + 3) / 4; wl = w > 32 ? w - 32 : w; off = w > 32 ? m4 * 4 : 0;
+      nw = (w > 32 ? m4 : 0) + (m4 * wl + 31) / 32; for (k = 0; k < nw * 4; k++) W[k] = 0;
+      if (w > 32) for (i = 0; i < m; i++) { u64 q = (u64)U[i]; W[i] = (u32)q; U[i] = (double)(q >> 32); }
+      if (wl) for (L = 0; L < 4; L++) { u32 bp = 0; for (j = 0; 4 * j + L < m; j++, bp += wl) { u32 part = (u32)(u64)U[4 * j + L], sh = bp & 31, wi = off + 4 * (bp >> 5) + L; W[wi] |= part << sh; if (sh + wl > 32) W[wi + 4] |= part >> (32 - sh); } }
+      for (k = 0; k < nw * 4; k++) { pb(W[k] & 255); pb((W[k] >> 8) & 255); pb((W[k] >> 16) & 255); pb(W[k] >> 24); } } }
+  return PN > PC ? -2 : (int)PN;
+}
