@@ -457,11 +457,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var d = dateTicks(col, n); if (!d) return null;
     return encDateA(d.a, d.f, n, d.nulls);
   }
-  function encDateA(a, f, n, nulls) {   // a: the stored date numbers (NaN = empty; changed in place)
+  function encDateA(a, f, n, nulls, sec) {   // a: the stored date numbers (NaN = empty; changed in place); sec (1.6.2): a holds whole seconds already (tsSec)
     var D = f & 4 ? 1e6 : 1000, i, x, asc = 1, prev = -Infinity;
     if (nulls === null) { nulls = 0; for (i = 0; i < n; i++) if (a[i] !== a[i]) nulls++; }
-    for (i = 0; i < n; i++) { x = a[i]; if (x === x && x % D !== 0) break; }
-    if (i === n) { for (i = 0; i < n; i++) a[i] /= D; f |= 8; }
+    if (sec) f |= 8;
+    else { for (i = 0; i < n; i++) { x = a[i]; if (x === x && x % D !== 0) break; }
+      if (i === n) { for (i = 0; i < n; i++) a[i] /= D; f |= 8; } }
     for (i = 0; i < n; i++) { x = a[i]; if (x === x) { if (x < prev) { asc = 0; break; } prev = x; } }
     var e = encNum(a, n);
     // no word groups (counting them cost 60-130 ms on a taxi column): the link search groups the column's sample from these
@@ -1035,6 +1036,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (!(t >= 0 && t <= lim && (cut === 1 ? t === Math.floor(t) : t % cut === 0))) throw new Error('LfcPack: timestamp column value ' + i + ' is outside the years 1970 to 9999 or has more precision than its fmt'); a[i] = t; }
     return a;
   }
+  // 1.6.2: a holder in seconds, form without six digits, every value whole and in range: the seconds as they are (tsTicks made them milliseconds,
+  // then encDateA checked each with a remainder and divided back; remainders of doubles over 2^31 are slow). null otherwise (tsTicks decides, same errors)
+  function tsSec(v, unit, f, n) {
+    if (unit !== 's' || (f & 4)) return null;
+    var a = new Float64Array(n), i, t;
+    for (i = 0; i < n; i++) { t = v[i]; if (t !== t) { a[i] = NaN; continue; } if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) return null; a[i] = t; }
+    return a;
+  }
   function isBC(c) { return !!c && !Array.isArray(c) && !ArrayBuffer.isView(c) && c.bytes instanceof Uint8Array && c.start != null && c.end != null && typeof c.start.length === 'number' && c.start.length === c.end.length; }
   function colLen(c) { return isDT(c) ? c.n : isBC(c) ? c.start.length : c.length; }
   // one compact copy: values back to back in row order (what the plain text pages and the word finder read); checks the offsets
@@ -1075,7 +1084,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function encodeColumn(col, isNum, n) {
     if (isBC(col)) col = bcCompact(col);
-    if (!isNum && col && (col.dtCol || col.dtj)) { var dz = encDateA(tsTicks(col.v, col.unit, col.f, n), col.f, n, null); dz.e.size = sizeOf(dz.e.ps); return dz; }
+    if (!isNum && col && (col.dtCol || col.dtj)) { var s0 = tsSec(col.v, col.unit, col.f, n), dz = s0 ? encDateA(s0, col.f, n, null, true) : encDateA(tsTicks(col.v, col.unit, col.f, n), col.f, n, null); dz.e.size = sizeOf(dz.e.ps); return dz; }
     if (!isNum) { var dt = col && col.pre ? null : encDate(col && (col.joined !== undefined || col.bc) ? col : flatDates(col, n), n); if (dt) { dt.e.size = sizeOf(dt.e.ps); return dt; } }
     var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);

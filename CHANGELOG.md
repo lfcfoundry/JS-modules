@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.10 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.6.1 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.6.2 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -65,6 +65,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-04 · **lfc-pack** 1.6.2 · API 1: Date-time columns given as seconds save faster (format 1 date columns 4 to 22% faster, format 2 6 to 10%). Files are unchanged.
 - 2026-12-04 · **lfc-pack** 1.6.1 · API 1: Saving column tables with date-time columns, or whole-number columns given as Int32Array and similar arrays, is 5 to 10% faster. Files are unchanged.
 - 2026-12-04 · **lfc-pack** 1.6.0 · API 1: Date-time columns in format 2
 - 2026-12-04 · **lfc-pack** 1.5.7 · API 1: Faster Save: quicker column linking, and fairer helper sharing for text given as bytes (same files)
