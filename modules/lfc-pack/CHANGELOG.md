@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.1 · API 1 · 2026-12-05
+- Saving text columns is faster on a fresh page: first Save 5 to 9% faster in Chromium and Firefox, about the same in WebKitGTK. Files are unchanged.
+- New option evenBlocks: true for column tables saved as format 1: equal blocks instead of full ones plus a small last one. Files change only when you set it.
+
 ## 1.8.0 · API 1 · 2026-12-05
 - New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged.
 - Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged.
