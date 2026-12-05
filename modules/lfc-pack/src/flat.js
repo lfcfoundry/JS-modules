@@ -332,6 +332,23 @@
     if (!u) return t; t = t * 1000 + fr; return t <= 9007199254740991 ? t : NaN;
   }
   // The same answer as a Set of the values, from an open-addressing table over the double's two 32-bit halves (-0 and 0 count as one value, as does NaN; 8 to 12 times faster than the Set on 100,000 dates in Node 22): a Float64Array takes the table, anything else the Set
+  // dateMany's answer for whole seconds of at least 0 (1.6.3, tsCol): a bitmap over [lo, hi] when that range is under 64 bits a value, else an
+  // open-addressing table of the values themselves (-1 = empty). Exact, as dateMany; taxi blocks of 16,384 about 2.5 times faster
+  function secMany(a, n, lo, hi) {
+    var half = n >> 1, i, x, d, b, w, cnt = 0, sz = 16, m, q, y, tab;
+    if (n < 64) return dateMany(a, n);
+    if (hi - lo < n * 64) {
+      tab = new Int32Array(Math.floor((hi - lo) / 32) + 1);
+      for (i = 0; i < n; i++) { d = a[i] - lo; w = d >>> 5; b = 1 << (d & 31); if (!(tab[w] & b)) { tab[w] |= b; if (++cnt > half) return true; } }
+      return false;
+    }
+    while (sz < (half + 2) * 2) sz <<= 1; m = sz - 1; tab = new Float64Array(sz).fill(-1);
+    for (i = 0; i < n; i++) {
+      x = a[i]; q = Math.imul(x | 0, 0x9E3779B1); q = (q ^ (q >>> 15)) & m;
+      for (;;) { y = tab[q]; if (y === -1) { tab[q] = x; if (++cnt > half) return true; break; } if (y === x) break; q = (q + 1) & m; }
+    }
+    return false;
+  }
   function dateMany(a, n) {
     var half = n >> 1, i;
     if (!(a instanceof Float64Array) || n < 64) { var h = new Set(); for (i = 0; i < n; i++) { h.add(a[i]); if (h.size > half) return true; } return false; }
@@ -1171,9 +1188,12 @@
     // 1.6.2: seconds in a form without six digits, every one whole and in range, no summary side output: kept as seconds (they were made milliseconds,
     // checked with a remainder each, then divided back by dateWrap; remainders of doubles over 2^31 are slow). The same numbers and bytes as below;
     // any other value takes the path below unchanged (same errors)
-    if (x.unit === 's' && !(f & 4) && !SUMCAP && n >= 2 && DATE_MODE) {
-      var v = x.values, s = new Float64Array(n), i, t; for (i = 0; i < n; i++) { t = v[a0 + i]; if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) break; s[i] = t; }
-      if (i === n) { if (dateMany(s, n)) { w = dateWrap({ f: f, a: s, sec: true }, zs, level, key); if (w) return w; } return encodeColumn(tsText(x, a0, n, f), zs, level, tmode, undefined, key); }
+    // 1.6.3: milliseconds that are all whole seconds take the same road (whole ms, divided by 1,000 once: the seconds dateWrap would make)
+    if ((x.unit === 's' || x.unit === 'ms') && !(f & 4) && !SUMCAP && n >= 2 && DATE_MODE) {
+      var v = x.values, s = new Float64Array(n), i, t, q, lo = Infinity, hi = -Infinity;
+      if (x.unit === 's') { for (i = 0; i < n; i++) { t = v[a0 + i]; if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) break; s[i] = t; if (t < lo) lo = t; if (t > hi) hi = t; } }
+      else for (i = 0; i < n; i++) { t = v[a0 + i]; q = t / 1000; if (!(t >= 0 && t <= 253402300799999 && t === Math.floor(t) && q === Math.floor(q))) break; s[i] = q; if (q < lo) lo = q; if (q > hi) hi = q; }
+      if (i === n) { if (secMany(s, n, lo, hi)) { w = dateWrap({ f: f, a: s, sec: true }, zs, level, key); if (w) return w; } return encodeColumn(tsText(x, a0, n, f), zs, level, tmode, undefined, key); }
     }
     a = tsStore(x, a0, n, f);
     if (a && n >= 2 && DATE_MODE && dateMany(a, n)) { w = dateWrap({ f: f, a: a }, zs, level, key); if (w) return w; }
