@@ -46,7 +46,7 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 - Folded in from 0.27.3 (never released): if the optional M number encoding fails on a column, the save keeps the layout it already had instead of throwing.
 
 ## Tables (format 2, since 1.0.0)
-Call `await LfcPack.init()` first. All of these take and return plain `Uint8Array` files.
+Call `await LfcPack.init()` first. With several workers of your own, call `LfcPack.modules()` on the page once and post the result to each worker, which calls `LfcPack.init({ modules })`: the workers then share the page's compiled WebAssembly instead of each compiling its own (since 1.8.0; much faster first packs in WebKitGTK). All of these take and return plain `Uint8Array` files.
 
 - **Save:** `await LfcPack.tables.packParallel(cols, { plan, app })` saves `{ name: Float64Array | Array }` on helper threads. Numbers use NaN for empty; text uses null.
   - Keep one `plan` object per table between saves, so re-saves only check the column links found before.

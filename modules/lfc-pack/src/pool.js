@@ -9,11 +9,15 @@
   }
 
   // ================================================================ helper workers: only byte work moves (CRC, zstd, number columns); strings and rows are built on the calling thread
-  function workerSource(full) {
-    return 'var JF = (' + jfFactory.toString() + ')(), ready = JF.init(' + (full ? '{ _v1: true }' : '{ readOnly: true, _v1: true }') + '), send, onMsg;\n' +
+  // 1.8.0: in browsers a helper gets the page's compiled wasm modules in its first message ({ kind: 'mods' }) and starts from them instead of compiling its own copy
+  // (16 helpers compiling at once kept WebKitGTK's on the slow tier: a helper's first taxi piece 1.2 s, 0.2-0.5 s with the page's modules)
+  function modsNow() { var o = null, k; if (typeof Worker !== 'function' || typeof WebAssembly !== 'object') return null; for (k in MODS) if (MODS[k] instanceof WebAssembly.Module) (o = o || {})[k] = MODS[k]; return o; }
+  function workerSource(full, wm) {
+    var io = full ? '{ _v1: true' : '{ readOnly: true, _v1: true';
+    return 'var JF = (' + jfFactory.toString() + ')(), ready = ' + (wm ? 'null' : 'JF.init(' + io + ' })') + ', send, onMsg;\n' +
       'if (typeof self === "undefined" && typeof require === "function") { var wt = require("worker_threads"); send = function (m, t) { wt.parentPort.postMessage(m, t); }; wt.parentPort.on("message", function (m) { onMsg(m); }); }\n' +
       'else { send = function (m, t) { self.postMessage(m, t); }; self.onmessage = function (e) { onMsg(e.data); }; }\n' +
-      'onMsg = function (m) { ready.then(function () { if (m.kind === "t") { JF._trimPacker(); return; } if (m.kind === "p") send({ id: m.id, started: true }, []); var go = function () { var r = JF._job(m); send(r.msg, r.transfer); }; if (m.blob) m.blob.slice(m.a, m.e).arrayBuffer().then(function (x) { m.buf = new Uint8Array(x); m.blob = null; go(); }, function (er) { send({ id: m.id, error: "blob read failed: " + (er && er.message || er) }, []); }); else go(); }); };\n';
+      'onMsg = function (m) { if (m.kind === "mods") { if (!ready) ready = JF.init(' + io + ', modules: m.mods }); return; } if (!ready) ready = JF.init(' + io + ' }); ready.then(function () { if (m.kind === "t") { JF._trimPacker(); return; } if (m.kind === "p") send({ id: m.id, started: true }, []); var go = function () { var r = JF._job(m); send(r.msg, r.transfer); }; if (m.blob) m.blob.slice(m.a, m.e).arrayBuffer().then(function (x) { m.buf = new Uint8Array(x); m.blob = null; go(); }, function (er) { send({ id: m.id, error: "blob read failed: " + (er && er.message || er) }, []); }); else go(); }); };\n';
   }
   function runJob(m) {   // in a helper: { id, kind, buf, crc, want } -> { msg, transfer }
     try {
@@ -33,10 +37,10 @@
   function makePool(opts) {   // -> Promise of { unpack(bytes, opts), size, close() }
     opts = opts || {};
     var hc = planHelpers(0);
-    var size = opts.workers || Math.min(2, planHelpers(1)), src = workerSource(), ws = [], i, url = null, W, inflight = [], pending = new Map(), nextJob = 0;
+    var size = opts.workers || Math.min(2, planHelpers(1)), mods0 = modsNow(), src = workerSource(false, !!mods0), ws = [], i, url = null, W, inflight = [], pending = new Map(), nextJob = 0;
     function spawn() {
       var w;
-      if (typeof Worker === 'function') { url = url || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = function (e) { done(w, e.data); }; w.onerror = function (e) { failAll(new Error('helper worker failed: ' + (e && e.message))); }; w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; }
+      if (typeof Worker === 'function') { url = url || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = function (e) { done(w, e.data); }; w.onerror = function (e) { failAll(new Error('helper worker failed: ' + (e && e.message))); }; w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; if (mods0) w.postMessage({ kind: 'mods', mods: mods0 }); }
       else { W = W || require('worker_threads').Worker; w = new W(src, { eval: true }); w.on('message', function (m) { done(w, m); }); w.on('error', failAll); w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; }
       w.busy = 0; return w;
     }
@@ -207,7 +211,7 @@
       });
     });
   }
-  var idleHelpers = [], idleTimer = null, trimTimer = null, HELPER_TRIM_MS = -1, packUrl = null;
+  var idleHelpers = [], idleTimer = null, trimTimer = null, HELPER_TRIM_MS = -1, packUrl = null, packUrlM = null;
   // packRowsParallel(rows, opts) -> Promise of the same bytes packRows writes. B28 (research): the rows are scattered into columns on this thread as packRows does; big number
   // columns (B28_MIN values or more) move to pack helpers (their Float64Arrays are transferred), which encode and compress them while this thread encodes the other columns.
   // Inputs packRows would not send down the row path (exact, block, share, small or not flat) are packed by packRows itself.
@@ -589,13 +593,14 @@
     return newHelper();
   }
   function newHelper() {
-    var src = workerSource(true), w;
+    var mods = modsNow(), src, w;
     if (typeof Worker === 'function') {
-      packUrl = packUrl || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(packUrl);
+      if (mods) { packUrlM = packUrlM || URL.createObjectURL(new Blob([workerSource(true, true)], { type: 'text/javascript' })); w = new Worker(packUrlM); w.postMessage({ kind: 'mods', mods: mods }); }
+      else { packUrl = packUrl || URL.createObjectURL(new Blob([workerSource(true)], { type: 'text/javascript' })); w = new Worker(packUrl); }
       w.listen = function (onm, one) { w.onmessage = function (ev) { onm(ev.data); }; w.onerror = function (ev) { one(new Error('helper worker failed: ' + (ev && ev.message))); }; };
       w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); };
     } else {
-      w = new (require('worker_threads').Worker)(src, { eval: true });
+      src = workerSource(true); w = new (require('worker_threads').Worker)(src, { eval: true });
       w.listen = function (onm, one) { w.removeAllListeners('message'); w.removeAllListeners('error'); w.on('message', onm); w.on('error', one); };
       w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); };
     }
