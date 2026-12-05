@@ -41,6 +41,19 @@ static NOI u64 tansB(const u8 *s, u64 pos, u32 m, u32 *xs, u16 *bi) {
 #undef ST
   xs[0] = x0; xs[1] = x1; xs[2] = x2; xs[3] = x3; return pos;
 }
+static NOI u64 tans9B(const u8 *s, u64 pos, u32 m, u32 *xs, u16 *bi, const u32 *tq) {      /* tansB() for context tables: each state names its next table itself */
+  u32 x0 = xs[0], x1 = xs[1], x2 = xs[2], x3 = xs[3], j;
+#define ST(X, I) { u32 e_ = tq[X], nb_ = (e_ >> 12) & 15; bi[I] = (u16)(e_ & 4095); X = (e_ >> 16) + (u32)(ld(s, pos) & ((1u << nb_) - 1)); pos += nb_; }
+  for (j = 0; j + 4 <= m; j += 4) {
+    u64 w4 = ld(s, pos); u32 e0 = tq[x0], e1 = tq[x1], e2 = tq[x2], e3 = tq[x3], n0 = (e0 >> 12) & 15, n1 = (e1 >> 12) & 15, n2 = (e2 >> 12) & 15, n3 = (e3 >> 12) & 15;
+    bi[j] = (u16)(e0 & 4095); bi[j + 1] = (u16)(e1 & 4095); bi[j + 2] = (u16)(e2 & 4095); bi[j + 3] = (u16)(e3 & 4095);
+    { u32 c1 = n0, c2 = n0 + n1, c3 = c2 + n2;
+    x0 = (e0 >> 16) + (u32)(w4 & ((1u << n0) - 1)); x1 = (e1 >> 16) + (u32)((w4 >> c1) & ((1u << n1) - 1));
+    x2 = (e2 >> 16) + (u32)((w4 >> c2) & ((1u << n2) - 1)); x3 = (e3 >> 16) + (u32)((w4 >> c3) & ((1u << n3) - 1)); pos += c3 + n3; } }
+  for (; j < m; j++) { u32 l = j & 3; if (l == 0) ST(x0, j) else if (l == 1) ST(x1, j) else if (l == 2) ST(x2, j) else ST(x3, j) }
+#undef ST
+  xs[0] = x0; xs[1] = x1; xs[2] = x2; xs[3] = x3; return pos;
+}
 static NOI u64 aPlain(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u64 ib, u64 ig, int sc, double ff, double fe) {
   u32 j;
   if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(ib + ig * (lou[kk] + OFF)) * ff / fe; pos += w; }
@@ -218,27 +231,13 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
     }
     bl2 = (u32)rvd(&r); if (r.bad || bl2 > r.len - r.p) return -1;
     s = pad(src + r.p, bl2); if (!s) return -1;
-    { u64 pos = 0, maxbits = (u64)bl2 * 8, iv = 0; u32 x0, x1, x2, x3; u16 bi[256]; double a1 = F10[f], b1 = F10[e], c1 = IF10[e]; int sc = isA ? (dv ? 2 : 1) : 0;
-      x0 = (u32)(ld(s, pos) & (T - 1)); pos += L; x1 = (u32)(ld(s, pos) & (T - 1)); pos += L; x2 = (u32)(ld(s, pos) & (T - 1)); pos += L; x3 = (u32)(ld(s, pos) & (T - 1)); pos += L;
-      for (b0 = 0; b0 < n; b0 += 256) {
-        u32 m = n - b0 < 256 ? n - b0 : 256, j; double *op = out + b0;
-        for (j = 0; j + 4 <= m; j += 4) {      /* as tansB(): one load for 4 states */
-          u64 w4 = ld(s, pos); u32 e0 = tt9[x0], e1 = tt9[x1], e2 = tt9[x2], e3 = tt9[x3], n0 = (e0 >> 12) & 15, n1 = (e1 >> 12) & 15, n2 = (e2 >> 12) & 15, n3 = (e3 >> 12) & 15, c1 = n0, c2 = n0 + n1, c3 = c2 + n2;
-          bi[j] = (u16)(e0 & 4095); bi[j + 1] = (u16)(e1 & 4095); bi[j + 2] = (u16)(e2 & 4095); bi[j + 3] = (u16)(e3 & 4095);
-          x0 = (e0 >> 16) + (u32)(w4 & ((1u << n0) - 1)); x1 = (e1 >> 16) + (u32)((w4 >> c1) & ((1u << n1) - 1));
-          x2 = (e2 >> 16) + (u32)((w4 >> c2) & ((1u << n2) - 1)); x3 = (e3 >> 16) + (u32)((w4 >> c3) & ((1u << n3) - 1)); pos += c3 + n3; }
-#define S9(X, I) { u32 e_ = tt9[X], nb_ = (e_ >> 12) & 15; bi[I] = (u16)(e_ & 4095); X = (e_ >> 16) + (u32)(ld(s, pos) & ((1u << nb_) - 1)); pos += nb_; }
-        for (; j < m; j++) { u32 l = j & 3; if (l == 0) S9(x0, j) else if (l == 1) S9(x1, j) else if (l == 2) S9(x2, j) else S9(x3, j) }
-#undef S9
+    { u64 pos = 0, maxbits = (u64)bl2 * 8, iv = 0; u32 xs[4], k4; u16 bi[256]; double a1 = F10[f], b1 = F10[e], c1 = IF10[e]; int sc = isA ? (dv ? 2 : 1) : 0; double fe = sc == 2 ? b1 : c1;
+      for (k4 = 0; k4 < 4; k4++) { xs[k4] = (u32)(ld(s, pos) & (T - 1)); pos += L; }
+      for (b0 = 0; b0 < n; b0 += 256) {      /* the batch loops of bins(): bins first, then the offsets (lou already holds the page minimum) */
+        u32 m = n - b0 < 256 ? n - b0 : 256; double *op = out + b0;
+        pos = tans9B(s, pos, m, xs, bi, tt9);
         if (pos > maxbits) return -1;      /* no check of the bins: every table place holds a bin under K (or 0 in an empty table) */
-#define OF9 (lou[kk] + (ld(s, pos) & om9))
-        if (ord) { if (sc == 0) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; iv += OF9; op[j] = (double)(i64)iv; pos += ob[kk]; }
-          else if (sc == 1) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; iv += OF9; op[j] = (double)(i64)iv * a1 * c1; pos += ob[kk]; }
-          else for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; iv += OF9; op[j] = (double)(i64)iv * a1 / b1; pos += ob[kk]; } }
-        else { if (sc == 0) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; op[j] = (double)(i64)OF9; pos += ob[kk]; }
-          else if (sc == 1) for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; op[j] = (double)(i64)OF9 * a1 * c1; pos += ob[kk]; }
-          else for (j = 0; j < m; j++) { u32 kk = bi[j]; u64 om9 = om[kk]; op[j] = (double)(i64)OF9 * a1 / b1; pos += ob[kk]; } }
-#undef OF9
+        pos = ord ? aDelta(s, pos, bi, m, op - 1, &iv, 1, 0, sc, a1, fe) : aPlain(s, pos, bi, m, op, 0, 1, sc, a1, fe);
         if (pos > maxbits) return -1;
       } }
     return 0;
