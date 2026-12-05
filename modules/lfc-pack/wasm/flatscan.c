@@ -354,6 +354,26 @@ static inline __attribute__((always_inline)) u32 numcol_(const double*b,u32 n,u8
   return (u32)(o-out);
 }
 EXPORT("numcol") u32 numcol(const double*b,u32 n,u8*out,double*res,u32 mode){ return numcol_(b,n,out,res,mode,0,0,0,0,0); }
+// numone (save tier, research): one form of numcol's output only, same bytes and same regions as numcol. form 0: the first form (zigzag, or b[0] then the plain differences while monotone);
+// form 1: zigzag of the differences (written only when the column is not monotone); form 2: bit-packed offsets from the min (range under 2^24). res as numcol; a form that does not apply comes back -1 / w 0.
+EXPORT("numone") u32 numone(const double*b,u32 n,u8*out,double*res,u32 form){
+  u32 i; i64 v,pv,mn,mx; int mono; u8*Z=out,*D=out+(u64)n*8+8,*M=out+(u64)n*16+16,*z=Z,*d=D,*m=M,*o=M+(u64)n*8+8; u32 w=0;
+  if(!n){ return numcol(b,n,out,res,0); }
+  pv=(i64)b[0]; mono=pv>=0; mn=mx=pv;
+  if(form==0){ z=putv(z,zz64(pv)); if(mono) m=putv(m,(u64)pv);
+    for(i=1;i<n;i++){ v=(i64)b[i]; i64 q=v-pv; mn=v<mn?v:mn; mx=v>mx?v:mx; z=putv(z,zz64(v)); if(mono){ if(q<0) mono=0; else m=putv(m,(u64)q); } pv=v; } }
+  else if(form==1){ d=putv(d,zz64(pv));
+    for(i=1;i<n;i++){ v=(i64)b[i]; i64 q=v-pv; mn=v<mn?v:mn; mx=v>mx?v:mx; d=putv(d,zz64(q)); if(mono&&q<0) mono=0; pv=v; } }
+  else { for(i=1;i<n;i++){ v=(i64)b[i]; mn=v<mn?v:mn; mx=v>mx?v:mx; if(mono&&v<pv) mono=0; pv=v; }
+    if(mx-mn<16777216){ u32 r=(u32)(mx-mn); w=r?32-(u32)__builtin_clz(r):1; u8*o0=o;
+      u64 acc=0; u32 bits=0; for(i=0;i<n;i++){ acc|=(u64)(u32)((i64)b[i]-mn)<<bits; bits+=w; if(bits>=32){ u32 lo=(u32)acc; __builtin_memcpy(o,&lo,4); o+=4; acc>>=32; bits-=32; } }
+      while(bits>0){ *o++=(u8)acc; acc>>=8; bits=bits>8?bits-8:0; } o=o0+(((u64)n*w+7)>>3); } }
+  u64 lz=(u64)(z-Z), lb=(u64)(d-D), la=(u64)(m-M);
+  res[0]=mono; res[1]=(double)mn; res[2]=(double)mx;
+  res[3]=form==0?(double)(mono?la:lz):-1.0; res[4]=(form==1&&!mono&&n>1)?(double)lb:-1.0; res[5]=w; res[6]=0; res[7]=0;
+  res[8]=(double)((mono?M:Z)-out); res[9]=(double)(D-out); res[10]=(double)(M+(u64)n*8+8-out);
+  return form==2?(u32)(o-out):(u32)(M+(u64)n*8+8-out);
+}
 EXPORT("numcolc") u32 numcolc(const double*b,u32 n,u8*out,double*res,u32 mode,const u32*C,double*keys,u32*cnt,u32*dc){ return numcol_(b,n,out,res,mode,1,C,keys,cnt,dc); }
 // B25b: b21Flags in one pass: res[0] 1 when some value is -0, res[1] 1 when every value is a whole number under 2^50 in size, res[2] 1 when some value is NaN or infinite
 EXPORT("numflags") void numflags(const double*a,u32 n,double*res){

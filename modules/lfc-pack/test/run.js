@@ -92,6 +92,7 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('format 2 tables: date-time columns (1.6.0, format 2.2)', 'node', ['v2/dates.test.js']);
   step('packColumnsParallel (B34)', 'node', ['b34.cjs']);
   step('numberTrial: false (1.4.0)', 'node', ['numbertrial.cjs']);
+  step("tier: 'save' (1.8.0)", 'node', ['tier-save.cjs']);
   step('unpackColumnsParallel (B35)', 'node', ['b35.cjs']);
   step('aggregate (B40)', 'node', ['aggregate.cjs']);
   step("nulls: 'NaN' (B42)", 'node', ['nullsnan.cjs']);
