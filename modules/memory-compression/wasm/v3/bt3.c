@@ -277,15 +277,17 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
       s = src + r.p; r.p += nw * 16;      /* the page has 16 readable bytes after it (pad()); over 32 bits: the low 32 bits of every number, then the rest */
       {
         u32 wl = w <= 32 ? w : w - 32; const u8 *sh2 = s + 16 * m4;
-        v128_t bv = wasm_f64x2_splat((double)base), dmv = wasm_f64x2_splat((double)dm), Fv = wasm_f64x2_splat(F), Iv = wasm_f64x2_splat(I), P32 = wasm_f64x2_splat(4294967296.0),
+        v128_t bv = wasm_f64x2_splat((double)base), dmv = wasm_f64x2_splat((double)dm), Fv = wasm_f64x2_splat(F), Iv = wasm_f64x2_splat(I), P32 = wasm_f64x2_splat(4294967296.0), SGN = wasm_i32x4_splat((int)0x80000000), H31 = wasm_f64x2_splat(2147483648.0),
           mk = wasm_i32x4_splat(wl == 32 ? -1 : (int)((1u << wl) - 1)); v128_t pv = wasm_f64x2_splat((double)base); const u8 *sb = w <= 32 ? s : sh2;
         for (j = 0; j < m4; j++) {
           u32 bp = j * wl, k = bp >> 5, sh = bp & 31; v128_t v = wasm_u32x4_shr(wasm_v128_load(sb + 16 * k), sh), a, c;
           if (sh + wl > 32) v = wasm_v128_or(v, wasm_i32x4_shl(wasm_v128_load(sb + 16 * k + 16), 32 - sh));
           v = wasm_v128_and(v, mk);
-          a = wasm_f64x2_convert_low_u32x4(v); c = wasm_f64x2_convert_low_u32x4(wasm_i32x4_shuffle(v, v, 2, 3, 0, 1));
+          if (wl < 32) { a = wasm_f64x2_convert_low_i32x4(v); c = wasm_f64x2_convert_low_i32x4(wasm_i32x4_shuffle(v, v, 2, 3, 0, 1)); }      /* under 2^31: the signed convert is one instruction; the unsigned one is several in some browsers */
+          else { v128_t vs = wasm_v128_xor(v, SGN); a = wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(vs), H31); c = wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(wasm_i32x4_shuffle(vs, vs, 2, 3, 0, 1)), H31); }
           if (w > 32) { v128_t lo = wasm_v128_load(s + 16 * j);      /* high part times 2^32 plus the low 32 bits: exact below 2^53 */
-            a = wasm_f64x2_add(wasm_f64x2_mul(a, P32), wasm_f64x2_convert_low_u32x4(lo)); c = wasm_f64x2_add(wasm_f64x2_mul(c, P32), wasm_f64x2_convert_low_u32x4(wasm_i32x4_shuffle(lo, lo, 2, 3, 0, 1))); }
+            lo = wasm_v128_xor(lo, SGN);      /* low 32 bits: signed convert of (bits - 2^31), then + 2^31: exact */
+            a = wasm_f64x2_add(wasm_f64x2_mul(a, P32), wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(lo), H31)); c = wasm_f64x2_add(wasm_f64x2_mul(c, P32), wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(wasm_i32x4_shuffle(lo, lo, 2, 3, 0, 1)), H31)); }
           if (mode) {      /* running sum of the 4 steps, then the value before: whole numbers below 2^53, so exact */
             a = wasm_f64x2_add(a, dmv); c = wasm_f64x2_add(c, dmv);
             a = wasm_f64x2_add(a, wasm_i64x2_shuffle(wasm_f64x2_splat(0), a, 0, 2)); c = wasm_f64x2_add(c, wasm_i64x2_shuffle(wasm_f64x2_splat(0), c, 0, 2));
