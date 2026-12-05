@@ -24,5 +24,13 @@ const JF = require('../lfc-pack.js');
   const w = new Float64Array(5000); for (let i = 0; i < 5000; i++) w[i] = 1.7e12 + i * 1000; w[700] += 1; let msg = '';
   try { await JF.packBlock({ t: { kind: 'ts', unit: 'ms', fmt: 'YYYY-MM-DD HH:MM:SS', values: w }, x: new Float64Array(5000) }, {}); } catch (e) { msg = e.message; }
   ok(/value 700 is outside the years 1970 to 9999 or has more precision/.test(msg), 'a value off its fmt after row 256 is refused: ' + msg);
+  // 1.6.2: whole seconds ({ unit: 's' }) are kept as seconds; the file must be the one the same times give as milliseconds (which take the old path)
+  for (const fmt of ['YYYY-MM-DDTHH:MM:SS', 'YYYY-MM-DD HH:MM:SS', 'YYYY-MM-DDTHH:MM:SS.fff', 'YYYY-MM-DD HH:MM:SS.fff']) for (const kind of ['distinct', 'few', 'nan', 'off']) {
+    const N = 9000, s = new Float64Array(N); let t = 1.5e9; for (let i = 0; i < N; i++) { t += kind === 'few' ? 0 : 1 + Math.floor(r() * 500); s[i] = kind === 'few' ? 1.5e9 + (i % 5) : t; }
+    if (kind === 'nan') s[4000] = NaN; if (kind === 'off') s[4000] = 253402300800 + 5;
+    const a = { kind: 'ts', unit: 's', values: s }, b = { kind: 'ts', unit: 'ms', values: s.map((x) => x * 1000) }; if (fmt) { a.fmt = fmt; b.fmt = fmt; }
+    let ea = '', eb = '', fa, fb; try { fa = await JF.packBlock({ t: a, x: new Float64Array(N) }, { share: false }); } catch (e) { ea = e.message; } try { fb = await JF.packBlock({ t: b, x: new Float64Array(N) }, { share: false }); } catch (e) { eb = e.message; }
+    ok(ea === eb && (ea || Buffer.compare(Buffer.from(fa), Buffer.from(fb)) === 0), 'seconds as seconds ' + fmt + ' ' + kind + ': ' + (ea || eb || 'bytes differ'));
+  }
   console.log(bad ? bad + ' of ' + n0 + ' failed' : 'sizeguess ok (' + n0 + ')'); if (bad) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });

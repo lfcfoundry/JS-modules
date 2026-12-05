@@ -383,3 +383,10 @@ Scripts (scratch, not shipped): /mnt/project-files/codex-2026.11.29/research-202
 - Same guess, same bytes: test/sizeguess.cjs (rows per block equal the row-object guess; passes on 1.6.0 too), 337 made-up tables, held-out e-commerce, SBA (first 60 MB), taxi (400k rows) byte-identical (Node check only).
 - Fast gate v2, 2 rounds, 6 taxi blocks of 16,384 rows: timestamps Chromium -9.9 / Firefox -9.2 / WebKitGTK -7.8%; Int32Array whole numbers -10.3 / -4.8 / -8.9%; dates as text (path not touched) +6.0 / +0.8 / -2.2%, Chromium rerun at 4x x 4 rounds +0.3% with same-vs-same +1.0%.
 - Lead (from the same thread, not done): date columns sent as seconds cost about 115 ns a value against 30-80 ns for plain numbers when packing; tsStore/dateMany/dateWrap are the place to look.
+
+## 1.6.2 (12.4 evening, second cut from the same DuckDB part 3 request): seconds kept as seconds (same bytes)
+- Format 1 tsCol: { unit: 's' } in a form without six digits, all whole and in range (no NaN), no SUMCAP: hands the seconds to dateWrap with dn.sec, which skips its remainder check and divide (the old path made ms, checked each with t % 1000, then divided back). Anything else takes the old path (same errors).
+- Format 2 (my addition): tsSec does the same for timestamp holders (NaN allowed there, as tsTicks allows it); encDateA(..., sec) skips its check and divide.
+- Same bytes: Node checks as for 1.6.1, plus format 2 (40 made-up tables, taxi 100k rows) and a sizeguess.cjs check that seconds give the same file as their milliseconds.
+- Fast gate v2 at 4x, 4 rounds (format 1, 6 taxi blocks): date columns alone Chromium -21.7 / Firefox -3.9 / WebKitGTK -11.1%; whole table -6.3 / +0.0 / +0.8% (same-vs-same up to 2.5%). Format 2 tables.pack, 2 rounds: date columns -9.9 / -5.8 / -6.2%; whole table -1.9 / -1.8 / -1.3% (same-vs-same up to 2.0%).
+- Lead left: a holder in ms (unit 'ms') still pays the remainder check (needed: a fraction of a second must be found); whole-second ms data could use an integer check on t / 1000 instead of %.

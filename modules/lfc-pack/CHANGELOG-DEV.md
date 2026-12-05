@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.2 · API 1 · 2026-12-04
+
+### Quick
+Date-time columns given as seconds ({ kind: 'ts', unit: 's' }) save faster in format 1 and format 2; the files are byte for byte the same. Nothing to change in calling code.
+
+### Deep
+Timestamp holders in seconds ({ kind: 'ts', unit: 's' }, forms without six fraction digits) are kept as seconds when every value is whole and in range: format 1's tsCol and format 2's tsSec skip the times-1,000, the per-value remainder check and the divide back (remainders of doubles over 2^31 are slow in JS engines). Any other value takes the old path unchanged (same errors); format 1 keeps the old path when summary side output is on. Same bytes: 337 made-up format 1 tables, held-out e-commerce, SBA (first 60 MB) and taxi (400k rows); 40 made-up format 2 tables and taxi 100k rows (Node check only); test/sizeguess.cjs checks seconds give the file their milliseconds give. Found by the 'Beat DuckDB on Save and import, part 3' thread. Fast gate v2, 4x the work, 4 rounds, 6 taxi blocks of 16,384 rows: the two date columns alone Chromium -21.7%, Firefox -3.9%, WebKitGTK -11.1%; all 19 columns -6.3 / +0.0 / +0.8% (same-vs-same up to 2.5%). Format 2 tables.pack, 2 rounds, 98,304 taxi rows: the two date columns -9.9 / -5.8 / -6.2%, all columns -1.9 / -1.8 / -1.3% (same-vs-same up to 2.0%).
+
 ## 1.6.1 · API 1 · 2026-12-04
 
 ### Quick
