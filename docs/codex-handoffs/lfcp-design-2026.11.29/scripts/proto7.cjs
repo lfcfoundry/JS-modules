@@ -48,7 +48,7 @@ function encNum(v){const f=Float64Array.from(v,x=>isN(x)?NaN:x),c=[];
 function decNum(e){if(e.how=='mc3'){const o=[];for(const p of e.ps){const a=M.unpack(new Uint8Array(p.b));for(const x of a)o.push(x!==x?null:x);}return o;}
   const nn=[];e.ps.forEach((p,j)=>{const cnt=Math.min(PAGE,e.nn-j*PAGE);if(e.how=='f64'){const d=U(p.b);const f=new Float64Array(d.buffer,d.byteOffset,cnt);nn.push(...f);}else{let q=nn.length?nn[nn.length-1]:0;for(const u of unvint(U(p.b),cnt)){q+=u%2?-(u+1)/2:u/2;nn.push(q);}}});return fill(nn,e);}
 // ---- links: B from A's distinct values, exceptions listed
-const key=v=>isN(v)?'\u0000N':typeof v+':'+v;
+const key=v=>isN(v)?'\u0000N':typeof v+':'+(typeof v==='number'&&Object.is(v,-0)?'-0':v);
 function encLink(A,B,num,cur){const m=new Map(),exc=[],lim=Math.floor(A.length*EXC);for(let i=0;i<A.length;i++){const ka=key(A[i]),kb=key(B[i]),x=m.get(ka);if(x===undefined)m.set(ka,{kb,v:B[i]});else if(x.kb!==kb){exc.push(i);if(exc.length>lim)return null;}}
   const tab=[...m.values()].map(x=>x.v);const t=num?encNum(tab):encText(tab);let sz=t.sz+16;if(sz>=cur)return null;
   let ei=null,ev=null;if(exc.length){ei=piece(vint(exc.map((x,j)=>x-(j?exc[j-1]:0))));ev=num?encNum(exc.map(i=>B[i])):encText(exc.map(i=>B[i]));sz+=ei.b.length+4+ev.sz;}

@@ -1,6 +1,9 @@
 // clean-slate prototype v2: real encode + decode for every chosen piece (round trip checked), shared column dictionaries, links between columns
 const fs=require('fs'),z=require('zlib'),M=require('../../../../modules/memory-compression/memory-compression.js');
+const INDEX_MAP=process.env.INDEX_BYTES_JSON?JSON.parse(fs.readFileSync(process.env.INDEX_BYTES_JSON,'utf8')):null;
 const LV=+process.env.LV||3,PAGE=65536,FD=process.env.FD!=='0',EXC=+(process.env.EXC||0.01);
+const PAIR_SAMPLE=Math.max(1,Math.floor(+process.env.PAIR_SAMPLE||4096));
+const PAIR_CANDIDATES=process.env.PAIR_CANDIDATES==='all'?'all':Math.max(1,Math.floor(+process.env.PAIR_CANDIDATES||6));
 const Z=b=>z.zstdCompressSync(b,{params:{[z.constants.ZSTD_c_compressionLevel]:LV}}),U=b=>z.zstdDecompressSync(b);
 const te=new TextEncoder(),td=new TextDecoder();
 const isN=v=>v==null||(typeof v=='number'&&v!==v);
@@ -48,7 +51,7 @@ function encNum(v){const f=Float64Array.from(v,x=>isN(x)?NaN:x),c=[];
 function decNum(e){if(e.how=='mc3'){const o=[];for(const p of e.ps){const a=M.unpack(new Uint8Array(p.b));for(const x of a)o.push(x!==x?null:x);}return o;}
   const nn=[];e.ps.forEach((p,j)=>{const cnt=Math.min(PAGE,e.nn-j*PAGE);if(e.how=='f64'){const d=U(p.b);const f=new Float64Array(d.buffer,d.byteOffset,cnt);nn.push(...f);}else{let q=nn.length?nn[nn.length-1]:0;for(const u of unvint(U(p.b),cnt)){q+=u%2?-(u+1)/2:u/2;nn.push(q);}}});return fill(nn,e);}
 // ---- links: B from A's distinct values, exceptions listed
-const key=v=>isN(v)?'\u0000N':typeof v+':'+v;
+const key=v=>isN(v)?'\u0000N':typeof v+':'+(typeof v==='number'&&Object.is(v,-0)?'-0':v);
 function encLink(A,B,num,cur){const m=new Map(),exc=[],lim=Math.floor(A.length*EXC);for(let i=0;i<A.length;i++){const ka=key(A[i]),kb=key(B[i]),x=m.get(ka);if(x===undefined)m.set(ka,{kb,v:B[i]});else if(x.kb!==kb){exc.push(i);if(exc.length>lim)return null;}}
   const tab=[...m.values()].map(x=>x.v);const t=num?encNum(tab):encText(tab);let sz=t.sz+16;if(sz>=cur)return null;
   let ei=null,ev=null;if(exc.length){ei=piece(vint(exc.map((x,j)=>x-(j?exc[j-1]:0))));ev=num?encNum(exc.map(i=>B[i])):encText(exc.map(i=>B[i]));sz+=ei.b.length+4+ev.sz;}
@@ -64,18 +67,22 @@ for(const name of process.argv.slice(2)){const js=JSON.parse(fs.readFileSync(`wo
   const dc={};for(const k of K)dc[k]=new Set(js[k].v.map(key)).size;const L={};const reach=(q,b)=>{const seen=new Set();const st=[q];while(st.length){const x=st.pop();if(x===b)return true;if(seen.has(x)||!L[x])continue;seen.add(x);st.push(L[x].a);if(L[x].a2)st.push(L[x].a2);}return false;};
   if(FD){const roots=K.filter(k=>dc[k]<n*0.5);for(const b of K){let best=null;for(const a of roots){if(a===b||dc[a]<dc[b])continue;if(reach(a,b))continue;const r=encLink(js[a].v,js[b].v,js[b].num,best?best.sz:E[b].sz);if(r)best={a,...r};}if(best&&(E[b].sz-best.sz)>=Math.max(+(process.env.MINB||0),E[b].sz*+(process.env.MINSAVE||0)))L[b]=best;}}
 
-  // two-column links: rank single sources by rule-breaking rows on a 4,096-row sample, then try pairs of the best 6
-  let pairs=0;
-  if(process.env.PAIR!=='0'){const S=Math.min(n,4096),step=n/S,idx=Array.from({length:S},(_,i)=>Math.floor(i*step));
+  // two-column links: rank single sources by rule-breaking rows on a sample, then try the best candidates
+  let pairs=0,pairChecks=0;
+  if(process.env.PAIR!=='0'){const S=Math.min(n,PAIR_SAMPLE),step=n/S,idx=Array.from({length:S},(_,i)=>Math.floor(i*step));
     const brk=(a,b)=>{const m=new Map();let e=0;for(const i of idx){const ka=key(js[a].v[i]),kb=key(js[b].v[i]),x=m.get(ka);if(x===undefined)m.set(ka,kb);else if(x!==kb)e++;}return e;};
     const roots2=K.filter(k=>dc[k]<n*0.5);
-    for(const b of K){if(L[b])continue;const cand=roots2.filter(a=>a!==b).map(a=>[a,brk(a,b)]).sort((x,y)=>x[1]-y[1]).slice(0,6).map(x=>x[0]);let best=null;
+    for(const b of K){if(L[b])continue;const ranked=roots2.filter(a=>a!==b).map(a=>[a,brk(a,b)]).sort((x,y)=>x[1]-y[1]);const cand=(PAIR_CANDIDATES==='all'?ranked:ranked.slice(0,PAIR_CANDIDATES)).map(x=>x[0]);let best=null;
       for(let i=0;i<cand.length;i++)for(let j=i+1;j<cand.length;j++){const a1=cand[i],a2=cand[j];if(reach(a1,b)||reach(a2,b))continue;
-        const comp=js[a1].v.map((x,r)=>key(x)+'\u0001'+key(js[a2].v[r]));const r=encLink(comp,js[b].v,js[b].num,best?best.sz:E[b].sz);if(r)best={a:a1,a2,comp,...r};}
+        pairChecks++;const comp=js[a1].v.map((x,r)=>key(x)+'\u0001'+key(js[a2].v[r]));const r=encLink(comp,js[b].v,js[b].num,best?best.sz:E[b].sz);if(r)best={a:a1,a2,comp,...r};}
       if(best&&(E[b].sz-best.sz)>=Math.max(+(process.env.MINB||0),E[b].sz*+(process.env.MINSAVE||0))){L[b]=best;pairs++;}}}
   // round trip
-  const DEC={};const dec=k=>{if(DEC[k])return DEC[k];const e=L[k]||E[k];return DEC[k]=e.how=='link'?decLink(e,e.a2?(()=>{const A1=dec(e.a),A2=dec(e.a2);return A1.map((x,r)=>key(x)+'\u0001'+key(A2[r]));})():dec(e.a)):js[k].num?decNum(e):decText(e);};let bad=0;for(const k of K){const e=L[k]||E[k];const d=e.how=='link'?dec(k):js[k].num?decNum(e):decText(e);for(let i=0;i<n;i++)if(!same(d[i],js[k].v[i])){bad++;if(bad<4)console.log('MISMATCH',name,k,i,d[i],js[k].v[i]);break;}}
-  const data=K.reduce((s,k)=>s+(L[k]||E[k]).sz,0),index=40+K.reduce((s,k)=>s+te.encode(k).length+8,0)+Math.ceil(n/PAGE)*K.length*24;
-  out[name]={n,cols:K.length,data,index,total:data+index,roundTripBadCols:bad,linked:Object.keys(L).length,how:Object.fromEntries(K.map(k=>[k,(L[k]?'link<-'+L[k].a+' exc '+L[k].ne:E[k].how)+' '+(L[k]||E[k]).sz]))};
-  console.log(name,'total',data+index,'linked',Object.keys(L).length,'pair links',pairs,'round-trip bad columns',bad);}
-fs.writeFileSync(`work/cs/proto5s-L${LV}-FD${FD?1:0}-${process.argv.slice(2).join("+")}.json`,JSON.stringify(out,null,1));process.exit(0)})();
+  let bad=null;if(process.env.SIZE_ONLY!=='1'){const DEC={};const dec=k=>{if(DEC[k])return DEC[k];const e=L[k]||E[k];return DEC[k]=e.how=='link'?decLink(e,e.a2?(()=>{const A1=dec(e.a),A2=dec(e.a2);return A1.map((x,r)=>key(x)+'\u0001'+key(A2[r]));})():dec(e.a)):js[k].num?decNum(e):decText(e);};bad=0;for(const k of K){const e=L[k]||E[k];const d=e.how=='link'?dec(k):js[k].num?decNum(e):decText(e);for(let i=0;i<n;i++)if(!same(d[i],js[k].v[i])){bad++;if(bad<4)console.log('MISMATCH',name,k,i,d[i],js[k].v[i]);break;}}}
+  const data=K.reduce((s,k)=>s+(L[k]||E[k]).sz,0),indexEstimate=40+K.reduce((s,k)=>s+te.encode(k).length+8,0)+Math.ceil(n/PAGE)*K.length*24;
+  const actualIndex=INDEX_MAP&&INDEX_MAP.find(x=>x.dataset===name);
+  if(INDEX_MAP&&!actualIndex)throw new Error('Missing real index-size entry for '+name);
+  const index=actualIndex?actualIndex.storedIndexBytes:indexEstimate;
+  out[name]={n,cols:K.length,data,index,indexEstimate,indexSource:actualIndex?'lfc-pack 1.1.0 stored index':'prototype 24-byte/page/column estimate',total:data+index,roundTripBadCols:bad,linked:Object.keys(L).length,pairLinks:pairs,pairCandidatesFullyChecked:pairChecks,pairSample:Math.min(n,PAIR_SAMPLE),pairCandidateLimit:PAIR_CANDIDATES,exceptionCap:EXC,linkExceptions:Object.fromEntries(Object.entries(L).map(([k,v])=>[k,{sources:v.a2?[v.a,v.a2]:[v.a],rows:v.ne}])),how:Object.fromEntries(K.map(k=>[k,(L[k]?'link<-'+L[k].a+' exc '+L[k].ne:E[k].how)+' '+(L[k]||E[k]).sz]))};
+  console.log(name,'total',data+index,'linked',Object.keys(L).length,'pair links',pairs,'pair candidates fully checked',pairChecks,'round-trip bad columns',bad===null?'not run':bad);}
+const tag=process.env.TAG?'-'+String(process.env.TAG).replace(/[^a-zA-Z0-9._-]/g,'_'):'';
+fs.writeFileSync(`work/cs/proto5s-L${LV}-FD${FD?1:0}${tag}-E${EXC}-S${PAIR_SAMPLE}-C${PAIR_CANDIDATES}-${process.argv.slice(2).join("+")}.json`,JSON.stringify(out,null,1));process.exit(0)})();
