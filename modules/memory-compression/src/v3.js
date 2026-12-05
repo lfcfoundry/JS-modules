@@ -744,13 +744,13 @@
     // eachPage (4.1.0): every page of an opened column, one at a time, to fn(values, start); values is one array reused for every page,
     // good only until fn returns. No array of the whole column is made, so a pass over all the numbers skips the cost of fresh memory.
     function each(u, P, fn, wasm) {
-      var w = wasm === false ? null : wGet(true), k, len, m, sP, oP, scP, scap, buf = null, ml = 0, mm = 0;
-      for (k = 0; k < P.ms.length; k++) { if (P.lens[k] > ml) ml = P.lens[k]; if (P.ms[k] > mm) mm = P.ms[k]; }
-      if (w) { sP = w.base; oP = (sP + ml + 32 + 15) & ~15; scP = (oP + mm * 8 + 15) & ~15; scap = Math.min(mm, 65536) * 40 + ml * 4 + 1048576; if (!room(w, scP + scap - w.base)) w = null; }
+      var w = wasm === false ? null : wGet(true), k, len, m, sP, oP, scP, scap, buf = null, mm = 0, ul = u.length, mem;
+      for (k = 0; k < P.ms.length; k++) if (P.ms[k] > mm) mm = P.ms[k];
+      if (w) { sP = w.base; oP = (sP + ul + 32 + 15) & ~15; scP = (oP + mm * 8 + 15) & ~15; scap = Math.min(mm, 65536) * 40 + 1048576; if (!room(w, scP + scap - w.base)) w = null;
+        else { mem = new Uint8Array(w.mem.buffer); mem.set(u, sP); mem.fill(0, sP + ul, sP + ul + 32); } }      // the whole column goes in once
       for (k = 0; k < P.ms.length; k++) {
         len = P.lens[k]; m = P.ms[k];
-        if (w) { var mem = w.mem.buffer; new Uint8Array(mem, sP, len).set(u.subarray(P.starts[k], P.starts[k] + len)); new Uint8Array(mem, sP + len, 32).fill(0);
-          if (w.x.v3_page(sP, len, m, oP, scP, scap) === 0) { if (!buf) buf = new Float64Array(mm); buf.set(new Float64Array(w.mem.buffer, oP, m)); fn(m === buf.length ? buf : buf.subarray(0, m), P.at[k]); continue; } }      // handed over in an ordinary array: loops over a view of WebAssembly memory ran 3 to 4 times slower in Chromium 156
+        if (w && w.x.v3_page(sP + P.starts[k], len, m, oP, scP, scap) === 0) { fn(new Float64Array(w.mem.buffer, oP, m), P.at[k]); continue; }      // handed over as a view of WebAssembly memory, valid until fn returns
         if (!buf || buf.length < m) buf = new Float64Array(mm);
         fn(decodePage(u.subarray(P.starts[k], P.starts[k] + len), m, buf.subarray(0, m)), P.at[k]);
       }
