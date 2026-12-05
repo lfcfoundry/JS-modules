@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.0.1 · API 4 · 2026-12-05
+
+### Quick
+4.0.1: reader only.
+
+### Deep
+4.0.1: reader only, same bytes and values (19 columns + held-out; 101/101 tests incl. full fuzz). (1) Kind 9 (context table) read loops moved into small noinline functions (tans9B + existing aPlain/aDelta). (2) A new result of 131,072+ values is read page by page into one wasm region and returned as a copy-made Float64Array (no zero fill), only where engine errors carry line (JavaScriptCore) or lineNumber (SpiderMonkey); Chromium makes fresh arrays lazily and lost 2-4% that way (6 rounds, A/A 1.4%), so it keeps the page-by-page path; under 1 MB Firefox makes fresh arrays faster than copies. Fast gate v2, 4 rounds, vs 3.0.10 (Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): COVID confirmed -3.8/+0.3/-5.7%, deaths -7.6/-9.5/-23.7%, SBA -0.2/+2.6/-5.9%, held-out city code +1.4/+1.2/-6.8%, SEC +1.9/-1.7/-7.7%, retail quantity -2.8/-0.4/-0.3%. A/A largest 1.7%. Dropped (slower or level in browsers): packed bin table (+5..11%), table lookups in the first pass (+3..6%), simpler offset loops (level). Requested by the owner.
+
 ## 4.0.0 · API 4 · 2026-12-04
 
 ### Quick

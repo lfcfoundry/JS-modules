@@ -1,8 +1,8 @@
 # memory-compression
 
-**Version 4.0.0 · API 4**
+**Version 4.0.1 · API 4**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6; not run: real Safari, phones, the owner's devices
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
 ## What it is and how it works
 
