@@ -1320,13 +1320,18 @@
   var NANFL = null;   // the flags the kernel computed for the column nanSplit just found free of NaN (so b28Col does not read the column again)
   function nanSplit(v, n, pb) { var i, m = 0, np = null, o; NANFL = null; if (n >= NK_MIN && v instanceof Float64Array) { var f0 = nkFlags(v, n); if (!f0.nf) { NANFL = f0; return null; } } for (i = 0; i < n; i++) if (v[i] !== v[i]) break; if (i === n) return null; o = new Float64Array(n); np = new Uint8Array(pb); for (i = 0; i < n; i++) { if (v[i] !== v[i]) np[i >> 3] |= 1 << (i & 7); else o[m++] = v[i]; } return { a: null, nb: o, np: np, m: m, c: n }; }
   // B34 (research): a block given as columns ({ keys, A: one array per key, a, b }) fills the same column state the B21a row loop builds, with no row objects. Every row holds every key.
+  var INT_FL = { nz: 0, ai: 1, nf: 0 };
+  function INT_TA(x) { return x instanceof Int32Array || x instanceof Uint32Array || x instanceof Int16Array || x instanceof Uint16Array || x instanceof Int8Array || x instanceof Uint8Array || x instanceof Uint8ClampedArray; }
   function b34Fill(ci, n, pb, keys, seen, cols, cs21, pls) {
     var full = new Uint8Array(pb), j, i, x, c21, arr, a = ci.a; full.fill(255); if (n & 7) full[pb - 1] = (1 << (n & 7)) - 1;
     for (j = 0; j < ci.keys.length; j++) { keys.push(ci.keys[j]); seen.set(ci.keys[j], j); cols.push(null); pls.push(full); arr = ci.A[j];
       if (isDictCol(arr)) { cs21.push({ a: null, nb: null, np: null, m: 0, c: n, bc: arr, a0: a, dc: true }); continue; }
       if (isTsCol(arr)) { cs21.push({ a: null, nb: null, np: null, m: 0, c: n, bc: arr, a0: a, ts: true }); continue; }
       if (isByteCol(arr)) { cs21.push({ a: null, nb: null, np: null, m: 0, c: n, bc: arr, a0: a }); continue; }   // a text column as UTF-8 bytes plus value offsets: encoded from the bytes (byteCol), no strings
-      if (!Array.isArray(arr)) { if (ci.view && arr instanceof Float64Array) { var vw = arr.subarray(a, a + n); c21 = nanSplit(vw, n, pb); cs21.push(c21 || { a: null, nb: vw, np: null, m: n, c: n, fl: NANFL }); continue; } c21 = { a: null, nb: new Float64Array(n), np: null, m: n, c: n }; c21.nb.set(arr.subarray(a, a + n)); c21 = nanSplit(c21.nb, n, pb) || c21; cs21.push(c21); continue; }   // ci.view (packBlock(columns), no helpers): a Float64Array is read in place, not copied   // a typed number column: one copy, no per-value work
+      if (!Array.isArray(arr)) { if (ci.view && arr instanceof Float64Array) { var vw = arr.subarray(a, a + n); c21 = nanSplit(vw, n, pb); cs21.push(c21 || { a: null, nb: vw, np: null, m: n, c: n, fl: NANFL }); continue; } c21 = { a: null, nb: new Float64Array(n), np: null, m: n, c: n }; c21.nb.set(arr.subarray(a, a + n));
+        // 1.7.2: whole-number typed arrays (Int32Array and the like) hold no NaN, -0 or fractions, so their flags are known without a pass;
+        // other arrays keep the flags nanSplit found (the column was scanned a second time before it was encoded). Same bytes.
+        if (INT_TA(arr)) c21.fl = INT_FL; else { var sp = nanSplit(c21.nb, n, pb); if (sp) c21 = sp; else c21.fl = NANFL; } cs21.push(c21); continue; }   // ci.view (packBlock(columns), no helpers): a Float64Array is read in place, not copied   // a typed number column: one copy, no per-value work
       c21 = { a: null, nb: new Float64Array(n), np: null, m: 0, c: 0 }; cs21.push(c21);
       for (i = 0; i < n; i++) { x = arr[a + i];
         if (c21.a !== null) c21.a.push(x); else if (typeof x === 'number') { c21.nb[c21.m++] = x; c21.c++; } else if (x === null) { if (c21.np === null) c21.np = new Uint8Array(pb); c21.np[c21.c >> 3] |= 1 << (c21.c & 7); c21.c++; } else { c21.a = b21Generic(c21); c21.a.push(x); c21.nb = null; } } }

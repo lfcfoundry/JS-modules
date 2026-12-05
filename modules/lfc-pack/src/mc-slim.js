@@ -93,9 +93,10 @@
       if (k > 1) jfail('bad adaptive array');
       var ta = bl.take(tm);
       if (!PK.available()) jfail('this file stores a number array with the number picker, which needs a little-endian machine');
-      try { if (k) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: wasm }); t = PK.unpack(ta, n, wasm); } catch (err) { jfail('an adaptive number array is damaged'); }
+      try { if (k) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: wasm }); t = PK.unpack(ta, n, wasm, into instanceof Float64Array && into.length === n ? into : undefined); } catch (err) { jfail('an adaptive number array is damaged'); }
       if (!(t instanceof Float64Array) || t.length !== n) jfail('an adaptive number array is damaged');
-      if (into instanceof Float64Array && into.length === n) { into.set(t); t = into; }
+      // 1.7.1: the pages are read straight into opts.into (it used to be read into a fresh array and copied: 10% of a taxi readAll in Chromium)
+      if (into instanceof Float64Array && into.length === n && t !== into) { into.set(t); t = into; }
     } else if (tag === T_TYPED) {   // the object layer's Dec.typed
       k = c.u8(); n = c.varint(); if (k >= TYPED_CTORS.length) jfail('unsupported typed array');
       var Ctor = TYPED_CTORS[k], ito = ArrayBuffer.isView(into) ? into : null;

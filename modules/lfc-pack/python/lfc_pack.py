@@ -566,9 +566,61 @@ def _v3_exc(r):
     return pos, raw
 
 
+def _v3_ctx(u, r, n):   # kind 9 (memory-compression 4.0.0): bins coded with 16 tables, each value's table picked by the size group of the value before it in its lane
+    ord_ = r.u8(); isA = r.u8(); e7 = r.u8() if isA else 0; af = r.u8() if isA else 0; mn = r.zi(); K = r.vi(); L = r.u8()
+    if not (2 <= K <= 4096 and 4 <= L <= 12): raise ValueError('M column: bad bins')
+    lo = [0] * K; ob = [0] * K; prev = 0
+    for k in range(K):
+        lo[k] = prev + r.vi(); ob[k] = r.u8()
+        if ob[k] > 53: raise ValueError('M column: bad bins')
+        prev = lo[k] + 1
+    C = 16
+    if r.p + C - 1 > len(u): raise ValueError('M column cut off')
+    th = u[r.p:r.p + C - 1]; r.p += C - 1
+    T = 1 << L; TS = [0] * (C * T); TN = [0] * (C * T); TB = [0] * (C * T); pres = [0] * C
+    for t in range(C):
+        if not r.u8(): continue
+        pres[t] = 1; wt = [r.vi() for _ in range(K)]
+        if sum(wt) != T: raise ValueError('M column: bad weights')
+        sym = _v3_spread(wt, L); nxt = list(wt); o = t * T
+        for x0 in range(T):
+            s = sym[x0]; x = nxt[s]; nxt[s] += 1; nb = L - (x.bit_length() - 1); TS[o + x0] = s; TN[o + x0] = nb; TB[o + x0] = (x << nb) - T
+    CM = [0] * K
+    for k in range(K):
+        c0 = float(mn) + float(lo[k]) + (float(2 ** (ob[k] - 1)) if ob[k] else 0.0); ky = int(abs(c0)).bit_length(); q = 0
+        for g in range(C - 1):
+            if ky >= th[g]: q += 1
+        CM[k] = q; lo[k] = float(lo[k]) + float(mn)
+    for x0 in range(C * T):
+        if pres[x0 // T]: TB[x0] += CM[TS[x0]] * T
+    bl2 = r.vi()
+    if r.p + bl2 > len(u): raise ValueError('M column cut off')
+    bits = bytes(u[r.p:r.p + bl2]) + bytes(16); r.p += bl2; pos = 0; mx = bl2 * 8; fb = int.from_bytes
+
+    def get(nb):
+        nonlocal pos
+        if not nb: return 0
+        i = pos >> 3; v = (fb(bits[i:i + 8], 'little') >> (pos & 7)) & ((1 << nb) - 1); pos += nb
+        return v
+    xs = [get(L) for _ in range(4)]; out = [0] * n
+    for b0 in range(0, n, 256):
+        b1 = min(n, b0 + 256); bi = [0] * (b1 - b0)
+        for i in range(b0, b1):
+            j = i & 3; x = xs[j]; bi[i - b0] = TS[x]; xs[j] = TB[x] + get(TN[x])
+        for i in range(b0, b1):
+            k = bi[i - b0]; out[i] = lo[k] + get(ob[k])
+    if pos > mx: raise ValueError('M column cut off')
+    if ord_:
+        acc = 0.0
+        for i in range(n): acc += out[i]; out[i] = acc
+    if isA: out = [_v3_scl(x, e7 & 127, af, e7 >> 7) for x in out]
+    return out
+
+
 def _v3_page(u, n):
     r = _V3R(u); kind = r.u8()
     if kind == 2: return [r.f64() for _ in range(n)]
+    if kind == 9: return _v3_ctx(u, r, n)
     if kind in (5, 7):
         isAlp = r.u8(); e7 = r.u8() if isAlp else 0; e = e7 & 127; dv = e7 >> 7; f = r.u8() if isAlp else 0
         pos, raw = _v3_exc(r)

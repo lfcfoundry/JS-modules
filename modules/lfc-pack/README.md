@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.6.4 · API 1**
+**Version 1.7.2 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
