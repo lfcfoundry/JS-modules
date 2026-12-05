@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.1 · API 1 · 2026-12-04
+- Saving column tables with date-time columns, or whole-number columns given as Int32Array and similar arrays, is 5 to 10% faster. Files are unchanged.
+
 ## 1.6.0 · API 1 · 2026-12-04
 - Date-time columns in format 2
 

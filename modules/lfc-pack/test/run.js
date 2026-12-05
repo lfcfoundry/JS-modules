@@ -50,6 +50,7 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('null plane (column type N)', 'node', ['nullplane.cjs'])
   step('date columns (column type W)', 'node', ['datecol.cjs']);
   step('date forms with a space and six fraction digits (format minor 3)', 'node', ['datecol2.cjs']);
+  step('block-size guess for timestamp and small number columns (1.6.1)', 'node', ['sizeguess.cjs']);
   step('whole-second date columns stored as seconds (date form bit 8)', 'node', ['datesec.cjs']);
   step('date refusal sample and UTF-8 labels check (bytes columns)', 'node', ['bytecol-b72.cjs']);
   step('wide text columns: same bytes with the kernels on and off', 'node', ['bytecol-wide.cjs']);

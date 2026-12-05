@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.1 · API 1 · 2026-12-04
+
+### Quick
+Saving a column table with timestamp columns ({ kind: 'ts' }) or number typed arrays other than Float64Array is 5 to 10% faster; the files are byte for byte the same. Nothing to change in calling code.
+
+### Deep
+Packing a column table no longer builds 1,024 row objects just to guess the block size when it has timestamp columns ({ kind: 'ts' }) or number typed arrays other than Float64Array: the guess is worked out from the columns (a timestamp's text has a fixed width per fmt), and the 256 preview rows are made when read. Same guess, same blocks, same bytes: 337 made-up tables and held-out e-commerce (541,909 rows), SBA (26,970 rows x 116) and taxi (400,000 rows) byte-identical; a value off its fmt is refused with the same message. Found by the 'Beat DuckDB on Save and import, part 3' thread (Workbench taxi Save blocks, about 15% of packing). Fast gate v2, 2 rounds, 6 taxi blocks of 16,384 rows as Workbench sends them: dates as timestamps Chromium -9.9%, Firefox -9.2%, WebKitGTK -7.8%; whole numbers as Int32Array -10.3 / -4.8 / -8.9%; dates as text (unchanged path) +6.0 / +0.8 / -2.2%, rerun at 4x x 4 rounds in Chromium +0.3% (same-vs-same +1.0%); same-vs-same at 1x up to 6.5%.
+
 ## 1.6.0 · API 1 · 2026-12-04
 
 ### Quick
