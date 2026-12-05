@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 3.0.10 · API 3 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.3.2 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.6.4 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -65,10 +65,25 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-04 · **lfc-pack** 1.6.4 · API 1: Apps can pause their own background work between the blocks of a Save (packBlock option _hold). Files are unchanged.
+- 2026-12-04 · **lfc-pack** 1.6.3 · API 1: Date-time columns save faster again: 9 to 17% for dates given in seconds, 19 to 32% for dates given in milliseconds. Files are unchanged.
+- 2026-12-04 · **lfc-pack** 1.6.2 · API 1: Date-time columns given as seconds save faster (format 1 date columns 4 to 22% faster, format 2 6 to 10%). Files are unchanged.
+- 2026-12-04 · **lfc-pack** 1.6.1 · API 1: Saving column tables with date-time columns, or whole-number columns given as Int32Array and similar arrays, is 5 to 10% faster. Files are unchanged.
+- 2026-12-04 · **lfc-pack** 1.6.0 · API 1: Date-time columns in format 2
+- 2026-12-04 · **lfc-pack** 1.5.7 · API 1: Faster Save: quicker column linking, and fairer helper sharing for text given as bytes (same files)
+- 2026-12-04 · **lfc-pack** 1.5.6 · API 1: Format 2 Save of number columns no longer redoes work between its trial encodings: taxi Save 4-7% faster, same bytes
+- 2026-12-04 · **lfc-pack** 1.5.5 · API 1: Format 2 Save on big text columns is faster (more of it in wasm): taxi 16-19% and SEC labels 12-15% faster, same bytes
 - 2026-12-03 · **memory-compression** 3.0.9 · API 3: Packing numbers is a little faster on short columns. The packed bytes are unchanged.
 - 2026-12-03 · **memory-compression** 3.0.8 · API 3: Reading numbers back is faster: unpack is 6 to 13% faster in WebKitGTK, and unpack(bytes, { into }) with a reused array is 40 to 59% faster in Chromium and Firefox and 19 to 36% in WebKitGTK. Same bytes.
 - 2026-12-03 · **memory-compression** 3.0.7 · API 3: ZIP-code columns pack about 5% faster in Chromium and Firefox; files about 0.25% bigger.
 - 2026-12-03 · **memory-compression** 3.0.10 · API 3: New opt-in pager option coldMode: 'small' cools idle pages 1 to 7% smaller.
+- 2026-12-03 · **lfc-pack** 1.5.4 · API 1: Format 2 Save gives helpers work at once: e-commerce 20% and SBA 10-16% faster in all 3 browsers, same bytes
+- 2026-12-03 · **lfc-pack** 1.5.3 · API 1: Format 2 Save checks links by word codes instead of text: SBA 11% and e-commerce 6% faster in WebKitGTK, same bytes
+- 2026-12-03 · **lfc-pack** 1.5.2 · API 1: Faster word sort in format 2 Save: SEC labels table 11-14% faster, same bytes
+- 2026-12-03 · **lfc-pack** 1.5.1 · API 1: Format 2 Save no longer waits for warm-up, and takes dates as timestamp holders.
+- 2026-12-03 · **lfc-pack** 1.5.0 · API 1: Format 2 Save: new tables.warm() starts helpers ahead (also inside a worker), and text columns can be given as bytes.
+- 2026-12-03 · **lfc-pack** 1.4.1 · API 1: Number columns of plain decimals (no fixed number of places) now try the small number format too: the SEC numbers file is 16% smaller.
+- 2026-12-03 · **lfc-pack** 1.4.0 · API 1: New option numberTrial: false packs number columns faster for an app's own short-lived copies (bigger files); the default is unchanged. Fixed: 1.3.2 could keep a bigger number format on some columns.
 - 2026-12-03 · **lfc-pack** 1.3.2 · API 1: Saving big number columns is faster when the number format clearly wins. Files are unchanged.
 - 2026-12-03 · **lfc-pack** 1.3.1 · API 1: Number columns pack a little faster on small blocks and read faster, from memory-compression 3.0.9. Files are unchanged.
 - 2026-12-03 · **lfc-pack** 1.3.0 · API 1: New lfc-pack-format1.js: lfc-pack without format 2 tables, 1.0 MB instead of 1.45 MB, for helper workers that only use format 1; each fresh worker loads it 8 to 10 ms faster. Same format 1 bytes.

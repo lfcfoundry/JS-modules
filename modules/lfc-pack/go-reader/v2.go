@@ -15,6 +15,7 @@ import (
 	"math/bits"
 	"runtime"
 	"strings"
+	"time"
 )
 
 const (
@@ -25,6 +26,7 @@ const (
 	eMC     = 7
 	eDict   = 8
 	eText   = 12
+	eDate   = 14 // date-time text (format 2.2): params [form, inner number encoding, inner params...]
 )
 
 var v2TypeNames = map[int]string{1: "whole", 2: "decimal", 3: "double", 4: "date-time text", 6: "text", 7: "label"}
@@ -490,7 +492,7 @@ func v2Open(b []byte) *v2File {
 	if tfl&1 != 0 {
 		fail("LFCP: this is a stream file")
 	}
-	if minor := int(binary.LittleEndian.Uint16(b[n-6:])); minor > 1 {
+	if minor := int(binary.LittleEndian.Uint16(b[n-6:])); minor > 2 {
 		fail("LFCP: this file uses format 2.%d features; update the reader", minor)
 	}
 	if ilen > n-24 {
@@ -765,6 +767,44 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 				out = append(out, vals[q])
 				q++
 			}
+		}
+	case eDate:
+		// epoch ms (us for form bit 4; whole seconds with form bit 8) through a number encoding; NaN = null. The forms are format 1's W forms
+		if len(P) < 2 {
+			fail("LFCP: damaged encoding")
+		}
+		wf, sc := P[0], int64(1)
+		if wf&8 != 0 {
+			sc = 1000
+			if wf&4 != 0 {
+				sc = 1000000
+			}
+			wf &= 7
+		}
+		if wf != 0 && wf != 1 && wf != 2 && wf != 3 && wf != 4 && wf != 6 {
+			fail("unknown date format")
+		}
+		layout := map[int]string{0: "2006-01-02T15:04:05.000", 1: "2006-01-02T15:04:05", 2: "2006-01-02 15:04:05.000", 3: "2006-01-02 15:04:05", 4: "2006-01-02T15:04:05.000000", 6: "2006-01-02 15:04:05.000000"}[wf]
+		lim := int64(253402300799999)
+		if wf&4 != 0 {
+			lim = 9007199254740991
+		}
+		for _, v := range f.dec(&v2Enc{kind: 0, enc: P[1], params: P[2:], refs: e.refs}, n).Num {
+			if v != v {
+				out = append(out, nil)
+				continue
+			}
+			t := int64(v) * sc
+			if float64(int64(v)) != v || t < 0 || t > lim {
+				fail("damaged block: date out of range")
+			}
+			var s string
+			if wf&4 != 0 {
+				s = time.UnixMicro(t).UTC().Format(layout)
+			} else {
+				s = time.UnixMilli(t).UTC().Format(layout)
+			}
+			out = append(out, &s)
 		}
 	default:
 		fail("LFCP: unknown text encoding %d", e.enc)

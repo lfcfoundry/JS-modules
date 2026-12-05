@@ -2,6 +2,51 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.4 · API 1 · 2026-12-04
+- Apps can pause their own background work between the blocks of a Save (packBlock option _hold). Files are unchanged.
+
+## 1.6.3 · API 1 · 2026-12-04
+- Date-time columns save faster again: 9 to 17% for dates given in seconds, 19 to 32% for dates given in milliseconds. Files are unchanged.
+
+## 1.6.2 · API 1 · 2026-12-04
+- Date-time columns given as seconds save faster (format 1 date columns 4 to 22% faster, format 2 6 to 10%). Files are unchanged.
+
+## 1.6.1 · API 1 · 2026-12-04
+- Saving column tables with date-time columns, or whole-number columns given as Int32Array and similar arrays, is 5 to 10% faster. Files are unchanged.
+
+## 1.6.0 · API 1 · 2026-12-04
+- Date-time columns in format 2
+
+## 1.5.7 · API 1 · 2026-12-04
+- Faster Save: quicker column linking, and fairer helper sharing for text given as bytes (same files)
+
+## 1.5.6 · API 1 · 2026-12-04
+- Format 2 Save of number columns no longer redoes work between its trial encodings: taxi Save 4-7% faster, same bytes
+
+## 1.5.5 · API 1 · 2026-12-04
+- Format 2 Save on big text columns is faster (more of it in wasm): taxi 16-19% and SEC labels 12-15% faster, same bytes
+
+## 1.5.4 · API 1 · 2026-12-03
+- Format 2 Save gives helpers work at once: e-commerce 20% and SBA 10-16% faster in all 3 browsers, same bytes
+
+## 1.5.3 · API 1 · 2026-12-03
+- Format 2 Save checks links by word codes instead of text: SBA 11% and e-commerce 6% faster in WebKitGTK, same bytes
+
+## 1.5.2 · API 1 · 2026-12-03
+- Faster word sort in format 2 Save: SEC labels table 11-14% faster, same bytes
+
+## 1.5.1 · API 1 · 2026-12-03
+- Format 2 Save no longer waits for warm-up, and takes dates as timestamp holders.
+
+## 1.5.0 · API 1 · 2026-12-03
+- Format 2 Save: new tables.warm() starts helpers ahead (also inside a worker), and text columns can be given as bytes.
+
+## 1.4.1 · API 1 · 2026-12-03
+- Number columns of plain decimals (no fixed number of places) now try the small number format too: the SEC numbers file is 16% smaller.
+
+## 1.4.0 · API 1 · 2026-12-03
+- New option numberTrial: false packs number columns faster for an app's own short-lived copies (bigger files); the default is unchanged. Fixed: 1.3.2 could keep a bigger number format on some columns.
+
 ## 1.3.2 · API 1 · 2026-12-03
 - Saving big number columns is faster when the number format clearly wins. Files are unchanged.
 

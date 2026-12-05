@@ -332,6 +332,23 @@
     if (!u) return t; t = t * 1000 + fr; return t <= 9007199254740991 ? t : NaN;
   }
   // The same answer as a Set of the values, from an open-addressing table over the double's two 32-bit halves (-0 and 0 count as one value, as does NaN; 8 to 12 times faster than the Set on 100,000 dates in Node 22): a Float64Array takes the table, anything else the Set
+  // dateMany's answer for whole seconds of at least 0 (1.6.3, tsCol): a bitmap over [lo, hi] when that range is under 64 bits a value, else an
+  // open-addressing table of the values themselves (-1 = empty). Exact, as dateMany; taxi blocks of 16,384 about 2.5 times faster
+  function secMany(a, n, lo, hi) {
+    var half = n >> 1, i, x, d, b, w, cnt = 0, sz = 16, m, q, y, tab;
+    if (n < 64) return dateMany(a, n);
+    if (hi - lo < n * 64) {
+      tab = new Int32Array(Math.floor((hi - lo) / 32) + 1);
+      for (i = 0; i < n; i++) { d = a[i] - lo; w = d >>> 5; b = 1 << (d & 31); if (!(tab[w] & b)) { tab[w] |= b; if (++cnt > half) return true; } }
+      return false;
+    }
+    while (sz < (half + 2) * 2) sz <<= 1; m = sz - 1; tab = new Float64Array(sz).fill(-1);
+    for (i = 0; i < n; i++) {
+      x = a[i]; q = Math.imul(x | 0, 0x9E3779B1); q = (q ^ (q >>> 15)) & m;
+      for (;;) { y = tab[q]; if (y === -1) { tab[q] = x; if (++cnt > half) return true; break; } if (y === x) break; q = (q + 1) & m; }
+    }
+    return false;
+  }
   function dateMany(a, n) {
     var half = n >> 1, i;
     if (!(a instanceof Float64Array) || n < 64) { var h = new Set(); for (i = 0; i < n; i++) { h.add(a[i]); if (h.size > half) return true; } return false; }
@@ -440,8 +457,9 @@
   function dateWrap(dn, zs, level, key) {   // the date numbers as the best number layout, as one 'W' column; null if the number layouts did not get a typed column
     var a = dn.a, nn = a.length, D = dn.f & 4 ? 1e6 : 1000, i, f = dn.f, b;
     if (SUMCAP && typeof key === 'string') sumCapDates(key, a, f);
-    for (i = 0; i < nn && a[i] % D === 0; i++);
-    if (i === nn && nn > 0) { b = new Float64Array(nn); for (i = 0; i < nn; i++) b[i] = a[i] / D; a = b; f |= 8; }   // every value a whole number of seconds (taxi timestamps, plain YYYY-MM-DDTHH:MM:SS): store seconds, 4 bytes where the text form needs 8
+    if (dn.sec) f |= 8;   // 1.6.2: whole seconds handed over as seconds by tsCol: the same numbers the check below makes
+    else { for (i = 0; i < nn && a[i] % D === 0; i++);
+      if (i === nn && nn > 0) { b = new Float64Array(nn); for (i = 0; i < nn; i++) b[i] = a[i] / D; a = b; f |= 8; } }   // every value a whole number of seconds (taxi timestamps, plain YYYY-MM-DDTHH:MM:SS): store seconds, 4 bytes where the text form needs 8
     var wi = settle(zs, level, encodeColumn0(a, zs, level, 0, undefined, key, { nz: 0, ai: 1 }));
     if (!wi || !(wi.t === 'V' || wi.t === 'B' || wi.t === 'F' || wi.t === 'M')) return null;
     WMARK++; if (f >= 2) W3MARK++; return { t: 'W', p: { t: wi.t, p: wi.p, f: f }, n: wi.n, z: wi.z, size: wi.size, st: wi.st };
@@ -450,20 +468,24 @@
   // modules/memory-compression/src/v3.js, so both modules write and read the same bytes). One frame: the V3 column bytes. Tried for columns of M_MIN values or more; kept only when smaller, like every candidate
   var MMARK = 0;   // counts the blocks' M columns (also inside N and W), so a pack call can mark its file format minor 5
   var M_MIN = 256, M_ON = !(typeof globalThis !== 'undefined' && globalThis.__NOM);
-  function mWant(n, best) { return M_ON && n >= M_MIN && !!best; }
-  // since 1.4.0 the M try comes first (mLead), and a V or B frame that arrives while M is the best is first sized from 16 KB of it (mScreen): when that guess is over
+  var M_OFF = false;   // since 1.4.0: set for one pack call by the option numberTrial: false (the M try is left out, as with __NOM; the bytes of that call match a __NOM build)
+  function mWant(n, best) { return M_ON && !M_OFF && n >= M_MIN && !!best; }
+  // since 1.3.2 the M try comes first (mLead), and a V or B frame that arrives while M is the best is first sized from 16 KB of it (mScreen): when that guess is over
   // M_SCREEN times M's size the frame is not sized in full (a zstd pass over up to 64 KB of samples) and not kept. Columns where V or B beat M (sorted ids, near-constant
   // columns) guess far under M and are tried as before.
   var M_SCREEN = 1.3, MS_SL = 8192, M_LEAD = 16384;
-  function mLead(cand, values, n) { if (!(M_ON && n >= M_LEAD)) return false; tryMCand(cand, values(), n); return true; }   // smaller columns keep the old order: their frames are under the screen's size, so going first would save nothing
+  function mLead(cand, values, n) { if (!(M_ON && !M_OFF && n >= M_LEAD)) return false; tryMCand(cand, values(), n); return true; }   // smaller columns keep the old order: their frames are under the screen's size, so going first would save nothing
   function mScreen(zs, level, best, fr) {   // true: the frames cannot come near best (an M candidate)
-    var L = 0, q, f, s, o, c, est;
+    var L = 0, q, f, s, o, lim = best.size * M_SCREEN, sl = MS_SL / 4;
     for (q = 0; q < fr.length; q++) L += fr[q].length;
     if (fr.length !== 1 || L <= 4 * MS_SL) return false;
+    // since 1.4.0 two guesses at zstd level 1, and the frame is dropped only when both are over: 8 KB at the start and 8 KB in the middle (repeats a few KB apart), then
+    // 8 slices of 2 KB spread over the frame (frames whose parts differ along their length: 1.3.2 took only the first guess, at level 3, and could drop a V/B that would win)
     f = fr[0]; s = new Uint8Array(2 * MS_SL); o = Math.floor((L - MS_SL) / 2) & ~7;
     s.set(f.subarray(0, MS_SL), 0); s.set(f.subarray(o, o + MS_SL), MS_SL);
-    c = zs.compress(s, level); est = c.length * L / s.length;
-    return est > best.size * M_SCREEN;
+    if (zs.compress(s, 1).length * L / s.length <= lim) return false;
+    for (q = 0; q < 8; q++) { o = Math.floor((L - sl) * q / 7) & ~7; s.set(f.subarray(o, o + sl), q * sl); }
+    return zs.compress(s, 1).length * L / s.length > lim;
   }
   function tryMCand(cand, values, n) {
     var frame;
@@ -558,7 +580,7 @@
         if (dl2 && (B18_ALLV || sb <= sa * 1.05)) cand('V', { mono: false, scale: scale, delta: true }, [varints(dl2)]);   // differences between neighbors: slowly changing values (sensors, prices, coordinates) cost far less than their absolute values
         if (mx - mn < 16777216) { var w = Math.max(1, 32 - Math.clz32(mx - mn)), off = new Array(n); for (i = 0; i < n; i++) off[i] = base[i] - mn; cand('B', { mn: mn, w: w, scale: scale }, [bitpack(off, w)]); }
       }
-      if (!ml && mWant(n, best)) tryMCand(cand, v instanceof Float64Array ? v : Float64Array.from(v), n);   // zstd still takes 0.5% off some V3 frames (SBA), so the frame goes through the usual try
+      if (!ml && (mWant(n, best) || (!base && M_ON && !M_OFF && n >= M_MIN))) tryMCand(cand, v instanceof Float64Array ? v : Float64Array.from(v), n);   // since 1.4.1 also plain doubles (no scaled whole numbers: only F was tried). zstd still takes 0.5% off some V3 frames (SBA), so the frame goes through the usual try
       if (!best || best.size > n * 4) { var f = new Float64Array(v); cand('F', {}, [new Uint8Array(f.buffer)]); }   // raw doubles are only tried when the scaled whole numbers did not already get under half of their size
       return best;
     }
@@ -982,7 +1004,7 @@
   }
   function b26Rows(rows, n) { for (var i = 0, r, t; i < n; i++) { r = rows[i]; if (r === null || typeof r !== 'object' || Array.isArray(r) || ((t = Object.getPrototypeOf(r)) !== OP26 && t !== null)) throw B26_BAIL; } }
   function b26Vals(a) { for (var i = 0, x, t; i < a.length; i++) { x = a[i]; t = typeof x; if (t === 'number') { if (x - x !== 0 || (x === 0 && 1 / x < 0)) throw B26_BAIL; } else if (t !== 'string' && t !== 'boolean' && x !== null) throw B26_BAIL; } }
-  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP; SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; } }
+  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP, mo0 = M_OFF; M_OFF = !!(opts && opts.numberTrial === false); SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; M_OFF = mo0; } }
   function b21Generic(c) { var a = new Array(c.c), i, k = 0; for (i = 0; i < c.c; i++) a[i] = c.np !== null && (c.np[i >> 3] >> (i & 7)) & 1 ? null : c.nb[k++]; return a; }   // B21c: back to a generic array (values in order)
   function b21Flags(a, m) { if (m >= NK_MIN) return nkFlags(a, m); return b21FlagsJ(a, m); }
   function b21FlagsJ(a, m) { var nz = 0, ai = 1, nf = 0, i, x; for (i = 0; i < m; i++) { x = a[i]; if (ai && !(x % 1 === 0 && x < 1125899906842624 && x > -1125899906842624)) ai = 0; if (x === 0 && 1 / x < 0) nz = 1; if (x - x !== 0) nf = 1; } return { nz: nz, ai: ai, nf: nf }; }
@@ -1162,7 +1184,18 @@
     txt = nums.length ? dateCol(Float64Array.from(nums), nums.length, f) : []; for (i = 0; i < keep.length; i++) out[keep[i]] = txt[q++]; return out;
   }
   function tsCol(x, a0, n, zs, level, tmode, key) {
-    var f = tsForm(x), a = tsStore(x, a0, n, f), w;
+    var f = tsForm(x), a, w;
+    // 1.6.2: seconds in a form without six digits, every one whole and in range, no summary side output: kept as seconds (they were made milliseconds,
+    // checked with a remainder each, then divided back by dateWrap; remainders of doubles over 2^31 are slow). The same numbers and bytes as below;
+    // any other value takes the path below unchanged (same errors)
+    // 1.6.3: milliseconds that are all whole seconds take the same road (whole ms, divided by 1,000 once: the seconds dateWrap would make)
+    if ((x.unit === 's' || x.unit === 'ms') && !(f & 4) && !SUMCAP && n >= 2 && DATE_MODE) {
+      var v = x.values, s = new Float64Array(n), i, t, q, lo = Infinity, hi = -Infinity;
+      if (x.unit === 's') { for (i = 0; i < n; i++) { t = v[a0 + i]; if (!(t >= 0 && t <= 253402300799 && t === Math.floor(t))) break; s[i] = t; if (t < lo) lo = t; if (t > hi) hi = t; } }
+      else for (i = 0; i < n; i++) { t = v[a0 + i]; q = t / 1000; if (!(t >= 0 && t <= 253402300799999 && t === Math.floor(t) && q === Math.floor(q))) break; s[i] = q; if (q < lo) lo = q; if (q > hi) hi = q; }
+      if (i === n) { if (secMany(s, n, lo, hi)) { w = dateWrap({ f: f, a: s, sec: true }, zs, level, key); if (w) return w; } return encodeColumn(tsText(x, a0, n, f), zs, level, tmode, undefined, key); }
+    }
+    a = tsStore(x, a0, n, f);
     if (a && n >= 2 && DATE_MODE && dateMany(a, n)) { w = dateWrap({ f: f, a: a }, zs, level, key); if (w) return w; }
     return encodeColumn(tsText(x, a0, n, f), zs, level, tmode, undefined, key);   // empty cells, few different values or a short column: the text path decides, so the bytes are the text's
   }
@@ -1319,8 +1352,8 @@
   }
   function b28Job(m) {   // in a helper: one column -> { msg, transfer }
     try {
-      var a = m.pre === 2 ? { nb: m.nb, np: m.np, m: m.m, c: m.c } : m.nb, r; B18_ALLV = true;
-      try { r = b28Col(m.pre, a, m.key, S.zfull, m.level, m.tm, m.chk, undefined, m.sq); } finally { B18_ALLV = false; }
+      var a = m.pre === 2 ? { nb: m.nb, np: m.np, m: m.m, c: m.c } : m.nb, r, mo0 = M_OFF; B18_ALLV = true; M_OFF = !!m.mo;
+      try { r = b28Col(m.pre, a, m.key, S.zfull, m.level, m.tm, m.chk, undefined, m.sq); } finally { B18_ALLV = false; M_OFF = mo0; }
       var e = r.e; return { msg: { id: m.id, e: { t: e.t, p: e.p, n: e.n, z: e.z, st: e.st }, zn: r.zn, sb: r.sb }, transfer: sbMoves(r.sb) };
     } catch (er) { if (er === B26_BAIL) return { msg: { id: m.id, bail: 1 }, transfer: [] }; return { msg: { id: m.id, error: String(er && er.message || er) }, transfer: [] }; }
   }

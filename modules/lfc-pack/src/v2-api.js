@@ -6,7 +6,7 @@
   // (LFCP2_WORKER set) still makes it when the file loads, which starts its job loop at once.
   var V2_ROOT = typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : {};
   var V2C = null, V2E = null, V2S = null, V2_URL = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || null;
-  function v2() { if (!V2C) { V2C = v2Core(V2_ROOT, ZK, MC_MAKE(), V2_URL); V2E = v2Edit(V2C); V2S = v2Stream(V2C); } return V2C; }
+  function v2() { if (!V2C) { V2C = v2Core(V2_ROOT, ZK, MC_MAKE(), V2_URL, function () { return '(' + jfFactory.toString() + ')()'; }); V2E = v2Edit(V2C); V2S = v2Stream(V2C); } return V2C; }
   // v2s(): made and ready for a call that answers at once (a read); since 1.2.2 init() leaves format 2 alone until it is used
   var V2_SYNC = false;
   function v2s() { v2(); if (!V2_SYNC) { V2C.initSync(); V2_SYNC = true; } return V2C; }
@@ -51,6 +51,24 @@
       dst.set(src); cols[k] = dst.length === src.length ? dst : dst.subarray(0, src.length);
     }
     return cols;
+  }
+  // timestamp holders ({ kind: 'ts', unit, values, fmt }, as packBlock takes them) in format 2 (1.5.1): turned into the text
+  // they stand for by the same code format 1 uses (NaN = empty), so the file is the same bytes as that text given as strings
+  // Since 1.6.0 a holder whose values mostly differ (more than 40% of its first 4,096) goes on as its numbers (format 2
+  // date-time encoding; the text is made only if the link search needs it), skipping the text and the parse back: the
+  // same file, since that text given as strings meets the same rule
+  function v2Ts(cols) {
+    var o = null, k; if (!cols || typeof cols !== 'object') return cols;
+    for (k in cols) if (isTsCol(cols[k])) { o = o || Object.assign({}, cols); o[k] = v2TsCol(cols[k]); }
+    return o || cols;
+  }
+  function v2TsCol(x) {
+    var f = tsForm(x), n = x.values.length, v = x.values, m = Math.min(n, 4096), seen = new Set(), i;
+    var text = function () { return tsText(x, 0, n, f); };
+    if (n < 64) return text();
+    for (i = 0; i < m; i++) seen.add(v[i]);
+    if (seen.size <= m * 0.4) return text();
+    var s = null; return { dtCol: true, v: v, unit: x.unit, f: f, n: n, strs: function () { return s || (s = text()); } };   // the numbers are scaled and checked where the column is packed (a helper)
   }
   function v2Refuse(name) { return function () { throw new Error('LfcPack: ' + name + '() reads format 1 files; this is a format 2 table file. Use LfcPack.tables (open, read, readAll, head).'); }; }
   (function () {
@@ -108,7 +126,9 @@
     api.tables = {
       isTableFile: isV2, isStream: v2IsStream,
       head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), sortKeys: v2f(C, 'sortKeys'),
-      pack: v2f(C, 'pack'), packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(cols, opts); }); },
+      pack: function (cols, opts) { v2s(); return V2C.pack(v2Ts(cols), opts); },
+      packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(v2Ts(cols), opts); }); },
+      warm: function (opts) { return v2a().then(function () { return V2C.warm(opts); }); },
       packFile: v2f(C, 'packFile'), openFile: v2f(C, 'openFile'), graphTable: v2f(C, 'graphTable'), closePool: function () { if (V2C) V2C.closePool(); },
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')
     };

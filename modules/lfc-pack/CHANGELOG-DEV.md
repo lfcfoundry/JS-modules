@@ -2,6 +2,126 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.6.4 · API 1 · 2026-12-04
+
+### Quick
+packBlock takes opts._hold, a function called between blocks of a multi-block Save; a promise it returns holds the next block until it settles. Files are unchanged; nothing changes when it is not passed.
+
+### Deep
+packBlock (format 1, multi-block packs on the yielding path) takes opts._hold, a function called after each block but the last; when it returns a promise, the next block waits until it settles (resolved or rejected, so a failed hold cannot stall the pack). Absent or not a function: unchanged. Asked for by the 'Beat DuckDB on Save and import, part 3' thread for the Workbench: pausing background storing while a Save packs made the cloud taxi Save 10-25% faster in 3 browsers (that thread's measure; Firefox 488 vs 649.5 ms). Same bytes with and without the hook (test/hold.cjs). Fast gate v2 without the hook, 2 rounds, 6 taxi blocks: timestamps Chromium -1.9, Firefox +1.0, WebKitGTK +1.0%; Int32Array numbers -1.1 / -2.6 / -3.1% (same-vs-same up to 3.6%).
+
+## 1.6.3 · API 1 · 2026-12-04
+
+### Quick
+Timestamp holders ({ kind: 'ts' }) in seconds or milliseconds pack faster in format 1 (and milliseconds in format 2); the files are byte for byte the same. Nothing to change in calling code.
+
+### Deep
+Two cuts in format 1's timestamp-holder path (tsCol), same bytes. 1) Holders in milliseconds whose values are all whole seconds take the seconds road from 1.6.2 (divided by 1,000 once; was: a remainder check per value, then a remainder check and divide in dateWrap). 2) The 'more than half the values different?' test (dateMany, about 20 ns a value, the largest date-only cost left) has a whole-seconds version, secMany: a bitmap over the block's range when it is under 64 bits a value, else an open-addressing table of the values themselves; exact (4,000 random arrays near the half line and over wide ranges agree with dateMany). Format 2 holders in milliseconds take its tsSec road too. Same bytes: 337 made-up tables, held-out e-commerce, SBA (first 60 MB) and taxi (400k rows) with dates as seconds and as milliseconds, format 2 made-up tables and taxi 100k (Node check only); test/sizeguess.cjs checks seconds, milliseconds and text give one file near the half-distinct line. Fast gate v2, 4x the work, 4 rounds, 6 taxi blocks of 16,384 rows: the two date columns in seconds Chromium -9.0%, Firefox -17.0%, WebKitGTK -16.2%; in milliseconds -32.3 / -21.9 / -18.8%; all 19 columns -2.7 / -3.9 / -0.4%; same-vs-same up to 2.5%.
+
+## 1.6.2 · API 1 · 2026-12-04
+
+### Quick
+Date-time columns given as seconds ({ kind: 'ts', unit: 's' }) save faster in format 1 and format 2; the files are byte for byte the same. Nothing to change in calling code.
+
+### Deep
+Timestamp holders in seconds ({ kind: 'ts', unit: 's' }, forms without six fraction digits) are kept as seconds when every value is whole and in range: format 1's tsCol and format 2's tsSec skip the times-1,000, the per-value remainder check and the divide back (remainders of doubles over 2^31 are slow in JS engines). Any other value takes the old path unchanged (same errors); format 1 keeps the old path when summary side output is on. Same bytes: 337 made-up format 1 tables, held-out e-commerce, SBA (first 60 MB) and taxi (400k rows); 40 made-up format 2 tables and taxi 100k rows (Node check only); test/sizeguess.cjs checks seconds give the file their milliseconds give. Found by the 'Beat DuckDB on Save and import, part 3' thread. Fast gate v2, 4x the work, 4 rounds, 6 taxi blocks of 16,384 rows: the two date columns alone Chromium -21.7%, Firefox -3.9%, WebKitGTK -11.1%; all 19 columns -6.3 / +0.0 / +0.8% (same-vs-same up to 2.5%). Format 2 tables.pack, 2 rounds, 98,304 taxi rows: the two date columns -9.9 / -5.8 / -6.2%, all columns -1.9 / -1.8 / -1.3% (same-vs-same up to 2.0%).
+
+## 1.6.1 · API 1 · 2026-12-04
+
+### Quick
+Saving a column table with timestamp columns ({ kind: 'ts' }) or number typed arrays other than Float64Array is 5 to 10% faster; the files are byte for byte the same. Nothing to change in calling code.
+
+### Deep
+Packing a column table no longer builds 1,024 row objects just to guess the block size when it has timestamp columns ({ kind: 'ts' }) or number typed arrays other than Float64Array: the guess is worked out from the columns (a timestamp's text has a fixed width per fmt), and the 256 preview rows are made when read. Same guess, same blocks, same bytes: 337 made-up tables and held-out e-commerce (541,909 rows), SBA (26,970 rows x 116) and taxi (400,000 rows) byte-identical; a value off its fmt is refused with the same message. Found by the 'Beat DuckDB on Save and import, part 3' thread (Workbench taxi Save blocks, about 15% of packing). Fast gate v2, 2 rounds, 6 taxi blocks of 16,384 rows as Workbench sends them: dates as timestamps Chromium -9.9%, Firefox -9.2%, WebKitGTK -7.8%; whole numbers as Int32Array -10.3 / -4.8 / -8.9%; dates as text (unchanged path) +6.0 / +0.8 / -2.2%, rerun at 4x x 4 rounds in Chromium +0.3% (same-vs-same +1.0%); same-vs-same at 1x up to 6.5%.
+
+## 1.6.0 · API 1 · 2026-12-04
+
+### Quick
+Format 2.2: text columns of ISO date-times (one fixed form, mostly distinct) are stored as numbers and read back byte for byte.
+
+### Deep
+Format 2.2: text columns of ISO date-times (one fixed form, mostly distinct) are stored as numbers and read back byte for byte. Taxi Save about 30% faster and the file 22% smaller; timestamp holders (the Workbench's date shape) save straight from their numbers. Python and Go readers read it.
+
+## 1.5.7 · API 1 · 2026-12-04
+
+### Quick
+Format 2 Save is faster with the same bytes.
+
+### Deep
+Format 2 Save is faster with the same bytes. Number groups use a small hash table that grows as it fills, and the link check keeps each group's value in a small table (taxi Save 8-11% faster in Firefox and Chromium). Text given as bytes is shared between Save helpers by its bytes per row, so number columns no longer wait behind the text on one helper (e-commerce as bytes 13-24% faster).
+
+## 1.5.6 · API 1 · 2026-12-04
+
+### Quick
+encNum shares the null mask, packed values and already-made page pieces between its sample tries and the final encoding (numPre); big word lists for the plain-order price use wasm front() with blocks of one.
+
+### Deep
+encNum shares the null mask, packed values and already-made page pieces between its sample tries and the final encoding (numPre); big word lists for the plain-order price use wasm front() with blocks of one. Taxi page Save 1.5.5 / 1.5.6 ms: Firefox 1178-1295 / 1107-1162, WebKitGTK 1213-1295 / 1141-1246, Chromium 1317-1505 / 1224-1321. Fast gate v2 vs 1.5.5: sec_pre -4.5/-8.5/-3.8, sec_num -0.8/-2.8/-4.6, ecom and SBA within noise. Same bytes on 5 tables.
+
+## 1.5.5 · API 1 · 2026-12-04
+
+### Quick
+Word front-coding in wasm (front), small runs of the word sort on 8-byte keys, ASCII known from the word finder, words kept in wasm memory between the sample and full front-coding.
+
+### Deep
+Word front-coding in wasm (front), small runs of the word sort on 8-byte keys, ASCII known from the word finder, words kept in wasm memory between the sample and full front-coding. Taxi 1.5M rows (2 date-time columns, 829k distinct each): Save Firefox 1452-1556 -> 1202-1268, WebKitGTK 1467-1836 -> 1189-1226, Chromium 1592-1691 -> 1288-1492 ms. Fast gate v2 vs 1.5.4: sec_pre -11.7/-14.0/-14.6% (Chromium/Firefox/WebKitGTK), sec_num -6.9/-4.5/-5.0, ecom and SBA within noise (none slower). Same bytes on 5 tables incl. taxi.
+
+## 1.5.4 · API 1 · 2026-12-03
+
+### Quick
+Pool: a Save's job goes straight to the ready helper with the least estimated work (even busy); before, queued jobs reached helpers only when the page thread handled an answer, so helpers idled while it prepared text.
+
+### Deep
+Pool: a Save's job goes straight to the ready helper with the least estimated work (even busy); before, queued jobs reached helpers only when the page thread handled an answer, so helpers idled while it prepared text. Job order: mostly distinct text and byte text, then numbers, then repeating text. Fast gate v2 vs 1.5.3: ecom -20.5/-20.7/-20.2% (Chromium/Firefox/WebKitGTK), SBA -15.4/-10.2/-15.6, SEC numbers -13.0/+3.3/-19.4, SEC presentation -0.2/-4.9/-7.0. Same bytes on 4 tables in WebKitGTK and Chromium.
+
+## 1.5.3 · API 1 · 2026-12-03
+
+### Quick
+finish(): text columns given as strings are compared by the word codes the helpers made (as text given as bytes already was).
+
+### Deep
+finish(): text columns given as strings are compared by the word codes the helpers made (as text given as bytes already was). E-commerce Description link check 8-9 -> 3-4 ms WebKitGTK. Fast gate v2, 2 rounds of 9 vs 1.5.2: WebKitGTK SBA -11.4%, ecom -5.7%; Firefox sec_num -7.2%; largest slowdown +3.4% (WebKitGTK sec_pre, noise). Same file bytes on 4 tables (pack, packParallel, pairs).
+
+## 1.5.2 · API 1 · 2026-12-03
+
+### Quick
+Format 2 text word lists are sorted 8 bytes at a time in wasm (sortw2) instead of a merge sort: 66,596 SEC labels 32 -> 12 ms.
+
+### Deep
+Format 2 text word lists are sorted 8 bytes at a time in wasm (sortw2) instead of a merge sort: 66,596 SEC labels 32 -> 12 ms. Same order, same file bytes. Fast gate v2, 2 rounds: SEC presentation Save -13.8% Chromium, -11.0% Firefox, -11.5% WebKitGTK; others within noise.
+
+## 1.5.1 · API 1 · 2026-12-03
+
+### Quick
+Format 2 pool: helpers say ready (workerMain posts {ready} after init) and get jobs only then; warm()'s jobs are low priority: a real Save's first job drops the queued ones (they answer null; warm stops its remaining runs via WARM_STOP); f…
+
+### Deep
+Format 2 pool: helpers say ready (workerMain posts {ready} after init) and get jobs only then; warm()'s jobs are low priority: a real Save's first job drops the queued ones (they answer null; warm stops its remaining runs via WARM_STOP); for pools started from the library's own source (inside a worker) the calling thread takes queued jobs while no helper is ready (pool.steal). E-commerce Save 0.3 s after warm() was called, inside a worker, median of 6 ms 1.5.0 / 1.5.1: Chromium 182 / 127, Firefox 126 / 92, WebKitGTK 481 / 416 (one thread without warm: 245 / 177 / 274). After warm() finished: 115 / 85 / 168 (1.5.0: 118 / 89 / 181). Page Saves (URL pool, no stealing) same: e-commerce and SEC numbers rounds 1-4 within noise in 3 browsers. Tried and dropped: number columns first (SEC filings WebKitGTK 190 -> 250 ms); stealing while helpers are busy (SEC numbers WebKitGTK 160-188 -> 172-220); stealing at a page's first Save (first Save faster, e.g. WebKitGTK e-commerce 480-508 -> 318-368, but helpers stayed cold: 2nd Save 111-145 -> 288-413); Save starting helpers itself inside a worker even with stealing (Chromium 240 -> 305, WebKitGTK 294 -> 441). Timestamp holders in tables.pack/packParallel go through format 1's tsText (NaN = null): same bytes as the text (test/v2/textbytes.test.js). Rivals race of 1.5.0 (4 held-out tables, 5 rounds): beats Parquet and both DuckDB builds on Save, read and size in all 3 browsers; Arrow IPC (no compression, 7-13x bigger) saves faster on SEC numbers (Chromium 134 vs 148, WebKitGTK 110 vs 179), e-commerce (Chromium 54 vs 67, Firefox 66 vs 72, WebKitGTK 46 vs 82) and SEC filings (WebKitGTK 170 vs 246); Firefox SEC filings race timed out.
+
+## 1.5.0 · API 1 · 2026-12-03
+
+### Quick
+tables.warm(opts): starts the format 2 Save helpers and runs a made-up Save (16,384 rows per helper: numbers, codes, linked labels and numbers, mostly distinct text, dates) three times.
+
+### Deep
+tables.warm(opts): starts the format 2 Save helpers and runs a made-up Save (16,384 rows per helper: numbers, codes, linked labels and numbers, mostly distinct text, dates) three times. Inside a worker (importScripts, no document.currentScript) format 2 had no helper address and packed on the calling thread; warm() now starts helpers there from the library's own code (packParallel alone still packs on the calling thread there: helpers started by the Save itself made the first e-commerce Save 19-23% slower). E-commerce (100,000 rows) first Save inside a worker, median ms, 1.4.1 / 1.5.0 without warm / 1.5.0 after warm(): Chromium 241 / 265 / 118 (6 rounds), Firefox 175 / 168 / 89 (6), WebKitGTK 305 / 273 / 181 (4); warm() itself 350-850 ms, run while idle. A first warm-up of one 4,096-row run left WebKitGTK at 382 ms. Text as bytes ({ bytes, start, end }, as packBlock takes it) in tables.pack/packParallel: same file bytes as the text as strings (ecom, sec_pre, sba with and without templates; test/v2/textbytes.test.js: back-to-back, scattered and shared offsets, plans, pairs, templates); after warm() 123 / 91 / 176 ms against strings 118 / 89 / 181, so the gain is the caller's: no JS strings to make. Links compare such columns by word codes and decode only the values a link keeps; a Save that looks for templates turns them into strings first. Refused: bytes that are not UTF-8, a value that starts inside a character, offsets outside the bytes. All files same bytes as 1.4.1.
+
+## 1.4.1 · API 1 · 2026-12-03
+
+### Quick
+encodeColumn0: plain doubles (no scaled whole numbers, so only F was tried) now try M as well (mWant needed a best candidate).
+
+### Deep
+encodeColumn0: plain doubles (no scaled whole numbers, so only F was tried) now try M as well (mWant needed a best candidate). Sizes at 65,536-row blocks vs 1.4.0: sec_num 1,892,979 -> 1,594,343 (-15.8%); sba, sba_late, sec_pre, sec_sub, ecom, taxi65k and held-out ecom_full, taxi512k unchanged; standin-1group (116 columns) -0.01%. Pack time sec_num (one thread, 65,536-row blocks, median): Chromium 172 vs 172 ms, Firefox 222 vs 225, WebKitGTK 249 vs 257; unpack Firefox 43 vs 38 (21 rounds), WebKitGTK 74 vs 78 (min 63 both). numberTrial: false unchanged (no M).
+
+## 1.4.0 · API 1 · 2026-12-03
+
+### Quick
+PLACEHOLDER
+
+### Deep
+PLACEHOLDER
+
 ## 1.3.2 · API 1 · 2026-12-03
 
 ### Quick
