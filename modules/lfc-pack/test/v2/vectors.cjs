@@ -80,6 +80,8 @@ function streamFile(cols, spec) {
   if (!CHECK) {
     // 1) one page, every encoding: numbers (plain, whole-number differences, memory-compression), word lists (sorted and
     //    first-seen), plain text, single and pair links with rule-breaking rows, -0, Infinity, NaN, non-ASCII text
+    { let q = 909 >>> 0, k = 1, v = 0; const rr = () => (q = (Math.imul(q, 1664525) + 1013904223) >>> 0) / 4294967296, bc = { b: new Float64Array(20000) };   // 1.7.0: a bursty walk that uses memory-compression 4.0.0's context table pages (V3 kind 9)
+      for (let i = 0; i < 20000; i++) { if (rr() < 0.01) k = k > 1 ? 1 : 1000; v += Math.round((rr() - 0.5) * k); bc.b[i] = v; } files.ctx = [T.pack(bc), bc]; }
     const a = table(3000); files.basic = [T.pack(a, { pairs: true, app: { title: 'basic', n: 1 } }), a];
     // 2) more than one 65,536-row page in every column
     const b = table(70000, { manyWords: 2000 }); files.pages = [T.pack(b, { pairs: true }), b];

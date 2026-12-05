@@ -15,6 +15,7 @@ const CASES = {
   'no-final-newline': '{"a":1}\n{"a":2}',
   'column-summary': '{"id":1,"v":2.5,"name":"a"}\n{"id":2,"v":null,"name":"b"}\n{"id":3,"v":4,"name":"a"}\n',   // both files carry footer section 20 (optional): a reader that does not know it must still give the rows
   'numbers-v3': (function () { var o = '', s = 7, i, q = 3, t = 1700000000; function r() { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; } for (i = 0; i < 3000; i++) { if (r() < 0.05) q = Math.floor(r() * 9); t += 1 + Math.floor(r() * 30); o += '{"t":' + t + ',"p":' + (Math.round(r() * 100000) / 100) + ',"q":' + q + ',"g":' + (Math.round((42 + r()) * 1e6) / 1e6) + ',"m":' + (Math.floor(r() * 50) * 1000 + Math.floor(r() * 7)) + ',"x":' + (i % 9 ? Math.round((r() - 0.5) * 1e4) / 10 : 'null') + '}\n'; } return o; })()   // 0.27.0: made-up number columns long enough for the M column type (memory-compression's format), with nulls (N over M)
+  ,'numbers-v3-ctx': (function () { var o = '', s = 909, i, k = 1, v = 0; function r() { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; } for (i = 0; i < 12000; i++) { if (r() < 0.01) k = k > 1 ? 1 : 1000; v += Math.round((r() - 0.5) * k); o += '{"b":' + v + '}\n'; } return o; })()   // 1.7.0: a bursty walk that uses memory-compression 4.0.0's context table pages (V3 kind 9)
 };
 (async () => {
   await JF.init();

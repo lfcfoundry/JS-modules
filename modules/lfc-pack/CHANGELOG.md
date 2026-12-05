@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.0 · API 1 · 2026-12-04
+- Number columns that grow in bursts can use a new, smaller number page (held-out taxi numbers 0.4 to 0.9% smaller; speed within noise). Files using it need lfc-pack 1.7.0 or newer.
+
 ## 1.6.4 · API 1 · 2026-12-04
 - Apps can pause their own background work between the blocks of a Save (packBlock option _hold). Files are unchanged.
 

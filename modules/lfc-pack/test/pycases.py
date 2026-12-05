@@ -20,12 +20,16 @@ edge_checks = [
 for name, actual, expected in edge_checks:
     n += 1
     if actual != expected: bad += 1; print('DIFF', name, repr(actual))
+ctx_pages = [0]; _ctx = lfc_pack._v3_ctx
+def _ctx_count(*a): ctx_pages[0] += 1; return _ctx(*a)
+lfc_pack._v3_ctx = _ctx_count
 for f in sorted(glob.glob(os.path.join(sys.argv[1], '*.lfc'))):
     src = open(f[:-4] + '.src', 'rb').read()
     want = [json.loads(l) for l in src.decode('utf-8').split('\n') if l.strip()]
     try:
         ok = norm(lfc_pack.read(f)) == norm(want)
         if f.endswith('x.lfc'): ok = ok and lfc_pack.read_text(f) == src
+        if os.path.basename(f) == 'ctx.lfc' and not ctx_pages[0]: ok = False; print(f, 'no context table pages (kind 9) were read')
         if os.path.basename(f) == 'canonical.lfc': ok = ok and lfc_pack.read_text(f) == b'{"2":2,"b":0,"\xd9\xa1":1}\n'
     except Exception as e:
         ok = False; print(f, type(e).__name__, str(e)[:80])

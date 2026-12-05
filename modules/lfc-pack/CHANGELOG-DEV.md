@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.0 · API 1 · 2026-12-04
+
+### Quick
+Built with memory-compression 4.0.0: number columns can use its new page type (V3 kind 9, context tables). Files that use it need lfc-pack 1.7.0 or newer (older JavaScript, Python and Go readers stop with "unknown page kind"). No API change.
+
+### Deep
+memory-compression 4.0.0 (PR 1018) added V3 page kind 9: bins coded with 16 tANS tables, each value's table picked by the size group of the value before it in its lane (spec: memory-compression's KIND9 format notes; source of truth src/v3.js decodeIP). lfc-pack's 'M' columns (format 1) and format 2 number pages are built from that file, so both now write it when it wins. The Python reader (_v3_ctx) and the Go reader (v3ctx in go-reader/mcv3.go) read it with the same double arithmetic; checked value-exact on held-out taxi (100k rows), SBA (first 60 MB), e-commerce, a made-up bursty column, the new vector vectors/numbers-v3-ctx.* and a new format 2 test file (test/v2/vectors.cjs 'ctx'); test/pycases.py fails if ctx.lfc reads no kind 9 page. Sizes (packBlock, level 3): held-out taxi number columns (98,304 rows) format 1 653,368 -> 650,756 bytes (-0.40%), format 2 644,259 -> 638,289 (-0.93%); taxi 400k all columns 3,875,045 -> 3,870,218; SBA numbers, SBA all columns and e-commerce byte-identical. Fast gate v2, 2 rounds, 1.6.4 vs 1.7.0: taxi numbers packBlock Chromium -1.9, Firefox +1.0, WebKitGTK -1.5%; SBA numbers -0.9 / -1.1 / +1.1%; taxi format 2 -0.4 / +4.3 / -2.3%; taxi reads +2.7 / 0.0 / 0.0%; same-vs-same (1.6.4 vs a copy) up to +4.8 / +0.6 / +3.9% on packing and +5.6% on Chromium reads, so every 1.6.4 vs 1.7.0 cell is inside the noise. Not yet done: a 4x rerun of any cell, a rival race (sizes moved under 1%).
+
 ## 1.6.4 · API 1 · 2026-12-04
 
 ### Quick
