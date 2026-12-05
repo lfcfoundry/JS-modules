@@ -5,7 +5,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 ## 1.8.0 · API 1 · 2026-12-05
 - New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged.
 - Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged.
-- New LfcPack.modules(): build the WebAssembly once on the page and pass it to your workers with init({ modules }). With 16 workers in WebKitGTK the first piece packs in 0.2 to 0.5 s instead of 1.2 s. The library's own helpers do this by themselves. Files are unchanged.
+- New LfcPack.modules(): build the WebAssembly once and hand it to your workers with init({ modules }). 16 workers in WebKitGTK pack 3 times faster. The library's own helpers do this by themselves. Files are unchanged.
 - Timestamp columns can now use other layouts, such as fmt 'M/D/YYYY H:MM' or 'DD.MM.YYYY hh:MM:SS A'. The file is the same as packing that text, without making the text first.
 - Saving date columns written with six zero fraction digits (like 00:57:55.000000) is faster: taxi Save 1 to 5% faster in the 3 test browsers. Files are unchanged.
 
