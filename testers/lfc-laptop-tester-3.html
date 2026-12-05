@@ -25,6 +25,95 @@
     -->
 
 <html lang="en"><head><meta charset="utf-8">
+<script>/* steady-race BEGIN: copy of tools/steady-race/steady-race.js, keep identical */
+/* steady-race 1.0.0 (API 1). Copyright (c) 2026 LFC Foundry. MIT License.
+   Times two or more jobs on the same page so the answer reads the same from one launch to the next.
+   Rules it applies (each one measured in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.52.6, 12.3-12.5):
+   1. The first (cold) call is kept apart and never mixed into the steady number.
+   2. Each timing covers a batch of calls at least minMs long (default 60 ms), so browsers whose clock moves in
+      whole milliseconds read within 2%, and each batch carries its fair share of memory cleanup.
+   3. Jobs take turns inside every round and the order flips every round, so slow drift of the machine lands on
+      every job alike.
+   4. The steady time is the mean of the lowest `keep` timings (default 3): interruptions only ever add time.
+   5. A comparison between two jobs is the middle-half mean of the per-round ratios, so drift that hits one round
+      hits both jobs of that round and cancels out. Rounds go on (up to maxRounds) until that ratio is sure to
+      within `target` (default 1%); `err` reports how sure it is. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.SteadyRace = factory();
+}(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  var now = (typeof performance !== 'undefined' && performance.now) ? function () { return performance.now(); } : function () { return Date.now(); };
+  function pause(ms) { return new Promise(function (r) { setTimeout(r, ms || 0); }); }
+  function sorted(a) { return a.slice().sort(function (x, y) { return x - y; }); }
+  function median(a) { var s = sorted(a), n = s.length; return n ? (n & 1 ? s[n >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2) : NaN; }
+  function lowMean(a, k) { var s = sorted(a), n = Math.min(k || 3, s.length), t = 0; for (var i = 0; i < n; i++) t += s[i]; return n ? t / n : NaN; }
+  function isThen(x) { return x && typeof x.then === 'function'; }
+  // one call of a job: sync or async
+  function call(job) { var r = job.run(); return isThen(r) ? r : null; }
+  async function timeBatch(job, reps) {
+    if (job.before) { var bf = job.before(); if (isThen(bf)) await bf; }   // untimed set-up before every batch (for example: close and reopen helpers)
+    var t0 = now(), r;
+    for (var i = 0; i < reps; i++) { r = job.run(); if (isThen(r)) await r; }
+    return (now() - t0) / reps;
+  }
+  /* race(jobs, opts) -> Promise of {jobs:[{name, first, reps, samples, steady, median}], vs:[{a, b, ratio, ratios, spread}], rounds}
+     jobs: [{name, run, before}], run() may return a promise; before() (optional, untimed) runs before every timed batch. opts: minMs (60), rounds (7), keep (3), maxReps (2000),
+     warm (1 extra untimed batch per job), onRound(r, rounds), stop() -> true to end early, budgetMs (soft cap: rounds stop when it is used up, at least 3). */
+  async function race(jobs, opts) {
+    opts = opts || {};
+    var mirror = opts.mirror !== false, minMs = opts.minMs || (mirror ? 100 : 200), rounds = opts.rounds || 7, maxRounds = Math.max(rounds, opts.maxRounds || 31), target = opts.target || 0.01, keep = opts.keep || 3, maxReps = opts.maxReps || 2000;
+    var n = jobs.length, out = [], i, r, k, T0 = now();
+    for (i = 0; i < n; i++) {   // cold first call, then calibrate the batch size on warm calls
+      var job = jobs[i]; if (job.before) { var b0 = job.before(); if (isThen(b0)) await b0; } var t0 = now(), p = call(job); if (p) await p;
+      var first = now() - t0, reps = 1, t = 0;
+      for (;;) { t = await timeBatch(job, reps) * reps; if (t >= minMs / 4 || reps >= maxReps) break; reps = Math.min(maxReps, reps * 4); }
+      reps = Math.max(1, Math.min(maxReps, Math.ceil(reps * minMs / Math.max(t, 0.001))));
+      out.push({ name: job.name, first: first, reps: reps, samples: [] });
+      await pause(0);
+    }
+    for (var w = 0; w < (opts.warm == null ? 1 : opts.warm); w++) for (i = 0; i < n; i++) { await timeBatch(jobs[i], out[i].reps); await pause(0); }
+    var order = jobs.map(function (_, k) { return k; });
+    for (r = 0; r < maxRounds; r++) {
+      // mirrored round: A B C ... C B A, each job's sample is the mean of its two batches, so a steady drift inside the round lands on every job alike
+      var ord = order;
+      if (n > 2) { var sh = r % n; ord = ord.slice(sh).concat(ord.slice(0, sh)); }
+      else if (r & 1) ord = order.slice().reverse();
+      var seq = mirror ? ord.concat(ord.slice().reverse()) : ord, acc = new Array(n).fill(0), cnt = new Array(n).fill(0);
+      for (var q = 0; q < seq.length; q++) { var k = seq[q]; acc[k] += await timeBatch(jobs[k], out[k].reps); cnt[k]++; await pause(0); }
+      for (k = 0; k < n; k++) out[k].samples.push(acc[k] / cnt[k]);
+      if (opts.onRound) opts.onRound(r + 1, maxRounds);
+      if (opts.stop && opts.stop()) break;
+      if (r + 1 >= rounds) {   // enough rounds: stop once every comparison is sure to within `target`, or the budget or maxRounds is used up
+        if (r + 1 >= maxRounds || (opts.budgetMs && now() - T0 > opts.budgetMs)) break;
+        var sure = true; for (i = 1; i < n && sure; i++) if (!(compare(out[0], out[i]).err <= target)) sure = false;
+        if (sure) break;
+      }
+    }
+    out.forEach(function (o) { o.steady = lowMean(o.samples, keep); o.median = median(o.samples); });
+    var vs = [];
+    for (i = 1; i < n; i++) vs.push(compare(out[0], out[i]));
+    return { jobs: out, vs: vs, rounds: out[0].samples.length, ms: now() - T0 };
+  }
+  // b against a: above 1 means b took longer. Median of per-round ratios; spread = (highest - lowest) / median of the middle half.
+  function compare(a, b) {
+    var rs = [], m = Math.min(a.samples.length, b.samples.length);
+    for (var i = 0; i < m; i++) rs.push(b.samples[i] / a.samples[i]);
+    // middle-half mean of the ratios (steadier than the median, ignores the memory-cleanup tails); err = likely error of that number
+    var s = sorted(rs), q = Math.floor(m / 4), mid = s.slice(q, m - q), t = 0, i2;
+    for (i2 = 0; i2 < mid.length; i2++) t += mid[i2];
+    var r = mid.length ? t / mid.length : NaN, lo = s[Math.floor((m - 1) / 4)], hi = s[Math.ceil(3 * (m - 1) / 4)];
+    return { a: a.name, b: b.name, ratio: r, ratios: rs, rounds: m, err: m >= 3 ? 1.1 * (hi - lo) / 1.35 / Math.sqrt(m) / r : Infinity };
+  }
+  /* noise(job, opts): the job raced against itself (A/A). The ratio should be 1.00; its distance from 1 is this
+     page's floor on this device right now. Same options as race. */
+  async function noise(job, opts) {
+    var r = await race([{ name: job.name, run: job.run }, { name: job.name + ' (again)', run: job.run }], opts);
+    return { ratio: r.vs[0].ratio, off: Math.abs(r.vs[0].ratio - 1), result: r };
+  }
+  return { version: '1.0.0', api: 1, race: race, noise: noise, compare: compare, median: median, lowMean: lowMean };
+}));
+/* steady-race END */</script>
 <script>/* finer timers: Firefox and WebKitGTK round clocks to 1 ms on pages without cross-origin isolation; the small service worker next to this page adds the two headers (one reload on the first visit). Add ?nocoi to skip. */
 (function(){try{if(self.crossOriginIsolated||!navigator.serviceWorker||!window.isSecureContext||/[?&]nocoi/.test(location.search))return;var k='coiTried',t=sessionStorage.getItem(k)==='1';navigator.serviceWorker.register('coi-sw.js').then(function(){return navigator.serviceWorker.ready;}).then(function(){if(!self.crossOriginIsolated&&!t){try{sessionStorage.setItem(k,'1');}catch(e){}location.reload();}}).catch(function(){});}catch(e){}})();</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>Laptop tester 3</title>
@@ -251,22 +340,48 @@ function draw(){
  if(R3.length){s4=med(R3.map(function(r){return r.mid;})).toFixed(2);}
  $('s1').textContent=s1;$('s2').textContent=s2;$('s3').textContent=s3;$('s4').textContent=s4;
  $('head').textContent=R1.length||R2.length||R3.length?(stopped||!$('stop').disabled?'Results so far, ':'Results, ')+(R1.length+R2.length+R3.length)+' rows':'Results';}
-/* Test 1: shaped rows, old build against new build, fresh frame per sample */
+/* Test 1: shaped rows, old build against new build. Each build gets its own frame (separate memory), kept for the whole case;
+   steady-race times batches of calls in turn, mirrored rounds, until the new/old ratio is sure to within 1% */
 var CASES=['sparse-fast','sparse-bal','sparse-small'];
+var WORKER=function(){var S=location.hash.slice(1),N=20000;
+ var m=0x9e3779b9;function rnd(){m|=0;m=m+0x6D2B79F5|0;var t=Math.imul(m^m>>>15,1|m);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}
+ var rows=[],i,mode=S==='sparse-fast'?'fast':S==='sparse-bal'?'balanced':'small';
+ for(i=0;i<N;i++){var o={id:i};if(rnd()<.5)o.a=Math.floor(rnd()*1000);if(rnd()<.5)o.b='x'+Math.floor(rnd()*100);if(rnd()<.5)o.c=rnd()<.5;if(rnd()<.5)o.d=Math.round(rnd()*1000)/10;if(rnd()<.5)o.e=[1,2,3];rows.push(o);}
+ var MC=window.MemoryCompression,b=null,back=null;
+ addEventListener('message',function(e){var d=e.data;if(!d||!d.op)return;var n=d.n||1,q;
+  if(d.op==='pack'){for(q=0;q<n;q++)b=MC.pack(rows,{mode:mode});}
+  else if(d.op==='unpack'){if(!b)b=MC.pack(rows,{mode:mode});for(q=0;q<n;q++)back=MC.unpack(b);}
+  else if(d.op==='check'){var ok=true;if(!b)b=MC.pack(rows,{mode:mode});back=MC.unpack(b);for(var z=0;z<N&&ok;z+=997)if(JSON.stringify(back[z])!==JSON.stringify(rows[z]))ok=false;if(JSON.stringify(back[N-1])!==JSON.stringify(rows[N-1]))ok=false;parent.postMessage({id:d.id,ok:ok,bytes:b.length},'*');return;}
+  parent.postMessage({id:d.id},'*');});
+ parent.postMessage({ready:1},'*');};
+function openFrame(k,c){return new Promise(function(res){var f=document.createElement('iframe');f.style.display='none';
+ function onm(e){if(e.source!==f.contentWindow||!e.data||!e.data.ready)return;window.removeEventListener('message',onm);res(f);}
+ window.addEventListener('message',onm);
+ f.srcdoc='<!doctype html><script>'+esc(LIB[k])+'<\/script><script>('+WORKER.toString().replace(/location\.hash\.slice\(1\)/,JSON.stringify(c))+')();<\/script>';
+ document.body.appendChild(f);});}
+var MSGID=0;
+function ask(f,op,n){return new Promise(function(res){var id=++MSGID;function onm(e){if(e.source!==f.contentWindow||!e.data||e.data.id!==id)return;window.removeEventListener('message',onm);res(e.data);}
+ window.addEventListener('message',onm);f.contentWindow.postMessage({op:op,n:n,id:id},'*');});}
 async function test1(rounds,prog){
- report.push('SHAPED ROWS | '+rounds+' alternating pairs, fresh frame per sample, new / old (below 1 is faster), medians of per-pair ratios');show();
- for(var c=0;c<CASES.length&&!stopped;c++){var R={o:[],n:[]};
+ report.push('SHAPED ROWS | old and new build each in its own frame | timed with steady-race '+SteadyRace.version+': batches of calls of at least 50 ms (8 calls per message), mirrored rounds (old new new old), fresh frames every 3 rounds, '+rounds+' rounds; ratio = mean of the middle half of the per-round ratios (below 1 is faster)');show();
+ for(var c=0;c<CASES.length&&!stopped;c++){
   step('Shaped rows, '+CASES[c]);
-  for(var r=0;r<rounds&&!stopped;r++){var ord=r%2?['n','o']:['o','n'];for(var q=0;q<2;q++){var k=ord[q];R[k].push(await runSample(k,CASES[c]));prog(CASES[c]+', pair '+(r+1)+' of '+rounds);await tick();}}
-  if(R.n.length<3||R.o.length!==R.n.length)break;
-  var P=R.n.length;
-  function ratios(f){var a=[],i;for(i=0;i<P;i++)a.push(f(R.n[i])/f(R.o[i]));return a;}
-  function ratio(f){return med(ratios(f));}
-  function m(f,k){return med(R[k].map(f));}
-  var okk=R.o.every(function(x){return x.ok})&&R.n.every(function(x){return x.ok});
-  var fms=function(x){return x.ms},fms5=function(x){return x.ms5},fums=function(x){return x.ums},fums5=function(x){return x.ums5};
-  report.push(CASES[c].padEnd(13)+' first pack '+m(fms,'o').toFixed(1)+' -> '+m(fms,'n').toFixed(1)+' ms (ratio '+ratio(fms).toFixed(3)+') | steady pack '+m(fms5,'o').toFixed(1)+' -> '+m(fms5,'n').toFixed(1)+' ms ('+ratio(fms5).toFixed(3)+') | first unpack '+m(fums,'o').toFixed(1)+' -> '+m(fums,'n').toFixed(1)+' ms ('+ratio(fums).toFixed(3)+') | steady unpack '+m(fums5,'o').toFixed(1)+' -> '+m(fums5,'n').toFixed(1)+' ms ('+ratio(fums5).toFixed(3)+') | bytes '+R.o[0].bytes+' -> '+R.n[0].bytes+' | roundtrip '+(okk?'ok':'MISMATCH'));
-  [['pack',fms5],['unpack',fums5]].forEach(function(x){var a=ratios(x[1]).sort(function(p,q){return p-q;});R1.push({label:CASES[c].replace('sparse-','')+', '+x[0],mid:a[a.length>>1],hi:a[Math.floor(a.length*0.9)],dots:a.length>15?[]:a});});
+  /* fresh frames every 3 rounds: each new frame draws its own engine set-up (a build can land on a fast or a slow set-up for a while), so the answer averages over 7 draws instead of betting on one */
+  var out={pack:{jobs:[{samples:[],first:[]},{samples:[],first:[]}]},unpack:{jobs:[{samples:[],first:[]},{samples:[],first:[]}]}},chk={},blocks=Math.max(1,Math.round(rounds/3));
+  for(var bl=0;bl<blocks&&!stopped;bl++){
+   var F={o:await openFrame('o',CASES[c]),n:await openFrame('n',CASES[c])};
+   if(!bl)for(var x of ['o','n'])chk[x]=await ask(F[x],'check',1);
+   for(var op of ['pack','unpack']){if(stopped)break;
+    var job=function(k){return{name:(k==='o'?'old ':'new ')+op,run:function(){return ask(F[k],op,8);}};};
+    var r1=await SteadyRace.race([job('o'),job('n')],{minMs:50,rounds:3,maxRounds:3,stop:function(){return stopped;},onRound:function(rr){prog(CASES[c]+', '+op+', set '+(bl+1)+' of '+blocks+', round '+rr);}});
+    for(var j=0;j<2;j++){out[op].jobs[j].samples=out[op].jobs[j].samples.concat(r1.jobs[j].samples);out[op].jobs[j].first.push(r1.jobs[j].first);}}
+   F.o.remove();F.n.remove();}
+  ['pack','unpack'].forEach(function(op){var J=out[op].jobs;J.forEach(function(o){o.steady=SteadyRace.lowMean(o.samples,3);o.first=SteadyRace.median(o.first);o.name=op;});out[op].vs=[SteadyRace.compare(J[0],J[1])];});
+  if(!out.unpack.jobs[0].samples.length)break;
+  var okk=chk.o.ok&&chk.n.ok;
+  function line(op){var r=out[op],v=r.vs[0];return 'steady '+op+' '+(r.jobs[0].steady/8).toFixed(2)+' -> '+(r.jobs[1].steady/8).toFixed(2)+' ms ('+v.ratio.toFixed(3)+', +/-'+(100*v.err).toFixed(1)+'%, '+v.rounds+' rounds) | first '+op+' '+r.jobs[0].first.toFixed(1)+' -> '+r.jobs[1].first.toFixed(1)+' ms';}
+  report.push(CASES[c].padEnd(13)+' '+line('pack')+' | '+line('unpack')+' | bytes '+chk.o.bytes+' -> '+chk.n.bytes+' | round trip '+(okk?'ok':'FAILED'));
+  ['pack','unpack'].forEach(function(op){var v=out[op].vs[0],a=v.ratios.slice().sort(function(p,q){return p-q;});R1.push({label:CASES[c].replace('sparse-','')+', '+op,mid:v.ratio,hi:a[Math.floor(a.length*0.9)],dots:a.length>15?[]:a});});
   show();draw();}}
 /* Test 2: one row group decoded once, packed as K row ranges over K helpers; K from the plan's sweep */
 async function test2(file,reps,prog){
@@ -317,7 +432,7 @@ async function test3(file,quick,prog){
 async function run(quick){
  var btns=['quick','go'].map($),bs=$('stop');btns.forEach(function(b){b.disabled=true;});bs.disabled=false;$('copy').disabled=true;$('copy').firstChild.nodeValue='Copy results';
  stopped=false;report=[];R1=[];R2=[];R3=[];draw();
- var file=$('pq').files[0],rounds=quick?9:31,reps2=quick?2:3,T0=performance.now();
+ var file=$('pq').files[0],rounds=quick?21:31,reps2=quick?2:3,T0=performance.now();
  var units=CASES.length*rounds*2+(file?KS.length*reps2+combos(quick).length*(quick?2:4):0),done=0,nominal=quick?(file?110:45):(file?300:150);
  var prog=function(what){done++;pb.style.width=(100*done/units)+'%';var el=(performance.now()-T0)/1000;sub.textContent='About '+clock(done<4?nominal-el:el/done*(units-done))+' left \u00b7 '+what;};
  report.push(PLAN.label);
