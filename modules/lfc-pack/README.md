@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 1.7.2 · API 1**
+**Version 1.8.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
+**Tested in:** Chromium 156.0.8078.79 (ungoogled), Firefox 158, WebKitGTK 2.52.6 (fast gate v2, Save pieces); Node pass/fail suite. Not run: SBA and e-commerce timing.
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 
@@ -119,6 +119,7 @@ Options for `pack(input, options)`:
 | `check: 'crc32'` | since 0.10.22 files carry the faster XXH64 checks by default (a whole-block check and one per column, so reading one column checks only that column's bytes; about 85 bytes more per block); `check: 'crc32'` writes the older table. The crc32 is written either way, so older readers, the Python and Go readers read both kinds unchanged. |
 | `blockBytes` | block size, default 13 MB (faster parallel pack than 21 MB, same size). |
 | `numberTrial` | `false` leaves out the number format try (M) for this call: faster packing of number columns, bigger files (number columns about the size 0.14.10 wrote). Default `true`. For an app's own short-lived copies; files for people to keep should keep the default (since 1.4.0). Works in `pack`, `packRows`, `packBlock` (columns, typed arrays and text) and `packStream`. |
+| `tier` | `'save'` (use it with `numberTrial: false`) packs number columns faster: each column picks its layout from 4 small samples and writes only that one (close calls still try every layout). About 18-22% faster Save of taxi pieces in Chromium, Firefox and WebKitGTK; files about 0.3% bigger. Every reader reads the files. Leave it out for files that people keep, or repack them when idle (since 1.8.0). |
 | `share: true` | shared string and shape tables for nested blocks: a string or row shape seen again in a later block is kept once in the footer. Smaller files with small blocks (100,000 GeoJSON points: -17% at 32 KB blocks, -12% at 256 KB); about the same at the default block size (a few hundred bytes either way). `packParallel` packs on one thread with it. Off by default. |
 | `paths: false` | switch off per-path strings for nested blocks (on by default): each string path (`.properties.name`, `.items[].sku`) keeps its own dictionary run and repeat numbers, which are small and compress well. 100,000 GeoJSON points -11% at the default block size, -14% at 256 KB blocks; 100,000 orders -6% and -5%. Each block keeps whichever layout is smaller. With `share: true` too (stacked): 256 KB blocks GeoJSON -22%, orders -4%. Pack and read speed within noise of the old layout in Chromium, Firefox and WebKit. |
 | `paths: 'auto'` | same as the default since 0.4.6 (kept so older code still works). Each big nested block keeps per-path strings unless the string text they would store twice is more than 11% of the block's text; then it uses the plain layout. This helps records with many paths that each hold few strings, like FHIR: 48 MB of real FHIR is 6% smaller, and all 260 MB is 12% smaller and reads 13 to 22% faster. There is no trial or sample, so pack and packParallel write the same bytes. |

@@ -2,6 +2,19 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.0 · API 1 · 2026-12-05
+
+### Quick
+New packBlock / packColumnsParallel option tier: 'save' (number columns pick one layout from samples). Nothing breaks; output without the option is byte-identical to 1.7.2.
+
+### Details
+tier: 'save': each whole-number or decimal column of 4,096+ values runs the layout trial on 4 slices of 256 values (zstd level 1); when one layout wins by more than 10%, a new wasm call (numone) writes only that layout over the full column and it is compressed once. Close calls fall back to the full trial.
+Fast gate v2, 13 taxi Save pieces of 16K rows (200,293 rows), vs 1.7.2: Chromium 156 -18.5%, Firefox 158 -18.2%, WebKitGTK 2.52.6 -21.5% (2 rounds each). Files: those pieces +0.32%; packColumnsParallel taxi +0.4%, SBA +0.1%, e-commerce identical.
+Readers: unchanged; any reader of format 1 reads the files.
+
+### Deep
+lfc-pack 1.8.0 (PR pending), the first step of the packer rebuild the owner ordered (Rebuild packer and save, Sat Dec 5 1:09 AM Detroit). Option tier: 'save' on packBlock, packColumnsParallel and pack helpers (passed to helper jobs as ts). Number columns with 4,096+ values: tierForm runs numcol on 4 slices x 256 values, compresses each available form (first form, differences, bit-packed) at level 1, and picks the smallest; if another form is within 10% it returns -1 and the full trial runs. Otherwise numone (new flatscan.wasm export, same bytes and regions as numcol for that form) writes one form and only that form is compressed. Columns under 4,096 values: the layout is guessed from 4 x 512-byte slices of each candidate (tierEst). Profile before (Chromium, one core, Save settings): 157 ms per pass = guessing and checking 39, zstd 41, number encoding 38, date and text 14, joins 12, engine 13. Fast gate v2 old 1.7.2 vs new on save-cells (13 taxi pieces of 16K rows, tier save in the cell options; the old build ignores it): Chromium -18.5/-18.4, Firefox -17.7/-18.7, WebKitGTK -19.7/-23.2 (mean -18.5/-18.2/-21.5). Earlier variant without the 10% close-call rule: -24.6/-22.9/-25.3 but files +1.46%. Sizes: save pieces 2,298,896 -> 2,306,260 bytes (+0.32%); packColumnsParallel format 1: taxi +0.4%, SBA +0.1%, e-commerce identical. Read back exactly: 8.8M numbers (taxi, SBA, e-commerce) and test/tier-save.cjs (1,527 checks: sorted, random, cents, small and wide ranges, walks, shape changes, NaN, -0, Int32Array; 16,384/3,000/300-row pieces). Without the option the bytes equal 1.7.2 (checked on the 13 taxi pieces). Tried and dropped: reusing each column's layout from the previous piece (-18%, but money columns up to +5%), picking by raw size (+3% to +13%), handing in facts (no measurable time), larger samples 512x8 (+0.19% files but only -7 to -10% time). Requested by the owner.
+
 ## 1.7.2 · API 1 · 2026-12-04
 
 ### Quick

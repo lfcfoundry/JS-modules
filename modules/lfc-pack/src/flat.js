@@ -546,11 +546,25 @@
     NMARK++; return { t: 'N', p: { t: inner.t, p: inner.p, m: m }, n: n, z: [pzz].concat(inner.z), size: size, nn: nn, r0: inner.r0, dl: inner.dl };
   }
   // the V and B candidates of a number column held as scaled whole numbers (base), by the general writer's rules: the delta form only when its varints are not clearly longer (5%), the bit-packed form when the range is under 2^24
+  var T_SAVE = false;   // since 1.8.0: set for one pack call by the option tier: 'save'
+  function TIER_SAVE() { return T_SAVE; }
+  function tierEst(zs, f) {   // save tier: a frame's compressed size guessed from K slices of SL bytes
+    var K = 4, SL = 512, L = f.length; if (L <= K * SL) return zs.compress(f, 1).length;
+    var s = new Uint8Array(K * SL), k, o; for (k = 0; k < K; k++) { o = Math.floor((L - SL) * k / (K - 1)); s.set(f.subarray(o, o + SL), k * SL); }
+    return zs.compress(s, 1).length * L / s.length; }
   function numGeneral(cand, bestOf, base, n, scale) {
+    if (n >= 4096 && TIER_SAVE() && !(NKD.want && !NKD.res) && nkw().x.numone) { var f1 = tierForm(base, n);   // save tier: pick the form on a 1,024-value sample, then write only that form over the column
+      if (f1 >= 0) { var R1 = nkOne(base, n, f1);
+        if (f1 === 0 && R1.a) { cand('V', { mono: R1.mono, scale: scale }, [R1.a]); nkKeep(bestOf(), R1.a.buffer); return; }
+        if (f1 === 1 && R1.d) { cand('V', { mono: false, scale: scale, delta: true }, [R1.d]); nkKeep(bestOf(), R1.d.buffer); return; }
+        if (f1 === 2 && R1.b) { cand('B', { mn: R1.mn, w: R1.w, scale: scale }, [R1.b]); nkKeep(bestOf(), R1.b.buffer); return; } } }
     if (n >= NK_MIN) { var R = nkRun(base, n, 0, NKD.want && !NKD.res ? scale : 0, true), a = R.a, dd = R.d, bb = R.b, mn0 = R.mn, w0 = R.w;
+      if (TIER_SAVE()) { var zs0 = S.zfull, la = a ? tierEst(zs0, a) : Infinity, ld = dd ? tierEst(zs0, dd) : Infinity, lb = bb ? tierEst(zs0, bb) : Infinity;   // save tier: the smallest raw form only, one compression
+        if (la <= ld && la <= lb) cand('V', { mono: R.mono, scale: scale }, [a]); else if (ld <= lb) cand('V', { mono: false, scale: scale, delta: true }, [dd]); else cand('B', { mn: mn0, w: w0, scale: scale }, [bb]); }
+      else {
       if (a) cand('V', { mono: R.mono, scale: scale }, [a]);
       if (dd) cand('V', { mono: false, scale: scale, delta: true }, [dd]);
-      if (bb) cand('B', { mn: mn0, w: w0, scale: scale }, [bb]);
+      if (bb) cand('B', { mn: mn0, w: w0, scale: scale }, [bb]); }
       nkKeep(bestOf(), (a || dd || bb || {}).buffer); return; }
     numStats(base, n, NST); var mono = NST[0] === 1, mn = NST[1], mx = NST[2], d = numFirst(base, n, mono), dz2 = null, sa = 0, sb = 0;
     if (!mono && n > 1) { dz2 = numDeltaZz(base, n); sa = vlenSum(d, n); sb = vlenSum(dz2, n); }
@@ -1004,7 +1018,7 @@
   }
   function b26Rows(rows, n) { for (var i = 0, r, t; i < n; i++) { r = rows[i]; if (r === null || typeof r !== 'object' || Array.isArray(r) || ((t = Object.getPrototypeOf(r)) !== OP26 && t !== null)) throw B26_BAIL; } }
   function b26Vals(a) { for (var i = 0, x, t; i < a.length; i++) { x = a[i]; t = typeof x; if (t === 'number') { if (x - x !== 0 || (x === 0 && 1 / x < 0)) throw B26_BAIL; } else if (t !== 'string' && t !== 'boolean' && x !== null) throw B26_BAIL; } }
-  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP, mo0 = M_OFF; M_OFF = !!(opts && opts.numberTrial === false); SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; M_OFF = mo0; } }
+  function writeFlatBlock(ctx, input, opts) { B18_ALLV = !!(input && (input.rowsIn || input.colsIn)); var shw0 = SHW, sc0 = SUMCAP, mo0 = M_OFF, ts0 = T_SAVE; M_OFF = !!(opts && opts.numberTrial === false); T_SAVE = !!(opts && opts.tier === 'save'); SHW = ctx && ctx.shw || null; SUMCAP = input && (input.colsIn ? input.colsIn.sumCap : input.sumCap) || null; if (SUMCAP) SUMA = input.colsIn ? input.colsIn.a : input.sumA; try { return writeFlatBlock0(ctx, input, opts); } finally { B18_ALLV = false; SHW = shw0; SUMCAP = sc0; M_OFF = mo0; T_SAVE = ts0; } }
   function b21Generic(c) { var a = new Array(c.c), i, k = 0; for (i = 0; i < c.c; i++) a[i] = c.np !== null && (c.np[i >> 3] >> (i & 7)) & 1 ? null : c.nb[k++]; return a; }   // B21c: back to a generic array (values in order)
   function b21Flags(a, m) { if (m >= NK_MIN) return nkFlags(a, m); return b21FlagsJ(a, m); }
   function b21FlagsJ(a, m) { var nz = 0, ai = 1, nf = 0, i, x; for (i = 0; i < m; i++) { x = a[i]; if (ai && !(x % 1 === 0 && x < 1125899906842624 && x > -1125899906842624)) ai = 0; if (x === 0 && 1 / x < 0) nz = 1; if (x - x !== 0) nf = 1; } return { nz: nz, ai: ai, nf: nf }; }
@@ -1357,8 +1371,8 @@
   }
   function b28Job(m) {   // in a helper: one column -> { msg, transfer }
     try {
-      var a = m.pre === 2 ? { nb: m.nb, np: m.np, m: m.m, c: m.c } : m.nb, r, mo0 = M_OFF; B18_ALLV = true; M_OFF = !!m.mo;
-      try { r = b28Col(m.pre, a, m.key, S.zfull, m.level, m.tm, m.chk, undefined, m.sq); } finally { B18_ALLV = false; M_OFF = mo0; }
+      var a = m.pre === 2 ? { nb: m.nb, np: m.np, m: m.m, c: m.c } : m.nb, r, mo0 = M_OFF, ts0 = T_SAVE; B18_ALLV = true; M_OFF = !!m.mo; T_SAVE = !!m.ts;
+      try { r = b28Col(m.pre, a, m.key, S.zfull, m.level, m.tm, m.chk, undefined, m.sq); } finally { B18_ALLV = false; M_OFF = mo0; T_SAVE = ts0; }
       var e = r.e; return { msg: { id: m.id, e: { t: e.t, p: e.p, n: e.n, z: e.z, st: e.st }, zn: r.zn, sb: r.sb }, transfer: sbMoves(r.sb) };
     } catch (er) { if (er === B26_BAIL) return { msg: { id: m.id, bail: 1 }, transfer: [] }; return { msg: { id: m.id, error: String(er && er.message || er) }, transfer: [] }; }
   }
@@ -1394,6 +1408,24 @@
     for (; c; c = c.next) {   // every candidate still referenced (best, then each one it replaced)
       for (q = 0; q < c.fr.length; q++) { f = c.fr[q]; if (f.buffer !== buf) continue; g = f.slice(); m = Z_MEMO && Z_MEMO.get(f); if (m) Z_MEMO.set(g, m); c.fr[q] = g;
         if (c.z) for (z = 0; z < c.z.length; z++) if (c.z[z][1] === f) c.z[z][1] = g; } }
+  }
+  var TS_GAP = 1.1, TS_N = 256, TS_K = 4, TS_BUF = new Float64Array(TS_N * TS_K);
+  function tierForm(base, n) {   // -> 0 first form, 1 differences, 2 bit-packed: the smallest on TS_K slices of TS_N values, compressed at level 1
+    var k, o, R, zs = S.zfull, la, ld, lb;
+    for (k = 0; k < TS_K; k++) { o = Math.floor((n - TS_N) * k / (TS_K - 1)); TS_BUF.set(base.subarray(o, o + TS_N), k * TS_N); }
+    R = nkRun(TS_BUF, TS_BUF.length, 0, 0, true);
+    la = R.a ? zs.compress(R.a, 1).length : Infinity; ld = R.d ? zs.compress(R.d, 1).length : Infinity; lb = R.b ? zs.compress(R.b, 1).length : Infinity;
+    if (la === Infinity && ld === Infinity && lb === Infinity) return -1;
+    var e = [la, ld, lb], f = la <= ld && la <= lb ? 0 : ld <= lb ? 1 : 2, q;
+    for (q = 0; q < 3; q++) if (q !== f && e[q] <= e[f] * TS_GAP) return -1;   // a close call: every form is written and compressed (the full trial)
+    return f;
+  }
+  function nkOne(base, n, form) {   // nkRun for one form (numone): frames are views of the kernel's memory
+    var K = nkLoad(base, n), x = K.x, mem = x.memory, inP = K.heap, resP = K.heap + n * 8, outP = resP + 128, tot = x.numone(inP, n, outP, resP, form);
+    var r = new Float64Array(mem.buffer, resP, 11), u = new Uint8Array(mem.buffer, outP, tot), A = r[3], B = r[4], oa = r[8], od = r[9], ob = r[10];
+    NKR.mono = r[0] === 1; NKR.mn = r[1]; NKR.mx = r[2]; NKR.w = r[5];
+    NKR.a = A >= 0 ? u.subarray(oa, oa + A) : null; NKR.d = B >= 0 ? u.subarray(od, od + B) : null; NKR.b = NKR.w ? u.subarray(ob, tot) : null;
+    NK_SRC = null; NK_BUF = null; return NKR;
   }
   function nkFlags(a, m) { var K = nkLoad(a, m), resP = K.heap + m * 8; K.x.numflags(K.heap, m, resP); var r = new Float64Array(K.x.memory.buffer, resP, 3); return { nz: r[0], ai: r[1], nf: r[2] }; }
   function nkRun(base, n, mode, csc, vw) {   // vw (since 0.26.8): the frames as views of the kernel's memory, for numGeneral, which copies only the ones it keeps (nkKeep)
