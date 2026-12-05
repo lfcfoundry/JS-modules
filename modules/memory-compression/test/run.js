@@ -412,6 +412,19 @@ t('2.19.2: later blocks of a column replay the ways that won on the first one; t
   back = MC.picker.unpack(p2, n); for (i = 0; i < n; i++) if (!Object.is(back[i], cols.money[i])) assert.fail('seeded money value ' + i);
   assert(seed.node && p1.length > 0, 'the first pack hands over its tree');
 });
+t('4.0.0: context table pages (V3 kind 9): bursty whole numbers and 2-decimal walks, the helper and the JavaScript code write the same bytes, both readers exact', function () {
+  var MC = require('../memory-compression.js'), r = D.rng(909), n = 65536 + 9000, cols = { bursty: new Float64Array(n), cents: new Float64Array(n), short: new Float64Array(5000) }, i, v = 0, s = 1, c = 0, name, a, lab, x, y, back;
+  for (i = 0; i < n; i++) { if (r() < 0.01) s = s > 1 ? 1 : 1000; v += Math.round((r() - 0.5) * s); cols.bursty[i] = v; c += Math.round((r() - 0.5) * (i % 3 ? 10 : 1000)); cols.cents[i] = c / 100; }
+  for (i = 0; i < 5000; i++) cols.short[i] = cols.bursty[i];
+  for (name in cols) {
+    a = cols[name]; lab = [];
+    x = MC.picker.pack(a, { auto: true, sample: true, format: 3, labels: lab }); y = MC.picker.pack(a, { auto: true, sample: true, wasm: false, format: 3 });
+    if (name !== 'short') assert(lab.indexOf('V3:CTX') >= 0, name + ': uses context tables: ' + lab);
+    if (!JS_ONLY) assert.deepStrictEqual(Buffer.from(x), Buffer.from(y), name + ': the helper and the JavaScript code write the same bytes');
+    back = MC.picker.unpack(x, a.length); for (i = 0; i < a.length; i++) if (!Object.is(back[i], a[i])) assert.fail(name + ' value ' + i + ': ' + back[i] + ' vs ' + a[i]);
+    back = MC.picker.unpack(x, a.length, false); for (i = 0; i < a.length; i++) if (!Object.is(back[i], a[i])) assert.fail(name + ' JavaScript reader value ' + i);
+  }
+});
 t('number picker: balanced and small modes, format 5, off switch, view, damaged files', function () {
   var r = D.rng(41), rows = many(6000, function (i) { var d = Math.round((37 + (r() - 0.5)) * 1e4) / 1e4; return { id: i, lat: i % 2 ? d : d * (1 + Number.EPSILON * Math.floor(r() * 6)), price: Math.round(r() * 1e4) / 100, t: 1.7e9 + i * 2 + Math.floor(r() * 3), n: 'n' + i }; });
   var plain = J.pack(rows, opt()), ap = J.pack(rows, opt({ mode: 'balanced' })), small = J.pack(rows, opt({ mode: 'small' })), rep = [];

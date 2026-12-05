@@ -174,3 +174,33 @@ Current GitHub `main` is memory-compression **3.0.6**. The earlier statements th
 - Owner "both, plus stacking". ZIP same-bytes tries (plan0 int-check loop peel; binIdx 4 count sets) gave no win (WebKitGTK 4-sets 20-28% slower): don't retry.
 - Shipped opt-in pager coldMode 'small' (PR 999): idle pages 1.0-6.9% smaller than balanced cooling on held-out record pages; open 1.0-2.5x (~0.1 ms).
 - Open lead for Codex: ZIP pack time is spread thin (Chromium 6.6 ms / 200k); a bigger structural change is needed for another clear win.
+
+## 15. Kind 9 context tables (Claude, Dec 3-4, not merged)
+New V3 page kind 9: 16 tANS tables, the table for value i picked by the size group of the bin of value i-4; whole numbers or ALP decimals, as they are or as differences. Format: see the KIND9 format notes in the PR when it opens (copy of v3-dev/KIND9-FORMAT-2026.12.03.md). Sizes: COVID -13%, SBA -16%, others identical. Chosen from a 2,048-value first look (ctxQuick/ctxPick in src/v3.js and bt3e.c). Will be version 4.0.0 (older readers can't read it). Waiting on an owner card. Bug-hunt leads: a context with a single weight-T bin (nb0 must be 0; fixed); damaged pages fuzzed (0 wrong outputs). Performance leads: SBA planning (binIdx), WebKitGTK read of COVID confirmed +10%.
+
+### 15b. Kind 9 packing cuts after the 1:00 AM card (12.4, same bytes)
+- binIdx: few bounds (K <= 64) with a wide span use a 1,024-step table then 4 compares; else a branch-free search.
+- ctxPick: one pass for 1-back and 4-back counts of both orders; entC limited to the used columns.
+- ipAlp: multiply check first (reads faster), division only when it missed; f = 0 needs no second factor.
+- Kind 9 reader: no per-block bin check (tables can only hold bins under K).
+- Lead: retail quantity pays ~5% for the first look on pages that do not use kind 9; only a choice change (not same bytes) would remove it.
+
+### 15c. Owner pick 12.4 4:08 PM: keep cutting SBA and retail before 4.0.0 ships
+- Leads (same bytes): split ctxPick so 4-back counts run only after a 1-back bar passes (retail fails 1-back on every page); cheaper pre-check of planIP's 10% rule from the sample (no tuning on held-out columns); fuse ipAlp conversion with planIP's min/lat pass; fuse context counts with the tANS pass; skip planRuns(4) when the first look clearly wins.
+
+### 15d. Cuts after the owner's "keep cutting" pick (Claude, Fri Dec 4 evening, same bytes)
+- Finding: retail quantity pages PASS the 97% 1-back bar (0.93 to 0.96) and fail the 95% 4-back bar, so the first look always did the full count. The 15c lead "split ctxPick" does not help retail (tried: slower); dropped.
+- ctxQuick: (sign, bit length) keys read from the doubles' exponent bits (no integer conversion, no count-leading-zeros); offset bits found afterward from the column counts in ctxFrom (off = ~0 means "derive"), not added per value; entropy as t lg t minus a table of c lg c (counts of a sample are at most 2,048). Wasm micro-check: about 24% less time for the first look.
+- ctxPick (decimal sample) uses the same offset-from-columns path.
+- planIP: context totals from the row sums, not a 16-cell running count per value; the page minimum found while converting; differences made while filling lat[] (no separate copy of the differences).
+- Tried, no gain: 16-bit pair counts (not a cache problem); keeping the keys to count 4-back later (stores cost more than the counts); an OR bound for the largest bit length (bigger tables to scan).
+- Leads left: binIdx is the largest step of a kind 9 page (about a quarter of planIP); the tANS pass and the bit writing come next.
+- First look and decimal sample cut from 2,048 to 1,024 values (16 runs of 64): identical sizes on all 19 test and held-out columns (7 test, 4 held-out SBA-file columns, 8 held-out taxi columns). This is a choice-rule change, not a proof of same bytes: on other data a page near the bars could choose differently.
+- Gate vs 3.0.10 (fast gate v2, 4x work, 4 rounds, Chromium 156 / Firefox 158 / WebKitGTK 2.52.6): retail quantity +1.6 / +3.6 / +1.9%, SBA amounts +2.3 / +2.6 / +1.0%, SBA city code (held-out) -0.8 / +1.2 / -2.6%, retail unit price +0.7 / +2.6 / +0.2%; same-vs-same within 3.8%. COVID deaths -25..-26%, confirmed -32..-35%.
+- Bug-hunt lead: a 3.0.10 copy reading a kind 9 page reports 'an adaptive number array is damaged' rather than 'needs a newer version'. A future format could carry a minimum reader version so old copies can say so.
+
+### 15e. Owner pick 12.4 9:06 PM "Keep cutting" (Claude)
+- binIdx (K <= 64 table path): separate loops when a 1,024-step table cell holds at most 1 or 2 more bounds and no widths are kept (big pages): 1 or 2 compares instead of 4. SBA kind 9 page: binIdx step 350 -> 245 us (wasm micro-check). Same bytes on 19 columns.
+- Tried, slower: a 4,096-step table (more bounds checks avoided, but the bigger table cost more).
+- Gate g8 vs 3.0.10 (4x, 4 rounds): SBA +1.1 / -0.8 / -2.5%, retail quantity +0.2 / +2.5 / +0.8%, city code +1.1 / +1.0 / -4.0%, retail unit price level, SEC +2.0 / -2.4 / -3.0%; A/A within 4.0%. All inside the noise.
+- Leads left: tANS pass (~230 us) and bit writing (~160 us) of a kind 9 SBA page; retail first look (~6 us per 16,384 values).
