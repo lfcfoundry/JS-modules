@@ -45,6 +45,16 @@ const J = require('../lfc-pack.js');
     const o2 = J.unpack(f, { original: true, keys: ['id', 'num'] });
     ok(o2.every((x, i) => x.id === i && Object.keys(x).length <= 2), key + ': original with keys');
   }
+  { // signed zeros compare equal for stable row sorting; stored numbers use the documented +0 form
+    const z = new Float64Array([0, -0, -2, 0, -0, 2, NaN]), zi = new Int32Array([0, 1, 2, 3, 4, 5, 6]), ztable = () => ({ id: zi, key: z });
+    for (const desc of [false, true]) {
+      const f = await J.packColumnsParallel(ztable(), { sortBy: desc ? ['key', 'desc'] : 'key', keepOrder: true });
+      const rows = J.unpack(f), want = desc ? [5, 0, 1, 3, 4, 2, 6] : [2, 0, 1, 3, 4, 5, 6];
+      ok(rows.length === want.length && rows.every((r, i) => r.id === want[i]), 'signed-zero ' + (desc ? 'desc' : 'asc') + ': zero ties stay stable and missing stays last');
+      ok(rows.filter((r) => r.id === 0 || r.id === 1 || r.id === 3 || r.id === 4).every((r) => Object.is(r.key, 0)), 'signed-zero ' + (desc ? 'desc' : 'asc') + ': read-back uses +0');
+    }
+    ok(Object.is(z[0], 0) && Object.is(z[1], -0) && Object.is(z[3], 0) && Object.is(z[4], -0), 'sortBy leaves caller zero signs unchanged');
+  }
   { // sorted number column: zone maps let a range read skip blocks; summary false still writes the sort
     const f = await J.packColumnsParallel(table(), { sortBy: 'num', blockBytes: 30000 }), f2 = await J.packColumnsParallel(table(), { sortBy: 'num', summary: false, blockBytes: 30000 });
     const S2 = J.summary(f2); ok(S2 && S2.sortedBy === 'num' && S2.rowIndex === undefined && S2.cols.length === 0, 'summary false: sortedBy only');
