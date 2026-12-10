@@ -217,3 +217,10 @@ New V3 page kind 9: 16 tANS tables, the table for value i picked by the size gro
 - `eachPage(bytes, fn, opts)` (picker.js, jso-layer.js, router.js): column copied into wasm memory once; fn gets a view of wasm memory valid only during the call.
 - Checks: test/run.js, test/min.js (fastRead + eachPage in the read-only build), min/verify.js, wasm vs JS same bytes on 23 columns.
 - Measured (one 4-core cloud machine): see CHANGELOG-DEV.md 4.1.0 and /mnt/project-files/memory-compression/read-gap-2026.12.05/.
+
+### 4.1.0 reader work (2026-12-10, not merged; draft PR 1033, head d7a4e12)
+- be9004e: kind 10 reader has one unpack loop per block type (blk10() in wasm/v3/bt3.c: mode, over-32-bit and scale are constants in each copy). Same bytes. 15 columns read+use: Chromium -10%, Firefox -5%, WebKitGTK -2%.
+- d58d657: eachPage copies one page at a time into WebAssembly memory (src/v3.js each()). Same bytes. SEC -9..10% in all 3 browsers.
+- SEC limit: unpack is ~1 ns per value in all 3 browsers (Chromium 0.42 ms, Firefox 0.38, WebKitGTK 0.35 of ~0.5 ms); copy 0.08-0.10 ms. Mostly the 8-byte writes.
+- Dropped (measured): width-specialized unpacker (Firefox +12%, wasm 22 -> 82 KB), branch-free unpack (level), loop unroll on/off (level), 8,192-value pages (slower), 16,384-value pages (level).
+- Size: packed numbers are 95% of a fastRead file; byte-sized-value and per-value-width layouts are bigger (5.27-5.71 vs 4.97 MB on 11 columns); best tweaks about -10%.
