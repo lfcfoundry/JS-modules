@@ -2343,6 +2343,21 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
       for (j = 0; j < L; j += 2) { a = x.charCodeAt(j); b = x.charCodeAt(j + 1); if (a > 127 || b > 127) return null; a = HEXN[a]; b = HEXN[b]; if ((a | b) < 0) return null; raw[p++] = (a << 4) | b; } }
     return raw;
   }
+  // hexRaw and uuidRaw on a text column given as bytes (first-Save work, since the FHIR Save: its record IDs went through 15,000 strings): the same bytes out, or null where the string
+  // versions give null (a value of another length or any other character); the string path then decides as before. Test switch: globalThis.__BCRAW = 0
+  var BCRAW = (typeof globalThis !== 'undefined' && globalThis.__BCRAW !== undefined) ? globalThis.__BCRAW : 1;
+  function hexRawBC(B, S, E, a, n, L) {
+    var raw = new Uint8Array(n * L / 2), p = 0, i, j, s, x, y;
+    for (i = 0; i < n; i++) { s = S[a + i]; if (E[a + i] - s !== L) return null;
+      for (j = 0; j < L; j += 2) { x = B[s + j]; y = B[s + j + 1]; if (x > 127 || y > 127) return null; x = HEXN[x]; y = HEXN[y]; if ((x | y) < 0) return null; raw[p++] = (x << 4) | y; } }
+    return raw;
+  }
+  function uuidRawBC(B, S, E, a, n) {
+    var raw = new Uint8Array(n * 16), p = 0, i, j, s, x, y;
+    for (i = 0; i < n; i++) { s = S[a + i]; if (E[a + i] - s !== 36 || B[s + 8] !== 45 || B[s + 13] !== 45 || B[s + 18] !== 45 || B[s + 23] !== 45) return null;
+      for (j = 0; j < 36; j += 2) { if (j === 8 || j === 13 || j === 18 || j === 23) j++; x = B[s + j]; y = B[s + j + 1]; if (x > 127 || y > 127) return null; x = HEXN[x]; y = HEXN[y]; if ((x | y) < 0) return null; raw[p++] = (x << 4) | y; } }
+    return raw;
+  }
   function uuidRaw(v, n) {   // lowercase 8-4-4-4-12 UUIDs to 16 bytes each, or null at the first value that is not one
     var raw = new Uint8Array(n * 16), p = 0, i, j, x, a, b;
     for (i = 0; i < n; i++) { x = v[i]; if (x.length !== 36 || x.charCodeAt(8) !== 45 || x.charCodeAt(13) !== 45 || x.charCodeAt(18) !== 45 || x.charCodeAt(23) !== 45) return null;
@@ -2990,7 +3005,10 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     if (!n || tmode === 2) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key);
     s = S[a]; e = E[a]; var L0 = e - s, ip = L0 >= 7 && L0 <= 15, dots = 0;
     for (k = s; k < e && ip; k++) { if (B[k] === 46) dots++; else if (B[k] < 48 || B[k] > 57) ip = false; }
-    if ((((L0 >= 16 && (L0 & 1) === 0) || L0 === 36) && bcUniqueFixed(B, S, E, a, n)) || (ip && dots === 3)) { var asc0 = true; for (k = s; k < e; k++) if (B[k] > 127) asc0 = false; if (asc0) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key); }
+    if ((((L0 >= 16 && (L0 & 1) === 0) || L0 === 36) && bcUniqueFixed(B, S, E, a, n)) || (ip && dots === 3)) { var asc0 = true; for (k = s; k < e; k++) if (B[k] > 127) asc0 = false;
+      if (asc0 && !ip && BCRAW) { var rw = (L0 & 1) === 0 ? hexRawBC(B, S, E, a, n, L0) : null, rt = 'H', rp = { L: L0 }; if (!rw && L0 === 36) { rw = uuidRawBC(B, S, E, a, n); rt = 'U'; rp = {}; }   // ID columns straight from their bytes: the same candidate and bytes the string path writes, with no strings made
+        if (rw) return settle(zs, level, addCand(zs, level, null, rt, rp, [rw], n)); }
+      if (asc0) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key); }
     var cap = tmode && n >= 16 && !(tmode === 1 && tmplSlow) ? 2 : 4;
     if (cap === 2) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key);   // the template layout can be tried: the string path decides
     if (FAST_ON && FLT !== null) level = FLT;   // fast: text frames at the faster zstd level, as the string path does
