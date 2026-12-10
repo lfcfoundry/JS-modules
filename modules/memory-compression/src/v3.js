@@ -764,11 +764,13 @@
     function each(u, P, fn, wasm) {
       var w = wasm === false ? null : wGet(true), k, len, m, sP, oP, scP, scap, buf = null, mm = 0, ul = u.length, mem;
       for (k = 0; k < P.ms.length; k++) if (P.ms[k] > mm) mm = P.ms[k];
-      if (w) { sP = w.base; oP = (sP + ul + 32 + 15) & ~15; scP = (oP + mm * 8 + 15) & ~15; scap = Math.min(mm, 65536) * 40 + 1048576; if (!room(w, scP + scap - w.base)) w = null;
-        else { mem = new Uint8Array(w.mem.buffer); mem.set(u, sP); mem.fill(0, sP + ul, sP + ul + 32); } }      // the whole column goes in once
+      var ml = 0; for (k = 0; k < P.lens.length; k++) if (P.lens[k] > ml) ml = P.lens[k];
+      if (w) { sP = w.base; oP = (sP + ml + 32 + 15) & ~15; scP = (oP + mm * 8 + 15) & ~15; scap = Math.min(mm, 65536) * 40 + 1048576; if (!room(w, scP + scap - w.base)) w = null;
+        else mem = new Uint8Array(w.mem.buffer); }      // one page at a time into a small spot that stays in cache
       for (k = 0; k < P.ms.length; k++) {
         len = P.lens[k]; m = P.ms[k];
-        if (w && w.x.v3_page(sP + P.starts[k], len, m, oP, scP, scap) === 0) { fn(new Float64Array(w.mem.buffer, oP, m), P.at[k]); continue; }      // handed over as a view of WebAssembly memory, valid until fn returns
+        if (w) { mem.set(u.subarray(P.starts[k], P.starts[k] + len), sP); mem.fill(0, sP + len, sP + len + 32); }
+        if (w && w.x.v3_page(sP, len, m, oP, scP, scap) === 0) { fn(new Float64Array(w.mem.buffer, oP, m), P.at[k]); continue; }      // handed over as a view of WebAssembly memory, valid until fn returns
         if (!buf || buf.length < m) buf = new Float64Array(mm);
         fn(decodePage(u.subarray(P.starts[k], P.starts[k] + len), m, buf.subarray(0, m)), P.at[k]);
       }
