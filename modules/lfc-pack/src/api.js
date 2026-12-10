@@ -1019,16 +1019,7 @@
     var o1 = { level: 3, blockBytes: 65536, numberTrial: false, tier: 'save' }, o2 = { level: 3, blockBytes: 2097152, numberTrial: false, tier: 'save' };
     var tq = new Float64Array(n); for (i = 0; i < n; i++) tq[i] = 1291161600000 + Math.floor(r() * 500000) * 60000;   // 1.8.3: the quick Save tier's loops too, with a date column in another layout
     var cq = { a: cols.a, b: cols.b, c: cols.c, q: q, p: pr, id: id, t: { kind: 'ts', unit: 'ms', fmt: 'M/D/YYYY H:MM', values: tq } }, o3 = { level: 3, blockBytes: 2097152, tier: 'quick' };
-    // 1.8.5: the default Save road too (no tier, as a normal Save packs), on the same columns plus text and number kinds that stayed cold on the tuning files (taxi, FHIR):
-    // date-time text, near-unique hex IDs and references made of a word and an ID. One pass on up to 1,024 rows (cheap at page load); the bytes of later saves do not change
-    var m = Math.min(n, 1024), hx = function () { var h = '', k; for (k = 0; k < 8; k++) h += (r() * 16 | 0).toString(16); return h; }, dt = new Array(m), iso = new Array(m), uu = new Array(m), rf = new Array(m), d0 = 1546300800000, td;
-    for (i = 0; i < m; i++) { td = new Date(d0 + i * 61000 + Math.floor(r() * 50000)).toISOString(); dt[i] = td.slice(0, 10) + ' ' + td.slice(11, 19); iso[i] = td.slice(0, 19) + '-05:00'; uu[i] = hx() + '-' + hx().slice(0, 4) + '-4' + hx().slice(0, 3) + '-' + hx().slice(0, 4) + '-' + hx() + hx().slice(0, 4); rf[i] = (r() < 0.9 ? 'Patient/' : 'Group/') + uu[Math.floor(r() * (i + 1))]; }
-    var lab = function (v) { var map = new Map(), l = [], ids = new Int32Array(v.length), k, c; for (k = 0; k < v.length; k++) { c = map.get(v[k]); if (c === undefined) { c = l.length; map.set(v[k], c); l.push(v[k]); } ids[k] = c; } return { kind: 'dict', labels: tbl(l.length, function (j) { return l[j]; }), ids: ids }; };
-    var sub = function (x) { return x.ids ? { kind: 'dict', labels: x.labels, ids: x.ids.subarray(0, m) } : x.subarray(0, m); };
-    var fe = new Float64Array(m), tt = new Float64Array(m);   // and two money kinds seen in taxi: fees that are mostly 0 with a few set amounts, and totals with cents over a wide range
-    for (i = 0; i < m; i++) { t = r(); fe[i] = t < 0.85 ? 0 : t < 0.95 ? 2.5 : t < 0.99 ? 0.5 : Math.round(r() * 3000) / 100; tt[i] = Math.round((3 + r() * r() * 120) * 100) / 100; }
-    var cd = { a: sub(cols.a), b: sub(cols.b), c: sub(cols.c), q: sub(q), p: sub(pr), id: sub(id), d: lab(dt), e: lab(iso), u: lab(uu), f: lab(rf), g: fe, h: tt }, o4 = { level: 3, blockBytes: 2097152, numberTrial: false };
-    return packBlock(cols, o1).then(function () { return packBlock(cols, o2); }).then(function () { return packBlock(cq, o3); }).then(function () { return packBlock(cd, o4); }).then(function () { return true; });
+    return packBlock(cols, o1).then(function () { return packBlock(cols, o2); }).then(function () { return packBlock(cq, o3); }).then(function () { return true; });
   }
   function warm(o) {
     var base = warmBase();
