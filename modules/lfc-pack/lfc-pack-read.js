@@ -6060,7 +6060,18 @@
     var o1 = { level: 3, blockBytes: 65536, numberTrial: false, tier: 'save' }, o2 = { level: 3, blockBytes: 2097152, numberTrial: false, tier: 'save' };
     var tq = new Float64Array(n); for (i = 0; i < n; i++) tq[i] = 1291161600000 + Math.floor(r() * 500000) * 60000;   // 1.8.3: the quick Save tier's loops too, with a date column in another layout
     var cq = { a: cols.a, b: cols.b, c: cols.c, q: q, p: pr, id: id, t: { kind: 'ts', unit: 'ms', fmt: 'M/D/YYYY H:MM', values: tq } }, o3 = { level: 3, blockBytes: 2097152, tier: 'quick' };
-    return packBlock(cols, o1).then(function () { return packBlock(cols, o2); }).then(function () { return packBlock(cq, o3); }).then(function () { return true; });
+    // 1.8.4: the default road too (no tier), which a normal Save takes: a fresh helper's first default packBlock spent 24-137 ms more than a warm one on 100,000 SEC rows
+    // (WebKitGTK most, on long labels, near-unique codes and mostly-empty text); made-up columns of those shapes, generic (no column names or values from any test file)
+    var U = function (k, len) { var x = ''; for (var j = 0; j < len; j++) x += String.fromCharCode(48 + ((k * 7 + j * 13) % 10)); return x; };
+    var A2 = ['Total', 'Net', 'Income', 'Revenue', 'Cost', 'Asset', 'Liability', 'Equity', 'Payment', 'Expense', 'Gain', 'Loss', 'Tax', 'Share', 'Value', 'Interest'];
+    var d1 = new Uint16Array(n), d2 = new Uint16Array(n), d3 = new Uint8Array(n), d4 = new Uint8Array(n), dd = new Int32Array(n), dq = new Int32Array(n), dv = new Float64Array(n), K1 = Math.max(2, n >> 2);
+    for (i = 0; i < n; i++) { d1[i] = Math.floor(i * K1 / n); d2[i] = Math.floor(r() * 2000); t = r(); d3[i] = t < 0.7 ? 0 : 1 + Math.floor(r() * 120); d4[i] = Math.floor(r() * 3); dd[i] = 20200101 + Math.floor(r() * 6) * 10000 + Math.floor(r() * 12) * 100 + 30; dq[i] = Math.floor(r() * 5); dv[i] = r() < 0.5 ? Math.round(r() * 1e9) : Math.round(r() * 1e7) / 100; }
+    var cd = { u: { kind: 'dict', labels: tbl(K1, function (k) { return U(k, 10) + '-' + U(k + 3, 2) + '-' + U(k + 5, 6); }), ids: d1 },
+      w: { kind: 'dict', labels: tbl(2000, function (k) { return A2[k % 16] + A2[(k * 5 + 3) % 16] + A2[(k * 11 + 7) % 16] + 'Of' + A2[(k >> 4) % 16] + k; }), ids: d2 },
+      e: { kind: 'dict', labels: tbl(121, function (k) { return k ? A2[k % 16] + '=' + A2[(k * 3) % 16] + 'Member;' + A2[(k * 7) % 16] + '=' + k : ''; }), ids: d3 },
+      g: { kind: 'dict', labels: tbl(3, function (k) { return 'us-' + A2[k] + '/202' + k; }), ids: d4 }, d: dd, q: dq, v: dv }, o0 = { level: 3, blockBytes: 2097152, share: false, numberTrial: false };
+    var W0 = typeof globalThis !== 'undefined' && globalThis.__WD0 === 0 ? null : cd;
+    return packBlock(cols, o1).then(function () { return packBlock(cols, o2); }).then(function () { return packBlock(cq, o3); }).then(function () { return W0 && packBlock(W0, o0); }).then(function () { return W0 && packBlock(W0, o0); }).then(function () { return true; });
   }
   function warm(o) {
     var base = warmBase();
