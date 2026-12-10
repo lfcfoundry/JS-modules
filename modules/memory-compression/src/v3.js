@@ -707,9 +707,15 @@
       var n = a.length, w = wasm === false ? null : wGet(false), o = 0, p, e, q, qe, m, k, KN = ['INTS', 'ALP', 'RAW', 'DICT', '', 'LOOKBACK', 'RUNS', 'MULT', '', 'CTX', 'PACKED'];
       function need(x) { var nb; if (o + x > OB.length) { nb = new Uint8Array(Math.max(OB.length * 2, o + x)); nb.set(OB.subarray(0, o)); OB = nb; } }
       function vi(x) { while (x >= 128) { OB[o++] = (x % 128) | 128; x = Math.floor(x / 128); } OB[o++] = x; }
-      var hint = -1, np = 0;
+      var hint = -1, np = 0, fk = 0, nf = 0;
       function one(s, t, f, inW) {      // inW: the page is in the packer's memory from value p on; its bytes go straight into the output buffer
-        var h = f === 0 && np % 8 ? hint : -1, b = fr && f !== 1 ? (inW ? pkW(w, s - p, t - s) : undefined) : null; if (b === undefined) b = packedPage(a.subarray(s, t));      // a page of 65,536 after one that runs won tries runs first; every 8th page tries every way
+        var h = f === 0 && np % 8 ? hint : -1, bc = null, b, bud = typeof fr === 'number' && f !== 1, skip = bud && fk > 0 && nf % 8 ? fk : 0;      // budget: a clear verdict on one page stands for the next 7 (every 8th page tries both)
+        if (bud) nf++;
+        if (bud && skip !== 2) { bc = inW ? encW(w, a, s - p, t - p, h) : null; if (!bc) bc = encodePage(a.subarray(s, t), h); bc = bc.slice(); }      // the compact page first (the packer's memory is reused by pkW)
+        b = fr && f !== 1 && skip !== 1 ? (inW ? pkW(w, s - p, t - s) : undefined) : null; if (b === undefined) b = packedPage(a.subarray(s, t));
+        if (bud && !skip) fk = !b ? 1 : b.length > bc.length * (1 + fr) * 1.25 ? 1 : b.length * 1.25 < bc.length * (1 + fr) ? 2 : 0;      // 1: kind 10 far over the budget, 2: far under it
+        if (bc && (!b || b.length > bc.length * (1 + fr))) b = null;      // a kind 10 page only when at most (1 + fr) times the compact page
+        if (!b && bc) { b = bc; if (f === 0) { hint = b[0]; np++; } bc = 'used'; }      // a page of 65,536 after one that runs won tries runs first; every 8th page tries every way
         if (!b) { if (inW) b = encW(w, a, s - p, t - p, h); if (!b) b = encodePage(a.subarray(s, t), h); if (f === 0) { hint = b[0]; np++; } }
         need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length;
         if (labels) labels.push('V3:' + KN[b[0]]);

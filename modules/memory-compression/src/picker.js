@@ -1120,7 +1120,7 @@
       if (v3For(opts)) {
         a = values instanceof Float64Array ? values : Float64Array.from(values); nd = a.length >= 64 ? notDecimals(a) : 0;
         if (nd === 2) return pack2(a, opts, opts && opts.labels);
-        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, !!(opts && opts.fastRead));
+        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead));
         if (!(opts && opts.fastRead) && nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
         if (l3) for (k = 0; k < l3.length; k++) opts.labels.push(l3[k]);
         return v3;
