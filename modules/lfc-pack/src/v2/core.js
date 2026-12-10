@@ -681,12 +681,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { at: first, exc: exc };
   }
   // colB: the values, or for text given as bytes { codes, str(row) }: its word codes (equal codes = equal text) and one value as a string
-  function tryLink(gA, kA, colB, n, isNum, curSize, frac) {   // frac: the share of rows that may break the link
+  function tryLink(gA, kA, colB, n, isNum, curSize, frac, hiCap) {   // frac: the share of rows that may break the link; hiCap: the size a link with more than 1% exception rows must get under to be kept (it stops early otherwise)
     var lim = Math.floor(n * (frac === undefined ? EXC : frac)), i, g, eqf = isNum ? function (a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
     var bw = !isNum && colB && colB.str ? colB : null;
     if (bw) { colB = bw.codes; eqf = function (a, b) { return a === b; }; }
     var rep = ArrayBuffer.isView(colB) ? linkRepT(gA, kA, colB, n, lim) : linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
     var first = rep.at, exc = rep.exc;
+    if (hiCap !== undefined && exc.length > n * EXC && hiCap < curSize) curSize = hiCap;   // 1.8.4: the caller would drop it anyway; skip encoding its exceptions (cricket idle repack)
     var tab = isNum ? new Float64Array(kA) : new Array(kA);
     for (g = 0; g < kA; g++) tab[g] = bw ? bw.str(first[g]) : colB[first[g]];
     var t = isNum ? encNum(tab, kA) : encText(tab, kA), sz = sizeOf(t.ps) + 16;
@@ -1339,7 +1340,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
       // roots: columns with fewer distinct values than half the rows (numbers judged on the sample)
       var roots = []; for (i = 0; i < nc; i++) if ((isNum[i] && !groups[i]) || enc[i].ticks ? sk[i] < ns * 0.5 : groupsOf(i).groups < n * 0.5) roots.push(i);
-      var t = new Int32Array(ns + 1), slim = Math.floor(ns * xb * 2) + 1;
+      // 1.8.4: a link with more than 1% exception rows must save a byte per 16 rows, so a column of n / 16 + 2 KB or less can never keep one:
+      // it is searched exactly as at 1% (cricket idle repack spent 20-26% more time on such columns for no link)
+      var xbOf = function (c) { return xb > EXC && enc[c].size > n / 16 + 2048 ? xb : EXC; };
+      var t = new Int32Array(ns + 1), slim = Math.floor(ns * xb * 2) + 1, slim1 = Math.floor(ns * EXC * 2) + 1;
       var breaks = function (aa, b, cap) {
         var ga = sg[aa], gb = sg[b], ex = 0, r, q;
         if (cap < ns && ns >= 1024) {   // quick look at every 4th sample row first
@@ -1381,15 +1385,18 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var plans = [];
       for (var b = 0; b < nc; b++) {
         if (enc[b].size < 2048) continue;
-        var cands = [], ci;
+        var cands = [], ci, slimB = Math.floor(ns * xbOf(b) * 2) + 1;
         for (var ri = 0; ri < roots.length; ri++) {
           var aa = roots[ri]; if (aa === b) continue;
-          var bk = breaks(aa, b, slim); if (bk <= slim) cands.push([bk, sk[aa] * (n / ns), aa]);
+          var bk = breaks(aa, b, slimB); if (bk <= slimB) cands.push([bk, sk[aa] * (n / ns), aa]);
         }
         if (!cands.length) continue;
         // price each candidate from distinct counts and the sample's rule-breaks; check only the best one on every row
         // (fullPricing: trial-encode the best 3, as the size ceiling)
         for (ci = 0; ci < cands.length; ci++) cands[ci].push(estLink(b, cands[ci][1], cands[ci][0] / ns));
+        // 1.8.4: a candidate let in only by the 5% cap must also be priced to save a byte per 16 rows (the rule it must meet to be kept)
+        if (slimB > slim1) cands = cands.filter(function (c) { return c[0] <= slim1 || enc[b].size * slack - c[3] >= n / 16; });
+        if (!cands.length) continue;
         cands.sort(function (x, y) { return x[3] - y[3]; });
         if (!opts.fullPricing && cands[0][3] >= enc[b].size * slack) continue;
         plans.push([enc[b].size - cands[0][3], b, cands]);
@@ -1402,7 +1409,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         var best = null, tries = opts.fullPricing ? 3 : 1;
         for (ci = 0; ci < cands.length && ci < tries; ci++) {
           var A = cands[ci][2]; if (hiX[A]) continue; var GA = groupsOf(A);
-          var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[A] || hiS[b]) ? EXC : xb);
+          var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[A] || hiS[b]) ? EXC : xbOf(b), opts.fullPricing ? undefined : enc[b].size - Math.max(2048, enc[b].size * 0.1, n / 16));
           if (r) { r.src = A; best = r; }
         }
         // a link must pay for the reads it costs: at least 10% of the column and 2 KB smaller (design 1.10: costs at most
@@ -1419,17 +1426,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           // cost 1.8% to 4.8% on SBA, so the search stays wide and is priced on the sample instead)
           if (link[b] || enc[b].size < 2048) continue;
           if (T) T.tb = now();
-          var rk = [];
+          var rk = [], slimP = slim1;   // 1.8.4: pair links keep 1% (wider pairs cost cricket idle repack time and won no bytes on the test files)
           for (ri = 0; ri < roots.length; ri++) { aa = roots[ri]; if (aa === b || hiX[aa] || reaches(aa, b)) continue; rk.push([breaks(aa, b, ns), aa]); }
           rk.sort(function (x, y) { return x[0] - y[0]; }); rk = rk.slice(0, 6);
           // price every pair of the best 6 on the sample first; check only the best 2 pairs on every row
           var pc = [];
           for (var x1 = 0; x1 < rk.length; x1++) for (var x2 = x1 + 1; x2 < rk.length; x2++) {
-            var pb = pairBreaks(sg[rk[x1][1]], sg[rk[x2][1]], sk[rk[x2][1]], sg[b], ns, slim);
+            var pb = pairBreaks(sg[rk[x1][1]], sg[rk[x2][1]], sk[rk[x2][1]], sg[b], ns, slimP);
             // skip pairs that are nearly unique on the sample, and pairs whose estimated link is not smaller
             // and pairs whose estimated saving cannot reach the pair rule below (10% of the column, a byte per 16 rows)
-            if (pb <= slim && pairBreaks.groups < ns * 0.5 &&
-                (opts.fullPricing || enc[b].size * 1.25 - estLink(b, Math.min(pairBreaks.groups * (n / ns), gcount(rk[x1][1]) * gcount(rk[x2][1])), pb / ns) > 0)) {
+            if (pb <= slimP && pairBreaks.groups < ns * 0.5 &&
+                (opts.fullPricing || enc[b].size * 1.25 - estLink(b, Math.min(pairBreaks.groups * (n / ns), gcount(rk[x1][1]) * gcount(rk[x2][1])), pb / ns) > (pb > slim1 ? n / 16 : 0))) {   // 1.8.4: pairs let in only by the 5% cap are priced against the byte per 16 rows they must save
               pc.push([pb, rk[x1][1], rk[x2][1]]);
             }
           }
@@ -1439,7 +1446,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           for (var pi2 = 0; pi2 < pc.length && pi2 < 2; pi2++) {
             var a1 = pc[pi2][1], a2 = pc[pi2][2], P = pairGroups(groupsOf(a1), groupsOf(a2), n);
             if (P.groups >= n * 0.5) continue;
-            r = tryLink(P.codes, P.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[a1] || link[a2] || hiS[b]) ? EXC : xb);
+            r = tryLink(P.codes, P.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, EXC, enc[b].size - Math.max(2048, n / 16, enc[b].size * 0.1));
             if (T) { T.pairTries = (T.pairTries || 0) + 1; if (r) T.pairWins = (T.pairWins || 0) + 1; }
             if (r) { r.src = a1; r.src2 = a2; best = r; }
           }
