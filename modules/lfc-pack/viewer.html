@@ -9449,7 +9449,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
 // place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
 function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read when the file loaded (1.2.1: format 2 is made on first use, when document.currentScript is gone); selfSrc (1.5.0): this file's code, for helpers started where there is no address
   'use strict';
-  var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
+  var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01, EXC_REPACK = 0.05;   // share of rows a link may keep as exceptions: first Save 1%; idle repack and remembered plans 5% (1.8.4, owner card 12.5)
   var KIND_NUM = 0, KIND_TEXT = 1;
   // sorted word lists restart their shared-start chain every FRONT_BLOCK words, so a reader can rebuild only the words
   // it needs (first screens, readRows) without rebuilding the whole list
@@ -10120,8 +10120,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { at: first, exc: exc };
   }
   // colB: the values, or for text given as bytes { codes, str(row) }: its word codes (equal codes = equal text) and one value as a string
-  function tryLink(gA, kA, colB, n, isNum, curSize) {
-    var lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
+  function tryLink(gA, kA, colB, n, isNum, curSize, frac) {   // frac: the share of rows that may break the link
+    var lim = Math.floor(n * (frac === undefined ? EXC : frac)), i, g, eqf = isNum ? function (a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
     var bw = !isNum && colB && colB.str ? colB : null;
     if (bw) { colB = bw.codes; eqf = function (a, b) { return a === b; }; }
     var rep = ArrayBuffer.isView(colB) ? linkRepT(gA, kA, colB, n, lim) : linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
@@ -10736,7 +10736,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (T) T.base = now() - T.t0;
     // 2) links: candidates from a sample, then a full check of the best few per column.
     // A linked column can be a source for a later link (chains); a source never becomes linked, so there are no loops.
-    var link = new Array(nc), isSrc = new Uint8Array(nc);
+    var link = new Array(nc), isSrc = new Uint8Array(nc), hiX = new Uint8Array(nc), hiS = new Uint8Array(nc);
     // a text column given as bytes is compared by its word codes and decoded only where a link keeps a value; since 1.5.3
     // text given as strings is compared by its word codes too (the helpers made them): e-commerce Description link check
     // 8-9 -> 3-4 ms in WebKitGTK, same files
@@ -10748,11 +10748,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     };
     // remembered links (opts.plan from an earlier save of the same table): check those only, skip the search
     var plan = opts.plan && opts.plan.links && opts.plan.names === names.join('\u0000') ? opts.plan.links : null;
+    // 1.8.4: idle repack and remembered plans allow 5% exception rows, but a link with more than 1% is never a source and is never made onto a
+    // linked source (no stacked links), and it must save a byte per 16 rows; first Save keeps 1% (same bytes)
+    var xb = (opts.pairs === true || plan) ? EXC_REPACK : EXC;
     if (plan && opts.links !== false) {
       var gOf = function (c) { if (!groups[c]) groups[c] = numGroups(enc[c].ticks || toF64(cols[names[c]], n), n); return groups[c]; };
       for (i = 0; i < plan.length; i++) {
         var pb2 = plan[i][0], ps1 = plan[i][1], ps2 = plan[i][2], G2 = ps2 === undefined ? gOf(ps1) : pairGroups(gOf(ps1), gOf(ps2), n);
-        var rr = tryLink(G2.codes, G2.groups, isNum[pb2] ? toF64(cols[names[pb2]], n) : txtVals(pb2), n, isNum[pb2], enc[pb2].size);
+        var rr = tryLink(G2.codes, G2.groups, isNum[pb2] ? toF64(cols[names[pb2]], n) : txtVals(pb2), n, isNum[pb2], enc[pb2].size, xb);
         if (rr) { rr.src = ps1; if (ps2 !== undefined) rr.src2 = ps2; link[pb2] = rr; }
       }
     } else if (opts.links !== false && n >= 64 && nc > 1) {
@@ -10775,7 +10778,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
       // roots: columns with fewer distinct values than half the rows (numbers judged on the sample)
       var roots = []; for (i = 0; i < nc; i++) if ((isNum[i] && !groups[i]) || enc[i].ticks ? sk[i] < ns * 0.5 : groupsOf(i).groups < n * 0.5) roots.push(i);
-      var t = new Int32Array(ns + 1), slim = Math.floor(ns * EXC * 2) + 1;
+      var t = new Int32Array(ns + 1), slim = Math.floor(ns * xb * 2) + 1;
       var breaks = function (aa, b, cap) {
         var ga = sg[aa], gb = sg[b], ex = 0, r, q;
         if (cap < ns && ns >= 1024) {   // quick look at every 4th sample row first
@@ -10837,13 +10840,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (!cands.length || (!opts.fullPricing && cands[0][3] >= enc[b].size * slack)) continue;
         var best = null, tries = opts.fullPricing ? 3 : 1;
         for (ci = 0; ci < cands.length && ci < tries; ci++) {
-          var A = cands[ci][2], GA = groupsOf(A);
-          var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size);
+          var A = cands[ci][2]; if (hiX[A]) continue; var GA = groupsOf(A);
+          var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[A] || hiS[b]) ? EXC : xb);
           if (r) { r.src = A; best = r; }
         }
         // a link must pay for the reads it costs: at least 10% of the column and 2 KB smaller (design 1.10: costs at most
         // 1.2% of the file and drops the links that cost the most read time per byte saved)
-        if (best && enc[b].size - best.sz >= Math.max(2048, enc[b].size * 0.1)) setLinked(b, best);
+        if (best && enc[b].size - best.sz >= Math.max(2048, enc[b].size * 0.1, best.ne > n * EXC ? n / 16 : 0)) { setLinked(b, best); if (best.ne > n * EXC) { hiX[b] = 1; hiS[best.src] = 1; } }
       }
       if (T) T.single = now() - T.t0;
       // two-column links for what is still unlinked: rank sources by rule-breaking rows on the sample, try pairs of the best 6
@@ -10856,7 +10859,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           if (link[b] || enc[b].size < 2048) continue;
           if (T) T.tb = now();
           var rk = [];
-          for (ri = 0; ri < roots.length; ri++) { aa = roots[ri]; if (aa === b || reaches(aa, b)) continue; rk.push([breaks(aa, b, ns), aa]); }
+          for (ri = 0; ri < roots.length; ri++) { aa = roots[ri]; if (aa === b || hiX[aa] || reaches(aa, b)) continue; rk.push([breaks(aa, b, ns), aa]); }
           rk.sort(function (x, y) { return x[0] - y[0]; }); rk = rk.slice(0, 6);
           // price every pair of the best 6 on the sample first; check only the best 2 pairs on every row
           var pc = [];
@@ -10875,13 +10878,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           for (var pi2 = 0; pi2 < pc.length && pi2 < 2; pi2++) {
             var a1 = pc[pi2][1], a2 = pc[pi2][2], P = pairGroups(groupsOf(a1), groupsOf(a2), n);
             if (P.groups >= n * 0.5) continue;
-            r = tryLink(P.codes, P.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size);
+            r = tryLink(P.codes, P.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[a1] || link[a2] || hiS[b]) ? EXC : xb);
             if (T) { T.pairTries = (T.pairTries || 0) + 1; if (r) T.pairWins = (T.pairWins || 0) + 1; }
             if (r) { r.src = a1; r.src2 = a2; best = r; }
           }
           if (T) T.pairFull = (T.pairFull || 0) + (now() - tq);
           // a pair link reads two sources: it must save at least 10% of the column and a byte per 16 rows
-          if (best && enc[b].size - best.sz >= Math.max(2048, n / 16, enc[b].size * 0.1)) setLinked(b, best);
+          if (best && enc[b].size - best.sz >= Math.max(2048, n / 16, enc[b].size * 0.1)) { setLinked(b, best); if (best.ne > n * EXC) { hiX[b] = 1; hiS[best.src] = 1; hiS[best.src2] = 1; } }
         }
       }
     }
