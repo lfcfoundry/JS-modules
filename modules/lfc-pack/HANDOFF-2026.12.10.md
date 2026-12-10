@@ -28,3 +28,11 @@ Rebuild the race site: `bash harness/setup.sh` (makes /dev/shm/rbsite with v183,
 ## Next
 1. After 1.8.3 merges: merge main into the branch, re-run the checks, and ask the orchestrater for a PR slot. Then post the 1.8.4 ship card (fixed cap plus ID fix; no new setting; old readers read the files).
 2. Lessons: the Dec 5 cap timing never measured the cricket repack with the final rule. Always time every test file's idle repack.
+
+## 4:20 PM: cold first Save (orchestrater job, after the 1.8.4 build)
+- Ask: cut lfc-pack's cold-code cost on the app's first normal Save (thread "Win normal Save against DuckDB", cmsg_01DSjpZyt6oRY7fhnyC78cFJ6vshUdPhsqzLvkQcKSngox).
+- Page: cold-save-2026.12.10/cold-bench.html (served with rb-bench rbsrv/rbrun as bench.html from /dev/shm/coldsite; /data -> /dev/shm/rbdata). It builds 3 slices of 100,000 sorted SEC rows the way the app does (dict labels, Int32, Float64), then times packBlock calls 1 (cold), 2 (other rows) and 3 (slice 1 again, warm). ?lib= &warm=N &col=.
+- Cause: warmShared() warmed only tier 'save' and 'quick', never the default road. Fix fd8cb90: two default-tier packBlock calls on varied made-up columns. Off switch globalThis.__WD0 = 0. Same bytes; 108/108.
+- Numbers: see the chart and the thread. At warmShared(16384), only Chromium gains (51 vs 57 ms).
+- Builds handed to the normal-Save thread (race r17): lfc-pack-format1-1.8.4-warmdefault.js sha 9578e61c.
+- If the full flow is level, drop fd8cb90 from 1.8.4 (git revert), or keep it only if Chromium gains with nothing worse.
