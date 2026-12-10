@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.4 · API 1 · 2026-12-10
+- The idle repack may keep links with up to 5% odd rows where that pays: a loans table is 4.3% smaller and reads 10 to 19% faster. Old readers read the files.
+- ID columns are checked on 256 values spread over a block, not the first 8. Files are unchanged.
+
 ## 1.8.3 · API 1 · 2026-12-05
 - New option tier: 'quick' for the quickest Save: in the full app it beats Arrow on taxi in all 3 test browsers and on e-commerce in Chromium and Firefox. Files stay smaller than Parquet.
 - Dates in other layouts (like 'M/D/YYYY H:MM') are written in WebAssembly. Files are unchanged.

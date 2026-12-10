@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.4 · API 1 · 2026-12-10
+
+### Quick
+Idle repack (pairs: true) and remembered plans allow 5% exception rows on big columns only, with no stacked links; first Save unchanged. ID check samples 256 values. No new option; old readers read every file.
+
+### Details
+Loans (SBA, held out) after repack 1,019,329 vs 1,064,640 bytes; whole read -10/-11/-19% (Chromium 156/Firefox 158/WebKitGTK 2.52.6); repack time not slower. Cricket repack level (+2.8/+3.5/-4.9%, same file). Workbench full flow: same files, whole job level with 1.8.3, 1.5 to 2.8x sooner than the fastest rival.
+
+### Deep
+lfc-pack 1.8.4, built by the thread 'Build lfc-pack 1.8.4' on 1.8.3 (5db2e36). Fixed 5% exception cap (owner tap Dec 5 'Yes, hand it to lfc-pack'; patch core-fixed-5pct-CLEAN-v2) plus a fix found here: the first draft made the cricket idle repack 20-26% slower in all 3 browsers with an identical file, because the 5% search widened sample candidates and pair tries; now the 5% search runs only on columns over n/16 + 2 KB (smaller ones can never keep a >1% link), pair links keep 1%, and 5%-only candidates are priced against n/16. Loans after repack 1,019,329 (first draft 1,016,447; 1.8.3 1,064,640). Cap race (lfc-pack alone, 14 runs, 3 builds per page, page order rotated): loans read -12.5/-9.9/-18.5% (noise 0/-5.7/-4.5), edits -16/-33/-16%, repack -14/-7/-8%; cricket repack +2.8% Chromium, +3.5% Firefox (24 runs, noise +4.5%), -4.9% WebKitGTK. ID check (b25c6d3): bcUniqueFixed also samples 256 values over blocks of 2,048+ rows; same bytes. Full flow in Workbench rebuild 879d485 (5 rounds, rotated, fresh browser per run): whole job SEC 0.82/0.86 s Chromium, 0.62/0.67 Firefox, 0.85/0.89 WebKitGTK (1.8.4/1.8.3), e-commerce and taxi level (taxi 10-round recheck within 2%); saved files byte-identical (3,059,855 / 977,794 / 2,292,192). Rivals: whole job 1.5-2.8x sooner than the fastest; Save step still loses to threaded DuckDB on SEC (Chromium 488 vs 335 ms, Firefox 334 vs 271) and Chromium e-commerce (203 vs 188). Checks 108/108. Charts and raw runs: /mnt/project-files/lfc-pack-2.0-rebuild/build-1.8.4-draft/.
+
 ## 1.8.3 · API 1 · 2026-12-05
 
 ### Quick
