@@ -16,3 +16,7 @@ For Codex: what was tried for a faster default layout on top of 4.1.0 (PR 1033),
   - Arrow stays about 3.5x faster on SEC in every browser.
 - Dropped tonight: fastRead "multiply instead of divide" packer rule (files +0.13% on SEC, reads 0-6% slower: SEC fastRead does not use the divide path); 4 lanes (no better than 8).
 
+
+## Idle swap trial and the SEC read gap (3:03-3:15 AM Eastern)
+- swapFast() (trial, branch only, 205ce7d): unpack once, copy every page whose place matches the old file, pack only pages that may switch to fast pages (budget 1.5x). Same bytes as packing with fastRead 0.5 at Save; idle step 40-44% less time, about one Save.
+- Measured dead ends for the SEC read gap to Arrow within +11% size: 8 lanes on top (SEC -7..-13%, retail up to +16% slower, format break), 64/128-value fast blocks (no size gain), dictionary + packed index (bigger), one-stream SEC pages without the multiples split (1.22x size, reads -4..-13%). SEC stays 2.0-2.5x Arrow unless its pages go fast (1.72x size).
