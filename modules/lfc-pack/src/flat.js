@@ -1184,7 +1184,14 @@
     var X = K.x, ip = 0; if (rows) { new Int32Array(X.memory.buffer, L.idx, cnt).set(rows); ip = L.idx; }
     var len = (L.w ? X.bcjoinw : X.bcjoin)(L.B, L.S, L.E, ip, cnt, L.out); return new Uint8Array(X.memory.buffer, L.out, len).slice();
   }
-  function bcUniqueFixed(B, S, E, a, n) { var m = n < 8 ? n : 8, i, j, k, l = E[a] - S[a], s0, s1; for (i = 1; i < m; i++) if (E[a + i] - S[a + i] !== l) return false; for (i = 1; i < m; i++) for (j = 0; j < i; j++) { s0 = S[a + i]; s1 = S[a + j]; for (k = 0; k < l && B[s0 + k] === B[s1 + k]; k++); if (k === l) return false; } return true; }   // the first 8 values are one length and pairwise different (unique hex ids, UUIDs): only then do the 16+ even and 36 length tests keep the string path; rule from the text-columns research
+  function bcUniqueFixed(B, S, E, a, n) { var m = n < 8 ? n : 8, i, j, k, l = E[a] - S[a], s0, s1; for (i = 1; i < m; i++) if (E[a + i] - S[a + i] !== l) return false; for (i = 1; i < m; i++) for (j = 0; j < i; j++) { s0 = S[a + i]; s1 = S[a + j]; for (k = 0; k < l && B[s0 + k] === B[s1 + k]; k++); if (k === l) return false; } return PU !== 'on' || n < 2048 || bcSpreadUnique(B, S, E, a, n, l); }   // the first 8 values are one length and pairwise different (unique hex ids, UUIDs): only then do the 16+ even and 36 length tests keep the string path; rule from the text-columns research
+  // P19 (1.8.4 draft): sorted blocks put 8 different ids at the head of a column that repeats a few hundred ids (one filing's facts spread out); a spread sample decides instead,
+  // else the dictionary road is taken (the string road cost 50 to 90 ms per 76,000-row block for the same choice)
+  var PU = (typeof globalThis !== 'undefined' && globalThis.__PU !== undefined) ? globalThis.__PU : 'on';
+  function bcSpreadUnique(B, S, E, a, n, l) { var m = 256, st = n / m, i, r, s, k, h, seen = new Map(), q, hits = 0;   // 256 values spread over the block: 8 or more repeats (about 4,000 or fewer different ids) take the dictionary road
+    for (i = 0; i < m; i++) { r = a + Math.floor(i * st); s = S[r]; if (E[r] - s !== l) return true; h = 2166136261; for (k = 0; k < l; k++) h = Math.imul(h ^ B[s + k], 16777619);
+      q = seen.get(h); if (q !== undefined) { for (k = 0; k < l && B[S[q] + k] === B[s + k]; k++); if (k === l && ++hits >= 8) return false; } else seen.set(h, r); }
+    return true; }
   var BC_UTF8 = null;
   // dictionary column input { kind: 'dict', labels: { bytes, start, end }, ids: Uint8Array|Uint16Array|Int32Array (one label number per row) }; the block's labels are renumbered in first-seen order so the bytes equal packing the same text. Idea and first version: the parse-research thread
   function isDictCol(x) { return !!x && !Array.isArray(x) && !ArrayBuffer.isView(x) && x.kind === 'dict' && isByteCol(x.labels) && x.ids && ArrayBuffer.isView(x.ids) && typeof x.ids.length === 'number'; }
