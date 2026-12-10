@@ -36,3 +36,9 @@ Rebuild the race site: `bash harness/setup.sh` (makes /dev/shm/rbsite with v183,
 - Numbers: see the chart and the thread. At warmShared(16384), only Chromium gains (51 vs 57 ms).
 - Builds handed to the normal-Save thread (race r17): lfc-pack-format1-1.8.4-warmdefault.js sha 9578e61c.
 - If the full flow is level, drop fd8cb90 from 1.8.4 (git revert), or keep it only if Chromium gains with nothing worse.
+
+## 4:52 PM: builds a/b/c are NOT shippable (held-out tuning)
+- Commits fd8cb90 (a), a75a908 (b), bd04477 (c) on the branch add a default-road pass to warmShared(). Their column shapes were picked from what was cold on SEC (held out) = tuning to the test set. Full-flow r17/r19 wins (Chromium 521 vs 618 ms, WebKitGTK 530 vs 629, Firefox level) are therefore not held-out results.
+- Redo: measure which columns are cold on FHIR (/mnt/project-files/test-data/fhir-bulk-100/), e-commerce and taxi with cold-bench.html (add those data sets), build the warm-up from those shapes only (replace the cd table in warmShared, src/api.js), then confirm unchanged on SEC and grants, then the full flow in "Win normal Save against DuckDB".
+- The cause itself is not in doubt: warmShared never touched the default road.
+- Clock: second break at 4:49 PM (typed 4:50). Expect replacement; this file is current.
