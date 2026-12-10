@@ -40,6 +40,11 @@
     if (layerOf(bytes) === 'objects') return jso.eachPage(bytes, fn, opts);
     fn(MC.unpack(bytes, opts), 0);
   };
+  unified.swapFast = function (bytes, opts) {                                               // trial (idle swap): the same values packed again with fast pages within the size budget (opts.fastRead, a number); unchanged pages are copied
+    var o = withMode(opts || {}, (opts && opts.mode) || 'balanced'); if (typeof o.fastRead !== 'number') o.fastRead = 0.5;
+    SWAPV3 = { take: true, ta: null };
+    try { var v = autoUnpack(bytes, opts); SWAPV3.take = false; if (!SWAPV3.ta) SWAPV3.ta = null; return autoPack(v, o); } finally { SWAPV3 = null; }
+  };
   unified.packAsync = function (value, opts) {                                               // the same bytes as pack(); the number picker runs on workers (opts.workers: a pool from MemoryCompression.pool())
     opts = opts || {}; var layer = opts.layer === undefined ? 'auto' : opts.layer;
     if (layer === 'core' || (layer === 'auto' && isBytesLike(value) && !(isNumberArray(value) && (opts.mode === 'balanced' || opts.picker === true)))) return Promise.resolve(autoPack(value, opts));
