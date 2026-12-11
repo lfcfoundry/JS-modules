@@ -2,6 +2,11 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.3 · API 1 · 2026-12-05
+- New option tier: 'quick' for the quickest Save: in the full app it beats Arrow on taxi in all 3 test browsers and on e-commerce in Chromium and Firefox. Files stay smaller than Parquet.
+- Dates in other layouts (like 'M/D/YYYY H:MM') are written in WebAssembly. Files are unchanged.
+- Built on memory-compression 4.0.2. Files are unchanged.
+
 ## 1.8.2 · API 1 · 2026-12-05
 - New LfcPack.warmShared(): call it once at page load and every helper's first Save starts warm in Chromium and WebKitGTK. E-commerce Save now beats DuckDB in all 3 test browsers. Same files.
 - Text columns, id checks and number columns with empty cells now run in WebAssembly, so a fresh helper's first Save is faster. Same files.
