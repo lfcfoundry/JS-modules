@@ -802,6 +802,21 @@
       for (j = 0; j < L; j += 2) { a = x.charCodeAt(j); b = x.charCodeAt(j + 1); if (a > 127 || b > 127) return null; a = HEXN[a]; b = HEXN[b]; if ((a | b) < 0) return null; raw[p++] = (a << 4) | b; } }
     return raw;
   }
+  // hexRaw and uuidRaw on a text column given as bytes (first-Save work, since the FHIR Save: its record IDs went through 15,000 strings): the same bytes out, or null where the string
+  // versions give null (a value of another length or any other character); the string path then decides as before. Test switch: globalThis.__BCRAW = 0
+  var BCRAW = (typeof globalThis !== 'undefined' && globalThis.__BCRAW !== undefined) ? globalThis.__BCRAW : 1;
+  function hexRawBC(B, S, E, a, n, L) {
+    var raw = new Uint8Array(n * L / 2), p = 0, i, j, s, x, y;
+    for (i = 0; i < n; i++) { s = S[a + i]; if (E[a + i] - s !== L) return null;
+      for (j = 0; j < L; j += 2) { x = B[s + j]; y = B[s + j + 1]; if (x > 127 || y > 127) return null; x = HEXN[x]; y = HEXN[y]; if ((x | y) < 0) return null; raw[p++] = (x << 4) | y; } }
+    return raw;
+  }
+  function uuidRawBC(B, S, E, a, n) {
+    var raw = new Uint8Array(n * 16), p = 0, i, j, s, x, y;
+    for (i = 0; i < n; i++) { s = S[a + i]; if (E[a + i] - s !== 36 || B[s + 8] !== 45 || B[s + 13] !== 45 || B[s + 18] !== 45 || B[s + 23] !== 45) return null;
+      for (j = 0; j < 36; j += 2) { if (j === 8 || j === 13 || j === 18 || j === 23) j++; x = B[s + j]; y = B[s + j + 1]; if (x > 127 || y > 127) return null; x = HEXN[x]; y = HEXN[y]; if ((x | y) < 0) return null; raw[p++] = (x << 4) | y; } }
+    return raw;
+  }
   function uuidRaw(v, n) {   // lowercase 8-4-4-4-12 UUIDs to 16 bytes each, or null at the first value that is not one
     var raw = new Uint8Array(n * 16), p = 0, i, j, x, a, b;
     for (i = 0; i < n; i++) { x = v[i]; if (x.length !== 36 || x.charCodeAt(8) !== 45 || x.charCodeAt(13) !== 45 || x.charCodeAt(18) !== 45 || x.charCodeAt(23) !== 45) return null;
@@ -931,15 +946,32 @@
     return null;
   }
   function bitAt(b, i, w) { var bp = i * w, by = bp >> 3; return ((((b[by] | 0) | ((b[by + 1] | 0) << 8) | ((b[by + 2] | 0) << 16) | ((b[by + 3] | 0) << 24)) >>> (bp & 7)) & ((1 << w) - 1)) >>> 0; }
+  function cellText(f, a, e) { if (e - a > 96) return tdr.decode(f.subarray(a, e)); for (var i = a; i < e; i++) if (f[i] > 127) return tdr.decode(f.subarray(a, e)); return String.fromCharCode.apply(null, f.subarray(a, e)); }   // P16: short plain-ASCII cells skip TextDecoder (its per-call cost is most of the work for a 20-character cell)
+  var PJ = (typeof globalThis !== 'undefined' && globalThis.__PJ !== undefined) ? globalThis.__PJ : 'on';
   function decodeAt(c, frames, vi, m) {
-    var t = c.t, p = c.p, n = c.n, o = new Array(m), i, f, k, q, a, cd;
+    var t = c.t, p = c.p, n = c.n, o = new Array(m), i, f, k, q, a, cd, x;
     if (B19B === 'off' || m * 8 > n) return null;   // more than 1 in 8 rows: the whole-column decoders are quicker
+    if (t === 's' && PJ === 'on' && !V8) {   // P16 (not in V8, where one TextDecoder call plus string search stays quicker): only the asked cells are turned into text (the whole column was before: a long text column such as a web address per row cost more than all else)
+      f = frames[0]; var sa = 0, se, sk = 0, sx; q = 0;
+      while (q < m) { se = f.indexOf(0, sa); if (se < 0) se = f.length; if (sk === vi[q]) { sx = cellText(f, sa, se); while (q < m && vi[q] === sk) o[q++] = sx; } else if (se === f.length) return null; sk++; sa = se + 1; }
+      return o; }
+    if (t === 'D' && PJ === 'on' && !p.sh) {   // P16: labels of the asked rows only
+      cd = frames[1]; f = frames[0]; var dc = new Int32Array(m), dmx = -1, dl;
+      for (i = 0; i < m; i++) { dc[i] = p.w ? bitAt(cd, vi[i], p.w) : p.wide ? (cd[vi[i] * 2] | (cd[vi[i] * 2 + 1] << 8)) : cd[vi[i]]; if (dc[i] > dmx) dmx = dc[i]; }
+      var dneed = new Uint8Array(dmx + 1), dlab = new Array(dmx + 1), da = 0, de; for (i = 0; i < m; i++) dneed[dc[i]] = 1;
+      for (k = 0; k <= dmx; k++) { de = f.indexOf(0, da); if (de < 0) de = f.length; if (dneed[k]) dlab[k] = cellText(f, da, de); else if (de === f.length && k < dmx) return null; da = de + 1; }
+      for (i = 0; i < m; i++) o[i] = dlab[dc[i]]; return o; }
     if (t === 's') { f = frames[0]; var big = tdr.decode(f), x; k = 0; q = 0; a = 0;
       if (big.length === f.length) { while (q < m) { x = big.indexOf('\0', a); if (x < 0) x = big.length; if (k === vi[q]) o[q++] = big.substring(a, x); else if (x === big.length) return null; k++; a = x + 1; } return o; }   // all ASCII: one character per byte
       var sp = big.split('\0'); if (sp.length < n) return null; for (q = 0; q < m; q++) o[q] = sp[vi[q]]; return o; }
     if (t === 'D') { var lab = p.sh ? labsOf(p.sh) : tdr.decode(frames[0]).split('\0'); cd = frames[1];
       for (i = 0; i < m; i++) o[i] = lab[p.w ? bitAt(cd, vi[i], p.w) : p.wide ? (cd[vi[i] * 2] | (cd[vi[i] * 2 + 1] << 8)) : cd[vi[i]]]; return o; }
     if (t === 'T') { f = frames[0]; for (i = 0; i < m; i++) o[i] = bitAt(f, vi[i], 1) === 1; return o; }
+    if (t === 'j' && PJ === 'on') {   // P16 (1.8.4 draft): JSON cells of the asked rows only; a column of nulls only (the common case in wide government files) gives nulls without splitting the text
+      f = frames[0]; if (n && jnulls(f, n)) { for (i = 0; i < m; i++) o[i] = null; return o; }
+      var ja = 0, jx, jk = 0, js; q = 0;
+      while (q < m) { jx = f.indexOf(10, ja); if (jx < 0) jx = f.length; if (jk === vi[q]) { js = tdr.decode(f.subarray(ja, jx)); x = V8 || GECKO ? jcell(js) : JSON.parse(js); while (q < m && vi[q] === jk) o[q++] = x; } else if (jx === f.length) return null; jk++; ja = jx + 1; }
+      return o; }
     if (P14B === 'on' && (t === 'U' || t === 'H' || t === 'I')) { var w = t === 'U' ? 16 : t === 'I' ? 4 : p.L / 2; f = frames[0]; if (f.length < n * w) return null; var g = new Uint8Array(m * w); for (q = 0; q < m; q++) g.set(f.subarray(vi[q] * w, vi[q] * w + w), q * w); return t === 'U' ? uuidCol(g, m) : t === 'H' ? hexCol(g, m, p.L) : V8 ? ipColV8(g, m) : ipCol(g, m); }   // P14: only the asked values
     if (P14B === 'on' && t === 'V') { f = frames[0]; var vs = 0, vx, vc, vm, vp = 0; q = 0;
       for (k = 0; q < m && vp < f.length; k++) { vx = 0; vm = 1; do { vc = f[vp++]; vx += (vc & 127) * vm; vm *= 128; } while (vc & 128);
@@ -1449,7 +1481,10 @@
     if (!n || tmode === 2) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key);
     s = S[a]; e = E[a]; var L0 = e - s, ip = L0 >= 7 && L0 <= 15, dots = 0;
     for (k = s; k < e && ip; k++) { if (B[k] === 46) dots++; else if (B[k] < 48 || B[k] > 57) ip = false; }
-    if ((((L0 >= 16 && (L0 & 1) === 0) || L0 === 36) && bcUniqueFixed(B, S, E, a, n)) || (ip && dots === 3)) { var asc0 = true; for (k = s; k < e; k++) if (B[k] > 127) asc0 = false; if (asc0) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key); }
+    if ((((L0 >= 16 && (L0 & 1) === 0) || L0 === 36) && bcUniqueFixed(B, S, E, a, n)) || (ip && dots === 3)) { var asc0 = true; for (k = s; k < e; k++) if (B[k] > 127) asc0 = false;
+      if (asc0 && !ip && BCRAW) { var rw = (L0 & 1) === 0 ? hexRawBC(B, S, E, a, n, L0) : null, rt = 'H', rp = { L: L0 }; if (!rw && L0 === 36) { rw = uuidRawBC(B, S, E, a, n); rt = 'U'; rp = {}; }   // ID columns straight from their bytes: the same candidate and bytes the string path writes, with no strings made
+        if (rw) return settle(zs, level, addCand(zs, level, null, rt, rp, [rw], n)); }
+      if (asc0) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key); }
     var cap = tmode && n >= 16 && !(tmode === 1 && tmplSlow) ? 2 : 4;
     if (cap === 2) return encodeColumn(byteColStrings(bc, a, n), zs, level, tmode, undefined, key);   // the template layout can be tried: the string path decides
     if (FAST_ON && FLT !== null) level = FLT;   // fast: text frames at the faster zstd level, as the string path does
@@ -1977,6 +2012,10 @@
   }
   // the byte work of reading a flat block: zstd for every wanted column, and (predecode, in helper workers) the number columns turned into Float64Arrays
   // verify: the block's header part was checked by the caller (block table item 8) and the block as a whole was not, so every wanted column must carry `o` and `x` and is checked here; columns that are not wanted are not read at all
+  // P16 (1.8.4 draft): while open().block(i, { rows }) reads a block, a frame that is tiny when packed but long when unpacked (a column of nulls, one repeated label) is unpacked once per
+  // reader and kept: wide files repeat the same tiny frame in every block (the grants file: 32 columns of nulls, a third of all unpacked bytes). Kept copies are never written to
+  var TINY = new Map(), TINY_ON = false, TINY_B = 0;
+  function tinyDec(zs, sb, len) { var k = len + ':' + String.fromCharCode.apply(null, sb), v = TINY.get(k); if (v) return v; v = zs.decompress(sb, len).slice(); if (TINY_B + len > 4194304) { TINY.clear(); TINY_B = 0; } TINY.set(k, v); TINY_B += len; return v; }
   function flatFrames(zs, bytes, want, predecode, verify, lazy) {
     var ph = parseBlockHeader(bytes), h = ph.h, p = ph.p, i, j, base;
     function take(n) { var x = bytes.subarray(p, p + n); p += n; return x; }
@@ -1993,7 +2032,7 @@
         p = st0;
       }
       if (lazy && wanted) { var zf = []; for (i = 0; i < c.f.length; i++) zf.push([c.f[i], take(c.f[i][1])]); cols[j] = { fr: null, zf: zf, zs: zs }; continue; }   // B19: compressed frames kept, decompressed on first use
-      for (i = 0; i < c.f.length; i++) { var f = c.f[i], sb = take(f[1]); if (wanted) fr.push(f[2] ? zs.decompress(sb, f[0]) : sb.slice()); }
+      for (i = 0; i < c.f.length; i++) { var f = c.f[i], sb = take(f[1]); if (wanted) fr.push(f[2] ? (TINY_ON && sb.length <= 64 && f[0] >= 256 ? tinyDec(zs, sb, f[0]) : zs.decompress(sb, f[0])) : sb.slice()); }
       cols[j] = !wanted ? null : (predecode && (c.t === 'V' || c.t === 'B' || c.t === 'F' || c.t === 'M')) ? { pre: decodeColumn(c, zs, fr) } : { fr: fr };
     }
     if (!ordList) {   // the presence bits of a key must be as many as its column has values (a dense column is read without looking at its bits, so a damaged bit plane would otherwise go unnoticed there)
@@ -2207,7 +2246,8 @@
     // chosen rows of a block (open().block(i, { rows }), since 0.10.26): rows at the block-local positions pos, in the order asked (a repeated position gives the same object twice).
     // Each column gives only the asked values where it can (selAt / decodeAt, as equality reads do); the other row objects are never made. Same objects, same key order, as readBlock(...)[p]
     function readRows(bytes, pos, want, verify) {
-      var F = flatFrames(zs, bytes, want, false, verify), meta = F.meta, n = F.n, K = meta.keys.length, pl = F.pl, pb = (n + 7) >> 3, L = pos.length, i, j, p, m = 0;
+      TINY_ON = PJ === 'on'; var F; try { F = flatFrames(zs, bytes, want, false, verify); } finally { TINY_ON = false; }
+      var meta = F.meta, n = F.n, K = meta.keys.length, pl = F.pl, pb = (n + 7) >> 3, L = pos.length, i, j, p, m = 0;
       var srt = new Int32Array(L), out = new Array(L), at, rows;
       for (i = 0; i < L; i++) { p = pos[i]; if (typeof p !== 'number' || p !== Math.floor(p) || p < 0 || p >= n) throw new RangeError('LfcPack: block(i, { rows }): row ' + p + ' is not in this block (0 to ' + (n - 1) + ')'); srt[i] = p; }
       if (!L) return out;

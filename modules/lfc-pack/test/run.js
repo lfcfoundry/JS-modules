@@ -58,6 +58,7 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('hold hook between blocks (1.6.4)', 'node', ['hold.cjs']);
   step('whole-second date columns stored as seconds (date form bit 8)', 'node', ['datesec.cjs']);
   step('quick Save tier (packBlock tier quick) reads back like tier save', 'node', ['quickmode.cjs']);
+  step('small blocks with no tier take the quick layouts (1.8.4)', 'node', ['smallquick.cjs']);
   step('date refusal sample and UTF-8 labels check (bytes columns)', 'node', ['bytecol-b72.cjs']);
   step('wide text columns: same bytes with the kernels on and off', 'node', ['bytecol-wide.cjs']);
   step('date count boundary (typed table)', 'node', ['datemany.cjs']);

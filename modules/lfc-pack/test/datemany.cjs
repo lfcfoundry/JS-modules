@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // Timestamp columns: more than n / 2 different values are written as a date column (W), n / 2 or fewer as text with a dictionary. The count is a typed hash table (0.13.8), so this pins the boundary, 0 and -0 as one value, and short columns. Run: node modules/lfc-pack/test/datemany.cjs
 'use strict';
 const JF = require('../lfc-pack.js');

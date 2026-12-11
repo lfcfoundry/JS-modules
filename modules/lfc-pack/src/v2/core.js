@@ -44,9 +44,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function unvarints(b, n, out) { var p = 0, i, v, m, x; for (i = 0; i < n; i++) { v = 0; m = 1; do { x = b[p++]; v += (x & 127) * m; m *= 128; } while (x & 128); out[i] = v; } return out; }
 
   // A piece is stored bytes; zstd when it saves space. raw = 0 means stored as is.
+  // idle repack: level 15; a piece over 4 MiB keeps level 9 (one huge text piece took 10x longer at 15+ for a few % size)
+  function zlv(n) { return LEVEL === 15 && n > 4194304 ? 9 : LEVEL; }
   function zpiece(bytes) {
     if (bytes.length < 32) return { b: bytes, raw: 0 };
-    var c = Z.compress(bytes, LEVEL);
+    var c = Z.compress(bytes, zlv(bytes.length));
     return c.length < bytes.length ? { b: c, raw: bytes.length } : { b: bytes, raw: 0 };
   }
   function plainPiece(bytes) { return { b: bytes, raw: 0 }; }
@@ -1096,7 +1098,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // zstd level of a save: 3, and REPACK_LEVEL for an idle repack (pairs: true). Level 9 since 1.2.4 (owner card 12.3): files
   // 3 to 9% smaller on 6 tables for a repack 1.2 to 1.8 times longer; level 19 was 4.5 to 15% smaller but 5 to 16 times longer.
-  var REPACK_LEVEL = 9;
+  var REPACK_LEVEL = 15;
   function levelOf(opts) { return opts.pairs === true ? REPACK_LEVEL : 3; }
   function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
   // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
@@ -1498,7 +1500,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < partsIn.length; i++) { var pt = partsIn[i], pz = pt.kind === PART_DOC ? zpiece(pt.bytes) : { b: pt.bytes, raw: 0 }, po = put(pz); dir.push({ name: pt.name, kind: pt.kind, off: po, len: pz.b.length, raw: pz.raw }); }
     if (dir.length) { var hr = new Rd(hb); hr.vu(); hr.vu(); hr.vu(); var pre = hr.p, hb2 = new Buf(hb.length + dirEst); hb2.bytes(hb.subarray(0, pre)); writeParts(hb2, dir); hb2.bytes(hb.subarray(pre + 1)); hb = hb2.out(); }
     out[0] = startHead(hb, area, 0);
-    var raw = idx.out(), zi = Z.compress(raw, LEVEL), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
+    var raw = idx.out(), zi = Z.compress(raw, zlv(raw.length)), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
     var head = new Uint8Array(24), dv = new DataView(head.buffer);
     var pad = (8 - (off & 7)) & 7; if (pad) { out.push(new Uint8Array(pad)); off += pad; }
     out.push(ib); off += ib.length;

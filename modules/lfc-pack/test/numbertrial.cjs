@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // numberTrial: false (since 1.4.0): packBlock (typed and plain columns, text), packStream and packRows give the bytes of a build with the M try off (__NOM),
 // the default keeps the M try, and every file reads back exactly
 'use strict';

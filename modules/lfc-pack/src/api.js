@@ -826,8 +826,11 @@
     if (chunk && typeof chunk === 'object' && !ArrayBuffer.isView(chunk) && !(chunk instanceof ArrayBuffer) && !Array.isArray(chunk)) return packBlockColumns(chunk, o);
     return packMany([{ name: null, bytes: bytesOf(chunk) }], o);
   }
+  var QSMALL = (typeof globalThis !== 'undefined' && globalThis.__QSMALL !== undefined) ? globalThis.__QSMALL : 4096;
+  function smallCols(obj) { var k, a; for (k in obj) { a = obj[k]; if (!a) return Infinity; return a.ids ? a.ids.length : a.start ? a.start.length : a.values ? a.values.length : typeof a.length === 'number' ? a.length : Infinity; } return Infinity; }
   function packBlockColumns(obj, o) {
     if (o.tier === 'quick') { var qp; try { qp = quickPiece(obj, o); } catch (e) { qp = null; } if (qp) return Promise.resolve(qp); }   // 1.8.3: the quick Save tier's direct path
+    else if (!o.tier && QSMALL > 0 && smallCols(obj) <= QSMALL) { var qs; try { qs = quickPiece(obj, o); } catch (e) { qs = null; } if (qs) return Promise.resolve(qs); }   // P18 (1.8.4 draft): a small block (a filtered or sorted result) takes the quick layouts: their per-column trials cost more than they save on a few hundred rows
     if (!o._nolabels && obj && typeof obj === 'object') obj = dictifyColumns(obj, o.blockBytes || BLOCK_BYTES);
     var t = colTable(obj, 'packBlock'), fb = function () { return packMany([{ name: null, bytes: rowsBytes(t.rowsOf(0, t.n)) }], o); };
     if (t instanceof Error) return Promise.reject(t);
