@@ -1018,7 +1018,13 @@
       c: { kind: 'dict', labels: tbl(900, function (k) { return String(500000 + k * 3); }), ids: c }, q: q, p: pr, id: id };
     var o1 = { level: 3, blockBytes: 65536, numberTrial: false, tier: 'save' }, o2 = { level: 3, blockBytes: 2097152, numberTrial: false, tier: 'save' };
     var tq = new Float64Array(n); for (i = 0; i < n; i++) tq[i] = 1291161600000 + Math.floor(r() * 500000) * 60000;   // 1.8.3: the quick Save tier's loops too, with a date column in another layout
-    var cq = { a: cols.a, b: cols.b, c: cols.c, q: q, p: pr, id: id, t: { kind: 'ts', unit: 'ms', fmt: 'M/D/YYYY H:MM', values: tq } }, o3 = { level: 3, blockBytes: 2097152, tier: 'quick' };
+    var hx = function () { var x = '', k; for (k = 0; k < 8; k++) x += '0123456789abcdef'.charAt(Math.floor(r() * 16)); return x; }, p2 = function (v) { return v < 10 ? '0' + v : '' + v; };
+    var dv = new Float64Array(n), wv = new Int32Array(n); for (i = 0; i < n; i++) { dv[i] = Math.round(r() * 1e6) / 1000; wv[i] = Math.floor((r() - 0.5) * 200000); }
+    // quick rules (draft 12.10): made-up ids, whole-second date text, three-decimal values and a wide whole-number column, so the quick rules' code runs here first
+    var cq = { a: cols.a, b: cols.b, c: cols.c, q: q, p: pr, id: id, t: { kind: 'ts', unit: 'ms', fmt: 'M/D/YYYY H:MM', values: tq },
+      u: tbl(n, function () { return hx() + '-' + hx().slice(4) + '-' + hx().slice(4) + '-' + hx().slice(4) + '-' + hx() + hx().slice(4); }),
+      d: tbl(n, function (k) { var t = new Date(1291161600000 + k * 61000); return t.getUTCFullYear() + '-' + p2(t.getUTCMonth() + 1) + '-' + p2(t.getUTCDate()) + ' ' + p2(t.getUTCHours()) + ':' + p2(t.getUTCMinutes()) + ':' + p2(t.getUTCSeconds()); }),
+      v: dv, w: wv }, o3 = { level: 3, blockBytes: 2097152, tier: 'quick' };
     return packBlock(cols, o1).then(function () { return packBlock(cols, o2); }).then(function () { return packBlock(cq, o3); }).then(function () { return true; });
   }
   function warm(o) {
