@@ -218,6 +218,7 @@
     this.picker = opts && opts.mode === 'balanced' ? opts.picker !== false : this.mode === 'small' ? !(opts && opts.picker === false) : !!(opts && opts.picker);     // fast: off unless asked; balanced and small: on
     this.level = opts && opts.level;
     this.refs = !!(opts && opts.refs);
+    this.fastRead = !!(opts && opts.fastRead);                         // opt-in (4.1.0): number columns in kind 10 pages (bigger, 2 to 3 times faster to read)
     this.chunkInts = !!(opts && opts.chunks);                          // opt-in: long whole-number columns are packed in pieces of 64 KB, so view() can open one piece at a time (same format, older readers read these files)
     this.front = !(opts && opts.front === false);                       // text columns that share long starts with the row before (sorted words, paths) may be stored as 'start length + new end'
     this.fsst = !!(opts && opts.fsst);                                  // opt-in: text columns may be stored as FSST codes (any one string readable alone); costs training time
@@ -539,7 +540,7 @@
   Enc.prototype.adaptBytes = function (src) {
     var a = PK, small = this.mode === 'small', best, z = 0, p, ne, probe, got, got0, plain, tryNe = true, i, gain = 0, seed = {};
     if (!small && a.v3For(null)) {                  // since 3.0.0: the V3 format packs every column at least as small as plain doubles, so no first try on 8,192 numbers; over 6 bytes a number counts as no gain (the caller then also tries the general compressor)
-      try { best = a.pack(src, { wasm: this.mcOpts.wasm }); } catch (err) { return null; }
+      try { best = a.pack(src, { wasm: this.mcOpts.wasm, fastRead: this.fastRead }); } catch (err) { return null; }
       return { bytes: best, z: 0, gain: best.length < src.length * 6 ? 99 : 0, v3: true };
     }
     try {
@@ -2069,6 +2070,7 @@
         if (tk > 1) jfail('bad adaptive array');
         var ta = this.bl.take(tm);
         if (!PK.available()) jfail('this file stores a number array with the number picker, which needs a little-endian machine');
+        if (this.pages) { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); try { PK.eachPage(ta, n, this.pages, this.wasm); } catch (err) { if (err && err.pageFn) throw err.pageFn; jfail('an adaptive number array is damaged'); } this.pages = null; r = PAGED; break; }
         try { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); r = PK.unpack(ta, n, this.wasm, this.into); } catch (err) { jfail('an adaptive number array is damaged'); }
         if (!(r instanceof Float64Array) || r.length !== n) jfail('an adaptive number array is damaged');
         if (r !== this.into && this.into instanceof Float64Array && this.into.length === n) { this.into.set(r); r = this.into; }      // a V3 array is read straight into it (3.0.7); the 2.x forms still copy
@@ -3176,7 +3178,7 @@
     runner = opts.workers && typeof opts.workers.run === 'function' ? opts.workers.run : function (jobs) {
       return Promise.resolve().then(function () { return jobs.map(function (j) { return j.kind === 1 ? colsFor(j.src, j.n, j.a, j.wopts) : adaptFor(j.src, e.mode, e.mcOpts.wasm, e.quick); }); });
     };
-    var tB = T ? performance.now() : 0, wopts = { mode: opts.mode, picker: opts.picker, level: opts.level, float32: opts.float32, quickTries: opts.quickTries, autoTries: opts.autoTries, wasm: opts.wasm };
+    var tB = T ? performance.now() : 0, wopts = { mode: opts.mode, picker: opts.picker, level: opts.level, float32: opts.float32, quickTries: opts.quickTries, autoTries: opts.autoTries, wasm: opts.wasm, fastRead: opts.fastRead };
     var jobsMsg = defer.jobs.map(function (j) { return j.kind === 1 ? { kind: 1, src: j.src, n: j.n, a: j.a, wopts: wopts, mode: e.mode, wasm: e.mcOpts.wasm } : { kind: 0, src: j.src, n: j.n, e: j.e, plainLen: j.plainLen, mode: e.mode, wasm: e.mcOpts.wasm, quick: e.quick }; });
     var pr = runner(jobsMsg); if (T) T.post = performance.now() - tB;
     return pr.then(function (res) {
@@ -3250,6 +3252,17 @@
     v = d.value();
     if (d.c.p !== d.c.end) jfail('extra data after the value');
     return v;
+  }
+  // eachPage(bytes, fn, opts) (4.1.0): a packed number array handed to fn(values, start) one page at a time (values good only until fn returns: copy what you keep).
+  // Number arrays packed with the picker (mode 'balanced') go page by page without making the whole array; anything else is read whole and handed over once.
+  var PAGED = {};
+  function eachPage(bytes, fn, opts) {
+    if (typeof fn !== 'function') jfail('eachPage needs a function');
+    var d = open(bytes, opts), v, t = d.c.b[d.c.p];
+    if (t === T_TYPEDA) d.pages = function (vals, start) { try { fn(vals, start); } catch (err) { throw { pageFn: err }; } };
+    v = d.value();
+    if (d.c.p !== d.c.end) jfail('extra data after the value');
+    if (v !== PAGED) { if (!ArrayBuffer.isView(v)) jfail('eachPage needs a packed number array'); fn(v, 0); }
   }
 
   function builderSlice(keys, modes) {                                    // builder() for rows from..to of an array made beforehand

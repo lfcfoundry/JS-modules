@@ -1120,8 +1120,8 @@
       if (v3For(opts)) {
         a = values instanceof Float64Array ? values : Float64Array.from(values); nd = a.length >= 64 ? notDecimals(a) : 0;
         if (nd === 2) return pack2(a, opts, opts && opts.labels);
-        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3);
-        if (nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
+        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, !!(opts && opts.fastRead));
+        if (!(opts && opts.fastRead) && nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
         if (l3) for (k = 0; k < l3.length; k++) opts.labels.push(l3[k]);
         return v3;
       }
@@ -1170,6 +1170,12 @@
     function unpack(bytes, count, wasm, into) {      // into: a Float64Array of the right length that a V3 column is read straight into (no fresh memory); otherwise a new array
       KWC = wasm === false ? null : kwGet();
       try { return unpackRun(bytes, count, into); } finally { KWC = null; }
+    }
+    // eachPage(bytes, count, fn, wasm) (4.1.0): a V3 column page by page to fn(values, start) (values good only until fn returns); any other column whole, once
+    function eachPage(bytes, count, fn, wasm) {
+      var r = new Rd(bytes), n = r.vi(), c = r.vi(), P;
+      if (c === V3.MARK) { P = v3Open(r, n, count); try { V3.each(bytes, P, fn, wasm); } catch (e) { if (e && (e.pageFn || /^MemoryCompression/.test(e.message))) throw e; pfail('damaged V3 page (' + e.message + ')'); } return; }
+      fn(unpack(bytes, count, wasm), 0);
     }
     function v3Open(r, n, count) {        // the pages of a V3 column (its mark already read)
       if (n !== count) pfail('the data does not match the column');
@@ -1259,6 +1265,6 @@
       return { n: n, c: V3.PAGE, out: out, block: function (b) { for (var k = pg[b], e = (b + 1) * V3.PAGE; k < P.ms.length && P.at[k] < e; k++) one(k); }, all: function () { for (var k = 0; k < P.ms.length; k++) one(k); return out; } };
     }
     function v3For(opts) { return LE && !(opts && (opts.noEntropy || opts.format === 2)); }      // pack() writes V3 (unless the look at the values sends it to the 2.x blocks)
-    return { pack: pack, unpack: unpack, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
+    return { pack: pack, unpack: unpack, eachPage: eachPage, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
   })();
 
