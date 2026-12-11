@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 4.2.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.8.3 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.8.4 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -66,6 +66,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Workbench taxi Save 20 to 29% faster (small blocks skip the slow layout search); idle repack files 4 to 13% smaller, loans open 17 to 21% faster; page reads 13 to 22% faster. One loss: WebKitGTK e-commerce Save about 6% slower. Old readers read the files.
 - 2026-12-11 · **memory-compression** 4.2.0 · API 4: New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
 - 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
 - 2026-12-05 · **memory-compression** 4.1.0 · API 4: New fastRead option: number arrays read 2 to 3 times faster (files about 1.5 times bigger than the default). Files made with it need 4.1.0 or newer. New eachPage(): reads a packed number array one page at a time, without making one big array.

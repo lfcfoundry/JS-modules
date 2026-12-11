@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // 1.6.4: packBlock's opts._hold hook: called between blocks of a multi-block pack; a returned promise holds the next block until it settles (even when it rejects);
 // the file is the same bytes as without the hook. Pass/fail only. Run: node modules/lfc-pack/test/hold.cjs
 'use strict';

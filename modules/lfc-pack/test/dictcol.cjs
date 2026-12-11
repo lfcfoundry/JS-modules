@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License. packBlock text columns given as { kind: 'dict', labels, ids }: the same file bytes as the same column given as text, and the same text back.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 const J = require('../lfc-pack.js'), assert = require('assert');
 (async () => {
   await J.init();
