@@ -40,10 +40,14 @@
     if (layerOf(bytes) === 'objects') return jso.eachPage(bytes, fn, opts);
     fn(MC.unpack(bytes, opts), 0);
   };
-  unified.swapFast = function (bytes, opts) {                                               // trial (idle swap): the same values packed again with fast pages within the size budget (opts.fastRead, a number); unchanged pages are copied
-    var o = withMode(opts || {}, (opts && opts.mode) || 'balanced'); if (typeof o.fastRead !== 'number') o.fastRead = 0.5;
-    SWAPV3 = { take: true, ta: null };
-    try { var v = autoUnpack(bytes, opts); SWAPV3.take = false; if (!SWAPV3.ta) SWAPV3.ta = null; return autoPack(v, o); } finally { SWAPV3 = null; }
+  // swapFast(bytes, opts) (4.2.0): the same value packed again with fast-read pages where a page grows at most opts.fastRead (default 0.5, so 1.5 times) over its compact form.
+  // Meant for idle time after a Save: pages that stay compact are copied from bytes (each one checked value by value), so it costs about one Save.
+  // Pass the options the bytes were saved with. Readers of 4.1.0 and later read the result; the values come back exactly.
+  unified.swapFast = function (bytes, opts) {
+    var o = {}, k, v; for (k in opts || {}) o[k] = opts[k]; if (typeof o.fastRead !== 'number' || !(o.fastRead >= 0)) o.fastRead = 0.5;
+    if (layerOf(bytes) !== 'objects') return bytes;      // plain byte containers have no number pages
+    SWAPV3 = { take: true, list: [] };
+    try { v = jso.unpack(bytes, opts); SWAPV3.take = false; return jso.pack(v, o); } finally { SWAPV3 = null; }
   };
   unified.packAsync = function (value, opts) {                                               // the same bytes as pack(); the number picker runs on workers (opts.workers: a pool from MemoryCompression.pool())
     opts = opts || {}; var layer = opts.layer === undefined ? 'auto' : opts.layer;

@@ -5,7 +5,7 @@
   // The JavaScript below and the WebAssembly helpers (wasm/v3/bt3e.c packs, wasm/v3/bt3.c unpacks) write and read exactly the same bytes; the JavaScript runs when WebAssembly is off.
   // Column bytes (inside the picker's container): vi(count), vi(V3_MARK), then per page vi(bytes * 2 + big), vi(values) when big, the page bytes.
   // Readers before 3.0.0 refuse V3_MARK cleanly (they read it as a block size over their limit).
-  var SWAPV3 = null;      // trial (idle swap): { take: read-in keeps the last number column's bytes in ta } while swapFast() runs
+  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var V3 = (function () {
     // ---------------------------------------------------------------- the back end: latents (whole numbers 0 <= v < 2^53) as adaptive bins (lower bound + fixed offset width)
     // with the bin of each value coded by 4 interleaved tANS states, in batches of 256 (tANS bits of the batch, then its offsets).
@@ -703,18 +703,32 @@
       for (k = 0; k < rs.length; k++) { d = rs[k] > 0 ? ep - ex2(rs[k]) : 16; sum += (d < 16 ? d : 16) * ns[k]; }
       return sum >= 4 * (e - p);
     }
+    // samePage(pb, a, s, t): true when page bytes pb read back to exactly values s to t of a, bit for bit (swapFast copies a page from the earlier file only then)
+    function samePage(pb, a, s, t) {
+      var m = t - s, w = wGet(true), v = null, len = pb.length, sP, oP, scP, scap, i, A, B;
+      if (w) { sP = w.base; oP = (sP + len + 32 + 15) & ~15; scP = (oP + m * 8 + 15) & ~15; scap = Math.min(m, 65536) * 40 + len * 4 + 1048576;
+        if (room(w, scP + scap - w.base)) { new Uint8Array(w.mem.buffer, sP, len).set(pb); new Uint8Array(w.mem.buffer, sP + len, 32).fill(0); if (w.x.v3_page(sP, len, m, oP, scP, scap) === 0) v = new Float64Array(w.mem.buffer, oP, m); } }
+      if (!v) { try { v = decodePage(pb, m); } catch (e) { return false; } }
+      if (v.length !== m) return false;
+      A = new Int32Array(v.buffer, v.byteOffset, m * 2); B = new Int32Array(a.buffer, a.byteOffset + s * 8, m * 2);
+      for (i = 0; i < m * 2; i++) if (A[i] !== B[i]) return false;
+      return true;
+    }
     // pack(a, wasm, labels): the column bytes. labels: an array that receives one label per page ("V3:" and the page kind)
-    function pack(a, wasm, labels, fr, prev) {      // prev (trial, idle swap): this same column's earlier bytes; a page whose place matches is copied, not packed again
+    function pack(a, wasm, labels, fr, prev) {      // prev (swapFast): earlier V3 columns; a page whose place and values match is copied, not packed again
            // fr: the fast-read setting (kind 10 pages wherever they hold the values exactly)
       var n = a.length, w = wasm === false ? null : wGet(false), o = 0, p, e, q, qe, m, k, KN = ['INTS', 'ALP', 'RAW', 'DICT', '', 'LOOKBACK', 'RUNS', 'MULT', '', 'CTX', 'PACKED'];
       function need(x) { var nb; if (o + x > OB.length) { nb = new Uint8Array(Math.max(OB.length * 2, o + x)); nb.set(OB.subarray(0, o)); OB = nb; } }
       function vi(x) { while (x >= 128) { OB[o++] = (x % 128) | 128; x = Math.floor(x / 128); } OB[o++] = x; }
       var hint = -1, np = 0, PP = null, pi = 0;
-      if (prev) { try { var pr = new Rd(prev), pn = pr.vi(); if (pn === n && pr.vi() === V3_MARK) PP = open(prev, pr.p, n); } catch (e0) { PP = null; } }
+      if (prev) for (var pk = 0; pk < prev.length && !PP; pk++) {      // the first earlier column, not yet used, of the same count whose first page holds these values; every page taken from it is checked value by value
+        if (!prev[pk]) continue;
+        try { var pr = new Rd(prev[pk]), pn = pr.vi(), Q; if (pn === n && pr.vi() === V3_MARK) { Q = open(prev[pk], pr.p, n); if (Q.ms.length && samePage(prev[pk].subarray(Q.starts[0], Q.starts[0] + Q.lens[0]), a, 0, Q.ms[0])) { PP = Q; var pv = prev[pk]; prev[pk] = null; prev = pv; } } } catch (e0) { PP = null; } }
+      if (!PP) prev = null;
       function one(s, t, f, inW) {      // inW: the page is in the packer's memory from value p on; its bytes go straight into the output buffer
         var h = f === 0 && np % 8 ? hint : -1, bc = null, b, bud = typeof fr === 'number' && f !== 1, skip = 0, pb = null;
         while (PP && pi < PP.at.length && PP.at[pi] < s) pi++;
-        if (PP && pi < PP.at.length && PP.at[pi] === s && PP.ms[pi] === t - s) { pb = prev.subarray(PP.starts[pi], PP.starts[pi] + PP.lens[pi]); pi++; }
+        if (PP && pi < PP.at.length && PP.at[pi] === s && PP.ms[pi] === t - s) { pb = prev.subarray(PP.starts[pi], PP.starts[pi] + PP.lens[pi]); pi++; if (!samePage(pb, a, s, t)) pb = null; }
         if (pb && (pb[0] === 10 || !bud)) { b = pb; if (f === 0 && b[0] !== 10) { hint = b[0]; np++; } need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length; if (labels) labels.push('V3:' + KN[b[0]]); return; }
         if (bud && pb) bc = pb.slice();
         if (bud && !pb) { bc = inW ? encW(w, a, s - p, t - p, h) : null; if (!bc) bc = encodePage(a.subarray(s, t), h); bc = bc.slice(); }      // budget: the compact page first (the packer's memory is reused by pkW)

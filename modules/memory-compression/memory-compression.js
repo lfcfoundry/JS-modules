@@ -2224,8 +2224,7 @@
       if (v3For(opts)) {
         a = values instanceof Float64Array ? values : Float64Array.from(values); nd = a.length >= 64 ? notDecimals(a) : 0;
         if (nd === 2) return pack2(a, opts, opts && opts.labels);
-        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead), SWAPV3 && SWAPV3.ta);
-        if (SWAPV3) SWAPV3.ta = null;
+        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead), SWAPV3 && !SWAPV3.take ? SWAPV3.list : null);
         if (!(opts && opts.fastRead) && nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
         if (l3) for (k = 0; k < l3.length; k++) opts.labels.push(l3[k]);
         return v3;
@@ -2273,6 +2272,7 @@
     }
     // unpack(bytes, count): the Float64Array, exactly as it was packed. count is checked against the data. Damaged or cut data throws an Error whose message starts with MemoryCompressionJSO:.
     function unpack(bytes, count, wasm, into) {      // into: a Float64Array of the right length that a V3 column is read straight into (no fresh memory); otherwise a new array
+      if (SWAPV3 && SWAPV3.take && SWAPV3.list.length < 4096) SWAPV3.list.push(bytes);      // swapFast(): the earlier columns, for pages that stay as they are
       KWC = wasm === false ? null : kwGet();
       try { return unpackRun(bytes, count, into); } finally { KWC = null; }
     }
@@ -4445,7 +4445,7 @@
         var ta = this.bl.take(tm);
         if (!PK.available()) jfail('this file stores a number array with the number picker, which needs a little-endian machine');
         if (this.pages) { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); try { PK.eachPage(ta, n, this.pages, this.wasm); } catch (err) { if (err && err.pageFn) throw err.pageFn; jfail('an adaptive number array is damaged'); } this.pages = null; r = PAGED; break; }
-        try { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); r = PK.unpack(ta, n, this.wasm, this.into); if (SWAPV3 && SWAPV3.take) { SWAPV3.ta = SWAPV3.ta === null ? ta : false; } } catch (err) { jfail('an adaptive number array is damaged'); }
+        try { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); r = PK.unpack(ta, n, this.wasm, this.into); } catch (err) { jfail('an adaptive number array is damaged'); }
         if (!(r instanceof Float64Array) || r.length !== n) jfail('an adaptive number array is damaged');
         if (r !== this.into && this.into instanceof Float64Array && this.into.length === n) { this.into.set(r); r = this.into; }      // a V3 array is read straight into it (3.0.7); the 2.x forms still copy
         this.into = null;
@@ -6550,7 +6550,7 @@
   // The JavaScript below and the WebAssembly helpers (wasm/v3/bt3e.c packs, wasm/v3/bt3.c unpacks) write and read exactly the same bytes; the JavaScript runs when WebAssembly is off.
   // Column bytes (inside the picker's container): vi(count), vi(V3_MARK), then per page vi(bytes * 2 + big), vi(values) when big, the page bytes.
   // Readers before 3.0.0 refuse V3_MARK cleanly (they read it as a block size over their limit).
-  var SWAPV3 = null;      // trial (idle swap): { take: read-in keeps the last number column's bytes in ta } while swapFast() runs
+  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var V3 = (function () {
     // ---------------------------------------------------------------- the back end: latents (whole numbers 0 <= v < 2^53) as adaptive bins (lower bound + fixed offset width)
     // with the bin of each value coded by 4 interleaved tANS states, in batches of 256 (tANS bits of the batch, then its offsets).
@@ -7248,18 +7248,32 @@
       for (k = 0; k < rs.length; k++) { d = rs[k] > 0 ? ep - ex2(rs[k]) : 16; sum += (d < 16 ? d : 16) * ns[k]; }
       return sum >= 4 * (e - p);
     }
+    // samePage(pb, a, s, t): true when page bytes pb read back to exactly values s to t of a, bit for bit (swapFast copies a page from the earlier file only then)
+    function samePage(pb, a, s, t) {
+      var m = t - s, w = wGet(true), v = null, len = pb.length, sP, oP, scP, scap, i, A, B;
+      if (w) { sP = w.base; oP = (sP + len + 32 + 15) & ~15; scP = (oP + m * 8 + 15) & ~15; scap = Math.min(m, 65536) * 40 + len * 4 + 1048576;
+        if (room(w, scP + scap - w.base)) { new Uint8Array(w.mem.buffer, sP, len).set(pb); new Uint8Array(w.mem.buffer, sP + len, 32).fill(0); if (w.x.v3_page(sP, len, m, oP, scP, scap) === 0) v = new Float64Array(w.mem.buffer, oP, m); } }
+      if (!v) { try { v = decodePage(pb, m); } catch (e) { return false; } }
+      if (v.length !== m) return false;
+      A = new Int32Array(v.buffer, v.byteOffset, m * 2); B = new Int32Array(a.buffer, a.byteOffset + s * 8, m * 2);
+      for (i = 0; i < m * 2; i++) if (A[i] !== B[i]) return false;
+      return true;
+    }
     // pack(a, wasm, labels): the column bytes. labels: an array that receives one label per page ("V3:" and the page kind)
-    function pack(a, wasm, labels, fr, prev) {      // prev (trial, idle swap): this same column's earlier bytes; a page whose place matches is copied, not packed again
+    function pack(a, wasm, labels, fr, prev) {      // prev (swapFast): earlier V3 columns; a page whose place and values match is copied, not packed again
            // fr: the fast-read setting (kind 10 pages wherever they hold the values exactly)
       var n = a.length, w = wasm === false ? null : wGet(false), o = 0, p, e, q, qe, m, k, KN = ['INTS', 'ALP', 'RAW', 'DICT', '', 'LOOKBACK', 'RUNS', 'MULT', '', 'CTX', 'PACKED'];
       function need(x) { var nb; if (o + x > OB.length) { nb = new Uint8Array(Math.max(OB.length * 2, o + x)); nb.set(OB.subarray(0, o)); OB = nb; } }
       function vi(x) { while (x >= 128) { OB[o++] = (x % 128) | 128; x = Math.floor(x / 128); } OB[o++] = x; }
       var hint = -1, np = 0, PP = null, pi = 0;
-      if (prev) { try { var pr = new Rd(prev), pn = pr.vi(); if (pn === n && pr.vi() === V3_MARK) PP = open(prev, pr.p, n); } catch (e0) { PP = null; } }
+      if (prev) for (var pk = 0; pk < prev.length && !PP; pk++) {      // the first earlier column, not yet used, of the same count whose first page holds these values; every page taken from it is checked value by value
+        if (!prev[pk]) continue;
+        try { var pr = new Rd(prev[pk]), pn = pr.vi(), Q; if (pn === n && pr.vi() === V3_MARK) { Q = open(prev[pk], pr.p, n); if (Q.ms.length && samePage(prev[pk].subarray(Q.starts[0], Q.starts[0] + Q.lens[0]), a, 0, Q.ms[0])) { PP = Q; var pv = prev[pk]; prev[pk] = null; prev = pv; } } } catch (e0) { PP = null; } }
+      if (!PP) prev = null;
       function one(s, t, f, inW) {      // inW: the page is in the packer's memory from value p on; its bytes go straight into the output buffer
         var h = f === 0 && np % 8 ? hint : -1, bc = null, b, bud = typeof fr === 'number' && f !== 1, skip = 0, pb = null;
         while (PP && pi < PP.at.length && PP.at[pi] < s) pi++;
-        if (PP && pi < PP.at.length && PP.at[pi] === s && PP.ms[pi] === t - s) { pb = prev.subarray(PP.starts[pi], PP.starts[pi] + PP.lens[pi]); pi++; }
+        if (PP && pi < PP.at.length && PP.at[pi] === s && PP.ms[pi] === t - s) { pb = prev.subarray(PP.starts[pi], PP.starts[pi] + PP.lens[pi]); pi++; if (!samePage(pb, a, s, t)) pb = null; }
         if (pb && (pb[0] === 10 || !bud)) { b = pb; if (f === 0 && b[0] !== 10) { hint = b[0]; np++; } need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length; if (labels) labels.push('V3:' + KN[b[0]]); return; }
         if (bud && pb) bc = pb.slice();
         if (bud && !pb) { bc = inW ? encW(w, a, s - p, t - p, h) : null; if (!bc) bc = encodePage(a.subarray(s, t), h); bc = bc.slice(); }      // budget: the compact page first (the packer's memory is reused by pkW)
@@ -7394,10 +7408,14 @@
     if (layerOf(bytes) === 'objects') return jso.eachPage(bytes, fn, opts);
     fn(MC.unpack(bytes, opts), 0);
   };
-  unified.swapFast = function (bytes, opts) {                                               // trial (idle swap): the same values packed again with fast pages within the size budget (opts.fastRead, a number); unchanged pages are copied
-    var o = withMode(opts || {}, (opts && opts.mode) || 'balanced'); if (typeof o.fastRead !== 'number') o.fastRead = 0.5;
-    SWAPV3 = { take: true, ta: null };
-    try { var v = autoUnpack(bytes, opts); SWAPV3.take = false; if (!SWAPV3.ta) SWAPV3.ta = null; return autoPack(v, o); } finally { SWAPV3 = null; }
+  // swapFast(bytes, opts) (4.2.0): the same value packed again with fast-read pages where a page grows at most opts.fastRead (default 0.5, so 1.5 times) over its compact form.
+  // Meant for idle time after a Save: pages that stay compact are copied from bytes (each one checked value by value), so it costs about one Save.
+  // Pass the options the bytes were saved with. Readers of 4.1.0 and later read the result; the values come back exactly.
+  unified.swapFast = function (bytes, opts) {
+    var o = {}, k, v; for (k in opts || {}) o[k] = opts[k]; if (typeof o.fastRead !== 'number' || !(o.fastRead >= 0)) o.fastRead = 0.5;
+    if (layerOf(bytes) !== 'objects') return bytes;      // plain byte containers have no number pages
+    SWAPV3 = { take: true, list: [] };
+    try { v = jso.unpack(bytes, opts); SWAPV3.take = false; return jso.pack(v, o); } finally { SWAPV3 = null; }
   };
   unified.packAsync = function (value, opts) {                                               // the same bytes as pack(); the number picker runs on workers (opts.workers: a pool from MemoryCompression.pool())
     opts = opts || {}; var layer = opts.layer === undefined ? 'auto' : opts.layer;

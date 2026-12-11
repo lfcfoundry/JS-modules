@@ -2071,7 +2071,7 @@
         var ta = this.bl.take(tm);
         if (!PK.available()) jfail('this file stores a number array with the number picker, which needs a little-endian machine');
         if (this.pages) { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); try { PK.eachPage(ta, n, this.pages, this.wasm); } catch (err) { if (err && err.pageFn) throw err.pageFn; jfail('an adaptive number array is damaged'); } this.pages = null; r = PAGED; break; }
-        try { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); r = PK.unpack(ta, n, this.wasm, this.into); if (SWAPV3 && SWAPV3.take) { SWAPV3.ta = SWAPV3.ta === null ? ta : false; } } catch (err) { jfail('an adaptive number array is damaged'); }
+        try { if (tk) ta = MC.unpack(ta, { maxSize: tm * 64 + n * 16 + 4096, wasm: this.wasm }); r = PK.unpack(ta, n, this.wasm, this.into); } catch (err) { jfail('an adaptive number array is damaged'); }
         if (!(r instanceof Float64Array) || r.length !== n) jfail('an adaptive number array is damaged');
         if (r !== this.into && this.into instanceof Float64Array && this.into.length === n) { this.into.set(r); r = this.into; }      // a V3 array is read straight into it (3.0.7); the 2.x forms still copy
         this.into = null;

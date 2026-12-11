@@ -1120,8 +1120,7 @@
       if (v3For(opts)) {
         a = values instanceof Float64Array ? values : Float64Array.from(values); nd = a.length >= 64 ? notDecimals(a) : 0;
         if (nd === 2) return pack2(a, opts, opts && opts.labels);
-        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead), SWAPV3 && SWAPV3.ta);
-        if (SWAPV3) SWAPV3.ta = null;
+        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead), SWAPV3 && !SWAPV3.take ? SWAPV3.list : null);
         if (!(opts && opts.fastRead) && nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
         if (l3) for (k = 0; k < l3.length; k++) opts.labels.push(l3[k]);
         return v3;
@@ -1169,6 +1168,7 @@
     }
     // unpack(bytes, count): the Float64Array, exactly as it was packed. count is checked against the data. Damaged or cut data throws an Error whose message starts with MemoryCompressionJSO:.
     function unpack(bytes, count, wasm, into) {      // into: a Float64Array of the right length that a V3 column is read straight into (no fresh memory); otherwise a new array
+      if (SWAPV3 && SWAPV3.take && SWAPV3.list.length < 4096) SWAPV3.list.push(bytes);      // swapFast(): the earlier columns, for pages that stay as they are
       KWC = wasm === false ? null : kwGet();
       try { return unpackRun(bytes, count, into); } finally { KWC = null; }
     }
