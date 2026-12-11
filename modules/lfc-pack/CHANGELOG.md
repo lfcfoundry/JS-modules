@@ -2,9 +2,14 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
-## 1.8.4 · API 1 · 2026-12-10
-- The idle repack may keep links with up to 5% odd rows where that pays: a loans table is 4.3% smaller and reads 10 to 19% faster. Old readers read the files.
-- ID columns are checked on 256 values spread over a block, not the first 8. Files are unchanged.
+## 1.8.4 · API 1 · 2026-12-11
+- Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.
+- The idle repack squeezes harder: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster.
+- The idle repack may keep links with up to 5% odd rows where that pays. Old readers read the files.
+- Reading a page of rows from a wide file is 13 to 22% faster.
+- ID columns are checked on 256 values spread over a block, not the first 8, and ID columns given as bytes are packed directly. Files are unchanged.
+- One loss: WebKitGTK e-commerce Save is about 6% slower (158 vs 149 ms).
+- Built on memory-compression 4.1.0. Files are unchanged.
 
 ## 1.8.3 · API 1 · 2026-12-05
 - New option tier: 'quick' for the quickest Save: in the full app it beats Arrow on taxi in all 3 test browsers and on e-commerce in Chromium and Firefox. Files stay smaller than Parquet.

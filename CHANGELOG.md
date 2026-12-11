@@ -66,7 +66,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
-- 2026-12-10 · **lfc-pack** 1.8.4 · API 1: The idle repack may keep links with up to 5% odd rows where that pays: a loans table is 4.3% smaller and reads 10 to 19% faster. Old readers read the files. ID columns are checked on 256 values spread over a block, not the first 8. Files are unchanged.
+- 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Workbench taxi Save 20 to 29% faster (small blocks skip the slow layout search); idle repack files 4 to 13% smaller, loans open 17 to 21% faster; page reads 13 to 22% faster. One loss: WebKitGTK e-commerce Save about 6% slower. Old readers read the files.
 - 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
 - 2026-12-05 · **memory-compression** 4.1.0 · API 4: New fastRead option: number arrays read 2 to 3 times faster (files about 1.5 times bigger than the default). Files made with it need 4.1.0 or newer. New eachPage(): reads a packed number array one page at a time, without making one big array.
 - 2026-12-05 · **memory-compression** 4.0.2 · API 4: Big reads (1 to 8 MB) with pauses between them are 10 to 40% faster: after a big read, a ready array of the same size is made while the page is idle and kept up to 4 seconds. Files and values are unchanged.
