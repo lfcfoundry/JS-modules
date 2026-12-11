@@ -86,6 +86,30 @@ ok('the WebAssembly helper starts on first use: off after load, on after the fir
   lazyReady = L.ready();
   assert.strictEqual(typeof lazyReady.then, 'function', 'ready() returns a promise');
 });
+ok('swapFast (4.2.0): fast pages within 1.5 times swapped in, values exact, compact pages copied, the same bytes with and without wasm and when swapped twice', function () {
+  var seed = 7, rnd = function () { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }, N = 200000, i;
+  var wide = new Float64Array(N), narrow = new Float64Array(N), mixed = new Float64Array(N);
+  for (i = 0; i < N; i++) { wide[i] = Math.floor(rnd() * 1e6); narrow[i] = rnd() < 0.02 ? Math.floor(rnd() * 1000) : 0; mixed[i] = i < 131072 ? Math.floor(rnd() * 1e6) / 100 : narrow[i]; }
+  var same = function (x, y) { if (x.length !== y.length) return false; for (var k = 0; k < x.length; k++) if (!Object.is(x[k], y[k])) return false; return true; };
+  var beq = function (x, y) { return x.length === y.length && x.every(function (v, k) { return v === y[k]; }); };
+  [wide, narrow, mixed].forEach(function (a, ci) {
+    var d = M.pack(a, { mode: 'balanced' }), s = M.swapFast(d, { mode: 'balanced' }), s0 = M.swapFast(d, { mode: 'balanced', wasm: false });
+    assert(same(M.unpack(s), a), 'values, column ' + ci); assert(beq(s, s0), 'wasm and plain JavaScript swap the same bytes, column ' + ci);
+    assert(beq(M.swapFast(s, { mode: 'balanced' }), s), 'swapping twice changes nothing, column ' + ci);
+    var z = new Float64Array(a.length); M.eachPage(s, function (v, at) { z.set(v, at); }); assert(same(z, a), 'eachPage, column ' + ci);
+    if (ci === 0) assert(s.length > d.length && s.length <= d.length * 1.5 + 64, 'wide column takes fast pages within the budget');
+    if (ci === 1) assert(beq(s, d), 'narrow column stays exactly as saved');
+  });
+});
+ok('swapFast (4.2.0): records with several number columns of the same length, small mode, and plain byte containers', function () {
+  var rows = [], i; for (i = 0; i < 70000; i++) rows.push({ a: (i * 7919) % 1000003, b: Math.round(Math.cos(i / 9) * 1e4) / 100, c: (i * 104729) % 999983, t: 'k' + (i % 5) });
+  var d = M.pack(rows, { mode: 'balanced' }), s = M.swapFast(d, { mode: 'balanced' });
+  assert.deepStrictEqual(M.unpack(s), rows);
+  var t = { x: new Float64Array(90000).map(function (_, k) { return (k * 7919) % 1000003; }), y: new Float64Array(90000).map(function (_, k) { return (k * 104729) % 999983; }) };
+  var r = M.unpack(M.swapFast(M.pack(t, { mode: 'balanced' }), { mode: 'balanced' })); assert(r.x.every(function (v, k) { return v === t.x[k]; }) && r.y.every(function (v, k) { return v === t.y[k]; }), 'two same-length arrays');
+  var sm = M.pack(f64, { mode: 'small' }); assert.deepStrictEqual(Array.from(M.unpack(M.swapFast(sm, { mode: 'small' }))), Array.from(f64));
+  var c = M.pack(new Uint8Array(500).map(function (_, k) { return k * 3; })); assert.strictEqual(M.swapFast(c), c, 'a plain byte container comes back as it is');
+});
 Promise.resolve(lazyReady).then(function (v) {
   if (lazyReady) { assert.strictEqual(v, true, 'ready() resolves true'); n++; console.log('  ok  ready() resolves true after the helper has started'); }
   console.log(n + ' checks passed');
