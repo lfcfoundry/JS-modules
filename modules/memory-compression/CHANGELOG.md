@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.0 · API 4 · 2026-12-11
+- New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
+
 ## 4.1.0 · API 4 · 2026-12-05
 - New fastRead option: number arrays read 2 to 3 times faster (files about 1.5 times bigger than the default). Files made with it need 4.1.0 or newer.
 - New eachPage(): reads a packed number array one page at a time, without making one big array.
