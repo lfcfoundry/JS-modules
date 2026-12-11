@@ -2,6 +2,21 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.1.0 · API 4 · 2026-12-05
+
+### Quick
+4.1.0: new pack option fastRead (kind 10 bit-packed pages, WebAssembly SIMD reader) and new eachPage(bytes, fn); default files and reads unchanged; fastRead files need 4.1.0+.
+
+### Details
+fastRead: true on pack() stores Float64Array number columns as kind 10 pages: blocks of 256 values, one bit width each, base or steps, 4 lanes read 4 numbers a step with WebAssembly SIMD; decimals by a power-of-ten scale, round whole numbers without their trailing zeros, at most n/16 values kept aside.
+eachPage(bytes, fn) hands each page to fn(values, start); the page is valid only until fn returns.
+Full race, 11 number columns (4 held-out taxi), same input for all, read and use: Chromium 156 9.5 ms vs Arrow 8.8, Pcodec 52.3, Parquet 127.0, DuckDB 161.8; Firefox 158 8.9 vs Arrow 9.0; WebKitGTK 2.52.6 8.1 vs Arrow 7.9. Default 4.0.2 files 25 to 30 ms.
+Files: fastRead 4.74 MB, default 3.09, Pcodec 3.44, DuckDB 4.72, Parquet 5.18, Arrow 18.89. Save: fastRead 125 to 142 ms, default 114 to 129, Pcodec 191 to 214.
+Default files: same bytes; reads level or faster.
+
+### Deep
+Requested by the owner. Kind 10 fastRead pages (pack opts.fastRead) and eachPage(). Reader bt3.c kind 10 SIMD128 loop (build -O3 -msimd128), JS fallback unpackedPage gives the same values; packer v3_pk10 in bt3e.c, byte-identical to packedPage() in v3.js. Kind 9 offset loops without ig/ib math (same bytes, about 6% faster). Compiled reader module kept after trim(). Clean read race (rb4, 8 ms pauses): eachPage+use beats Arrow read+use in all 3 browsers on 7 test and 8 held-out taxi columns (e.g. Chromium 3.9 vs 4.5 ms, Firefox 3.9 vs 5.6, WebKitGTK 4.0 vs 5.9 on test columns). Full race (race9u, DuckDB threads running): Chromium 9.5 vs 8.8 (8% behind), Firefox level, WebKitGTK level. Tried and dropped: 8-stream tANS, page helpers in threads, mask tables, lanes Huffman rebuild (slower), patched widths (estimate 4.7% smaller, not built). Trap: Chromium runs an eachPage callback made per call that writes a captured variable several times slower.
+
 ## 4.0.2 · API 4 · 2026-12-05
 
 ### Quick

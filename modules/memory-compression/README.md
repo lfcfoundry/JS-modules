@@ -1,8 +1,8 @@
 # memory-compression
 
-**Version 4.0.2 · API 4**
+**Version 4.1.0 · API 4**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (one 4-core cloud machine)
 
 ## What it is and how it works
 
@@ -128,6 +128,9 @@ Since 2.5.0 a view keeps each top-level text column whole until a row is read (p
 | `wasm` | `false` forces plain JavaScript | use WebAssembly if available |
 | `maxSize`, `maxItems` | limits that stop a hostile or damaged input (1 GiB, 100,000,000) | as shown |
 | `into` (unpack, 2.10.0) | a packed typed array (Float64, Float32, Uint32, Uint16, Uint8) is filled into the array you pass (same type and length) instead of fresh memory: pass the array you got last time to read the next one. Don't use it while something still reads the old values. Int8, Int16, Int32, Uint8Clamped and wrong sizes get a fresh array. Laptop, 4 million numbers: 9 to 30% faster (Chromium 156 0.75-0.82, Firefox 160 0.70-0.91). Since the reader update (draft PR 988) a number array packed with `mode` is read straight into it: 40 to 59% faster than a fresh array in Chromium 156 and Firefox 158, 19 to 36% in WebKitGTK 2.52.6 (held-out columns). If the data turns out damaged partway, the array may hold some new values | off |
+| `fastRead` (pack, 4.1.0) | `true` stores each number column of a `Float64Array` in fast-read pages: plain bit-packed blocks of 256 values that the browser turns back into numbers 4 at a time. Reading is 2 to 3 times faster than the default and about as fast as Arrow when read with `eachPage()`, but files are about 1.5 times bigger than the default (still about 4 times smaller than Arrow). Files made with it need 4.1.0 or newer to read | off |
+
+**`eachPage(bytes, fn)`** (4.1.0) reads a packed `Float64Array` one page at a time without making one big result array: `fn(values, start)` gets each page's numbers (a `Float64Array`) and where they start in the whole array. The array handed to `fn` is only valid until `fn` returns, so copy it (`out.set(values, start)`) if you keep it. Make `fn` once and reuse it: in Chromium a new function made for every call can run several times slower. Other packed values are handed over whole, once, at start 0.
 
 **Output buffer (2.6.1).** `pack()` of bytes and typed arrays writes its pieces into one buffer that it keeps between calls (grown by doubling, never kept above 8 MB) and returns a copy cut to size, so every result is its own array. A kept buffer of 1 MB or more is let go by itself after about 2 seconds without packing; `freeBuffers()` (or `trimMemory()` on the core) lets it go at once. A page that packs often keeps at most 8 MB while it is busy.
 
