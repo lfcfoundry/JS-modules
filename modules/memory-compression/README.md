@@ -1,6 +1,6 @@
 # memory-compression
 
-**Version 4.1.0 · API 4**
+**Version 4.2.0 · API 4**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (one 4-core cloud machine)
 
@@ -131,6 +131,8 @@ Since 2.5.0 a view keeps each top-level text column whole until a row is read (p
 | `fastRead` (pack, 4.1.0) | `true` stores each number column of a `Float64Array` in fast-read pages: plain bit-packed blocks of 256 values that the browser turns back into numbers 4 at a time. Reading is 2 to 3 times faster than the default and about as fast as Arrow when read with `eachPage()`, but files are about 1.5 times bigger than the default (still about 4 times smaller than Arrow). Files made with it need 4.1.0 or newer to read | off |
 
 **`eachPage(bytes, fn)`** (4.1.0) reads a packed `Float64Array` one page at a time without making one big result array: `fn(values, start)` gets each page's numbers (a `Float64Array`) and where they start in the whole array. The array handed to `fn` is only valid until `fn` returns, so copy it (`out.set(values, start)`) if you keep it. Make `fn` once and reuse it: in Chromium a new function made for every call can run several times slower. Other packed values are handed over whole, once, at start 0.
+
+**`swapFast(bytes, opts)`** (4.2.0) makes a saved file read faster later, while the page is idle: it packs the same value again, swapping in fast-read pages wherever one is at most 1.5 times the size of its compact page, and copies every other page as it is (a page is copied only from the column its numbers were read from, or after it is checked value by value). Save as usual, then call it when nothing else is running, with the same options you saved with, and keep the bytes it returns. On our 11 test and held-out number columns in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.52.6 it took 1.1 to 1.3 times as long as a Save; reads with `eachPage()` were 17 to 34% faster afterwards and files 11% bigger. Arrow still reads faster than the result. Files it makes need 4.1.0 or newer to read; anything other than a packed value with number arrays comes back unchanged.
 
 **Output buffer (2.6.1).** `pack()` of bytes and typed arrays writes its pieces into one buffer that it keeps between calls (grown by doubling, never kept above 8 MB) and returns a copy cut to size, so every result is its own array. A kept buffer of 1 MB or more is let go by itself after about 2 seconds without packing; `freeBuffers()` (or `trimMemory()` on the core) lets it go at once. A page that packs often keeps at most 8 MB while it is busy.
 

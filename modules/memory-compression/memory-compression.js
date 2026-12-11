@@ -2,7 +2,7 @@
  * memory-compression.js: keep big data packed in memory (bytes, typed arrays, big lists of plain JavaScript objects) and bring it back exactly, fast. One file.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 4.1.0 (API 4)
+ * Version 4.2.0 (API 4)
  *
  * What it gives you (plain JavaScript, no dependencies, works offline, one file; sets MemoryCompression, and MemoryCompressionJSO as the object layer alone)
  *  - pack(value) / unpack(bytes) / view(bytes) on MemoryCompression choose the layer by themselves: bytes and typed arrays go through the packing core (as memory-compression 1.x did),
@@ -2224,7 +2224,7 @@
       if (v3For(opts)) {
         a = values instanceof Float64Array ? values : Float64Array.from(values); nd = a.length >= 64 ? notDecimals(a) : 0;
         if (nd === 2) return pack2(a, opts, opts && opts.labels);
-        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead), SWAPV3 && !SWAPV3.take ? SWAPV3.list : null);
+        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, SWAPV3 && !SWAPV3.take ? SWAP_BUDGET : !!(opts && opts.fastRead), SWAPV3 && !SWAPV3.take ? SWAPV3.list : null);      // swapFast(): fast pages within the size budget
         if (!(opts && opts.fastRead) && nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
         if (l3) for (k = 0; k < l3.length; k++) opts.labels.push(l3[k]);
         return v3;
@@ -2272,9 +2272,11 @@
     }
     // unpack(bytes, count): the Float64Array, exactly as it was packed. count is checked against the data. Damaged or cut data throws an Error whose message starts with MemoryCompressionJSO:.
     function unpack(bytes, count, wasm, into) {      // into: a Float64Array of the right length that a V3 column is read straight into (no fresh memory); otherwise a new array
-      if (SWAPV3 && SWAPV3.take && SWAPV3.list.length < 4096) SWAPV3.list.push(bytes);      // swapFast(): the earlier columns, for pages that stay as they are
+      var r;
       KWC = wasm === false ? null : kwGet();
-      try { return unpackRun(bytes, count, into); } finally { KWC = null; }
+      try { r = unpackRun(bytes, count, into); } finally { KWC = null; }
+      if (SWAPV3 && SWAPV3.take && SWAPV3.list.length < 4096) SWAPV3.list.push({ b: bytes, out: r });      // swapFast(): the earlier columns and the arrays read from them, for pages that stay as they are
+      return r;
     }
     // eachPage(bytes, count, fn, wasm) (4.1.0): a V3 column page by page to fn(values, start) (values good only until fn returns); any other column whole, once
     function eachPage(bytes, count, fn, wasm) {
@@ -2592,7 +2594,7 @@
     this.picker = opts && opts.mode === 'balanced' ? opts.picker !== false : this.mode === 'small' ? !(opts && opts.picker === false) : !!(opts && opts.picker);     // fast: off unless asked; balanced and small: on
     this.level = opts && opts.level;
     this.refs = !!(opts && opts.refs);
-    this.fastRead = opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead);                         // opt-in (4.1.0): number columns in kind 10 pages (bigger, 2 to 3 times faster to read)
+    this.fastRead = !!(opts && opts.fastRead);                         // opt-in (4.1.0): number columns in kind 10 pages (bigger, 2 to 3 times faster to read)
     this.chunkInts = !!(opts && opts.chunks);                          // opt-in: long whole-number columns are packed in pieces of 64 KB, so view() can open one piece at a time (same format, older readers read these files)
     this.front = !(opts && opts.front === false);                       // text columns that share long starts with the row before (sorted words, paths) may be stored as 'start length + new end'
     this.fsst = !!(opts && opts.fsst);                                  // opt-in: text columns may be stored as FSST codes (any one string readable alone); costs training time
@@ -6550,6 +6552,7 @@
   // The JavaScript below and the WebAssembly helpers (wasm/v3/bt3e.c packs, wasm/v3/bt3.c unpacks) write and read exactly the same bytes; the JavaScript runs when WebAssembly is off.
   // Column bytes (inside the picker's container): vi(count), vi(V3_MARK), then per page vi(bytes * 2 + big), vi(values) when big, the page bytes.
   // Readers before 3.0.0 refuse V3_MARK cleanly (they read it as a block size over their limit).
+  var SWAP_BUDGET = 0.5;      // swapFast(): a fast page is kept when at most 1.5 times its compact page (measured: files +11%, reads 21-39% faster on the 11 test and held-out columns)
   var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var V3 = (function () {
     // ---------------------------------------------------------------- the back end: latents (whole numbers 0 <= v < 2^53) as adaptive bins (lower bound + fixed offset width)
@@ -7260,20 +7263,20 @@
       return true;
     }
     // pack(a, wasm, labels): the column bytes. labels: an array that receives one label per page ("V3:" and the page kind)
-    function pack(a, wasm, labels, fr, prev) {      // prev (swapFast): earlier V3 columns; a page whose place and values match is copied, not packed again
-           // fr: the fast-read setting (kind 10 pages wherever they hold the values exactly)
+    function pack(a, wasm, labels, fr, prev) {      // fr: true for kind 10 pages wherever they hold the values exactly; a number (swapFast) keeps a kind 10 page only when at most (1 + fr) times the compact page. prev (swapFast): earlier V3 columns; a page whose place and values match is copied, not packed again
       var n = a.length, w = wasm === false ? null : wGet(false), o = 0, p, e, q, qe, m, k, KN = ['INTS', 'ALP', 'RAW', 'DICT', '', 'LOOKBACK', 'RUNS', 'MULT', '', 'CTX', 'PACKED'];
       function need(x) { var nb; if (o + x > OB.length) { nb = new Uint8Array(Math.max(OB.length * 2, o + x)); nb.set(OB.subarray(0, o)); OB = nb; } }
       function vi(x) { while (x >= 128) { OB[o++] = (x % 128) | 128; x = Math.floor(x / 128); } OB[o++] = x; }
       var hint = -1, np = 0, PP = null, pi = 0;
-      if (prev) for (var pk = 0; pk < prev.length && !PP; pk++) {      // the first earlier column, not yet used, of the same count whose first page holds these values; every page taken from it is checked value by value
-        if (!prev[pk]) continue;
-        try { var pr = new Rd(prev[pk]), pn = pr.vi(), Q; if (pn === n && pr.vi() === V3_MARK) { Q = open(prev[pk], pr.p, n); if (Q.ms.length && samePage(prev[pk].subarray(Q.starts[0], Q.starts[0] + Q.lens[0]), a, 0, Q.ms[0])) { PP = Q; var pv = prev[pk]; prev[pk] = null; prev = pv; } } } catch (e0) { PP = null; } }
+      var trust = false;      // the very array read from the earlier column: its pages need no check
+      if (prev) for (var pass = 0; pass < 2 && !PP; pass++) for (var pk = 0; pk < prev.length && !PP; pk++) {      // first the earlier column this array was read from, else the first unused one of the same count whose first page holds these values; pages taken from such a column are checked value by value
+        var cand = prev[pk]; if (!cand || (pass === 0) !== (cand.out === a)) continue;
+        try { var pr = new Rd(cand.b), pn = pr.vi(), Q; if (pn === n && pr.vi() === V3_MARK) { Q = open(cand.b, pr.p, n); if (Q.ms.length && (pass === 0 || samePage(cand.b.subarray(Q.starts[0], Q.starts[0] + Q.lens[0]), a, 0, Q.ms[0]))) { PP = Q; trust = pass === 0; prev[pk] = null; prev = cand.b; } } } catch (e0) { PP = null; } }
       if (!PP) prev = null;
       function one(s, t, f, inW) {      // inW: the page is in the packer's memory from value p on; its bytes go straight into the output buffer
         var h = f === 0 && np % 8 ? hint : -1, bc = null, b, bud = typeof fr === 'number' && f !== 1, skip = 0, pb = null;
         while (PP && pi < PP.at.length && PP.at[pi] < s) pi++;
-        if (PP && pi < PP.at.length && PP.at[pi] === s && PP.ms[pi] === t - s) { pb = prev.subarray(PP.starts[pi], PP.starts[pi] + PP.lens[pi]); pi++; if (!samePage(pb, a, s, t)) pb = null; }
+        if (PP && pi < PP.at.length && PP.at[pi] === s && PP.ms[pi] === t - s) { pb = prev.subarray(PP.starts[pi], PP.starts[pi] + PP.lens[pi]); pi++; if (!trust && !samePage(pb, a, s, t)) pb = null; }
         if (pb && (pb[0] === 10 || !bud)) { b = pb; if (f === 0 && b[0] !== 10) { hint = b[0]; np++; } need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length; if (labels) labels.push('V3:' + KN[b[0]]); return; }
         if (bud && pb) bc = pb.slice();
         if (bud && !pb) { bc = inW ? encW(w, a, s - p, t - p, h) : null; if (!bc) bc = encodePage(a.subarray(s, t), h); bc = bc.slice(); }      // budget: the compact page first (the packer's memory is reused by pkW)
@@ -7408,11 +7411,11 @@
     if (layerOf(bytes) === 'objects') return jso.eachPage(bytes, fn, opts);
     fn(MC.unpack(bytes, opts), 0);
   };
-  // swapFast(bytes, opts) (4.2.0): the same value packed again with fast-read pages where a page grows at most opts.fastRead (default 0.5, so 1.5 times) over its compact form.
+  // swapFast(bytes, opts) (4.2.0): the same value packed again with fast-read pages where a page grows at most 1.5 times over its compact form.
   // Meant for idle time after a Save: pages that stay compact are copied from bytes (each one checked value by value), so it costs about one Save.
   // Pass the options the bytes were saved with. Readers of 4.1.0 and later read the result; the values come back exactly.
   unified.swapFast = function (bytes, opts) {
-    var o = {}, k, v; for (k in opts || {}) o[k] = opts[k]; if (typeof o.fastRead !== 'number' || !(o.fastRead >= 0)) o.fastRead = 0.5;
+    var o = {}, k, v; for (k in opts || {}) o[k] = opts[k]; o.fastRead = false;
     if (layerOf(bytes) !== 'objects') return bytes;      // plain byte containers have no number pages
     SWAPV3 = { take: true, list: [] };
     try { v = jso.unpack(bytes, opts); SWAPV3.take = false; return jso.pack(v, o); } finally { SWAPV3 = null; }

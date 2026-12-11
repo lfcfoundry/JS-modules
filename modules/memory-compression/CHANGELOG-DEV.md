@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.0 · API 4 · 2026-12-11
+
+### Quick
+4.2.0: new swapFast(bytes, opts): packs a saved value again with kind 10 (fast-read) pages wherever a page is at most 1.5 times its compact page; other pages are copied from the earlier bytes. Save, default files and every existing option write the same bytes as 4.1.0. Swapped files need 4.1.0+ to read.
+
+### Details
+Meant for idle time after a Save (the owner's pick on the Dec 10 card "Swap in fast pages when idle"). Pass the options the bytes were saved with. Every V3 column read on the way in is kept; each column packed on the way out takes the earlier column it was read from (the same array: pages copied without a check), else the first unused one with the same count whose first page reads back to the same values (then each page is copied only when its values read back bit for bit, else packed as usual). A kind 10 page is tried only when a 4,096-value first look (16 runs of 256) fits the budget with 10% to spare, and kept only when at most 1.5 times the compact page. WebAssembly and plain JavaScript give the same bytes; swapping twice changes nothing. Plain byte containers come back unchanged; small mode files come back the same. Reads after it, 3 browsers, 7 test + 4 held-out taxi columns: 17 to 34% faster; files +11%; the idle step 1.1 to 1.3 times a Save. Arrow still reads faster in 5 of 6 browser/column groups (Firefox held-out: 3.74 vs 3.96 ms, ours faster).
+
+### Deep
+Tried and dropped on the way (Dec 10): fast pages mixed in at Save (Save 1.9 to 2.1 times as long), unpacking and packing everything again in the idle step (about 2 Saves), 8 side-by-side lanes for the compact reader (SEC 7 to 13% faster, retail up to 16% slower, format change), 64/128-value fast blocks (no smaller), dictionary pages with packed indexes (bigger), one-stream SEC pages (1.22 times the size for 4 to 13%). The SEC column keeps the read gap to Arrow: its fast pages are 1.72 times its compact pages, over the 1.5 budget. Measured Dec 11 (7 test + 4 held-out taxi columns, median of 9 runs, one browser at a time): reads with eachPage() after swapFast(), test/held-out ms, Chromium 156 8.10->6.74 / 5.34->3.73 (Arrow 4.70 / 3.01), Firefox 158 7.56->5.98 / 5.70->3.74 (Arrow 4.58 / 3.96), WebKitGTK 2.52.6 7.76->6.12 / 5.50->3.92 (Arrow 4.34 / 2.76); files 3.24 -> 3.61 MB (Pcodec 3.61, DuckDB 4.95, Parquet 5.44, Arrow 19.8); idle step vs Save over 11 columns Chromium 110.7 vs 94.8 ms, Firefox 104.6 vs 95.2, WebKitGTK 136.8 vs 108.3. Save bytes identical to 4.1.0 on 33 of 33 column/option cases; swapFast values exact on all 11 columns; WebAssembly and JavaScript give the same bytes.
+
 ## 4.1.0 · API 4 · 2026-12-05
 
 ### Quick

@@ -218,7 +218,7 @@
     this.picker = opts && opts.mode === 'balanced' ? opts.picker !== false : this.mode === 'small' ? !(opts && opts.picker === false) : !!(opts && opts.picker);     // fast: off unless asked; balanced and small: on
     this.level = opts && opts.level;
     this.refs = !!(opts && opts.refs);
-    this.fastRead = opts && typeof opts.fastRead === 'number' ? opts.fastRead : !!(opts && opts.fastRead);                         // opt-in (4.1.0): number columns in kind 10 pages (bigger, 2 to 3 times faster to read)
+    this.fastRead = !!(opts && opts.fastRead);                         // opt-in (4.1.0): number columns in kind 10 pages (bigger, 2 to 3 times faster to read)
     this.chunkInts = !!(opts && opts.chunks);                          // opt-in: long whole-number columns are packed in pieces of 64 KB, so view() can open one piece at a time (same format, older readers read these files)
     this.front = !(opts && opts.front === false);                       // text columns that share long starts with the row before (sorted words, paths) may be stored as 'start length + new end'
     this.fsst = !!(opts && opts.fsst);                                  // opt-in: text columns may be stored as FSST codes (any one string readable alone); costs training time

@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.1.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.2.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 1.8.2 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -66,6 +66,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-11 · **memory-compression** 4.2.0 · API 4: New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
 - 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
 - 2026-12-05 · **memory-compression** 4.1.0 · API 4: New fastRead option: number arrays read 2 to 3 times faster (files about 1.5 times bigger than the default). Files made with it need 4.1.0 or newer. New eachPage(): reads a packed number array one page at a time, without making one big array.
 - 2026-12-05 · **memory-compression** 4.0.2 · API 4: Big reads (1 to 8 MB) with pauses between them are 10 to 40% faster: after a big read, a ready array of the same size is made while the page is idle and kept up to 4 seconds. Files and values are unchanged.

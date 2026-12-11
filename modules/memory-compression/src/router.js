@@ -40,11 +40,11 @@
     if (layerOf(bytes) === 'objects') return jso.eachPage(bytes, fn, opts);
     fn(MC.unpack(bytes, opts), 0);
   };
-  // swapFast(bytes, opts) (4.2.0): the same value packed again with fast-read pages where a page grows at most opts.fastRead (default 0.5, so 1.5 times) over its compact form.
+  // swapFast(bytes, opts) (4.2.0): the same value packed again with fast-read pages where a page grows at most 1.5 times over its compact form.
   // Meant for idle time after a Save: pages that stay compact are copied from bytes (each one checked value by value), so it costs about one Save.
   // Pass the options the bytes were saved with. Readers of 4.1.0 and later read the result; the values come back exactly.
   unified.swapFast = function (bytes, opts) {
-    var o = {}, k, v; for (k in opts || {}) o[k] = opts[k]; if (typeof o.fastRead !== 'number' || !(o.fastRead >= 0)) o.fastRead = 0.5;
+    var o = {}, k, v; for (k in opts || {}) o[k] = opts[k]; o.fastRead = false;
     if (layerOf(bytes) !== 'objects') return bytes;      // plain byte containers have no number pages
     SWAPV3 = { take: true, list: [] };
     try { v = jso.unpack(bytes, opts); SWAPV3.take = false; return jso.pack(v, o); } finally { SWAPV3 = null; }
