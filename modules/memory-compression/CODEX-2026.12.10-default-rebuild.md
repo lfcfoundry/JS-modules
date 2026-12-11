@@ -20,3 +20,9 @@ For Codex: what was tried for a faster default layout on top of 4.1.0 (PR 1033),
 ## Idle swap trial and the SEC read gap (3:03-3:15 AM Eastern)
 - swapFast() (trial, branch only, 205ce7d): unpack once, copy every page whose place matches the old file, pack only pages that may switch to fast pages (budget 1.5x). Same bytes as packing with fastRead 0.5 at Save; idle step 40-44% less time, about one Save.
 - Measured dead ends for the SEC read gap to Arrow within +11% size: 8 lanes on top (SEC -7..-13%, retail up to +16% slower, format break), 64/128-value fast blocks (no size gain), dictionary + packed index (bigger), one-stream SEC pages without the multiples split (1.22x size, reads -4..-13%). SEC stays 2.0-2.5x Arrow unless its pages go fast (1.72x size).
+
+## 4.2.0 swapFast() (Dec 11, owner card "Build the idle swap for real")
+- Public swapFast(bytes, opts) in router.js; fast-page budget fixed at 1.5x (SWAP_BUDGET in v3.js), not a pack() setting: pack(), Save and every option write the same bytes as 4.1.0 (33 of 33).
+- Earlier columns are kept as { b: bytes, out: array } when read during the swap (picker unpack). A column packed on the way out uses the column its array was read from (pages copied without a check), else the first unused column of the same count whose first page reads back the same (each copied page then checked bit for bit by samePage()).
+- Idle step 1.1-1.3x a Save; reads after it 17-34% faster; files +11%. Arrow still faster in 5 of 6 groups (SEC column is most of the gap).
+- Open: PR not opened (the permission check refused creating it from this thread); owner ship card decides.
