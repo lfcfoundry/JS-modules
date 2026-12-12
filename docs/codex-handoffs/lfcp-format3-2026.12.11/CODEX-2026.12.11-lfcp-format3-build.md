@@ -58,8 +58,8 @@ Every time is pasted from `sh /mnt/project-files/project-rules/tools/now.sh` at 
 ## Losses to keep listed
 A long text squeezed Save vs Arrow; B SEC first Save WebKitGTK; C e-com first Save one thread; D stream write speed; E grants stream +11.2%. Temporary cost (owner OK 8:16 PM): raw long text at Save bigger than Parquet until idle squeeze (wiki 21.4 vs 7.8 MB). Also listed: Firefox 1-thread cricket Save +3.9%; JSON rows open (Firefox Observation, MedicationRequest, Chromium MedicationRequest/Encounter); taxi box read +11-40%; table lookups above.
 
-## Handover (2:0x AM Dec 12)
-Owner rule: this thread was replaced after its second clock break; a fresh thread builds from here. Branch `claude/lfcp-format3-202612112016`, head 96a05e0 (pushed, working tree clean). This thread stays open only to relay taps on the JSON rows and columnFacts cards.
+## Handover (2:00 AM Dec 12)
+Owner rule: this thread was replaced after its second clock break; a fresh thread builds from here. Branch `claude/lfcp-format3-202612112016`, head e3f435a (code at 96a05e0 + Codex brief; pushed, working tree clean). This thread stays open only to relay taps on the JSON rows and columnFacts cards.
 
 ## Lessons
 - One version per page load is the judge: two copies on one page bias the second-loaded copy (up to 14% Save, 30% WebKitGTK opens). Run each version in its own page, alternate, take medians.
@@ -67,3 +67,10 @@ Owner rule: this thread was replaced after its second clock break; a fresh threa
 - Workbench's security settings (no 'unsafe-eval') block code built at run time (new Function), so a 9x faster generated row builder can't be used; Firefox-only computed-key literals (mode 3) are the fallback, and computed keys are 2-3x slower in Chromium.
 - Keys taken from file text must become engine property names (atomKey via defineProperty) or Firefox row building is far slower; plain o[k]=0 breaks on `__proto__`.
 - This machine is noisy (10-20%); recheck any loss one version per page before reporting it. Don't run Node load during browser timing. A machine restart wipes /dev/shm (setup3.sh).
+
+## Part 2 progress (5:23 AM Detroit (Sat Dec 12))
+- Pushed in order: 135a676 (2.9 row order; its trailer names the model: fix at the ship squash), 6e71000, abf2d50, 6045cee, 1544c0a (stream speed), 678c265 (2.10 long text stored as it is at Save), f7187ac (damage checks; cut streams now refused), 73c3f50, f1a723f, be347ed, 2da1d03, b43b6b8, 6c9daca, 3f24420 (Wikipedia Save: no joined copy, no wasm round trip, WebKit-only UTF-8 loop), f9b5be2 (2.11 part 2: test files for long text, row order, format 3 streams; Python and Go read row order and format 3 streams).
+- Wikipedia vs rivals (t-rw6): Save beats Arrow 34-40% and Parquet 83-87% in all 3; open right after Save beats Arrow 31-43%. LOSS: open after idle repack 77-98 vs Arrow 18-45 ms (unsqueeze about 55 ms). 4 MiB frames tried and dropped (no gain on one thread). Next idea: unsqueeze frames on helpers via an async open (new name, owner card).
+- Still listed: stream write/read losses (t-s5), edited-file reads 1.5-2.3x (repack restores), table page data has no check (19-41 of 150 damaged copies read without error), step codes trade size for read speed on e-com, WebKitGTK 3-helper Save slower than one thread on Wikipedia.
+- Step 2.12 held-out race (SEC, grants) running: build/t-ho1, script /tmp/f3w/ho.sh (page rw.html?v=lpr|lpa).
+- Lesson: TextEncoder.encodeInto is slow in WebKitGTK on long text (57 vs 25 ms for a JS loop); Firefox and Chromium are the other way round.
