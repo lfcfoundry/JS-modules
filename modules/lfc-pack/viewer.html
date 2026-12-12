@@ -12422,19 +12422,38 @@ function v2Stream(C) {
       if (ch === 114) return function (r) { if (ctx.rest === null) ctx.rest = ctx.all[ctx.at[r]]; return ctx.rest[ctx.ri++]; };   // r: the next value of the row's rest list
       var col = colOf(path === null ? '[]' : path, shape[p - 1]);
       if (ch === 106) return function (r) { return JSON.parse(col[r]); };
-      if (ch === 35) return function (r) { return col[r]; };
-      return function (r) { return col[r]; };
+      var lf = function (r) { return col[r]; }; lf.c = col; return lf;
     }
     return val(null);
   }
   function objFn(K, F, nk) {   // small objects with their keys held in their own variables (one keyed store each, no loop)
     var k0 = K[0], k1 = K[1], k2 = K[2], k3 = K[3], f0 = F[0], f1 = F[1], f2 = F[2], f3 = F[3];
+    if (RB_MODE === 3 && nk <= 12) { var V = F.map(function (f) { return f.c ? (function (c) { return function (r) { return c[r]; }; })(f.c) : f; }), K4 = K.slice(4), k4 = K[4], k5 = K[5], k6 = K[6], k7 = K[7], v0 = V[0], v1 = V[1], v2 = V[2], v3 = V[3], v4 = V[4], v5 = V[5], v6 = V[6], v7 = V[7];
+      if (nk === 1) return function (r) { return { [k0]: v0(r) }; };
+      if (nk === 2) return function (r) { return { [k0]: v0(r), [k1]: v1(r) }; };
+      if (nk === 3) return function (r) { return { [k0]: v0(r), [k1]: v1(r), [k2]: v2(r) }; };
+      if (nk === 4) return function (r) { return { [k0]: v0(r), [k1]: v1(r), [k2]: v2(r), [k3]: v3(r) }; };
+      if (nk === 5) return function (r) { return { [k0]: v0(r), [k1]: v1(r), [k2]: v2(r), [k3]: v3(r), [k4]: v4(r) }; };
+      if (nk === 6) return function (r) { return { [k0]: v0(r), [k1]: v1(r), [k2]: v2(r), [k3]: v3(r), [k4]: v4(r), [k5]: v5(r) }; };
+      if (nk === 7) return function (r) { return { [k0]: v0(r), [k1]: v1(r), [k2]: v2(r), [k3]: v3(r), [k4]: v4(r), [k5]: v5(r), [k6]: v6(r) }; };
+      if (nk === 8) return function (r) { return { [k0]: v0(r), [k1]: v1(r), [k2]: v2(r), [k3]: v3(r), [k4]: v4(r), [k5]: v5(r), [k6]: v6(r), [k7]: v7(r) }; };
+      return function (r) { var o = { [k0]: v0(r), [k1]: v1(r), [k2]: v2(r), [k3]: v3(r), [k4]: v4(r), [k5]: v5(r), [k6]: v6(r), [k7]: v7(r) }, i; for (i = 8; i < nk; i++) o[K[i]] = V[i](r); return o; }; }
+    if (RB_MODE >= 1 && nk <= 4) { var c0 = F[0].c || null, c1 = nk > 1 && F[1].c || null, c2 = nk > 2 && F[2].c || null, c3 = nk > 3 && F[3].c || null;
+      if (nk === 1) return function (r) { var o = {}; o[k0] = c0 !== null ? c0[r] : f0(r); return o; };
+      if (nk === 2) return function (r) { var o = {}; o[k0] = c0 !== null ? c0[r] : f0(r); o[k1] = c1 !== null ? c1[r] : f1(r); return o; };
+      if (nk === 3) return function (r) { var o = {}; o[k0] = c0 !== null ? c0[r] : f0(r); o[k1] = c1 !== null ? c1[r] : f1(r); o[k2] = c2 !== null ? c2[r] : f2(r); return o; };
+      return function (r) { var o = {}; o[k0] = c0 !== null ? c0[r] : f0(r); o[k1] = c1 !== null ? c1[r] : f1(r); o[k2] = c2 !== null ? c2[r] : f2(r); o[k3] = c3 !== null ? c3[r] : f3(r); return o; }; }
     if (nk === 1) return function (r) { var o = {}; o[k0] = f0(r); return o; };
     if (nk === 2) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); return o; };
     if (nk === 3) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); o[k2] = f2(r); return o; };
     if (nk === 4) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); o[k2] = f2(r); o[k3] = f3(r); return o; };
+    if (RB_MODE === 1) { var C = F.map(function (f) { return f.c || null; });
+      return function (r) { var o = {}, i, c; for (i = 0; i < nk; i++) { c = C[i]; o[K[i]] = c !== null ? c[r] : F[i](r); } return o; }; }
     return function (r) { var o = {}, i; for (i = 0; i < nk; i++) o[K[i]] = F[i](r); return o; };
   }
+  // how rows are rebuilt (open of a JSON rows file, cloud 3-browser timing 12.12): leaf values read straight from their column,
+  // and in Firefox objects made as one literal with computed keys (Procedure rebuild 8 vs 21 ms); that literal was 2-3x slower in Chromium
+  var RB_MODE = typeof navigator === 'object' && navigator !== null && /Firefox\//.test(navigator.userAgent) ? 3 : 1;
   // buildRows(cols, n): cols holds '$shape' and the leaf columns (any rows from..from+n-1, given from 0) -> the row objects
   function buildRows(cols, n) {
     var shapes = cols[SHAPE_COL], fns = new Map(), out = new Array(n), r, f, s;
@@ -12632,7 +12651,7 @@ function v2Stream(C) {
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')
     };
     Object.defineProperty(api.tables, '_core', { get: v2, enumerable: true });
-    Object.defineProperty(api, '_rowsI', { value: { shredRows: shredRows, buildRows: buildRows } });   // internals for tests
+    Object.defineProperty(api, '_rowsI', { value: { shredRows: shredRows, buildRows: buildRows, mode: function (m) { RB_MODE = m; } } });   // internals for tests
     api.apiVersion = 1;
   })();
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
