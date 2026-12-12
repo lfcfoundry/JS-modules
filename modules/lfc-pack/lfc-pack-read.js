@@ -12669,15 +12669,20 @@ function v2Stream(C) {
       }
       return out;
     }
-    return { feed: feed, head: function () { return head; }, words: function (i) { return dict ? dict[i] : null; } };   // words(i)[c] is code c's word (code 0 = null)
+    return { feed: feed, head: function () { return head; }, rows: function () { return rowsSeen; }, words: function (i) { return dict ? dict[i] : null; } };   // words(i)[c] is code c's word (code 0 = null)
   }
   // whole stream file -> { name: column }
   function readAll(file) {
     // the row count is the end index's first number: make each whole column once and decode pages straight into it
-    var n = file.length, dv = new DataView(file.buffer, file.byteOffset, n), ilen = dv.getUint32(n - 24, true), h = C.head(file);
-    var rows = new Rd(file.subarray(n - 24 - ilen, n - 24)).vu(), out = {};
+    var n = file.length, h = C.head(file), bad = 'LFCP: stream has no whole end index (cut short or damaged)';
+    if (n < 24 + h.headBytes) throw new Error(bad);
+    var dv = new DataView(file.buffer, file.byteOffset, n), ilen = dv.getUint32(n - 24, true);
+    if (dv.getUint32(n - 4, true) !== I.MAGIC || ilen > n - 24 - h.headBytes) throw new Error(bad);
+    var ib = file.subarray(n - 24 - ilen, n - 24); if ((Z().crc32(ib) >>> 0) !== dv.getUint32(n - 16, true)) throw new Error(bad);
+    var rows = new Rd(ib).vu(), out = {};
     h.cols.forEach(function (c) { out[c.name] = c.encoding === 8 ? new Array(rows).fill(null) : new Float64Array(rows); });
-    reader(function () {}, out).feed(file);
+    var rd = reader(function () {}, out); rd.feed(file.subarray(0, n - 24 - ilen));
+    if (rd.rows() !== rows) throw new Error('LFCP: stream pages hold ' + rd.rows() + ' rows, its end index says ' + rows + ' (damaged)');
     return out;
   }
   return { version: '0.2.0', writer: writer, reader: reader, readAll: readAll };

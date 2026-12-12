@@ -89,6 +89,7 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('format 2 tables: both formats through one LfcPack', 'node', ['v2/formats.test.js']);
   step('format 2 tables: edit while packed', 'node', ['v2/edit.test.js']);
   step('format 3 tables: row inserts and deletes while packed (2.0)', 'node', ['v2/rows.test.js']);
+  step('format 3 damaged files: refused or read, never hung or wrong row counts (2.0)', 'node', ['v2/damage.test.js']);
   step('format 2 tables: several tables, documents and files', 'node', ['v2/parts.test.js']);
   step('format 2 tables: streams', 'node', ['v2/stream.test.js']);
   step('format 2 tables: text as bytes, warm() (1.5.0)', 'node', ['v2/textbytes.test.js']);
