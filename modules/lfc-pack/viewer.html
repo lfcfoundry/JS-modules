@@ -9918,9 +9918,18 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var cap = 1; while (cap < n * 2 + 2) cap <<= 1;
     var maxB = js.length * 3 + 8, oAll = base, oOff = (oAll + maxB + 15) & ~15, oLen = oOff + n * 4, oCodes = oLen + n * 4, oWOff = oCodes + n * 4, oWLen = oWOff + (n + 1) * 4, oWh = oWLen + (n + 1) * 4, oTab = oWh + (n + 1) * 4, oIds = oTab + cap * 4, oTmp = oIds + (n + 1) * 4, oK1 = (oTmp + (n + 1) * 4 + 7) & ~7, oK2 = oK1 + (n + 1) * 8, end = oK2 + (n + 1) * 8;
     if (!x.ensure(end)) return null;
-    var mem = x.memory.buffer, u8 = new Uint8Array(mem), wrote = te.encodeInto(js, u8.subarray(oAll, oAll + maxB)).written;
-    var off = new Uint32Array(mem, oOff, n), len = new Uint32Array(mem, oLen, n);
-    if (wrote === js.length) { for (i = 0; i < n; i++) { l = L[i]; off[i] = p; if (l === 0xffffffff) { len[i] = l; nulls++; } else { len[i] = l; p += l; } } }
+    var mem = x.memory.buffer, u8 = new Uint8Array(mem), wrote, off = new Uint32Array(mem, oOff, n), len = new Uint32Array(mem, oLen, n);
+    if (F.src) {   // (2.0) long values: each one encoded on its own gives its byte length (no walk over every character)
+      var src = F.src, dst = u8.subarray(oAll, oAll + maxB), sv; wrote = 0;
+      for (i = 0; i < n; i++) {
+        l = L[i]; off[i] = wrote; if (l === 0xffffffff) { len[i] = l; nulls++; continue; }
+        sv = src[i]; q = te.encodeInto(typeof sv === 'string' ? sv : String(sv), dst.subarray(wrote)).written; len[i] = q; wrote += q;
+      }
+      var asc = wrote === js.length;
+    }
+    else wrote = te.encodeInto(js, u8.subarray(oAll, oAll + maxB)).written;
+    if (F.src) { }
+    else if (wrote === js.length) { for (i = 0; i < n; i++) { l = L[i]; off[i] = p; if (l === 0xffffffff) { len[i] = l; nulls++; } else { len[i] = l; p += l; } } }
     else {
       q = 0;
       for (i = 0; i < n; i++) {
@@ -9946,7 +9955,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (TEXT_MODE === 'wasm' && tw()) return encTextFlat(flatText(col, n));
     // (2.0) long values (256+ characters on average over the first 64): straight to the byte path. The Map hashes every
     // whole string and then encodes each distinct word, which for long text is the whole column encoded twice
-    if (longVals(col, n)) return encTextFlat(flatText(col, n));
+    if (longVals(col, n)) { var LF = flatText(col, n); LF.src = col; return encTextFlat(LF); }
     // try the Map on the strings first; fall back to the byte path for mostly-distinct columns (plain text needs the bytes anyway)
     var A = analyzeMap(col, n);
     if (A.k < (n - A.nulls) * 0.9) return encTextA(A, n, null, null);
@@ -10970,7 +10979,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (opts.summary) job.quick = 1;
       if (fileMajor(opts) === MAJOR3) job.f3 = 1;
       // (2.0) long values stay on this thread: handing a long joined string to a helper cost about 50 ms on Wikipedia in Chromium
-      if (!low && !P.isNum[ci] && !job.dtj && !job.bc && job.joined !== undefined && longVals(c0, P.n)) { here.push(function () { var r = jobEncode(job); enc[ci] = r.e; groups[ci] = r.g; }); return; }
+      if (!low && !P.isNum[ci] && !job.dtj && !job.bc && job.joined !== undefined && longVals(c0, P.n)) { job.src = c0; here.push(function () { var r = jobEncode(job); enc[ci] = r.e; groups[ci] = r.g; }); return; }
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
     if (here.length) jobs.push(later().then(function () { here.forEach(function (f) { f(); }); }));
