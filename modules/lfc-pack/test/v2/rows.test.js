@@ -20,4 +20,9 @@ ed2.insertRows(0,{t:['NEW1']});M.t.splice(0,0,'NEW1');M.a.splice(0,0,null);M.u.s
 const f3=ed2.save();check(f3,'save2');
 const f4=T.edit(f3).save({compact:true});check(f4,'compact');assert.ok(!LP.tables.open(f4).rmap);
 let old='';
+// many small cuts (over 4,096 runs): the whole-run copy falls back to one value at a time
+{const m=100000,a2=new Float64Array(m),t2=[];for(let i=0;i<m;i++){a2[i]=i;t2.push('w'+(i%300));}
+ const e3=T.edit(T.pack({a:a2,t:t2})),N={a:Array.from(a2),t:t2.slice()};
+ for(let q=0;q<6000;q++){const at=(q*7919)%(N.a.length-1);if(q%2){e3.deleteRows(at,1);N.a.splice(at,1);N.t.splice(at,1);}else{e3.insertRows(at,{a:[-q],t:['x'+q]});N.a.splice(at,0,-q);N.t.splice(at,0,'x'+q);}}
+ const b3=T.readAll(e3.save());assert.deepStrictEqual(Array.from(b3.a),N.a);assert.deepStrictEqual(b3.t,N.t);}
 console.log('row edits: all checks passed');process.exit(0)})().catch(e=>{console.log('FAIL',e.stack);process.exit(1)});

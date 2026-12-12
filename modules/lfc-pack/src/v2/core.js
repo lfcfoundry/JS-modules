@@ -2342,6 +2342,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (k !== R.n) throw new Error('LFCP: row order does not match the row count (damaged file)');
     return (h._ord = o);
   }
+  function orderRuns(h) {   // the row order as [start, count, start, count, ...]
+    if (h._runs) return h._runs;
+    var R = h.rmap, rf = R.ord, pb = h.file.subarray(rf[0], rf[0] + rf[1]), rd = new Rd(rf[2] ? Z.decompress(pb, rf[2]) : pb), nr = rd.vu(), o = [], k = 0, q;
+    for (q = 0; q < nr; q++) { o.push(rd.vu()); o.push(rd.vu()); k += o[o.length - 1]; }
+    if (k !== R.n) throw new Error('LFCP: row order does not match the row count (damaged file)');
+    return (h._runs = o);
+  }
   // (2.0) a column of a file with inserted or deleted rows: its stored rows (patches applied), the added rows, in read order
   // (2.0) a column's stored rows only (patches applied, inserted rows and row order not applied), for edits
   function storedCol(h, ci) {
@@ -2358,8 +2365,26 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     h.rows = R.base; h.rmap = null; try { base = readCol(h, ci, {}); } finally { h.rows = R.n; h.rmap = R; }
     if (R.xt[1]) { if (!h._xt) { var xb = h.file.subarray(R.xt[0], R.xt[0] + R.xt[1]); h._xt = R.xt[2] ? Z.decompress(xb, R.xt[2]) : xb; h._xh = open(h._xt); }
       if (h._xh.byName[c.name] !== undefined) extra = read(h._xt, c.name, h._xh); }
-    var ord = rowOrder(h), n = R.n, nb = R.base, out = num ? new Float64Array(n) : denseArray(n), p;
-    for (i = 0; i < n; i++) { p = ord[i]; out[i] = p < nb ? base[p] : extra ? extra[p - nb] : num ? NaN : null; }
+    // copy whole runs (a stored run is one slice of the stored column, an added run one slice of the added rows)
+    var runs = orderRuns(h), n = R.n, nb = R.base, out, k = 0, a, l, q, cut;
+    if (num) {
+      out = new Float64Array(n);
+      for (q = 0; q < runs.length; q += 2) {
+        a = runs[q]; l = runs[q + 1];
+        if (a < nb) { cut = Math.min(l, nb - a); out.set(base.subarray(a, a + cut), k); k += cut; a += cut; l -= cut; }
+        if (l > 0) { if (extra) out.set(extra.subarray(a - nb, a - nb + l), k); else out.fill(NaN, k, k + l); k += l; }
+      }
+    } else {
+      var parts = [];
+      for (q = 0; q < runs.length; q += 2) {
+        a = runs[q]; l = runs[q + 1];
+        if (a < nb) { cut = Math.min(l, nb - a); parts.push(cut === nb ? base : base.slice(a, a + cut)); a += cut; l -= cut; }
+        if (l > 0) parts.push(extra ? extra.slice(a - nb, a - nb + l) : new Array(l).fill(null));
+      }
+      if (parts.length === 1) out = parts[0];
+      else if (parts.length <= 4096) out = Array.prototype.concat.apply([], parts);
+      else { out = denseArray(n); for (q = 0, k = 0; q < parts.length; q++) for (var j9 = 0, pz = parts[q]; j9 < pz.length; j9++) out[k++] = pz[j9]; }
+    }
     return (mc[ci] = out);
   }
   function read(file, name, h) {

@@ -11865,6 +11865,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (k !== R.n) throw new Error('LFCP: row order does not match the row count (damaged file)');
     return (h._ord = o);
   }
+  function orderRuns(h) {   // the row order as [start, count, start, count, ...]
+    if (h._runs) return h._runs;
+    var R = h.rmap, rf = R.ord, pb = h.file.subarray(rf[0], rf[0] + rf[1]), rd = new Rd(rf[2] ? Z.decompress(pb, rf[2]) : pb), nr = rd.vu(), o = [], k = 0, q;
+    for (q = 0; q < nr; q++) { o.push(rd.vu()); o.push(rd.vu()); k += o[o.length - 1]; }
+    if (k !== R.n) throw new Error('LFCP: row order does not match the row count (damaged file)');
+    return (h._runs = o);
+  }
   // (2.0) a column of a file with inserted or deleted rows: its stored rows (patches applied), the added rows, in read order
   // (2.0) a column's stored rows only (patches applied, inserted rows and row order not applied), for edits
   function storedCol(h, ci) {
@@ -11881,8 +11888,26 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     h.rows = R.base; h.rmap = null; try { base = readCol(h, ci, {}); } finally { h.rows = R.n; h.rmap = R; }
     if (R.xt[1]) { if (!h._xt) { var xb = h.file.subarray(R.xt[0], R.xt[0] + R.xt[1]); h._xt = R.xt[2] ? Z.decompress(xb, R.xt[2]) : xb; h._xh = open(h._xt); }
       if (h._xh.byName[c.name] !== undefined) extra = read(h._xt, c.name, h._xh); }
-    var ord = rowOrder(h), n = R.n, nb = R.base, out = num ? new Float64Array(n) : denseArray(n), p;
-    for (i = 0; i < n; i++) { p = ord[i]; out[i] = p < nb ? base[p] : extra ? extra[p - nb] : num ? NaN : null; }
+    // copy whole runs (a stored run is one slice of the stored column, an added run one slice of the added rows)
+    var runs = orderRuns(h), n = R.n, nb = R.base, out, k = 0, a, l, q, cut;
+    if (num) {
+      out = new Float64Array(n);
+      for (q = 0; q < runs.length; q += 2) {
+        a = runs[q]; l = runs[q + 1];
+        if (a < nb) { cut = Math.min(l, nb - a); out.set(base.subarray(a, a + cut), k); k += cut; a += cut; l -= cut; }
+        if (l > 0) { if (extra) out.set(extra.subarray(a - nb, a - nb + l), k); else out.fill(NaN, k, k + l); k += l; }
+      }
+    } else {
+      var parts = [];
+      for (q = 0; q < runs.length; q += 2) {
+        a = runs[q]; l = runs[q + 1];
+        if (a < nb) { cut = Math.min(l, nb - a); parts.push(cut === nb ? base : base.slice(a, a + cut)); a += cut; l -= cut; }
+        if (l > 0) parts.push(extra ? extra.slice(a - nb, a - nb + l) : new Array(l).fill(null));
+      }
+      if (parts.length === 1) out = parts[0];
+      else if (parts.length <= 4096) out = Array.prototype.concat.apply([], parts);
+      else { out = denseArray(n); for (q = 0, k = 0; q < parts.length; q++) for (var j9 = 0, pz = parts[q]; j9 < pz.length; j9++) out[k++] = pz[j9]; }
+    }
     return (mc[ci] = out);
   }
   function read(file, name, h) {
@@ -12227,7 +12252,23 @@ function v2Stream(C) {
   function isNull(v) { return v === null || v === undefined || (typeof v === 'number' && v !== v); }
   var FT_TABLE = 18, DT = /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/;   // (2.0) stream feature: a page of one column kept as a small saved table
   function dvar(c, n) { var o = new Buf(n * 2 + 8), p = 0, j, d; for (j = 0; j < n; j++) { d = c[j] - p; p = c[j]; o.vu(d >= 0 ? 2 * d : -2 * d - 1); } return o.out(); }
-  function undvar(b, n) { var r = new Rd(b), o = new Uint32Array(n), p = 0, j, z; for (j = 0; j < n; j++) { z = r.vu(); p += (z % 2) ? -(z + 1) / 2 : z / 2; o[j] = p; } return o; }
+  function undvar(b, n) {   // codes stay below 2^30, so each zigzag varint fits a 32-bit integer
+    var o = new Uint32Array(n), p = 0, q = 0, j, z, x, s;
+    for (j = 0; j < n; j++) {
+      x = b[q++]; z = x & 127; s = 7;
+      while (x & 128) { x = b[q++]; z |= (x & 127) << s; s += 7; }
+      p = (p + ((z >>> 1) ^ -(z & 1))) | 0; o[j] = p;
+    }
+    return o;
+  }
+  function undvarFill(b, n, col, o, D) {
+    var p = 0, q = 0, j, z, x, s;
+    for (j = 0; j < n; j++) {
+      x = b[q++]; z = x & 127; s = 7;
+      while (x & 128) { x = b[q++]; z |= (x & 127) << s; s += 7; }
+      p = (p + ((z >>> 1) ^ -(z & 1))) | 0; col[o + j] = D[p];
+    }
+  }
 
   // writer({ columns: [{ name, kind: 'num' | 'text', type, scale, bits, format }], app })
   //   -> { push(cols) -> Uint8Array[], finish() -> Uint8Array[], finalHead() -> Uint8Array }
@@ -12428,7 +12469,7 @@ function v2Stream(C) {
       if (S.sorted) { putPiece(cb, I.varints(fc.pre, k)); putPiece(cb, I.varints(fc.sl, k)); putPiece(cb, fc.sb); }
       else { var ln = new Float64Array(k); for (j = 0; j < k; j++) ln[j] = fc.pre[j] + fc.sl[j]; putPiece(cb, I.varints(ln, k)); putPiece(cb, te.encode(ord.join(''))); }
       var K = D.words.length + 1, w = I.codeWidth(K);
-      if (S.mode === undefined) { var a1 = I.zpiece(I.codeBytes(codes, 0, n, w)).b.length, a2 = I.zpiece(dvar(codes, n)).b.length; S.mode = a2 < a1 ? 1 : 0; }   // codes as fixed width or as steps, priced on page 1
+      if (S.mode === undefined) { var a1 = I.zpiece(I.codeBytes(codes, 0, n, w)).b.length, a2 = I.zpiece(dvar(codes, n)).b.length; S.mode = a2 < a1 * 0.9 ? 1 : 0; }   // codes as steps only when 10% smaller on page 1: steps read slower than fixed width
       cb.vu(S.mode ? 9 : w); putPiece(cb, S.mode ? dvar(codes, n) : I.codeBytes(codes, 0, n, w));
       return [nulls, k, longNew];
     }
@@ -12568,7 +12609,7 @@ function v2Stream(C) {
     // (2.0) a format 3 page group (see group3 in the writer)
     function decodeGroup3(body, facts) {
       var r = new Rd(body), n = r.vu(), out = {}, i, j, o = rowsSeen, nc = head.cols.length;
-      var pl = r.vu(); if (pl) { P = JSON.parse(td.decode(body.subarray(r.p, r.p + pl))); r.p += pl; LM = head.cols.map(function () { return []; }); }
+      var pl = r.vu(); if (pl) { P = JSON.parse(td.decode(body.subarray(r.p, r.p + pl))); r.p += pl; LM = head.cols.map(function () { return []; }); P.isSrc = []; P.cls.forEach(function (k, q) { if (k === 'L') P.isSrc[P.src[q]] = 1; }); }
       if (!P) throw new Error('LFCP: joined mid-stream (format 3 streams need their first page group)');
       rowsSeen += n;
       var fl = r.vu(), fr = new Rd(body.subarray(r.p, r.p + fl)); r.p += fl;
@@ -12597,9 +12638,13 @@ function v2Stream(C) {
           if (srt) { var pb = getPiece(cr), lb = getPiece(cr), bb = getPiece(cr); fresh = I.unFront(pb, lb, bb, k, new Array(k)); }
           else { var lp = getPiece(cr), wb = getPiece(cr); fresh = I.strsFrom(wb, I.unvarints(lp, k, new Float64Array(k)), k, new Array(k), 0); }
           for (j = 0; j < k; j++) D.push(fresh[j]);
-          var w = cr.vu(), cp = getPiece(cr), codes = w === 9 ? undvar(cp, n) : I.codeView(cp, w, n);
-          (w === 1 ? fill1 : w === 2 ? fill2 : fill4)(col, base, D, codes, n);
-          codesOf[i] = codes; if (!into) col.codes = codes;
+          var w = cr.vu(), cp = getPiece(cr);
+          if (w === 9 && into && !P.isSrc[i]) undvarFill(cp, n, col, base, D);   // no link reads these codes: words straight in
+          else {
+            var codes = w === 9 ? undvar(cp, n) : I.codeView(cp, w, n);
+            (w === 1 ? fill1 : w === 2 ? fill2 : fill4)(col, base, D, codes, n);
+            codesOf[i] = codes; if (!into) col.codes = codes;
+          }
         } else if (ft === 10) {
           var nk = JSON.parse(td.decode(getPiece(cr))), ne = cr.vu(), ex = I.unvarints(getPiece(cr), ne, new Float64Array(ne)), exv = JSON.parse(td.decode(getPiece(cr)));
           var cs = codesOf[P.src[i]], L = LM[i], K = dict[P.src[i]].length;
