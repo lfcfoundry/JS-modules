@@ -10940,7 +10940,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(atLevel(levelOf(opts), function () { return packAt(cols, opts); }));   // rows already ordered above
     var lv = levelOf(opts);
-    var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], i, low = !!opts._low, dropped = false;
+    var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], here = [], i, low = !!opts._low, dropped = false;
     if (!low) WARM_STOP = true;
     // 1.5.4: jobs that are quick to hand over go first, so helpers start while this thread prepares the rest: mostly distinct
     // text (sent joined, the biggest helper jobs) and text given as bytes, then numbers, then repeating text (word codes made
@@ -10969,8 +10969,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (lv !== 3) job.level = lv;
       if (opts.summary) job.quick = 1;
       if (fileMajor(opts) === MAJOR3) job.f3 = 1;
+      // (2.0) long values stay on this thread: handing a long joined string to a helper cost about 50 ms on Wikipedia in Chromium
+      if (!low && !P.isNum[ci] && !job.dtj && !job.bc && job.joined !== undefined && longVals(c0, P.n)) { here.push(function () { var r = jobEncode(job); enc[ci] = r.e; groups[ci] = r.g; }); return; }
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
+    if (here.length) jobs.push(later().then(function () { here.forEach(function (f) { f(); }); }));
     // the calling thread packs queued columns itself while the helpers are busy or still starting (one per turn, so helper
     // answers are handled in between); the last jobs it leaves to helpers, which are about to be free
     if (!low) jobs.push(later().then(function steal() {
