@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.6 · API 1 · 2026-12-12
+
+### Quick
+lfc-pack 1.8.6 (stage 1 step 1.2, thread 'Build LFCP stage 1 wins').
+
+### Deep
+lfc-pack 1.8.6 (stage 1 step 1.2, thread 'Build LFCP stage 1 wins'). Long all-different text columns are packed in one pass: one encodeInto into a reused buffer, an all-different check (hash of length plus first/last 32 bytes, exact compare inside a collision group, normal path on any repeat), then the plain-text page path reuses those bytes; columns whose word list has one word per row skip the flat-text copy. Files byte-identical to 1.8.5 on all 7 race tables (incl. held-out SEC, grants) and 80 random text tables (Node pass/fail). First Save, 1 thread, middle of 5, ms, 1.8.5 -> 1.8.6 (Arrow JS 21.2.0, Parquet via DuckDB-Wasm 1.33.1-dev129.0): Wikipedia Chromium 471 -> 192 (89, 324), Firefox 433 -> 168 (53, 300), WebKitGTK 480 -> 277 (81, 346); health records Chromium 121 -> 98 (162, 406), Firefox 98 -> 85 (140, 365), WebKitGTK 163 -> 140 (123, 450). Other tables unchanged: two copies of each build, 10 rounds, gaps within copy spread. Open losses: Wikipedia Save vs Arrow (Arrow file 2.8x bigger), WebKitGTK health records vs Arrow, e-com vs Arrow, SEC vs Arrow. Built with memory-compression src da14fb6~1 (4.1.0) like 1.8.5. Raw stage1-2026.12.11/raw7-raw10; charts /mnt/project-files/charts/lfc-pack-1.8.6-long-text-save-*-2026.12.12.png.
+
 ## 1.8.5 · API 1 · 2026-12-11
 
 ### Quick
