@@ -2117,6 +2117,23 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (c.np) { var P = patchesOf(h, ci); for (i = 0; i < P.pos.length; i++) if (P.pos[i] >= start && P.pos[i] < end) out[P.pos[i] - start] = P.vals[i]; }
     return out;
   }
+  // (2.0) readRowsAt(file, name, at, h): the values of the rows listed in at (rising row numbers, within one page group for
+  // speed). A date-time column makes text only for those rows; others read the span of rows from the first to the last.
+  function readRowsAt(file, name, at, h) {
+    h = h || open(file); var m = at.length, out, i; if (!m) return [];
+    var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
+    if (c.missing) throw cantRead(c);
+    if (!c.link && !c.np && c.e.enc === E_DATE) {
+      var ld = load(h, c.e), DP = ld.params, mk = '#' + name, nums = h._full && h._full[mk] || decNum({ enc: DP[1], ps: ld.ps, params: DP.slice(2) }, h.rows);
+      if (h._full) h._full[mk] = nums;
+      var v = new Float64Array(m), k = 0; for (i = 0; i < m; i++) { v[i] = nums[at[i]]; if (v[i] === v[i]) k++; }
+      if (k === m) return dateCol(v, m, DP[0]);
+      var vv = new Float64Array(k), tt; for (i = 0, k = 0; i < m; i++) if (v[i] === v[i]) vv[k++] = v[i]; tt = dateCol(vv, k, DP[0]);
+      out = denseArray(m); for (i = 0, k = 0; i < m; i++) out[i] = v[i] === v[i] ? tt[k++] : null; return out;
+    }
+    var s = at[0], span = readRows(file, name, s, at[m - 1] + 1, h); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m);
+    for (i = 0; i < m; i++) out[i] = span[at[i] - s]; return out;
+  }
   // which word blocks the codes of rows start..end-1 use (one flag per FRONT_BLOCK words)
   function codesIn(piece, first, w, n, start, end) {
     var need = {}, pg, s, i, a, b;
@@ -2217,5 +2234,5 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, graphTable: graphTable, PAGE: PAGE };
 }

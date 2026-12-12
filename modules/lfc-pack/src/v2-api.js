@@ -150,6 +150,9 @@
   function colName(path, type, hasNum) { return type === '#' ? path : type === 'j' ? path + '!' : hasNum(path) ? path + '$' : path; }
   function keyEnd(s, p) { var i = p + 1; for (;;) { var c = s.charCodeAt(i); if (c === 92) i += 2; else if (c === 34) return i + 1; else i++; } }
   // rowBuilder(shape, colOf): a function (row index) -> the row, made once per shape; colOf(path, type) gives the column's values
+  // a key as the engine's own property-name string: a string read from the file is not one, so every object store with it
+  // would look it up again (box reads in Firefox 158: 302 vs 208 ms for 1.8.4 before this)
+  function atomKey(k) { var o = {}; Object.defineProperty(o, k, { value: 0, enumerable: true }); return Object.keys(o)[0]; }
   function rowBuilder(shape, colOf, ctx) {
     var p = 0;
     function val(path) {
@@ -157,7 +160,7 @@
       if (ch === 123) {
         var keys = [], fns = [], proto = false; p++;
         if (shape.charCodeAt(p) === 125) { p++; return function () { return {}; }; }
-        for (;;) { e = keyEnd(shape, p); k = JSON.parse(shape.slice(p, e)); p = e + 1; if (k === '__proto__') proto = true;
+        for (;;) { e = keyEnd(shape, p); k = atomKey(JSON.parse(shape.slice(p, e))); p = e + 1; if (k === '__proto__') proto = true;
           keys.push(k); fns.push(val(path === null ? pathKey(k) : path + '.' + pathKey(k))); if (shape.charCodeAt(p++) !== 44) break; }
         var nk = keys.length;
         return proto ? function (r) { var o = {}, i; for (i = 0; i < nk; i++) Object.defineProperty(o, keys[i], { value: fns[i](r), enumerable: true, writable: true, configurable: true }); return o; }
@@ -342,16 +345,21 @@
   function v3Bbox(b, h, hd, x0, y0, x1, y1, bo) {
     var C = v2s(), runs = geoRuns(hd, x0, y0, x1, y1), rng = [], i, z, ks = bo && bo.keys ? bo.keys.slice() : null, out = [], read = 0;
     for (i = 0; i < hd.zones.length; i++) { z = hd.zones[i]; if (z && geoMeets(runs, z[0], z[1])) { read++; var s = i * hd.zrows, e = Math.min(s + hd.zrows, h.rows); if (rng.length && rng[rng.length - 1][1] === s) rng[rng.length - 1][1] = e; else rng.push([s, e]); } }
-    var names = ks || h.cols.filter(function (c) { return !c.missing && c.name !== '$row'; }).map(function (c) { return c.name; }), want = names.concat([hd.x, hd.y].filter(function (q) { return names.indexOf(q) < 0; }));
+    var names = (ks || h.cols.filter(function (c) { return !c.missing && c.name !== '$row'; }).map(function (c) { return c.name; })).map(atomKey), want = names.concat([hd.x, hd.y].filter(function (q) { return names.indexOf(q) < 0; }));
     h._full = {};   // columns without a page reader are decoded once for this box read, not once per page
     try {
     // one read per column per page group (a page is decoded whole), from the first to the last run it holds; rows between runs are skipped
     for (i = 0; i < rng.length;) {
       var pg = Math.floor(rng[i][0] / 65536), i2 = i, lo = rng[i][0], hi; while (i2 + 1 < rng.length && Math.floor(rng[i2 + 1][0] / 65536) === pg && rng[i2][1] <= (pg + 1) * 65536) i2++;
       hi = Math.min(rng[i2][1], (pg + 1) * 65536); if (rng[i2][1] > hi) { rng.splice(i2 + 1, 0, [hi, rng[i2][1]]); rng[i2] = [rng[i2][0], hi]; }
-      var cols = {}, q, j, r, X, Y, xv, yv, ri; for (q = 0; q < want.length; q++) cols[want[q]] = C.readRows(b, want[q], lo, hi, h);
-      X = cols[hd.x]; Y = cols[hd.y];
-      for (ri = i; ri <= i2; ri++) for (j = rng[ri][0] - lo; j < rng[ri][1] - lo; j++) { xv = X[j]; yv = Y[j]; if (!(xv >= x0 && xv <= x1 && yv >= y0 && yv <= y1)) continue; r = {}; for (q = 0; q < names.length; q++) { var c = cols[names[q]]; r[names[q]] = c ? (c[j] !== c[j] && typeof c[j] === 'number' ? null : c[j]) : undefined; } out.push(r); }
+      // x and y first; the other columns only for the rows inside the box
+      var cols = {}, q, j, r, X = C.readRows(b, hd.x, lo, hi, h), Y = hd.y === hd.x ? X : C.readRows(b, hd.y, lo, hi, h), xv, yv, ri, at = [], np, c;
+      for (ri = i; ri <= i2; ri++) for (j = rng[ri][0] - lo; j < rng[ri][1] - lo; j++) { xv = X[j]; yv = Y[j]; if (xv >= x0 && xv <= x1 && yv >= y0 && yv <= y1) at.push(j + lo); }
+      np = at.length;
+      if (np) {
+        for (q = 0; q < names.length; q++) { var nm = names[q]; if (nm === hd.x || nm === hd.y) { var src = nm === hd.x ? X : Y, pick = new Float64Array(np); for (j = 0; j < np; j++) pick[j] = src[at[j] - lo]; cols[nm] = pick; } else cols[nm] = C.readRowsAt(b, nm, at, h); }
+        for (j = 0; j < np; j++) { r = {}; for (q = 0; q < names.length; q++) { c = cols[names[q]]; r[names[q]] = c ? (c[j] !== c[j] && typeof c[j] === 'number' ? null : c[j]) : undefined; } out.push(r); }
+      }
       i = i2 + 1;
     }
     } finally { h._full = null; }
