@@ -11906,7 +11906,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time', 16: 'uuid' })[e.enc], bytes: sz };
     });
   }
-  var internals = { sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
+  var internals = { fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
 
@@ -12113,6 +12113,9 @@ function v2Stream(C) {
   function putPiece(o, bytes) { var p = I.zpiece(bytes); o.vu(p.b.length); o.vu(p.raw); o.bytes(p.b); }
   function getPiece(r) { var len = r.vu(), raw = r.vu(), b = r.b.subarray(r.p, r.p + len); r.p += len; return raw ? Z().decompress(b, raw) : b; }
   function isNull(v) { return v === null || v === undefined || (typeof v === 'number' && v !== v); }
+  var FT_TABLE = 18, DT = /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/;   // (2.0) stream feature: a page of one column kept as a small saved table
+  function dvar(c, n) { var o = new Buf(n * 2 + 8), p = 0, j, d; for (j = 0; j < n; j++) { d = c[j] - p; p = c[j]; o.vu(d >= 0 ? 2 * d : -2 * d - 1); } return o.out(); }
+  function undvar(b, n) { var r = new Rd(b), o = new Uint32Array(n), p = 0, j, z; for (j = 0; j < n; j++) { z = r.vu(); p += (z % 2) ? -(z + 1) / 2 : z / 2; o[j] = p; } return o; }
 
   // writer({ columns: [{ name, kind: 'num' | 'text', type, scale, bits, format }], app })
   //   -> { push(cols) -> Uint8Array[], finish() -> Uint8Array[], finalHead() -> Uint8Array }
@@ -12162,13 +12165,30 @@ function v2Stream(C) {
     for (j = 0; j < n; j++) { y = f[j]; if (y !== y) { nulls++; continue; } if (y < mn) mn = y; if (y > mx) mx = y; if (wh && y !== Math.floor(y)) wh = 0; }
     return [nulls, mn, mx, wh];
   }
+  // a page's word codes (new words get 0x80000000 | their index in fresh); a run of the same value costs one compare
+  // base > 0: first-seen ids are final (base + index in fresh), so no second pass over the codes
+  function codes3(v, n, mp, fresh, codes, base) {
+    var pv = null, pc = 0, x, id, nulls = 0, j;
+    for (j = 0; j < n; j++) { x = v[j]; if (x === pv && x !== null && x !== undefined) { codes[j] = pc; continue; } if (x === null || x === undefined || (typeof x === 'number' && x !== x)) { codes[j] = 0; nulls++; continue; } pv = x; if (typeof x !== 'string') x = String(x); id = mp.get(x);
+      if (id === undefined) { if (base) { id = base + fresh.length; mp.set(x, id); fresh.push(x); } else { id = 0x80000000 | fresh.length; mp.set(x, -1 - fresh.length); fresh.push(x); } }
+      else if (id < 0) id = 0x80000000 | (-1 - id);
+      codes[j] = id; pc = id; }
+    return nulls;
+  }
+  function newIds(codes, n, fid) { for (var j = 0; j < n; j++) if (codes[j] & 0x80000000) codes[j] = fid[codes[j] & 0x7fffffff]; }
+  function hasNegZero(f, n) { for (var j = 0; j < n; j++) if (f[j] === 0 && 1 / f[j] < 0) return true; return false; }
+  // a link page into col: a source word seen for the first time takes the next new value; listed rows take their exception
+  function linkFill(col, base, cs, n, V, has, nk, ex, exv, ne) {
+    var q = 0, e = 0, nx = ne ? ex[0] : -1, j, c;
+    for (j = 0; j < n; j++) { c = cs[j]; if (!has[c]) { has[c] = 1; col[base + j] = V[c] = nk[q++]; } else if (j === nx) { col[base + j] = exv[e++]; nx = e < ne ? nx + ex[e] : -1; } else col[base + j] = V[c]; }
+  }
   function writer(spec) {
     var cols = spec.columns, nc = cols.length, rows = 0, groups = [], off = 0, pend = cols.map(function () { return []; }), poff = new Float64Array(nc);
     var isText = cols.map(function (c) { var t = TYPES[c.type]; return t ? t >= 4 : c.kind === 'text'; });
     var dict = cols.map(function (c, i) { return isText[i] ? { map: new Map(), words: [], runs: [] } : null; });
     // running facts per column (for finalHead)
     var F = cols.map(function () { return { nulls: 0, min: Infinity, max: -Infinity, whole: true, ascii: true, longest: 0 }; });
-    var started = false, area = 0;
+    var started = false, area = 0, maj = I.fileMajor(spec), P = null, S3 = null;
     function headBody(final) {
       var h = new Buf(512), i; h.vu(2); h.vu(final ? rows : 0); h.vu(nc); h.vu(0);
       for (i = 0; i < nc; i++) {
@@ -12187,7 +12207,7 @@ function v2Stream(C) {
       var hb = headBody(false);
       // room for the final facts (bigger counts) so finalHead() fits in the same bytes
       area = (hb.length + I.headRoom(hb.length) + 24 * nc + 7) & ~7;
-      return I.startHead(hb, area, 1);
+      return I.startHead(hb, area, 1, maj);
     }
     function group(n, slices) {
       var g = new Buf(1 << 16), fx = new Buf(16 + nc * 20), i, j;
@@ -12229,6 +12249,112 @@ function v2Stream(C) {
       var out = new Uint8Array(12 + body.length); out.set(hd); out.set(body, 12);
       groups.push([off, n]); off += out.length; rows += n; return out;
     }
+    // (2.0) format 3 page group. The first page group carries the plan, made from 4,096 sample rows of it (no trial
+    // Save): each column is numbers (one layout priced once on 16,384 rows, then kept), repeating text (one word list that
+    // grows over the whole stream; each page sends only its new words), mostly-distinct or date-time text (the page as a
+    // small saved table: UUIDs, dates and long text get their saved layouts), or a link to a repeating-text column found
+    // on the sample (the value of each new source word, plus the rows that break the rule). Each column's data starts with
+    // its feature id, so a reader that lacks one names the column instead of guessing.
+    function group3(n, slices) {
+      var g = new Buf(1 << 16), fx = new Buf(16 + nc * 20), i, j, PC = [];
+      g.vu(n);
+      if (!P) { P = plan3(slices, n); S3 = cols.map(function () { return { map: new Map(), words: 0 }; }); var pj = te.encode(JSON.stringify(P)); g.vu(pj.length); g.bytes(pj); } else g.vu(0);
+      var bodies = new Array(nc), order = [];
+      for (i = 0; i < nc; i++) if (P.cls[i] !== 'L') order.push(i);
+      for (i = 0; i < nc; i++) if (P.cls[i] === 'L') order.push(i);
+      var fxs = new Array(nc);
+      for (var oi = 0; oi < nc; oi++) { i = order[oi]; var cb = new Buf(1024); fxs[i] = col3(cb, i, slices[i], n, PC, slices); bodies[i] = cb.out(); }
+      for (i = 0; i < nc; i++) { var q = fxs[i]; F[i].nulls += q[0]; if (isText[i]) { fx.vu(q[0]); fx.vu(q[1]); fx.vu(q[2]); } else { fx.vu(q[0]); fx.bytes(q[1]); } }
+      var fb = fx.out(); g.vu(fb.length); g.bytes(fb);
+      for (i = 0; i < nc; i++) { g.vu(bodies[i].length); g.bytes(bodies[i]); }
+      var body = g.out(), hd = new Uint8Array(12), dv = new DataView(hd.buffer);
+      dv.setUint32(0, GROUP_MAGIC, true); dv.setUint32(4, body.length, true); dv.setUint32(8, pageCheck(body), true);
+      var out = new Uint8Array(12 + body.length); out.set(hd); out.set(body, 12);
+      groups.push([off, n]); off += out.length; rows += n; return out;
+    }
+    // one column of a format 3 page group into cb; returns its facts [nulls, newWords, longestNew] or [nulls, min/max bytes]
+    function col3(cb, i, v, n, PC, slices) {
+      var c = P.cls[i], S = S3[i], R = F[i], j;
+      if (c === 'N') {
+        var f = v instanceof Float64Array ? v : Float64Array.from(v, function (y) { return isNull(y) ? NaN : +y; });
+        var st = numFacts(f, n), mn = st[1], mx = st[2]; if (mn < R.min) R.min = mn; if (mx > R.max) R.max = mx; if (st[3] !== 1) R.whole = false;
+        if (S.how === undefined) {   // layout priced once on the first 16,384 rows (memory-compression must win by more than 5%)
+          var m0 = Math.min(n, 16384), f0 = f.subarray(0, m0), hows = [7, 1], bs = Infinity, ok = true, x0;
+          for (j = 0; j < m0; j++) { x0 = f0[j]; if (x0 === x0 && (x0 !== Math.floor(x0) || Math.abs(x0) >= 1125899906842624 || (x0 === 0 && 1 / x0 < 0))) { ok = false; break; } }
+          if (ok) hows.push(4);
+          hows.forEach(function (hw) { var r0 = I.encNumWith(hw, f0, m0, null, null), s0 = 0; r0.ps.forEach(function (pp) { s0 += pp.b.length; }); if (hw === 7) s0 /= 0.95; if (s0 < bs) { bs = s0; S.how = hw; } });
+        }
+        if (S.how === 4 && (st[3] !== 1 || mn <= -1125899906842624 || mx >= 1125899906842624 || mn <= 0 && mx >= 0 && hasNegZero(f, n))) S.how = 7;   // a later page with fractions: back to memory-compression
+        var e = I.encNumWith(S.how, f, n, null, null); cb.vu(e.enc); cb.vu(e.params.length); e.params.forEach(function (pp) { cb.vu(pp); }); cb.vu(e.ps.length); e.ps.forEach(function (pp) { cb.vu(pp.b.length); cb.vu(pp.raw); cb.bytes(pp.b); });
+        var mb = new Uint8Array(16), mdv = new DataView(mb.buffer); mdv.setFloat64(0, mn <= mx ? mn : NaN, true); mdv.setFloat64(8, mn <= mx ? mx : NaN, true);
+        return [st[0], mb];
+      }
+      if (c === 'T') {   // the page as a small saved table
+        var one = {}; one[cols[i].name] = v; var pf = C.pack(one), nl0 = 0, lg = 0, x1; cb.vu(FT_TABLE); cb.vu(pf.length); cb.bytes(pf);
+        for (j = 0; j < n; j++) { x1 = v[j]; if (isNull(x1)) nl0++; else { if (typeof x1 !== 'string') x1 = String(x1); if (x1.length > lg) lg = x1.length; if (R.ascii && !/^[\x00-\x7f]*$/.test(x1)) R.ascii = false; } }
+        if (lg > R.longest) R.longest = lg; return [nl0, 0, lg];
+      }
+      if (c === 'D' || S.demoted) return dictPage3(cb, i, v, n, S, R, PC);
+      // a link chosen on the sample: if a page breaks its rule on more than 10% of rows, that page and the rest of the stream
+      // send the column as a word list instead (each column's data names its own feature, so a reader follows the switch)
+      var tb = new Buf(1024), lr = linkPage3(tb, i, v, n, S, R, PC, P.src[i]);
+      if (lr[3] > n * 0.1) { S.demoted = true; S.arr = null; return dictPage3(cb, i, v, n, S, R, PC); }
+      cb.bytes(tb.out()); return lr;
+    }
+    function dictPage3(cb, i, v, n, S, R, PC) {
+      var D = dict[i], fresh = [], codes = new Uint32Array(n), mp = S.map, j, nulls = codes3(v, n, mp, fresh, codes, S.sorted === 0 ? D.words.length + 1 : 0);
+      var direct = S.sorted === 0;
+      if (S.sorted === undefined) S.sorted = fresh.length > 64 ? 1 : 0;   // sorted, front-coded new words when page 1 brings many
+      var k = fresh.length, ord = S.sorted ? fresh.slice().sort() : fresh, fid = new Uint32Array(k), base = D.words.length + 1;
+      if (S.sorted) { var pos = new Map(); for (j = 0; j < k; j++) pos.set(ord[j], j); for (j = 0; j < k; j++) fid[j] = base + pos.get(fresh[j]); } else for (j = 0; j < k; j++) fid[j] = base + j;
+      if (!direct) { for (j = 0; j < k; j++) mp.set(fresh[j], fid[j]); if (k) newIds(codes, n, fid); }
+      if (k) D.runs.push(D.words.length);
+      for (j = 0; j < k; j++) D.words.push(ord[j]);
+      PC[i] = codes;
+      var fc = frontPage(ord, k), longNew = fc.longest; if (!fc.ascii) R.ascii = false; if (longNew > R.longest) R.longest = longNew;
+      cb.vu(8); cb.vu(S.sorted); cb.vu(base - 1); cb.vu(k);
+      if (S.sorted) { putPiece(cb, I.varints(fc.pre, k)); putPiece(cb, I.varints(fc.sl, k)); putPiece(cb, fc.sb); }
+      else { var ln = new Float64Array(k); for (j = 0; j < k; j++) ln[j] = fc.pre[j] + fc.sl[j]; putPiece(cb, I.varints(ln, k)); putPiece(cb, te.encode(ord.join(''))); }
+      var K = D.words.length + 1, w = I.codeWidth(K);
+      if (S.mode === undefined) { var a1 = I.zpiece(I.codeBytes(codes, 0, n, w)).b.length, a2 = I.zpiece(dvar(codes, n)).b.length; S.mode = a2 < a1 ? 1 : 0; }   // codes as fixed width or as steps, priced on page 1
+      cb.vu(S.mode ? 9 : w); putPiece(cb, S.mode ? dvar(codes, n) : I.codeBytes(codes, 0, n, w));
+      return [nulls, k, longNew];
+    }
+    function linkPage3(cb, i, v, n, S, R, PC, si) {
+      var AR = S.arr || (S.arr = []), cs = PC[si], nk = [], ex = [], exv = [], last = 0, nulls = 0, lg = 0, ka, vb, y, j;
+      for (j = 0; j < n; j++) { ka = cs[j]; vb = v[j]; if (isNull(vb)) { vb = null; nulls++; } else { if (typeof vb !== 'string') vb = String(vb); if (vb.length > lg) lg = vb.length; } y = AR[ka]; if (y === undefined) { AR[ka] = vb; nk.push(vb); } else if (y !== vb) { ex.push(j - last); last = j; exv.push(vb); } }
+      if (lg > R.longest) R.longest = lg;
+      var jn = JSON.stringify(nk), je = JSON.stringify(exv); if (R.ascii && !/^[\x00-\x7f]*$/.test(jn + je)) R.ascii = false;
+      cb.vu(10); putPiece(cb, te.encode(jn)); cb.vu(ex.length); putPiece(cb, I.varints(ex, ex.length)); putPiece(cb, te.encode(je));
+      return [nulls, 0, lg, ex.length];
+    }
+    // plan from 4,096 sample rows of the first page group: numbers 'N'; text 'T' (date-time or 90%+ distinct) or 'D';
+    // a text column whose value follows a repeating-text column's word (at most 1% of rows break it) becomes 'L'
+    function plan3(slices, n) {
+      var cls = [], src = [], wsz = [], m = Math.min(n, 4096), step = n / m, Sx = new Uint32Array(m), dist = [], SC = [], i, j, q;
+      for (j = 0; j < m; j++) Sx[j] = Math.floor(j * step);
+      for (i = 0; i < nc; i++) {
+        var v = slices[i], mm = new Map(), a = new Int32Array(m), nn = 0, f0 = null, x, cd;
+        var tl = 0;
+        for (q = 0; q < m; q++) { x = v[Sx[q]]; if (isNull(x)) x = null; else { nn++; if (f0 === null) f0 = String(x); } cd = mm.get(x); if (cd === undefined) { cd = mm.size; mm.set(x, cd); if (typeof x === 'string') tl += x.length; } a[q] = cd; }
+        SC.push({ a: a, k: mm.size }); dist.push(mm.size); src.push(-1); wsz.push(tl);
+        cls.push(!isText[i] ? 'N' : DT.test(f0 || '') || mm.size >= nn * 0.9 && nn >= m / 4 ? 'T' : 'D');   // mostly-empty columns stay word lists
+      }
+      var TB = new Int32Array(m + 1);
+      function breaksS(ai, bi, cap) { var A = SC[ai].a, Bc = SC[bi].a, x = 0, yy; TB.fill(-1, 0, SC[ai].k); for (q = 0; q < m; q++) { yy = TB[A[q]]; if (yy < 0) TB[A[q]] = Bc[q]; else if (yy !== Bc[q] && ++x > cap) return Infinity; } return x + SC[ai].k; }
+      // a column that others follow stays a word list (a source is never itself a link)
+      var used = new Uint8Array(nc), tg = [];
+      for (i = 0; i < nc; i++) if (isText[i] && cls[i] === 'D' && dist[i] >= 2) tg.push(i);
+      tg.sort(function (x, y) { return wsz[y] - wsz[x] || y - x; });   // the column with the most word text first (it gains most as a link); ties: the earlier column stays the source
+      for (var ti = 0; ti < tg.length; ti++) {
+        var bi = tg[ti]; if (used[bi]) continue;
+        var best = -1, bestX = Infinity;
+        for (var ai = 0; ai < nc; ai++) { if (ai === bi || cls[ai] !== 'D') continue; var bx = breaksS(ai, bi, m * 0.01); if (bx < bestX) { bestX = bx; best = ai; } }
+        if (best >= 0 && dist[best] < dist[bi] * 8 && bestX < Infinity) { cls[bi] = 'L'; src[bi] = best; used[best] = 1; }
+      }
+      for (i = 0; i < nc; i++) if (cls[i] === 'L' && cls[src[i]] !== 'D') { cls[i] = 'D'; src[i] = -1; }   // a link's source stays a word list
+      return { cls: cls, src: src };
+    }
     function cut(p, a, b) { return ArrayBuffer.isView(p) ? p.subarray(a, b) : p.slice(a, b); }
     function drain(force) {
       var out = [], have = pend[0].reduce(function (a, b) { return a + b.length; }, 0) - poff[0];
@@ -12244,7 +12370,7 @@ function v2Stream(C) {
           for (var a = 0; a < s.length; a++) { for (var b = 0; b < s[a].length; b++) joined[o++] = isF ? (isNull(s[a][b]) ? NaN : +s[a][b]) : s[a][b]; }
           slices.push(joined);
         }
-        out.push(group(take, slices)); have -= take;
+        out.push(maj === 3 ? group3(take, slices) : group(take, slices)); have -= take;
       }
       return out;
     }
@@ -12261,14 +12387,14 @@ function v2Stream(C) {
         var x = new Buf(1024), i, j; x.vu(rows); x.vu(groups.length);
         for (i = 0; i < groups.length; i++) { x.vu(groups[i][0]); x.vu(groups[i][1]); }
         for (i = 0; i < nc; i++) {
-          if (!isText[i]) { x.vu(0); continue; }
+          if (!isText[i] || maj === 3) { x.vu(0); continue; }   // (2.0) format 3 streams carry no rank maps: sort ranks are made at the idle repack
           // each page's new words are already sorted: merge those runs (a full sort took 90 ms on 87k words in WebKitGTK)
           var W = dict[i].words, k = W.length, rank = mergeRanks(W, dict[i].runs.concat([k]));
           x.vu(k); putPiece(x, new Uint8Array(rank.buffer));
         }
         var ib = x.out(), tail = new Uint8Array(24), dv = new DataView(tail.buffer);
         dv.setUint32(0, ib.length, true); dv.setUint32(4, 0, true); dv.setUint32(8, Z().crc32(ib) >>> 0, true); dv.setUint32(12, 1, true);
-        dv.setUint16(16, I.MAJOR, true); dv.setUint16(18, 1, true); dv.setUint32(20, I.MAGIC, true);
+        dv.setUint16(16, maj, true); dv.setUint16(18, 1, true); dv.setUint32(20, I.MAGIC, true);
         var end = new Uint8Array(ib.length + 24); end.set(ib); end.set(tail, ib.length); out.push(end);
         return out;
       },
@@ -12276,7 +12402,7 @@ function v2Stream(C) {
       // longest), the same length as the first bytes sent. Write it over the start of the file when the file allows it.
       finalHead: function () {
         var hb = headBody(true); if (hb.length > area) throw new Error('LFCP: final facts do not fit the start room');
-        return I.startHead(hb, area, 1 | 4);
+        return I.startHead(hb, area, 1 | 4, maj);
       }
     };
   }
@@ -12288,7 +12414,7 @@ function v2Stream(C) {
   function fill4(col, o, D, codes, n) { for (var j = 0; j < n; j++) col[o + j] = D[codes[j]]; }
   // into (optional, used by readAll): { name: whole column } to decode straight into, instead of one array per page
   function reader(onGroup, into) {
-    var buf = new Uint8Array(0), pos = 0, head = null, dict = null, rowsSeen = 0;
+    var buf = new Uint8Array(0), pos = 0, head = null, dict = null, rowsSeen = 0, P = null, LM = null;
     function feed(chunk) {
       if (pos >= buf.length) { buf = chunk; pos = 0; }
       else { var nb = new Uint8Array(buf.length - pos + chunk.length); nb.set(buf.subarray(pos)); nb.set(chunk, buf.length - pos); buf = nb; pos = 0; }
@@ -12299,7 +12425,7 @@ function v2Stream(C) {
         if (dv.getUint32(0, true) !== GROUP_MAGIC) return;   // end index reached (or damaged)
         var len = dv.getUint32(4, true); if (buf.length - pos < 12 + len) return;
         var body = buf.subarray(pos + 12, pos + 12 + len); if (pageCheck(body) !== dv.getUint32(8, true)) throw new Error('LFCP: page group check failed');
-        pos += 12 + len; var start = rowsSeen, facts = []; onGroup(decodeGroup(body, facts), start, facts);
+        pos += 12 + len; var start = rowsSeen, facts = []; onGroup(head.major === 3 ? decodeGroup3(body, facts) : decodeGroup(body, facts), start, facts);
       }
     }
     // facts (filled in): per column { nulls, min, max } for numbers or { nulls, newWords, longestNew } for text
@@ -12324,6 +12450,53 @@ function v2Stream(C) {
         } else if (into) I.M().unpack(getPiece(cr), { into: into[c.name].subarray(o, o + n) });   // straight into the column
         else out[c.name] = I.M().unpack(getPiece(cr));
         r.p = end;
+      }
+      return out;
+    }
+    // (2.0) a format 3 page group (see group3 in the writer)
+    function decodeGroup3(body, facts) {
+      var r = new Rd(body), n = r.vu(), out = {}, i, j, o = rowsSeen, nc = head.cols.length;
+      var pl = r.vu(); if (pl) { P = JSON.parse(td.decode(body.subarray(r.p, r.p + pl))); r.p += pl; LM = head.cols.map(function () { return []; }); }
+      if (!P) throw new Error('LFCP: joined mid-stream (format 3 streams need their first page group)');
+      rowsSeen += n;
+      var fl = r.vu(), fr = new Rd(body.subarray(r.p, r.p + fl)); r.p += fl;
+      for (i = 0; i < nc; i++) {
+        if (head.cols[i].encoding === 8) facts.push({ nulls: fr.vu(), newWords: fr.vu(), longestNew: fr.vu() });
+        else { var nu = fr.vu(), mdv = new DataView(fr.b.buffer, fr.b.byteOffset + fr.p, 16); fr.p += 16; facts.push({ nulls: nu, min: mdv.getFloat64(0, true), max: mdv.getFloat64(8, true) }); }
+      }
+      var at = [], ln = [];
+      for (i = 0; i < nc; i++) { ln.push(r.vu()); at.push(r.p); r.p += ln[i]; }
+      var codesOf = [], order = [];
+      for (i = 0; i < nc; i++) if (P.cls[i] !== 'L') order.push(i);
+      for (i = 0; i < nc; i++) if (P.cls[i] === 'L') order.push(i);
+      for (var oi = 0; oi < nc; oi++) {
+        i = order[oi]; var c = head.cols[i], cr = new Rd(body.subarray(at[i], at[i] + ln[i])), ft = cr.vu(), num = c.encoding !== 8;
+        var col = into ? into[c.name] : num ? new Float64Array(n) : new Array(n), base = into ? o : 0;
+        if (ft === 1 || ft === 4 || ft === 7) {
+          var np = cr.vu(), params = []; for (j = 0; j < np; j++) params.push(cr.vu());
+          var nps = cr.vu(), ps = []; for (j = 0; j < nps; j++) ps.push(getPiece(cr));
+          I.decNum({ enc: ft, params: params, ps: ps }, n, col.subarray(base, base + n));
+        } else if (ft === FT_TABLE) {
+          var tl = cr.vu(), tv = C.read(cr.b.subarray(cr.p, cr.p + tl), c.name); cr.p += tl;
+          if (num) for (j = 0; j < n; j++) col[base + j] = tv[j] === null ? NaN : tv[j]; else for (j = 0; j < n; j++) col[base + j] = tv[j];
+        } else if (ft === 8) {
+          var D = dict[i], srt = cr.vu(), before = cr.vu(), k = cr.vu(), fresh;
+          if (before !== D.length - 1) throw new Error('LFCP: joined mid-stream (column ' + c.name + ' had ' + before + ' words before this page; this reader saw ' + (D.length - 1) + ')');
+          if (srt) { var pb = getPiece(cr), lb = getPiece(cr), bb = getPiece(cr); fresh = I.unFront(pb, lb, bb, k, new Array(k)); }
+          else { var lp = getPiece(cr), wb = getPiece(cr); fresh = I.strsFrom(wb, I.unvarints(lp, k, new Float64Array(k)), k, new Array(k), 0); }
+          for (j = 0; j < k; j++) D.push(fresh[j]);
+          var w = cr.vu(), cp = getPiece(cr), codes = w === 9 ? undvar(cp, n) : I.codeView(cp, w, n);
+          (w === 1 ? fill1 : w === 2 ? fill2 : fill4)(col, base, D, codes, n);
+          codesOf[i] = codes; if (!into) col.codes = codes;
+        } else if (ft === 10) {
+          var nk = JSON.parse(td.decode(getPiece(cr))), ne = cr.vu(), ex = I.unvarints(getPiece(cr), ne, new Float64Array(ne)), exv = JSON.parse(td.decode(getPiece(cr)));
+          var cs = codesOf[P.src[i]], L = LM[i], K = dict[P.src[i]].length;
+          if (!cs) throw new Error('LFCP: damaged stream (link ' + c.name + ' has no source page)');
+          if (!L.v) { L.v = []; L.has = new Uint8Array(0); }
+          if (L.has.length < K) { var h2 = new Uint8Array(Math.max(K, L.has.length * 2)); h2.set(L.has); L.has = h2; while (L.v.length < h2.length) L.v.push(null); }
+          linkFill(col, base, cs, n, L.v, L.has, nk, ex, exv, ne);
+        } else throw new Error('LFCP: column ' + c.name + ' needs a newer reader (stream feature ' + ft + ')');
+        if (!into) out[c.name] = col;
       }
       return out;
     }
