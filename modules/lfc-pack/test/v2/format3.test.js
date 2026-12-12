@@ -93,6 +93,22 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     const G = Q.quantiles, L = G.length - 1; assert.ok(G && [17, 33, 65, 129, 257].includes(G.length), 'grid ' + (G && G.length)); assert.strictEqual(G[0], v[0]); assert.strictEqual(G[L], v[v.length - 1]); assert.strictEqual(G[L / 2], v[Math.round(128 * (v.length - 1) / 256)]);
     assert.strictEqual(Q.bins.counts.reduce((a, b) => a + b, 0), v.length); assert.strictEqual(Q.bins.lo, v[0]);
     assert.ok(!T.facts(T.pack({ big2, id })).columns.big2.quantiles, 'plain Save: no quick-look (idle repack makes it)'); }
+  // 12) sortBy, keepOrder, scramble and summary in format 3
+  { const k = Array.from({ length: 3000 }, (_, i) => i % 7 ? ((i * 37) % 101) * 0.5 : NaN), t = Array.from({ length: 3000 }, (_, i) => i % 5 ? 'w' + ((i * 13) % 40) : null), m = Array.from({ length: 3000 }, (_, i) => i % 3 ? i % 2 === 0 : (i % 4 ? 'x' + i : i)), src = { k: Float64Array.from(k), t, m };
+    for (const desc of [false, true]) {
+      const f = await LP.packColumnsParallel(src, { sortBy: desc ? ['k', 'desc'] : 'k', keepOrder: true }); assert.ok(T.isTableFile(f) && major(f) === 3, 'sortBy writes format 3');
+      const F = T.facts(f); assert.strictEqual(F.sortedBy, 'k'); assert.strictEqual(F.order, desc ? 'desc' : 'asc'); assert.strictEqual(F.rowIndex, '$row');
+      const r = T.read(f, 'k'), nn = Array.from(r).filter((x) => x === x); assert.deepStrictEqual(nn, nn.slice().sort((a, b) => desc ? b - a : a - b)); assert.ok(Array.from(r).slice(nn.length).every((x) => x !== x), 'empty last');
+      const o = T.readOriginal(f); same(o, { k: src.k, t }, 'readOriginal after sortBy'); assert.ok(!('$row' in o));
+      assert.throws(() => T.readOriginal(T.pack(src, { sortBy: 'k' })), /original order was not kept/);
+    }
+    const so = T._core._i.sortOrder(m, m.length, false), mv = Array.from(so, (i) => m[i]), rk = (v) => v === null || v === undefined ? 4 : typeof v === 'boolean' ? +v : typeof v === 'number' ? 2 : 3;   // mixed kinds (a mixed column itself is saved as text)
+    for (let i = 1; i < mv.length; i++) assert.ok(rk(mv[i - 1]) < rk(mv[i]) || (rk(mv[i - 1]) === rk(mv[i]) && !(mv[i - 1] > mv[i])), 'mixed kinds order at ' + i);
+    const fs = T.pack(src, { scramble: 7 }), Fs = T.facts(fs); assert.deepStrictEqual(Fs.scrambled, { seed: 7 }); same(T.readOriginal(fs), { k: src.k, t }, 'readOriginal after scramble');
+    assert.notDeepStrictEqual(Array.from(T.read(fs, 'k')).slice(0, 20), k.slice(0, 20));
+    assert.throws(() => T.pack(src, { sortBy: 'k', scramble: true }), /do not go together/); assert.throws(() => T.pack(src, { sortBy: 'nope' }), /does not have/);
+    const fq2 = await LP.packColumnsParallel({ k: Float64Array.from(k), id: Float64Array.from({ length: 3000 }, (_, i) => i) }, { summary: true, workers: 2 }); assert.ok(T.facts(fq2).columns.k.quantiles, 'summary: true gives the quick-look at Save');
+    same(T.readOriginal(T.pack(src)), { k: src.k, t }, 'readOriginal on a plain file'); }
   // 10) one open() for every kind: format 3, format 2, a Blob, and format 1 as before
   for (const src of [f3, f2, new Blob([f3])]) {
     const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));

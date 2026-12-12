@@ -10537,7 +10537,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!isInt) pgx.fill(0);
     var pf = { n: pgN, min: pgMin, max: pgMax, sum: pgS, exact: pgx, scale: 0 };
     var m = { kind: 0, nulls: nulls, min: nulls === n ? 0 : mn, max: nulls === n ? 0 : mx, sorted: nulls === n ? 0 : asc ? 1 : desc ? 2 : 0, pages: pf };
-    if (LEVEL === REPACK_LEVEL && n - nulls > 1) m.quick = quickLook(f, n, n - nulls, mn, mx);   // quick-look (format 3): at the idle repack
+    if ((LEVEL === REPACK_LEVEL || QUICK) && n - nulls > 1) m.quick = quickLook(f, n, n - nulls, mn, mx);   // quick-look (format 3): at the idle repack
     if (isInt && isFinite(mn) && isFinite(mx)) {
       var a = Math.max(Math.abs(mn), Math.abs(mx) + 1); m.type = T_WHOLE; m.bits = a <= 128 ? 8 : a <= 32768 ? 16 : a <= 2147483648 ? 32 : 53;
       if (mn >= 0) m.unsigned = 1;
@@ -10553,7 +10553,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // quick-look for a number column (made at the idle repack, read by apps before any page): the exact quantile grid (QL_Q
   // points: lowest, 1/(QL_Q-1) steps, highest) and QL_B even bins from lowest to highest with their row counts
-  var QL_Q = 257, QL_B = 64;
+  var QL_Q = 257, QL_B = 64, QUICK = false;   // QUICK: summary: true asks for the quick-look at Save
   function quickLook(f, n, m, mn, mx) {
     var v = new Float64Array(m), i, j = 0, x; for (i = 0; i < n; i++) { x = f[i]; if (x === x) v[j++] = x; }
     v.sort();
@@ -10767,20 +10767,63 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var o = null, k; for (k in cols) if (isBC(cols[k]) || isDT(cols[k])) { o = o || Object.assign({}, cols); o[k] = isDT(cols[k]) ? cols[k].strs() : bcStrings(cols[k]); }
     return o || cols;
   }
+  // ---------- row order (format 3; format 1's sortBy, keepOrder and scramble, moved in) ----------
+  // sortBy: 'col' or ['col', 'desc']: rows stably sorted by that column (empty cells last both ways; numbers by value, text
+  // by UTF-16 code units, mixed kinds false < true < numbers < text). keepOrder: true adds a '$row' column (each row's place
+  // before the sort). scramble: true or a whole-number seed: rows in a seeded random order (each page a fair sample);
+  // the order is rebuilt from the seed. The facts part says which (table facts), and readOriginal() gives the rows back.
+  function rank(v) { return v === null || v === undefined || (typeof v === 'number' && v !== v) ? 4 : typeof v === 'boolean' ? (v ? 1 : 0) : typeof v === 'number' ? 2 : 3; }
+  function sortOrder(col, n, desc) {
+    var ord = new Uint32Array(n), i, sg = desc ? -1 : 1; for (i = 0; i < n; i++) ord[i] = i;
+    if (ArrayBuffer.isView(col)) {
+      return ord.sort(function (a, b) { var x = col[a], y = col[b]; if (x !== x) return y !== y ? a - b : 1; if (y !== y) return -1; return x < y ? -sg : x > y ? sg : a - b; });
+    }
+    return ord.sort(function (a, b) {
+      var x = col[a], y = col[b], rx = rank(x), ry = rank(y);
+      if (rx === 4 || ry === 4) return rx === ry ? a - b : rx === 4 ? 1 : -1;
+      if (rx !== ry) return (rx - ry) * sg;
+      return x < y ? -sg : x > y ? sg : a - b;
+    });
+  }
+  function rng(seed) { var t = seed >>> 0; return function () { t = (t + 0x6D2B79F5) >>> 0; var z = Math.imul(t ^ (t >>> 15), 1 | t); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; }   // mulberry32 (Tommy Ettinger, public domain)
+  function scrambleOrder(n, seed) { var ord = new Uint32Array(n), i, j, t, r = rng(seed); for (i = 0; i < n; i++) ord[i] = i; for (i = n - 1; i > 0; i--) { j = Math.floor(r() * (i + 1)); t = ord[i]; ord[i] = ord[j]; ord[j] = t; } return ord; }
+  function permute(c, ord) {
+    var n = ord.length, o, i;
+    if (ArrayBuffer.isView(c)) { o = new c.constructor(n); for (i = 0; i < n; i++) o[i] = c[ord[i]]; return o; }
+    if (Array.isArray(c)) { o = new Array(n); for (i = 0; i < n; i++) o[i] = c[ord[i]]; return o; }
+    throw new TypeError('LFCP: sortBy, keepOrder and scramble take columns given as arrays or number arrays (not text bytes or date holders)');
+  }
+  function orderRows(cols, opts) {
+    var sb = opts.sortBy, sc = opts.scramble, k;
+    if ((sb === undefined || sb === null) && !sc) { if (opts.keepOrder) throw new TypeError('LFCP: keepOrder goes with sortBy'); return cols; }
+    if (sb != null && sc) throw new TypeError('LFCP: sortBy and scramble do not go together');
+    var names = Object.keys(cols), n = names.length ? colLen(cols[names[0]]) : 0, ord, tf = {};
+    if (sb != null) {
+      var key = Array.isArray(sb) ? sb[0] : sb, desc = Array.isArray(sb) && sb[1] === 'desc';
+      if (!(key in cols)) throw new TypeError('LFCP: sortBy names a column the table does not have: ' + key);
+      ord = sortOrder(cols[key], n, desc); tf.sortedBy = key; tf.order = desc ? 'desc' : 'asc';
+    } else { var seed = sc === true ? 1 : sc; if (!(seed === (seed >>> 0))) throw new TypeError('LFCP: scramble is true or a whole-number seed'); ord = scrambleOrder(n, seed); tf.scrambled = { seed: seed }; }
+    var out = {}; for (k in cols) out[k] = permute(cols[k], ord);
+    if (opts.keepOrder) { if ('$row' in cols) throw new TypeError('LFCP: keepOrder adds a $row column; the table already has one'); out.$row = Float64Array.from(ord); tf.rowIndex = '$row'; }
+    opts._table = tf; return out;
+  }
   function pack(cols, opts) {
-    opts = opts || {}; cols = bcTpl(cols, opts);
+    opts = opts || {}; cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     return atLevel(levelOf(opts), function () { return packAt(cols, opts); });
   }
   function packAt(cols, opts) {
+    QUICK = !!opts.summary; try { return packAt2(cols, opts); } finally { QUICK = false; }
+  }
+  function packAt2(cols, opts) {
     var P = prep(cols), enc = new Array(P.nc), groups = new Array(P.nc), i, T = opts.timing ? { t0: now() } : null;
     for (i = 0; i < P.nc; i++) { var r = encodeColumn(cols[P.names[i]], P.isNum[i], P.n); enc[i] = r.e; groups[i] = r.g; }
     return finish(cols, P, enc, groups, opts, T);
   }
   // Save on helper threads: base encodings in parallel (one column per job), then links and layout on this thread.
   function packParallel(cols, opts) {
-    opts = opts || {}; cols = bcTpl(cols, opts);
+    opts = opts || {}; cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
-    if (!pl || P.nc < 2) return Promise.resolve(pack(cols, opts));
+    if (!pl || P.nc < 2) return Promise.resolve(atLevel(levelOf(opts), function () { return packAt(cols, opts); }));   // rows already ordered above
     var lv = levelOf(opts);
     var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], i, low = !!opts._low, dropped = false;
     if (!low) WARM_STOP = true;
@@ -10809,6 +10852,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
+      if (opts.summary) job.quick = 1;
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
     // the calling thread packs queued columns itself while the helpers are busy or still starting (one per turn, so helper
@@ -10862,7 +10906,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var d = ev.data;
       init().then(function () {
         try {
-          var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre || d.bc || d.dtj ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
+          QUICK = !!d.quick; var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre || d.bc || d.dtj ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
         }
         catch (e) { root.postMessage({ id: d.id, err: String(e && e.message || e) }); }
       });
@@ -11224,12 +11268,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     var cf = te.encode(JSON.stringify(checkColumnFacts(opts.columnFacts, names) || {})); b.vu(cf.length); b.bytes(cf);
     // quick-look (since 2.0): per column vu points (0: none) and f64 quantile grid, vu bins and their row counts; within what is left of the budget
+    if (opts.summary) budget = Infinity;   // asked for by name: the full grid, whatever its size
     for (i = 0; i < names.length; i++) {
       var ql = (enc[i].meta || {}).quick, qn = ql ? ql.q.length : 0, step = 1;
       while (qn > 17 && qn * 8 + 192 > budget) { qn = (qn >> 1) + 1; step *= 2; }   // a coarser grid (129, 65, 33, 17 points) when the budget is small
       if (!ql || qn * 8 + 192 > budget) { b.vu(0); b.vu(0); continue; }
       budget -= qn * 8 + 192; b.vu(qn); for (j = 0; j < qn; j++) f64(ql.q[j * step]); b.vu(ql.bins.length); for (j = 0; j < ql.bins.length; j++) b.vu(ql.bins[j]);
     }
+    var tfb = te.encode(JSON.stringify(opts._table || {})); b.vu(tfb.length); b.bytes(tfb);   // table facts: sortedBy and order, rowIndex, scrambled
     return b.out();
   }
   // facts(file): { rows, columns: { name: { empty, pages: [{ rows, empty, min, max, sum }], sum, sumExact, ...app facts } } }
@@ -11263,12 +11309,24 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       nb2 = r.vu(); if (nb2) { bn = new Uint32Array(nb2); for (q8 = 0; q8 < nb2; q8++) bn[q8] = r.vu(); }
       if (qg) cols[i].quantiles = qg; if (bn) cols[i].bins = { lo: cols[i].min, hi: cols[i].max, counts: bn };
     }
+    var table = {}; if (r.p < r.b.length) { var tl = r.vu(); if (tl) table = JSON.parse(td.decode(r.b.subarray(r.p, r.p + tl))); r.p += tl; }
     for (i = 0; i < nc && i < h.cols.length; i++) {
       var nm = h.cols[i].name, a = app[nm]; if (a) for (var k in a) cols[i][k] = a[k];
       if (h.stale && h.stale[i]) cols[i] = { stale: true };   // changed by an edit save since the facts were made
       out[nm] = cols[i];
     }
-    return { rows: h.rows, columns: out };
+    var res = { rows: h.rows, columns: out }; for (var tk in table) res[tk] = table[tk];
+    return res;
+  }
+  // readOriginal(file): every column in the order the app saved the rows in (a keepOrder or scrambled save), without $row
+  function readOriginal(file, h) {
+    h = h || open(file); var all = readAll(file, h), F = facts(file, h), n = h.rows, ord = null, k, i;
+    if (F && F.rowIndex && all[F.rowIndex]) { ord = all[F.rowIndex]; delete all[F.rowIndex]; }
+    else if (F && F.scrambled) ord = scrambleOrder(n, F.scrambled.seed);
+    else if (F && F.sortedBy) throw new Error('LFCP: this file was saved sorted without keepOrder; its original order was not kept');
+    if (!ord) return all;
+    var out = {}; for (k in all) { var c = all[k], o = ArrayBuffer.isView(c) ? new c.constructor(n) : new Array(n); for (i = 0; i < n; i++) o[ord[i]] = c[i]; out[k] = o; }
+    return out;
   }
   // labels(file, name): a word-list column's words, each word's count and sort rank, read from the facts part and the
   // word list alone (the column's codes are not decoded): { words, counts, ranks, empty }. words[code]; counts[code];
@@ -11654,8 +11712,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time' })[e.enc], bytes: sz };
     });
   }
-  var internals = { putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
+  var internals = { sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }
 
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
@@ -12115,7 +12173,7 @@ function v2Stream(C) {
     var m = dv.getUint16(n - 8, true); return dv.getUint32(n - 4, true) === 0x3143464c && (m === 2 || m === 3);   // 2.0: format 3 too
   }
   // options only the format 1 table writer has; a save that uses one keeps writing format 1 until 1.1 moves it over
-  var V1_ONLY = ['views', 'geo', 'graph', 'sortBy', 'keepOrder', 'scramble', 'summary', 'pyramids', 'base'];
+  var V1_ONLY = ['views', 'geo', 'graph', 'pyramids', 'base'];   // 2.0: sortBy, keepOrder, scramble and summary are format 3 options
   function wantsV1(opts) {
     if (!opts) return false;
     if (opts.format === 1) return true;
@@ -12184,7 +12242,7 @@ function v2Stream(C) {
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts }); });
+      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary }); });
     };
     // the column readers read both formats; a format 2 table comes back as one block holding every row
     api.unpackColumns = function (bytes, opts) {
@@ -12247,7 +12305,7 @@ function v2Stream(C) {
     function C() { return V2C; } function E() { return V2E; } function S2() { return V2S; }
     api.tables = {
       isTableFile: isV2, isStream: v2IsStream,
-      head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), facts: v2f(C, 'facts'), labels: v2f(C, 'labels'), sortKeys: v2f(C, 'sortKeys'),
+      head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), facts: v2f(C, 'facts'), labels: v2f(C, 'labels'), readOriginal: v2f(C, 'readOriginal'), sortKeys: v2f(C, 'sortKeys'),
       pack: function (cols, opts) { v2s(); return V2C.pack(v2Ts(cols), opts); },
       packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(v2Ts(cols), opts); }); },
       warm: function (opts) { return v2a().then(function () { return V2C.warm(opts); }); },

@@ -24,7 +24,7 @@
     var m = dv.getUint16(n - 8, true); return dv.getUint32(n - 4, true) === 0x3143464c && (m === 2 || m === 3);   // 2.0: format 3 too
   }
   // options only the format 1 table writer has; a save that uses one keeps writing format 1 until 1.1 moves it over
-  var V1_ONLY = ['views', 'geo', 'graph', 'sortBy', 'keepOrder', 'scramble', 'summary', 'pyramids', 'base'];
+  var V1_ONLY = ['views', 'geo', 'graph', 'pyramids', 'base'];   // 2.0: sortBy, keepOrder, scramble and summary are format 3 options
   function wantsV1(opts) {
     if (!opts) return false;
     if (opts.format === 1) return true;
@@ -93,7 +93,7 @@
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts }); });
+      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary }); });
     };
     // the column readers read both formats; a format 2 table comes back as one block holding every row
     api.unpackColumns = function (bytes, opts) {
@@ -156,7 +156,7 @@
     function C() { return V2C; } function E() { return V2E; } function S2() { return V2S; }
     api.tables = {
       isTableFile: isV2, isStream: v2IsStream,
-      head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), facts: v2f(C, 'facts'), labels: v2f(C, 'labels'), sortKeys: v2f(C, 'sortKeys'),
+      head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), facts: v2f(C, 'facts'), labels: v2f(C, 'labels'), readOriginal: v2f(C, 'readOriginal'), sortKeys: v2f(C, 'sortKeys'),
       pack: function (cols, opts) { v2s(); return V2C.pack(v2Ts(cols), opts); },
       packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(v2Ts(cols), opts); }); },
       warm: function (opts) { return v2a().then(function () { return V2C.warm(opts); }); },

@@ -8,7 +8,7 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   assert.ok(LP.tables.isTableFile(f2) && !LP.tables.isStream(f2), 'plain save is format 2');
   const f1 = await LP.packColumnsParallel(src, { format: 1 });
   assert.ok(!LP.tables.isTableFile(f1), 'format: 1 keeps format 1');
-  const fs1 = await LP.packColumnsParallel(src, { sortBy: 'n' });
+  const fs1 = await LP.packColumnsParallel(src, { pyramids: true });   // 2.0: sortBy is a format 3 option; pyramids stays format 1
   assert.ok(!LP.tables.isTableFile(fs1), 'a format 1 option keeps format 1');
   // other typed number arrays are saved as numbers; bad inputs are rejected as before; text given as bytes keeps format 1
   const fi = await LP.packColumnsParallel({ a: Int32Array.from([3, -4, 5]) }); assert.ok(LP.tables.isTableFile(fi)); assert.deepStrictEqual(Array.from(LP.tables.read(fi, 'a')), [3, -4, 5]);
