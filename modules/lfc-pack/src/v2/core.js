@@ -2151,6 +2151,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return out;
   }
+  // (2.0) matchRows(file, name, test, h): a Uint8Array with 1 for each row whose value passes test, testing each word of a
+  // word list once and then comparing codes (no text made per row); other layouts read the column and test each value
+  function matchRows(file, name, test, h) {
+    h = h || open(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, hit = new Uint8Array(n), i;
+    var D = dictCodes(h, ci, n);
+    if (D) {
+      var e = c.e, piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
+      var k = e.params[0], words = e.params[3] ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0), ok = new Uint8Array(k + 1), any = 0, cd = D.codes;
+      for (i = 0; i < k; i++) if (test(words[i])) { ok[i] = 1; any = 1; }
+      if (any) for (i = 0; i < n; i++) hit[i] = ok[cd[i]];
+      return hit;
+    }
+    var col = read(file, name, h); for (i = 0; i < n; i++) { var v = col[i]; if (v !== null && v !== undefined && v === v && test(v)) hit[i] = 1; }
+    return hit;
+  }
   // (2.0) a link's group ids for rows 0..end-1 from its sources' word codes (no strings made): first-seen order of the code
   // (or code pair), as the writer numbered the groups; null when a source is not a plain word list
   function dictCodes(h, ci, end) {
@@ -2268,5 +2283,5 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }

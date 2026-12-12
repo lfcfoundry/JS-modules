@@ -510,8 +510,8 @@
       }
       var hit = new Uint8Array(n);
       names.forEach(function (nm) {
-        var col = C.read(b, nm, h), isJ = nm.charAt(nm.length - 1) === '!' && js;
-        for (i = 0; i < n; i++) { var v = col[i]; if (v === null || v === undefined || v !== v) continue; if (isJ) v = JSON.parse(v); if (test(v)) hit[i] = 1; }
+        var isJ = nm.charAt(nm.length - 1) === '!' && js, hm = C.matchRows(b, nm, isJ ? function (v) { return test(JSON.parse(v)); } : test, h);
+        for (i = 0; i < n; i++) hit[i] |= hm[i];
       });
       for (i = 0; i < n; i++) if (hit[i]) pos.push(i);
       return { pos: Uint32Array.from(pos), h: h };
@@ -522,7 +522,8 @@
       if (Q.rows) out = Array.prototype.map.call(pos, function (p) { return Q.rows[p]; });
       else if (rowsFile(h)) { var cols = {}; for (i = 0; i < h.cols.length; i++) cols[h.cols[i].name] = m ? C.readRowsAt(b, h.cols[i].name, pos, h) : []; out = buildRows(cols, m); }
       else { var ks = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return atomKey(c.name); }), cv = {}; ks.forEach(function (k) { cv[k] = m ? C.readRowsAt(b, k, pos, h) : []; }); out = new Array(m);
-        for (i = 0; i < m; i++) { var o = {}; for (j = 0; j < ks.length; j++) { var v = cv[ks[j]][i]; o[ks[j]] = v !== v ? null : v; } out[i] = o; } }
+        var ca = ks.map(function (k) { return cv[k]; }), nk = ks.length;
+        for (i = 0; i < m; i++) { var o = {}; for (j = 0; j < nk; j++) { var v = ca[j][i]; o[ks[j]] = v !== v ? null : v; } out[i] = o; } }
       if (opts.keys) { var kk = opts.keys; out = out.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o2 = {}; kk.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o2[k] = r[k]; }); return o2; }); }
       return out;
     }
