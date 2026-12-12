@@ -7,8 +7,9 @@ here = os.path.dirname(os.path.abspath(__file__))
 order = ['head', 'util', 'mcv3', 'wasm', 'zstd', 'shred', 'nested', 'flat', 'container', 'summary', 'sort', 'graph', 'geo', 'views', 'api', 'delta', 'pool', 'v2', 'v2-api', 'tail']
 kit = os.path.join(here, '..', 'zstd-kit')   # zstd-kit holds the Zstandard WebAssembly build and its JavaScript wrapper (split out 0.10.32)
 import re
+MC_SRC = os.environ.get('MC_SRC') or os.path.join(here, '..', 'memory-compression', 'src')   # 2.0 build: MC_SRC names the memory-compression source the build pins (see HANDOFF)
 def mcv3():   # 0.27.0: the number format of memory-compression (its src/v3.js, owned by that module) inside one closure, so both modules write and read the same 'M' column bytes
-    t = open(os.path.join(here, '..', 'memory-compression', 'src', 'v3.js'), encoding='utf-8').read()
+    t = open(os.path.join(MC_SRC, 'v3.js'), encoding='utf-8').read()
     t = re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', t)
     return ("  // ================================================================ memory-compression's V3 number format (built from modules/memory-compression/src/v3.js; do not edit here)\n"
             "  var MCV3 = (function () {\n"
@@ -17,7 +18,7 @@ def mcv3():   # 0.27.0: the number format of memory-compression (its src/v3.js, 
             "  function b64bytes(t) { if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(t); var bin = atob(t), u = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }\n"
             + t + "\n  return V3;\n  })();\n")
 def mcslim():   # 1.2.3: only the memory-compression pieces format 2 calls (see src/mc-slim.js), from that module's src/, so the bytes stay its bytes
-    mcs = os.path.join(here, '..', 'memory-compression', 'src')
+    mcs = MC_SRC
     def rd(n): return re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', open(os.path.join(mcs, n), encoding='utf-8').read())
     core = rd('core.js'); m = "})(typeof self !== 'undefined' ? self : this, function () {\n"
     core = core[core.index(m) + len(m):core.rindex('});')]

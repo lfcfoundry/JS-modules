@@ -21,7 +21,7 @@
   function isV2(b) {
     b = v2Bytes(b); if (!b || b.length < 16) return false;
     var dv = new DataView(b.buffer, b.byteOffset, b.byteLength), n = b.length;
-    return dv.getUint32(n - 4, true) === 0x3143464c && dv.getUint16(n - 8, true) === 2;
+    var m = dv.getUint16(n - 8, true); return dv.getUint32(n - 4, true) === 0x3143464c && (m === 2 || m === 3);   // 2.0: format 3 too
   }
   // options only the format 1 table writer has; a save that uses one keeps writing format 1 until 1.1 moves it over
   var V1_ONLY = ['views', 'geo', 'graph', 'sortBy', 'keepOrder', 'scramble', 'summary', 'pyramids', 'base'];
@@ -93,7 +93,7 @@
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers }); });
+      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader }); });
     };
     // the column readers read both formats; a format 2 table comes back as one block holding every row
     api.unpackColumns = function (bytes, opts) {

@@ -7020,7 +7020,7 @@
     function isV2(b) {   // as LfcPack.tables.isTableFile in lfc-pack.js: major 2 in the last 8 bytes, the "LFC1" mark kept
       b = v1Bytes(b); if (!b || b.length < 16) return false;
       var dv = new DataView(b.buffer, b.byteOffset, b.byteLength), n = b.length;
-      return dv.getUint32(n - 4, true) === 0x3143464c && dv.getUint16(n - 8, true) === 2;
+      return dv.getUint32(n - 4, true) === 0x3143464c && (dv.getUint16(n - 8, true) === 2 || dv.getUint16(n - 8, true) === 3);   // 2.0: format 3 too
     }
     ['open', 'unpack', 'info', 'metadata', 'stats', 'summary', 'pyramids', 'graph', 'geo', 'view', 'views', 'aggregate', 'unpackText', 'unpackTables', 'unpackRowsParallel',
       'unpackColumns', 'unpackColumnsParallel', 'unpackRows'].forEach(function (nm) {

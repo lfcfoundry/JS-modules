@@ -37,7 +37,7 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   // refusals: a format 1 body marked major 2, and an unknown major
   const m2 = f1.slice(); new DataView(m2.buffer).setUint16(m2.length - 8, 2, true);
   assert.throws(() => LP.unpackColumns(m2), /LFCP|damaged|head/i);
-  const m3 = f1.slice(); new DataView(m3.buffer).setUint16(m3.length - 8, 3, true);
+  const m3 = f1.slice(); new DataView(m3.buffer).setUint16(m3.length - 8, 4, true);   // 2.0: major 3 is format 3; 4 is unknown
   assert.throws(() => LP.unpackColumns(m3), /major|version|unsupported/i);
   // 1.2.0 links: a column that follows another stays linked when the first row of a group is an odd one (a copied cell)
   const T = LP.tables, tryLink = T._core._i.tryLink, ln = 40000, gA = new Uint32Array(ln), colB = [];

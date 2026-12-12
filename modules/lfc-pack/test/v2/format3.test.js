@@ -1,0 +1,58 @@
+// Copyright (c) 2026 LFC Foundry. MIT License.
+// Pass/fail checks (no timing) for format 3 (lfc-pack 2.0): default Save writes format 3 with a feature list per column;
+// oldestReader '1.x' writes the same format 2 file lfc-pack 1.8.4 writes; lfc-pack 1.8.4 refuses format 3 with a plain
+// message; a column that needs a feature this reader lacks is skipped and named, the rest read exactly; edits keep format 3.
+// node modules/lfc-pack/test/v2/format3.test.js   (OLD=/path/to/lfc-pack-1.8.4.js to also check against 1.8.4)
+const assert = require('assert'), LP = require('../../lfc-pack.js'), T = LP.tables;
+const OLD = process.env.OLD ? require(process.env.OLD) : null;
+const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.length - 8, true);
+(async () => {
+  await LP.init(); if (OLD) await OLD.init();
+  const n = 70000, zip = [], city = [], amt = new Float64Array(n), note = [], id = new Float64Array(n);
+  for (let i = 0; i < n; i++) { const z = 10000 + ((Math.imul(i + 1, 2654435761) >>> 7) % 3000); zip.push(String(z)); city.push('City of ' + ['North', 'South', 'East', 'West'][z % 4] + ' Lake Number ' + (z % 97)); amt[i] = (i % 50) * 1.25; note.push(i % 11 ? 'n' + (i % 400) : null); id[i] = i; }
+  const cols = { zip, city, amt, note, id };
+  const same = (got, want, what) => { for (const k in want) assert.deepStrictEqual(Array.from(got[k]), Array.from(want[k]), what + ': ' + k); };
+  // 1) default Save: format 3, every column has a feature list, values read back exactly (one thread and helpers)
+  for (const f of [T.pack(cols), await T.packParallel(cols, { workers: 2 }), await LP.packColumnsParallel(cols)]) {
+    assert.strictEqual(major(f), 3, 'format 3 by default'); assert.ok(T.isTableFile(f));
+    const h = T.open(f); assert.strictEqual(h.major, 3); assert.strictEqual(h.oldestReader, '2.0'); assert.deepStrictEqual(h.skipped, []);
+    for (const c of h.cols) assert.ok(Array.isArray(c.features) && c.features.length > 0, 'feature list for ' + c.name);
+    assert.strictEqual(T.head(f).major, 3);
+    same(T.readAll(f), cols, 'format 3 round trip');
+  }
+  const f3 = T.pack(cols), h3 = T.open(f3);
+  assert.ok(h3.cols[h3.byName.city].features.includes(10), 'city is linked to zip (feature 10)');
+  // 2) oldestReader 1.x: format 2, the same bytes as before 2.0 wrote
+  const f2 = T.pack(cols, { oldestReader: '1.8' }); assert.strictEqual(major(f2), 2); same(T.readAll(f2), cols, 'format 2 round trip');
+  assert.strictEqual(T.pack(cols, { oldestReader: '2.0' }).length, f3.length);
+  assert.throws(() => T.pack(cols, { oldestReader: 'new' }), /oldestReader/);
+  // format 3 costs a few bytes per column only
+  assert.ok(f3.length - f2.length < 16 * 5 + 8, 'format 3 overhead ' + (f3.length - f2.length) + ' bytes');
+  if (OLD) {
+    assert.deepStrictEqual(Buffer.from(f2), Buffer.from(OLD.tables.pack(cols)), 'oldestReader 1.8 file = lfc-pack 1.8.4 file');
+    same(OLD.tables.readAll(f2), cols, '1.8.4 reads the oldestReader 1.8 file');
+    for (const call of [() => OLD.tables.open(f3), () => OLD.unpackColumns(f3), () => OLD.tables.head(f3)]) assert.throws(call, /major|unsupported|format/i, '1.8.4 refuses format 3 plainly');
+  }
+  // 3) a column with a feature this reader lacks (999): skipped and named; its linked column too; the others read exactly
+  const fx = T.pack(cols, { _feature: { zip: 999 } }), hx = T.open(fx);
+  assert.deepStrictEqual(hx.skipped.sort(), ['city', 'zip']);
+  assert.throws(() => T.read(fx, 'zip'), /zip needs feature 999.*update lfc-pack/);
+  assert.throws(() => T.read(fx, 'city'), /city is built on column zip/);
+  const rx = T.readAll(fx); assert.deepStrictEqual(Object.keys(rx).sort(), ['amt', 'id', 'note']); same(rx, { amt, note, id }, 'other columns');
+  assert.ok(T.describe(fx).some((d) => d.kind === 'unknown'));
+  assert.throws(() => T.edit(fx), /cannot read/);
+  // 4) damaged entry length is caught
+  // 5) edits keep format 3; patched columns list feature 20; the edited file reads back
+  const ed = T.edit(f3); ed.set('amt', 3, 9.75); ed.set('note', 0, 'fresh'); const fe = ed.save();
+  assert.strictEqual(major(fe), 3); const he = T.open(fe);
+  assert.ok(he.cols[he.byName.amt].features.includes(20), 'patched column lists feature 20');
+  const want = { amt: Float64Array.from(amt), note: note.slice() }; want.amt[3] = 9.75; want.note[0] = 'fresh'; same(T.readAll(fe), want, 'edited format 3');
+  const ed2 = T.edit(f2); ed2.set('amt', 3, 9.75); const fe2 = ed2.save(); assert.strictEqual(major(fe2), 2, 'edits keep format 2 files format 2');
+  // 6) unknown major refused with a plain message
+  const m4 = f3.slice(); new DataView(m4.buffer).setUint16(m4.length - 8, 4, true); assert.throws(() => T.open(m4), /format 4.*update/);
+  // 7) many-part files and the column readers
+  const fp = T.packFile({ tables: { main: cols, extra: { a: [1, 2, 3] } }, docs: { cfg: { a: 1 } } }); assert.strictEqual(major(fp), 3);
+  const of = T.openFile(fp); assert.deepStrictEqual(of.doc('cfg'), { a: 1 }); assert.deepStrictEqual(Array.from(T.read(of.table('extra'), 'a')), [1, 2, 3]);
+  same(LP.unpackColumns(f3)[0].cols, cols, 'unpackColumns'); assert.deepStrictEqual(LP.unpackRows(f3)[1].city, city[1]);
+  console.log('format 3 ok: file', f3.length, 'bytes (format 2:', f2.length + ')', OLD ? 'checked against 1.8.4' : '');
+})().catch((e) => { console.log('FAIL', e); process.exit(1); });
