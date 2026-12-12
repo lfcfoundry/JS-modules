@@ -145,6 +145,14 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
       assert.deepStrictEqual(LP.view(fv, 'reg', 'kind'), OLD.view(o1, 'reg', 'kind')); for (const k of ['offsets', 'targets', 'weights', 'rOffsets', 'rTargets', 'rWeights']) assert.deepStrictEqual(gr[k], OLD.graph(o1)[k], 'graph ' + k);
       assert.deepStrictEqual(box, await (await OLD.open(og)).bbox(-79, 41, -77, 43).then((r) => { const x = r.slice(); return x; }).then((x) => Object.assign(x, { blocksRead: box.blocksRead })), 'bbox = format 1');
       assert.deepStrictEqual(Buffer.from(await LP.packColumnsParallel(c, { views: true, oldestReader: '1.x' })), Buffer.from(await OLD.packColumnsParallel(c, { views: true })), "oldestReader '1.x' views = 1.8.4 file"); } }
+  // 16) text in, format 3 out (pack(text) with _rows3): exact: true gives the bytes back (spacing, 1.0, CRLF, blank lines, not JSON,
+  // not UTF-8, no last line end, Python's json.dumps style); value mode reads rows and canonical text
+  { const te = new TextEncoder(), ins = ['{"a":1}\n{"b":2}\n', '{"a":1}\n{"b":2}', '{"a": 1}\r\n\n{"b":2.50}\n  \nnot json\n[1,2]\n"s"\n', '', '\n\n', '{"x":"\\u00e9"}\n{"y":1e3}\n',
+      Array.from({ length: 80 }, (_, i) => '{"k": ' + i + ', "t": "' + (i % 3 ? 'caf\u00e9' : 'x') + '", "f": 1.0}').join('\n') + '\n'].map((x) => te.encode(x));
+    ins.push(new Uint8Array([123, 34, 97, 34, 58, 34, 0xff, 0xfe, 34, 125, 10, 123, 34, 98, 34, 58, 49, 125, 10]));
+    for (const b of ins) { const f = LP.pack(b, { _rows3: true, exact: true }); assert.ok(T.isTableFile(f) && major(f) === 3); assert.deepStrictEqual(Buffer.from(LP.unpackText(f)), Buffer.from(b), 'exact text'); }
+    const v = LP.pack(te.encode('{"a":1}\n\n{"b":[1,2]}\n'), { _rows3: true }); assert.deepStrictEqual(LP.unpack(v), [{ a: 1 }, { b: [1, 2] }]); assert.strictEqual(new TextDecoder().decode(LP.unpackText(v)), '{"a":1}\n{"b":[1,2]}\n');
+    assert.throws(() => LP.pack(te.encode('{"a":1}\nnope\n'), { _rows3: true }), /line 2 is not JSON/); }
   // 10) one open() for every kind: format 3, format 2, a Blob, and format 1 as before
   for (const src of [f3, f2, new Blob([f3])]) {
     const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));

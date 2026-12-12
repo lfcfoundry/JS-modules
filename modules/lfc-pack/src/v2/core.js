@@ -2062,6 +2062,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (c && c.missing) throw cantRead(c);
     if (ci === undefined) throw new Error('LFCP: no column ' + name);
     start = Math.max(0, start | 0); end = Math.min(n, end === undefined ? n : end | 0); if (end < start) end = start;
+    if (h._full && c.link) { var fl = h._full[name] || (h._full[name] = read(file, name, h)); return fl.slice(start, end); }   // a box read: a link or template column is made once, not once per page group
     var e = c.e, piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
     var p0 = Math.floor(start / PAGE), p1 = Math.floor(Math.max(start, end - 1) / PAGE), m = end - start, pg, s, a, b2;
     if (!c.link && e.enc === E_MC) {
@@ -2085,6 +2086,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         var to = from; for (i = a; i < b2; i++) to += lens[i - s];
         strsFrom(bb.subarray(from, to), lens.subarray(a - s, b2 - s), b2 - a, out, a - start);
       }
+    } else if (!c.link && e.enc === E_DATE) {
+      // (2.0) only the wanted rows made into text: the date numbers decoded (kept for the rest of a box read), then the texts of start..end-1
+      var ld = load(h, e), DP = ld.params, mk = h._full ? '#' + name : null, nums = mk && h._full[mk] || decNum({ enc: DP[1], ps: ld.ps, params: DP.slice(2) }, n);
+      if (mk) h._full[mk] = nums;
+      var sub = nums.slice(start, end), kk = 0; for (i = 0; i < m; i++) if (sub[i] === sub[i]) kk++;
+      if (kk === m) out = dateCol(sub, m, DP[0]);
+      else { var vv = new Float64Array(kk), tt; for (i = 0, kk = 0; i < m; i++) if (sub[i] === sub[i]) vv[kk++] = sub[i]; tt = dateCol(vv, kk, DP[0]); out = denseArray(m); for (i = 0, kk = 0; i < m; i++) out[i] = sub[i] === sub[i] ? tt[kk++] : null; }
     } else if (c.link === 3) {
       var tv = readTemplate(h, c, c.srcs.map(function (x) { return readRowsBase(h, x, end); }), end); out = tv.slice(start, end);
     } else if (c.link) {
@@ -2104,7 +2112,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         for (i = 0; i < c.ne; i++) { q += d[i]; if (q >= end) break; if (q >= start) { ev = ev || decEnc(h, c.ev, c.ne, null); out[q - start] = ev[i]; } }
       }
     } else {
-      var full = read(file, name, h); return full.slice(start, end);
+      var full = h._full ? h._full[name] || (h._full[name] = read(file, name, h)) : read(file, name, h); return full.slice(start, end);   // h._full: a box read's own memo, so it decodes such a column once
     }
     if (c.np) { var P = patchesOf(h, ci); for (i = 0; i < P.pos.length; i++) if (P.pos[i] >= start && P.pos[i] < end) out[P.pos[i] - start] = P.vals[i]; }
     return out;
