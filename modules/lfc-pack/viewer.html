@@ -12325,7 +12325,15 @@ function v2Stream(C) {
   function getPiece(r) { var len = r.vu(), raw = r.vu(), b = r.b.subarray(r.p, r.p + len); r.p += len; return raw ? Z().decompress(b, raw) : b; }
   function isNull(v) { return v === null || v === undefined || (typeof v === 'number' && v !== v); }
   var FT_TABLE = 18, DT = /^\d{4}-\d\d-\d\d[ T]\d\d:\d\d/;   // (2.0) stream feature: a page of one column kept as a small saved table
-  function dvar(c, n) { var o = new Buf(n * 2 + 8), p = 0, j, d; for (j = 0; j < n; j++) { d = c[j] - p; p = c[j]; o.vu(d >= 0 ? 2 * d : -2 * d - 1); } return o.out(); }
+  function dvar(c, n) {   // codes as zigzag steps, each a varint (codes stay below 2^30, so steps fit 32-bit integers)
+    var o = new Uint8Array(n * 5 + 8), q = 0, p = 0, j, d, z;
+    for (j = 0; j < n; j++) {
+      d = c[j] - p; p = c[j]; z = d >= 0 ? 2 * d : -2 * d - 1;
+      while (z >= 128) { o[q++] = (z & 127) | 128; z >>>= 7; }
+      o[q++] = z;
+    }
+    return o.subarray(0, q);
+  }
   function undvar(b, n) {   // codes stay below 2^30, so each zigzag varint fits a 32-bit integer
     var o = new Uint32Array(n), p = 0, q = 0, j, z, x, s;
     for (j = 0; j < n; j++) {
