@@ -12251,8 +12251,10 @@ function v2Stream(C) {
   // Column names are leaf paths: keys joined by '.', array places as [i]; '\' '.' '[' ']' '$' '!' in keys are escaped with '\'.
   // A path holding both numbers and text names its text column path + '$'; whole-JSON leaves are path + '!'; a row that is a
   // single value is the column '[]'. Kept whole as JSON text: a nested array or object over 64 items (4,096 at the top), a part
-  // deeper than 64, text with a lone surrogate (format 3 text is UTF-8), and any row that would need a column past 2,048.
-  var SHAPE_COL = '$shape', ROWS_MAXC = 2048, ROWS_WIDE = 64, ROWS_TOP = 4096, ROWS_DEEP = 64, OP = Object.prototype;
+  // deeper than 64, and text with a lone surrogate (format 3 text is UTF-8). A leaf path held by fewer than 1 row in 8 (or
+  // past the 2,048 most-held) gets no column: such leaves go, in order, into the row's JSON list in '$rest' ('r' in the shape),
+  // so sparse records (health-record Observations: 207 paths, 88% empty cells) are not made into hundreds of empty columns.
+  var SHAPE_COL = '$shape', REST_COL = '$rest', ROWS_RARE = 8, ROWS_MAXC = 2048, ROWS_WIDE = 64, ROWS_TOP = 4096, ROWS_DEEP = 64, OP = Object.prototype;
   var wellFormed = typeof ''.isWellFormed === 'function' ? function (s) { return s.isWellFormed(); }
     : function (s) { return !/[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/.test(s); };
   function pathKey(k) { return k === '' ? '\\0' : k.replace(/[\\.\[\]$!]/g, '\\$&'); }
@@ -12286,7 +12288,7 @@ function v2Stream(C) {
     }
     // tw(): the same walk without building text: each row steps through a tree of shapes seen before (one node per token:
     // keys by name, the rest by symbol), and only a row that ends on a new node has its shape text made (walk above)
-    function node() { return { k: null, s: null, sh: null, it: null, whole: false }; }
+    function node() { return { k: null, s: null, sh: null, it: null }; }
     function sym(nd, c) { var a = nd.s || (nd.s = []), x = a[c]; return x || (a[c] = node()); }
     function keyStep(nd, k) { var m = nd.k || (nd.k = new Map()), x = m.get(k); if (!x) { x = node(); m.set(k, x); } return x; }
     function tw(v, d, top, nd) {
@@ -12327,42 +12329,60 @@ function v2Stream(C) {
             ch = shape.charCodeAt(p++); if (ch !== 44) return;   // ,
           }
         }
-        p++; if (ch === 35 || ch === 36 || ch === 106) out.push([path === null ? '[]' : path, shape[p - 1]]);
+        p++; if (ch === 35 || ch === 36 || ch === 106) out.push([path === null ? '[]' : path, shape[p - 1], p - 1]);
       }
       val(null); return out;
     }
+    // pass 1: each row's shape node and its leaves (kept in one list, row by row)
+    var nodes = new Array(n), off = new Uint32Array(n + 1), list = [], nd;
     for (r = 0; r < n; r++) {
-      vals.length = 0; var nd = tw(rows[r], 0, true, ROOT);
-      if (nd.sh !== null) {
-        sh = nd.sh; it = nd.it;
-        if (nd.whole) { vals.length = 0; vals.push('j', JSON.stringify(rows[r])); }
-        shapes[r] = sh; for (i = 0, j = 0; j < it.length; i += 2, j++) it[j][r] = vals[i + 1];
-        continue;
-      }
-      vals.length = 0; sh = walk(rows[r], 0, true); var sh0 = sh; it = info.get(sh);
-      if (it === undefined) {
-        var sl = slotsOf(sh), add = 0;
-        for (j = 0; j < sl.length; j++) if (!cols.has(sl[j][0] + '\u0000' + sl[j][1])) add++;
-        if (ncol + add > ROWS_MAXC && sh !== 'j') { var t = JSON.stringify(rows[r]); vals.length = 0; vals.push('j', t); sh = 'j'; it = info.get(sh); if (it === undefined) sl = [['[]', 'j']]; }
-        if (it === undefined) {
-          it = new Array(sl.length);
-          for (j = 0; j < sl.length; j++) { var key = sl[j][0] + '\u0000' + sl[j][1], c = cols.get(key);
-            if (!c) { c = { path: sl[j][0], type: sl[j][1], v: sl[j][1] === '#' ? new Float64Array(n).fill(NaN) : new Array(n).fill(null) }; cols.set(key, c); ncol++; }
-            it[j] = c.v; }
-          info.set(sh, it);
-        }
-      }
-      shapes[r] = sh; nd.sh = sh; nd.it = it; nd.whole = sh === 'j' && sh0 !== 'j';
-      for (i = 0, j = 0; j < it.length; i += 2, j++) it[j][r] = vals[i + 1];
+      off[r] = vals.length; nd = tw(rows[r], 0, true, ROOT); nodes[r] = nd;
+      if (nd.cnt === undefined) { nd.cnt = 0; nd.first = r; list.push(nd); } nd.cnt++;
     }
-    var out = {}; out[SHAPE_COL] = shapes;
+    off[n] = vals.length;
+    // pass 2: each shape's text (made once) and how many rows hold each leaf path
+    var V = vals, cnt = new Map(), q, key;
+    for (i = 0; i < list.length; i++) {
+      nd = list[i]; vals = []; nd.sh = walk(rows[nd.first], 0, true); nd.sl = slotsOf(nd.sh);
+      for (j = 0; j < nd.sl.length; j++) { key = nd.sl[j][0] + '\u0000' + nd.sl[j][1]; cnt.set(key, (cnt.get(key) || 0) + nd.cnt); }
+    }
+    vals = V;
+    // a path held by at least 1 row in 8 gets its own column (up to 2,048, most-held first); the rest of a row's leaves go,
+    // in walk order, into one JSON list per row ('$rest'), their holes marked 'r' in the shape
+    var keys = Array.from(cnt.keys()).filter(function (k2) { return cnt.get(k2) * ROWS_RARE >= n; });
+    if (keys.length > ROWS_MAXC) { keys.sort(function (x, y) { return cnt.get(y) - cnt.get(x) || (x < y ? -1 : 1); }); keys.length = ROWS_MAXC; }
+    var isCol = new Set(keys), REST = {}, restCol = null;
+    for (i = 0; i < list.length; i++) {
+      nd = list[i]; var sl = nd.sl, it2 = new Array(sl.length), shp = nd.sh, cut = [];
+      for (j = 0; j < sl.length; j++) {
+        key = sl[j][0] + '\u0000' + sl[j][1];
+        if (!isCol.has(key)) { it2[j] = REST; cut.push(sl[j][2]); continue; }
+        var c = cols.get(key);
+        if (!c) { c = { path: sl[j][0], type: sl[j][1], v: sl[j][1] === '#' ? new Float64Array(n).fill(NaN) : new Array(n).fill(null) }; cols.set(key, c); ncol++; }
+        it2[j] = c.v;
+      }
+      if (cut.length) { var t2 = '', p0 = 0; for (q = 0; q < cut.length; q++) { t2 += shp.slice(p0, cut[q]) + 'r'; p0 = cut[q] + 1; } shp = t2 + shp.slice(p0); if (!restCol) restCol = new Array(n).fill(null); }
+      nd.it = it2; nd.st = shp; nd.rest = cut.length > 0;
+    }
+    // pass 3: the leaves into their columns
+    for (r = 0; r < n; r++) {
+      nd = nodes[r]; it = nd.it; shapes[r] = nd.st; var o = off[r], rs = null;
+      for (j = 0; j < it.length; j++) {
+        v = V[o + 2 * j + 1];
+        if (it[j] !== REST) { it[j][r] = v; continue; }
+        var ty = V[o + 2 * j], tx = ty === '#' ? '' + v : ty === '$' ? JSON.stringify(v) : v;
+        rs = rs === null ? '[' + tx : rs + ',' + tx;
+      }
+      if (rs !== null) restCol[r] = rs + ']';
+    }
+    var out = {}; out[SHAPE_COL] = shapes; if (restCol) out[REST_COL] = restCol;
     cols.forEach(function (c) { out[colName(c.path, c.type, function (q) { return cols.has(q + '\u0000#'); })] = c.v; });
     return out;
   }
   function colName(path, type, hasNum) { return type === '#' ? path : type === 'j' ? path + '!' : hasNum(path) ? path + '$' : path; }
   function keyEnd(s, p) { var i = p + 1; for (;;) { var c = s.charCodeAt(i); if (c === 92) i += 2; else if (c === 34) return i + 1; else i++; } }
   // rowBuilder(shape, colOf): a function (row index) -> the row, made once per shape; colOf(path, type) gives the column's values
-  function rowBuilder(shape, colOf) {
+  function rowBuilder(shape, colOf, ctx) {
     var p = 0;
     function val(path) {
       var ch = shape.charCodeAt(p), e, k;
@@ -12386,6 +12406,7 @@ function v2Stream(C) {
       if (ch === 116) return function () { return true; };
       if (ch === 102) return function () { return false; };
       if (ch === 110) return function () { return null; };
+      if (ch === 114) return function (r) { if (ctx.rest === null) ctx.rest = JSON.parse(ctx.col[r]); return ctx.rest[ctx.ri++]; };   // r: the next value of the row's rest list
       var col = colOf(path === null ? '[]' : path, shape[p - 1]);
       if (ch === 106) return function (r) { return JSON.parse(col[r]); };
       if (ch === 35) return function (r) { return col[r]; };
@@ -12397,7 +12418,8 @@ function v2Stream(C) {
   function buildRows(cols, n) {
     var shapes = cols[SHAPE_COL], fns = new Map(), out = new Array(n), r, f, s;
     function colOf(path, type) { var nm = colName(path, type, function (q) { return OP.hasOwnProperty.call(cols, q) && ArrayBuffer.isView(cols[q]); }); var c = cols[nm]; if (!c) throw new Error('LFCP: JSON rows column ' + nm + ' is missing (damaged file)'); return c; }
-    for (r = 0; r < n; r++) { s = shapes[r]; f = fns.get(s); if (f === undefined) { f = rowBuilder(s, colOf); fns.set(s, f); } out[r] = f(r); }
+    var ctx = { rest: null, ri: 0, col: cols[REST_COL] || null };
+    for (r = 0; r < n; r++) { s = shapes[r]; f = fns.get(s); if (f === undefined) { f = rowBuilder(s, colOf, ctx); fns.set(s, f); } ctx.rest = null; ctx.ri = 0; out[r] = f(r); }
     return out;
   }
   var FEAT_SHAPES = 15;
@@ -12586,6 +12608,7 @@ function v2Stream(C) {
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')
     };
     Object.defineProperty(api.tables, '_core', { get: v2, enumerable: true });
+    Object.defineProperty(api, '_rowsI', { value: { shredRows: shredRows, buildRows: buildRows } });   // internals for tests
     api.apiVersion = 1;
   })();
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
