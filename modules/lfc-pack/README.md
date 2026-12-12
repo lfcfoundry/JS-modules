@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 1.8.4 · API 1**
+**Version 1.8.5 · API 1**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 
@@ -70,7 +70,7 @@ Call `await LfcPack.init()` first. With several workers of your own, call `LfcPa
   - `open(file)` reads only the index.
   - `read(file, name, h)` reads one column.
   - `readAll(file, h)` reads every column.
-  - `readRows(file, name, from, to)` reads a range of rows.
+  - `readRows(file, name, from, to)` reads a range of rows. Since 1.8.5 it keeps what it unpacked for each file (up to 64 MB per file, the last 4 files), so reading values one at a time is many times quicker. `LfcPack.clearCache()` frees it.
   - `sortKeys(file, name)` gives integer sort keys for a text column whose codes follow sort order.
 - **Metadata from the first bytes:** `head(bytes)` works on the first bytes of any file or stream, edited or not, and `head(bytes).headBytes` says how many bytes it needs. It returns, for each column:
   - the exact type: whole number with bit width, decimal with scale, double, date kept as text with its format, text, or label;

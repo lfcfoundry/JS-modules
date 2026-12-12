@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.5 · API 1 · 2026-12-11
+- Reading values one at a time with readRows() is 4 to 267 times quicker: each open file keeps what it already unpacked (up to 64 MB per file, the last 4 files; LfcPack.clearCache() frees it). Files are unchanged.
+- Built on the same memory-compression code as 1.8.4 (4.1.0); 4.2.0 is not included yet.
+
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.
 - The idle repack squeezes harder: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster.

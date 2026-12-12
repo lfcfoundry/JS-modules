@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.5 · API 1 · 2026-12-11
+
+### Quick
+lfc-pack 1.8.5 (stage 1 step 1.1 of the next major LFCP version, thread 'Build LFCP stage 1 wins').
+
+### Deep
+lfc-pack 1.8.5 (stage 1 step 1.1 of the next major LFCP version, thread 'Build LFCP stage 1 wins'). Reader cache in format 2 readRows: per open file (handle passed, or one kept per file bytes in a WeakMap, checked against the last 24 bytes), the unpacked number pages, plain-text pages as bytes plus an offsets list, word lists (big sorted lists fill 1,024-word blocks on demand), code pages, whole columns that cannot be cut, link columns read whole once (n*8 bytes) or grown page by page above 2M rows, templates grown to page ends, patches. LRU by bytes, 64 MB per file, 4 files. Saved files byte-identical to 1.8.4. Race (200 random values one at a time, opening inside the clock, 5 rounds, answers checked): Chromium 156 e-com 767 -> 4.9 ms, health records 1,406 -> 11.7, cricket 103 -> 3.3, Wikipedia 24 -> 4.7, taxi 11,114 -> 88; Firefox 158 e-com 1,075 -> 6.7, health 1,447 -> 13.8, cricket 99 -> 3.0, wiki 20 -> 4.8, taxi 20,036 -> 102; WebKitGTK 2.52.6 e-com 819 -> 6.8, health 1,648 -> 11.5, cricket 106 -> 3.6, wiki 30 -> 5.1. Fastest rival everywhere Arrow JS 21.2.0 (IPC file, 1 thread); Parquet via hyparquet 1.35.1 and DuckDB-Wasm 1.33.1-dev129.0 much slower. Miss: 10 ranges of 1,000 rows on taxi linked columns, hyparquet level or quicker (11.9 vs 14.0 ms, 19.8 vs 20.3 ms, Chromium). Whole-column reads unchanged (same code; same-vs-same check in 3 browsers). Built with memory-compression/src from da14fb6~1 (4.1.0, what 1.8.4 embeds) because 4.2.0's src breaks the lfc-pack build (fixed by memory-compression 4.2.1, separate thread). Harness: /mnt/project-files/lfc-pack-2.0-rebuild/stage1-2026.12.11/harness/.
+
 ## 1.8.4 · API 1 · 2026-12-11
 
 ### Quick

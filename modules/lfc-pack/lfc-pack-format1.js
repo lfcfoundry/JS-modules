@@ -2,7 +2,7 @@
  * lfc-pack-format1.js (lfc-pack.js without format 2 tables, for helper workers): JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.8.4 (API 1)
+ * Version 1.8.5 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -765,14 +765,42 @@
       for (k = 0; k < rs.length; k++) { d = rs[k] > 0 ? ep - ex2(rs[k]) : 16; sum += (d < 16 ? d : 16) * ns[k]; }
       return sum >= 4 * (e - p);
     }
+    // samePage(pb, a, s, t): true when page bytes pb read back to exactly values s to t of a, bit for bit (swapFast copies a page from the earlier file only then)
+    function samePage(pb, a, s, t) {
+      var m = t - s, w = wGet(true), v = null, len = pb.length, sP, oP, scP, scap, i, A, B;
+      if (w) { sP = w.base; oP = (sP + len + 32 + 15) & ~15; scP = (oP + m * 8 + 15) & ~15; scap = Math.min(m, 65536) * 40 + len * 4 + 1048576;
+        if (room(w, scP + scap - w.base)) { new Uint8Array(w.mem.buffer, sP, len).set(pb); new Uint8Array(w.mem.buffer, sP + len, 32).fill(0); if (w.x.v3_page(sP, len, m, oP, scP, scap) === 0) v = new Float64Array(w.mem.buffer, oP, m); } }
+      if (!v) { try { v = decodePage(pb, m); } catch (e) { return false; } }
+      if (v.length !== m) return false;
+      A = new Int32Array(v.buffer, v.byteOffset, m * 2); B = new Int32Array(a.buffer, a.byteOffset + s * 8, m * 2);
+      for (i = 0; i < m * 2; i++) if (A[i] !== B[i]) return false;
+      return true;
+    }
     // pack(a, wasm, labels): the column bytes. labels: an array that receives one label per page ("V3:" and the page kind)
-    function pack(a, wasm, labels, fr) {      // fr: the fast-read setting (kind 10 pages wherever they hold the values exactly)
+    function pack(a, wasm, labels, fr, prev) {      // fr: true for kind 10 pages wherever they hold the values exactly; a number (swapFast) keeps a kind 10 page only when at most (1 + fr) times the compact page. prev (swapFast): earlier V3 columns; a page whose place and values match is copied, not packed again
       var n = a.length, w = wasm === false ? null : wGet(false), o = 0, p, e, q, qe, m, k, KN = ['INTS', 'ALP', 'RAW', 'DICT', '', 'LOOKBACK', 'RUNS', 'MULT', '', 'CTX', 'PACKED'];
       function need(x) { var nb; if (o + x > OB.length) { nb = new Uint8Array(Math.max(OB.length * 2, o + x)); nb.set(OB.subarray(0, o)); OB = nb; } }
       function vi(x) { while (x >= 128) { OB[o++] = (x % 128) | 128; x = Math.floor(x / 128); } OB[o++] = x; }
-      var hint = -1, np = 0;
+      var hint = -1, np = 0, PP = null, pi = 0;
+      var trust = false;      // the very array read from the earlier column: its pages need no check
+      if (prev) for (var pass = 0; pass < 2 && !PP; pass++) for (var pk = 0; pk < prev.length && !PP; pk++) {      // first the earlier column this array was read from, else the first unused one of the same count whose first page holds these values; pages taken from such a column are checked value by value
+        var cand = prev[pk]; if (!cand || (pass === 0) !== (cand.out === a)) continue;
+        try { var pr = new Rd(cand.b), pn = pr.vi(), Q; if (pn === n && pr.vi() === V3_MARK) { Q = open(cand.b, pr.p, n); if (Q.ms.length && (pass === 0 || samePage(cand.b.subarray(Q.starts[0], Q.starts[0] + Q.lens[0]), a, 0, Q.ms[0]))) { PP = Q; trust = pass === 0; prev[pk] = null; prev = cand.b; } } } catch (e0) { PP = null; } }
+      if (!PP) prev = null;
       function one(s, t, f, inW) {      // inW: the page is in the packer's memory from value p on; its bytes go straight into the output buffer
-        var h = f === 0 && np % 8 ? hint : -1, b = fr && f !== 1 ? (inW ? pkW(w, s - p, t - s) : undefined) : null; if (b === undefined) b = packedPage(a.subarray(s, t));      // a page of 65,536 after one that runs won tries runs first; every 8th page tries every way
+        var h = f === 0 && np % 8 ? hint : -1, bc = null, b, bud = typeof fr === 'number' && f !== 1, skip = 0, pb = null;
+        while (PP && pi < PP.at.length && PP.at[pi] < s) pi++;
+        if (PP && pi < PP.at.length && PP.at[pi] === s && PP.ms[pi] === t - s) { pb = prev.subarray(PP.starts[pi], PP.starts[pi] + PP.lens[pi]); pi++; if (!trust && !samePage(pb, a, s, t)) pb = null; }
+        if (pb && (pb[0] === 10 || !bud)) { b = pb; if (f === 0 && b[0] !== 10) { hint = b[0]; np++; } need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length; if (labels) labels.push('V3:' + KN[b[0]]); return; }
+        if (bud && pb) bc = pb.slice();
+        if (bud && !pb) { bc = inW ? encW(w, a, s - p, t - p, h) : null; if (!bc) bc = encodePage(a.subarray(s, t), h); bc = bc.slice(); }      // budget: the compact page first (the packer's memory is reused by pkW)
+        if (bud) {
+          if (t - s >= 8192) {      // a first look: 16 runs of 256 values spread over the page, packed as kind 10; the whole page only when that look fits the budget with 10% to spare
+            var sm = new Float64Array(4096), st = Math.floor((t - s) / 16 / 256) * 256, si, sz; for (si = 0; si < 16; si++) sm.set(a.subarray(s + si * st, s + si * st + 256), si * 256);
+            sz = packedPage(sm); if (!sz || sz.length * (t - s) / 4096 > bc.length * (1 + fr) * 1.1) skip = 1; } }
+        b = fr && f !== 1 && !skip ? (inW ? pkW(w, s - p, t - s) : undefined) : null; if (b === undefined) b = packedPage(a.subarray(s, t));
+        if (bc && (!b || b.length > bc.length * (1 + fr))) b = null;      // a kind 10 page only when at most (1 + fr) times the compact page
+        if (!b && bc) { b = bc; if (f === 0) { hint = b[0]; np++; } bc = 'used'; }
         if (!b) { if (inW) b = encW(w, a, s - p, t - p, h); if (!b) b = encodePage(a.subarray(s, t), h); if (f === 0) { hint = b[0]; np++; } }
         need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length;
         if (labels) labels.push('V3:' + KN[b[0]]);
@@ -5699,7 +5727,7 @@
       e = EQ_LRU.get(k); EQ_LRU.delete(k); EQ_TOTAL -= e.size; delete e.EC[e.ck];
     }
   }
-  function clearCache() { EQ_LRU.forEach(function (e) { delete e.EC[e.ck]; }); EQ_LRU.clear(); EQ_TOTAL = 0; }
+  function clearCache() { EQ_LRU.forEach(function (e) { delete e.EC[e.ck]; }); EQ_LRU.clear(); EQ_TOTAL = 0; if (typeof V2C !== 'undefined' && V2C && V2C.clearReadCache) V2C.clearReadCache(); }   // 1.8.5: also drops the tables reader cache
   function cacheLimit(n) { if (n !== undefined) { EQ_LIMIT = Math.max(0, +n || 0); eqTouchAll(); } return EQ_LIMIT; }
   function eqTouchAll() { var k, e; for (k of EQ_LRU.keys()) { if (EQ_TOTAL <= EQ_LIMIT) break; e = EQ_LRU.get(k); EQ_LRU.delete(k); EQ_TOTAL -= e.size; delete e.EC[e.ck]; } }
   function cacheBytes() { return EQ_TOTAL; }
@@ -6238,7 +6266,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.8.4', apiVersion: 1 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.8.5', apiVersion: 1 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
