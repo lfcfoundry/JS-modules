@@ -161,14 +161,17 @@
           keys.push(k); fns.push(val(path === null ? pathKey(k) : path + '.' + pathKey(k))); if (shape.charCodeAt(p++) !== 44) break; }
         var nk = keys.length;
         return proto ? function (r) { var o = {}, i; for (i = 0; i < nk; i++) Object.defineProperty(o, keys[i], { value: fns[i](r), enumerable: true, writable: true, configurable: true }); return o; }
-          : function (r) { var o = {}, i; for (i = 0; i < nk; i++) o[keys[i]] = fns[i](r); return o; };
+          : objFn(keys, fns, nk);
       }
       if (ch === 91) {
         var its = [], i = 0; p++;
         if (shape.charCodeAt(p) === 93) { p++; return function () { return []; }; }
         for (;;) { its.push(val((path === null ? '' : path) + '[' + (i++) + ']')); if (shape.charCodeAt(p++) !== 44) break; }
-        var ni = its.length;
-        return function (r) { var a = new Array(ni), q; for (q = 0; q < ni; q++) a[q] = its[q](r); return a; };
+        var ni = its.length, a0 = its[0], a1 = its[1], a2 = its[2];   // short arrays made as literals (packed, like JSON.parse makes them)
+        if (ni === 1) return function (r) { return [a0(r)]; };
+        if (ni === 2) return function (r) { return [a0(r), a1(r)]; };
+        if (ni === 3) return function (r) { return [a0(r), a1(r), a2(r)]; };
+        return function (r) { var a = [], q; for (q = 0; q < ni; q++) a.push(its[q](r)); return a; };
       }
       p++;
       if (ch === 116) return function () { return true; };
@@ -181,6 +184,14 @@
       return function (r) { return col[r]; };
     }
     return val(null);
+  }
+  function objFn(K, F, nk) {   // small objects with their keys held in their own variables (one keyed store each, no loop)
+    var k0 = K[0], k1 = K[1], k2 = K[2], k3 = K[3], f0 = F[0], f1 = F[1], f2 = F[2], f3 = F[3];
+    if (nk === 1) return function (r) { var o = {}; o[k0] = f0(r); return o; };
+    if (nk === 2) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); return o; };
+    if (nk === 3) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); o[k2] = f2(r); return o; };
+    if (nk === 4) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); o[k2] = f2(r); o[k3] = f3(r); return o; };
+    return function (r) { var o = {}, i; for (i = 0; i < nk; i++) o[K[i]] = F[i](r); return o; };
   }
   // buildRows(cols, n): cols holds '$shape' and the leaf columns (any rows from..from+n-1, given from 0) -> the row objects
   function buildRows(cols, n) {
