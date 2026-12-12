@@ -1,5 +1,5 @@
 # Copyright (c) 2026 LFC Foundry. MIT License.
-# Reads the format 2 test files (made by test/v2/vectors.cjs into <dir>) with python/lfc_pack.py and compares every value.
+# Reads the format 2 and 3 test files (made by test/v2/vectors.cjs into <dir>) with python/lfc_pack.py and compares every value.
 # usage: python3 -I pyv2.py <dir>
 import sys, os, glob, json, struct, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'python'))
@@ -30,7 +30,7 @@ for f in sorted(glob.glob(os.path.join(d, '*.lfc'))):
             rows = lfc_pack.read(f); k0 = list(want['columns'])[0]
             if len(rows) != len(want['columns'][k0]['v']): err = 'read() rows'
             hd = lfc_pack.table_head(f); inf = lfc_pack.info(f)
-            if [c['name'] for c in hd['cols']] != list(want['columns']) or inf['rows'] != len(rows) or inf['major'] != 2: err = 'head or info'
+            if [c['name'] for c in hd['cols']] != list(want['columns']) or inf['rows'] != len(rows) or inf['major'] not in (2, 3): err = 'head or info'   # 2.0: saves are format 3
             if not err and not lfc_pack.read_text(f).startswith(b'{'): err = 'read_text'
     except Exception as e: err = '%s: %s' % (type(e).__name__, str(e)[:120])
     print('ok  ' if not err else 'FAIL', os.path.basename(f), '%.1f s' % (time.time() - t), err or ''); bad += bool(err)

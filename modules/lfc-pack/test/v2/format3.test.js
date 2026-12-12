@@ -72,7 +72,7 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   }
   // 9) labels(): words, counts and sort ranks without decoding the codes
   const lab = Array.from({ length: n }, (_, i) => i % 9 ? ['pear', 'apple', 'fig', 'kiwi', 'banana', 'date'][(i * 31) % 6] + (i % 5) : null);
-  for (const f of [T.pack({ lab, id }), await T.packParallel({ lab, id }, { workers: 2 })]) {
+  for (const f of [T.pack({ lab, id }, { pairs: true }), await T.packParallel({ lab, id }, { workers: 2, pairs: true })]) {   // ranks come with the idle repack
     const L = T.labels(f, 'lab'); assert.ok(L, 'labels for a word-list column');
     const want = new Map(); for (const v of lab) if (v !== null) want.set(v, (want.get(v) || 0) + 1);
     assert.strictEqual(L.words.length, want.size); L.words.forEach((w, c) => assert.strictEqual(L.counts[c], want.get(w), 'count of ' + w));
@@ -80,6 +80,7 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     assert.ok(L.ranks, 'ranks'); const byRank = []; L.words.forEach((w, c) => { byRank[L.ranks[c]] = w; }); assert.deepStrictEqual(byRank, [...want.keys()].sort());
     assert.strictEqual(T.labels(f, 'id'), null);
   }
+  { const L0 = T.labels(T.pack({ lab, id }), 'lab'); assert.ok(L0 && L0.counts && (L0.ranks === null || L0.ranks.length === L0.words.length), 'Save: counts, ranks only if the list is sorted'); }
   assert.throws(() => T.pack(fc, { columnFacts: { nope: { decimals: 1 } } }), /does not have/);
   assert.throws(() => T.pack(fc, { columnFacts: { price: { decimals: 1.5 } } }), /whole number/);
   assert.throws(() => T.pack(fc, { columnFacts: { price: { color: 'red' } } }), /not a known fact/);

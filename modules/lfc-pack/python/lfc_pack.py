@@ -139,7 +139,7 @@ def _respell(canon, spells):
 def read_footer(data):
     if len(data) < 17 or data[-4:] != MAGIC: raise ValueError('not an LFC-pack file')
     flen, fcrc, major, minor = struct.unpack('<IIHH', data[-16:-4])
-    if major == 2: raise ValueError('this is a format 2 table file (lfc-pack 1.0.0 or later): use read_table(), read() or table_head()')
+    if major in (2, 3): raise ValueError('this is a format %d table file (lfc-pack %s or later): use read_table(), read() or table_head()' % (major, '1.0.0' if major == 2 else '2.0.0'))
     if major > 1: raise ValueError('unsupported format major %d' % major)
     if flen > len(data) - 16: raise ValueError('footer length out of range')
     f = data[len(data) - 16 - flen:len(data) - 16]
@@ -837,7 +837,7 @@ _V2_TYPES = {1: 'whole', 2: 'decimal', 3: 'double', 4: 'date-time text', 6: 'tex
 
 def is_table_file(data):
     """True for a format 2 file (a table or a stream written by lfc-pack 1.0.0 or later)."""
-    return len(data) >= 24 and data[-4:] == MAGIC and struct.unpack_from('<H', data, len(data) - 8)[0] == 2
+    return len(data) >= 24 and data[-4:] == MAGIC and struct.unpack_from('<H', data, len(data) - 8)[0] in (2, 3)   # 2.0: format 3 too
 
 
 class _R2:
@@ -1345,7 +1345,7 @@ def table_head(path_or_bytes):
     b = _load(path_or_bytes)
     if len(b) < 24 or b[:4] != _V2_HEAD: raise ValueError('LFCP: no format 2 head at the start')
     major, flags, hl, crc, area = struct.unpack_from('<HHIII', b, 4)
-    if major != 2: raise ValueError('LFCP: unsupported format major %d' % major)
+    if major not in (2, 3): raise ValueError('LFCP: unsupported format major %d' % major)
     if len(b) < 24 + hl: raise ValueError('LFCP: head cut off')
     body = b[24:24 + hl]
     if zlib.crc32(body) != crc: raise ValueError('LFCP: head check failed (damaged file)')
@@ -1355,13 +1355,16 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 20}   # format 3 (lfc-pack 2.0) core features this reader has
+
+
 def _v2_open(b):
     n = len(b)
     if not is_table_file(b): raise ValueError('LFCP: not a format 2 file')
     ilen, iraw, crc, tfl = struct.unpack_from('<IIII', b, n - 24)
     if tfl & 1: raise ValueError('LFCP: this is a stream file')
-    minor = struct.unpack_from('<H', b, n - 6)[0]
-    if minor > 2: raise ValueError('LFCP: this file uses format 2.%d features; update lfc_pack.py to read it' % minor)
+    minor = struct.unpack_from('<H', b, n - 6)[0]; major = struct.unpack_from('<H', b, n - 8)[0]
+    if major == 2 and minor > 2: raise ValueError('LFCP: this file uses format 2.%d features; update lfc_pack.py to read it' % minor)
     if ilen > n - 24: raise ValueError('LFCP: damaged file (index out of range)')
     ib = b[n - 24 - ilen:n - 24]
     if zlib.crc32(ib) != crc: raise ValueError('LFCP: index check failed (damaged file)')
@@ -1373,9 +1376,16 @@ def _v2_open(b):
         for off, ln, _ in e['refs']:
             if off + ln > n: raise ValueError('LFCP: damaged file (piece out of range)')
         return e
-    rows = r.vu(); nc = r.vu(); cols = []
+    rows = r.vu(); nc = r.vu(); cols = []; skipped = []
+    if major == 3: r.vu(); r.vu()   # format 3: the oldest reader the file was written for
     for _ in range(nc):
-        c = {'name': r.str(), 'link': r.vu()}
+        name = r.str(); end_at = None
+        if major == 3:   # format 3: features this column needs, then its entry length (a reader skips columns with unknown features)
+            feats = [r.vu() for _ in range(r.vu())]; ln = r.vu(); end_at = r.p + ln
+            miss = [f for f in feats if f not in _V3_FEATURES]
+            if miss:
+                r.p = end_at; cols.append({'name': name, 'link': 0, 'kind': -1, 'missing': miss, 'np': 0}); skipped.append(name); continue
+        c = {'name': name, 'link': r.vu()}
         if c['link'] == 3:   # row template (format 2.1): sources, pattern count, own-text rows, patterns, codes, own text
             c['srcs'] = [r.vu() for _ in range(r.vu())]; c['P'] = r.vu(); c['ne'] = r.vu()
             c['pat'] = enc(); c['cd'] = enc(); c['ev'] = enc() if c['ne'] else None; c['kind'] = 1
@@ -1390,8 +1400,20 @@ def _v2_open(b):
         if tfl & 4:
             c['np'] = r.vu()
             if c['np']: c['pp'] = enc(); c['pv'] = enc()
+        if end_at is not None and r.p != end_at: raise ValueError('LFCP: damaged file (column entry length)')
         cols.append(c)
+    facts_ref = None
+    if major == 3:
+        facts_ref = (r.vu(), r.vu(), r.vu()); stale = [r.vu() for _ in range(r.vu())]
+    changed = True
+    while changed:   # a column built on a skipped column is skipped too
+        changed = False
+        for c in cols:
+            if c.get('missing'): continue
+            src = c['srcs'] if c['link'] == 3 else ([c['src']] + ([c['src2']] if c['link'] == 2 else [])) if c['link'] else []
+            if any(x < nc and cols[x].get('missing') for x in src): c['missing'] = cols[[x for x in src if cols[x].get('missing')][0]]['missing']; skipped.append(c['name']); changed = True
     for c in cols:
+        if c.get('missing'): continue
         if c['link'] == 3:
             if any(x >= nc or cols[x]['link'] == 3 for x in c['srcs']): raise ValueError('LFCP: damaged file (template source)')
         elif c['link'] and (c['src'] >= nc or c.get('src2', 0) >= nc): raise ValueError('LFCP: damaged file (link source)')
@@ -1401,7 +1423,7 @@ def _v2_open(b):
         if hr.vu() >= 2:
             hr.vu(); hr.vu()
             for _ in range(hr.vu()): parts.append({'name': hr.str(), 'kind': hr.vu(), 'off': hr.vu(), 'len': hr.vu(), 'raw': hr.vu()})
-    return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts}
+    return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts, 'major': major, 'skipped': skipped}
 
 
 def _v2_pieces(h, e):
@@ -1640,6 +1662,9 @@ def read_table(path_or_bytes, columns=None):
     h = _v2_open(b); heads = {c['name']: c for c in table_head(b)['cols']} if b[:4] == _V2_HEAD else {}
     memo = {}; out = {}
     for ci, c in enumerate(h['cols']):
+        if c.get('missing'):   # format 3: a column needing a feature this reader lacks is left out (named in info()['skipped'])
+            if columns is not None and c['name'] in columns: raise ValueError('LFCP: column %s needs format 3 feature(s) %s that this lfc_pack.py does not have; update it to read this column' % (c['name'], c['missing']))
+            continue
         if columns is None or c['name'] in columns: out[c['name']] = _v2_col(h, ci, memo, heads.get(c['name']))
     if columns is not None:
         for k in columns:
@@ -1671,7 +1696,7 @@ def info(path_or_bytes):
     if is_table_file(data):
         hd = table_head(data); fl = struct.unpack_from('<I', data, len(data) - 12)[0]
         rows = hd['rows'] if hd['mode'] == 'static' or hd.get('final') else _R2(data[len(data) - 24 - struct.unpack_from('<I', data, len(data) - 24)[0]:]).vu()
-        return {'rows': rows, 'columns': len(hd['cols']), 'size': len(data), 'major': 2, 'minor': struct.unpack_from('<H', data, len(data) - 6)[0], 'mode': hd['mode'], 'edited': bool(fl & 4)}
+        return {'rows': rows, 'columns': len(hd['cols']), 'size': len(data), 'major': struct.unpack_from('<H', data, len(data) - 8)[0], 'minor': struct.unpack_from('<H', data, len(data) - 6)[0], 'mode': hd['mode'], 'edited': bool(fl & 4), 'skipped': [] if fl & 1 else _v2_open(data)['skipped']}
     f, blocks = _open(data); h = _json(f['sec'].get(1)) or {}
     return {'rows': h.get('rows'), 'blocks': len(blocks), 'size': len(data), 'major': f['major'], 'minor': f['minor']}
 

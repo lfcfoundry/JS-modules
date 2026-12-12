@@ -989,9 +989,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < n; i++) cnt[codes[i]]++;
       if (srt) { for (i = 1; i < n; i++) if (codes[i] < codes[i - 1] && codes[i] !== k && codes[i - 1] !== k) { up = 0; break; } }
       m.wordsSorted = srt; m.sorted = up; m.counts = cnt;
-      // format 3: a word list kept in first-seen order gets its sort ranks (code -> rank) when it is small enough to sort
-      // at Save (up to 4,096 words; bigger lists get them at the idle repack), so apps sort and filter by code
-      if (!srt && k > 1 && k <= RANK_MAX && m.type === T_LABEL && wasmWords(A)) {
+      // format 3: a word list kept in first-seen order gets its sort ranks (code -> rank) at the idle repack (up to 4,096
+      // words), so apps sort and filter by code
+      if (!srt && k > 1 && k <= RANK_MAX && m.type === T_LABEL && LEVEL === REPACK_LEVEL && wasmWords(A)) {   // at the idle repack only: sorting at Save cost cricket Save with helpers about 10% in Firefox 158
         var ord = new Uint32Array(k), rk = new Uint32Array(k), al = A.all, wo = A.wOff, wl = A.wLen; for (i = 0; i < k; i++) ord[i] = i;
         ord.sort(function (x, y) { return cmpBytes(al, wo[x], wl[x], wo[y], wl[y]); });
         for (i = 0; i < k; i++) rk[ord[i]] = i;
