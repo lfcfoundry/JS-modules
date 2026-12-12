@@ -10447,17 +10447,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // compensated double sum otherwise. Made in the same pass that finds the column's type, so no extra pass for most columns.
   function numMeta(f, n) {
     var mn = Infinity, mx = -Infinity, nulls = 0, isInt = true, asc = true, desc = true, prev = NaN, i, x, scale = 0, p10 = 1;
-    var np = Math.ceil(n / PAGE) || 1, pgN = new Uint32Array(np), pgMin = new Float64Array(np), pgMax = new Float64Array(np), pgS = new Float64Array(np), pgC = new Float64Array(np), pgx = new Uint8Array(np), pg, e, pn, pmn, pmx, ps, pc, t;
+    var np = Math.ceil(n / PAGE) || 1, pgN = new Uint32Array(np), pgMin = new Float64Array(np), pgMax = new Float64Array(np), pgS = new Float64Array(np), pgx = new Uint8Array(np), pg, e, pn, pmn, pmx, ps;
     for (pg = 0, i = 0; pg < np; pg++) {
-      e = Math.min(n, i + PAGE); pn = 0; pmn = Infinity; pmx = -Infinity; ps = 0; pc = 0;
+      e = Math.min(n, i + PAGE); pn = 0; pmn = Infinity; pmx = -Infinity; ps = 0;
       for (; i < e; i++) {
         x = f[i]; if (x !== x) { pn++; continue; }
         if (x < pmn) pmn = x; if (x > pmx) pmx = x;
-        t = ps + x; pc += Math.abs(ps) >= Math.abs(x) ? (ps - t) + x : (x - t) + ps; ps = t;   // Neumaier
+        ps += x;
         if (isInt && x !== Math.floor(x)) isInt = false;
         if (prev === prev) { if (x < prev) asc = false; if (x > prev) desc = false; } prev = x;
       }
-      nulls += pn; pgN[pg] = pn; pgMin[pg] = pn === e - pg * PAGE ? NaN : pmn; pgMax[pg] = pn === e - pg * PAGE ? NaN : pmx; pgS[pg] = ps + pc; pgx[pg] = isInt && Math.abs(ps) <= 9007199254740991 ? 1 : 0;
+      nulls += pn; pgN[pg] = pn; pgMin[pg] = pn === e - pg * PAGE ? NaN : pmn; pgMax[pg] = pn === e - pg * PAGE ? NaN : pmx; pgS[pg] = ps; pgx[pg] = isInt && Math.abs(ps) <= 9007199254740991 ? 1 : 0;
       if (pmn < mn) mn = pmn; if (pmx > mx) mx = pmx;
     }
     if (!isInt) pgx.fill(0);
@@ -10470,12 +10470,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // smallest decimal scale (up to 6) that holds every value exactly
       m.type = T_DBL;
       for (scale = 1, p10 = 10; scale <= 6; scale++, p10 *= 10) {
-        var ok = true, py = 0, pgi = 0, pe = PAGE, tS = new Float64Array(np), tX = new Uint8Array(np);
-        for (i = 0; i < n; i++) { if (i === pe) { tS[pgi] = py; tX[pgi] = Math.abs(py) <= 9007199254740991 ? 1 : 0; py = 0; pgi++; pe += PAGE; } x = f[i]; if (x !== x) continue; var y = Math.round(x * p10); if (y / p10 !== x || Math.abs(y) > 9007199254740991) { ok = false; break; } py += y; }
-        if (ok) { tS[pgi] = py; tX[pgi] = Math.abs(py) <= 9007199254740991 ? 1 : 0; pf.sum = tS; pf.exact = tX; pf.scale = scale; m.type = T_DEC; m.scale = scale; break; }
+        var tS = new Float64Array(np), ok = decSums(f, n, p10, tS);
+        if (ok) { var tX = new Uint8Array(np); for (pg = 0; pg < np; pg++) tX[pg] = Math.abs(tS[pg]) <= 9007199254740991 ? 1 : 0; pf.sum = tS; pf.exact = tX; pf.scale = scale; m.type = T_DEC; m.scale = scale; break; }
       }
     }
     return m;
+  }
+  // true when every value is a decimal of this scale; then out[p] holds each page's sum in units of 1/p10 (whole numbers, exact under 2^53)
+  function decSums(f, n, p10, out) {
+    var pg = 0, s0, e, py, i, x, y;
+    for (s0 = 0; s0 < n; s0 += PAGE, pg++) {
+      e = s0 + PAGE < n ? s0 + PAGE : n; py = 0;
+      for (i = s0; i < e; i++) { x = f[i]; if (x !== x) continue; y = Math.round(x * p10); if (y / p10 !== x || Math.abs(y) > 9007199254740991) return false; py += y; }
+      out[pg] = py;
+    }
+    return true;
   }
   var DATE_FORMATS = [
     [/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD'], [/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?$/, 'ISO-8601'],
