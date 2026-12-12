@@ -1355,7 +1355,7 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
-_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20}   # 15: JSON row shapes (a plain text column here), 16: UUID text   # format 3 (lfc-pack 2.0) core features this reader has
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
 
 
 def _v2_open(b):
@@ -1405,6 +1405,10 @@ def _v2_open(b):
     facts_ref = None
     if major == 3:
         facts_ref = (r.vu(), r.vu(), r.vu()); stale = [r.vu() for _ in range(r.vu())]
+    if tfl & 2: r.vu()   # edit saves: bytes left dead by re-packed columns
+    rmap = None
+    if tfl & 8:   # (2.0) rows inserted or deleted while packed: the rows as read (runs of stored row numbers) and the added rows (a small table)
+        rmap = {'base': rows, 'n': r.vu(), 'ord': (r.vu(), r.vu(), r.vu()), 'xt': (r.vu(), r.vu(), r.vu())}
     changed = True
     while changed:   # a column built on a skipped column is skipped too
         changed = False
@@ -1423,10 +1427,11 @@ def _v2_open(b):
         if hr.vu() >= 2:
             hr.vu(); hr.vu()
             for _ in range(hr.vu()): parts.append({'name': hr.str(), 'kind': hr.vu(), 'off': hr.vu(), 'len': hr.vu(), 'raw': hr.vu()})
-    return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts, 'major': major, 'skipped': skipped}
+    return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts, 'major': major, 'skipped': skipped, 'rmap': rmap}
 
 
 def _v2_pieces(h, e):
+    if 'ps' in e: return e['ps']   # (2.0) stream pages: pieces already cut out
     out = []
     for off, ln, raw in e['refs']:
         p = h['file'][off:off + ln]; out.append(_dz(p, raw) if raw else p)
@@ -1639,6 +1644,7 @@ def _v2_stream(b):
     if ilen > n - 24 or zlib.crc32(b[n - 24 - ilen:n - 24]) != struct.unpack_from('<I', b, n - 16)[0]: raise ValueError('LFCP: stream end index check failed (damaged file)')
     want_rows = _R2(b[n - 24 - ilen:n - 24]).vu()
     out = {c['name']: [] for c in cols}; dicts = [[None] for _ in cols]; pos = hd['headBytes']; rows = 0
+    major = struct.unpack_from('<H', b, 4)[0]; S3 = {}   # (2.0) format 3 streams: the plan (first page group) and link values
 
     def piece(r):
         ln = r.vu(); raw = r.vu(); p = r.take(ln); return _dz(p, raw) if raw else p
@@ -1647,7 +1653,10 @@ def _v2_stream(b):
         if magic != _V2_GROUP: break
         body = b[pos + 12:pos + 12 + ln]
         if len(body) != ln or (_xxh64(body) & 0xffffffff) != chk: raise ValueError('LFCP: page group check failed (damaged file)')
-        pos += 12 + ln; r = _R2(body); m = r.vu(); fl = r.vu(); r.p += fl
+        pos += 12 + ln; r = _R2(body); m = r.vu()
+        if major == 3:
+            _v3_group(r, m, cols, dicts, out, S3, piece); rows += m; continue
+        fl = r.vu(); r.p += fl
         for i, c in enumerate(cols):
             cl = r.vu(); cr = _R2(r.take(cl))
             if c['encoding'] == 8:
@@ -1666,6 +1675,64 @@ def _v2_stream(b):
     return {c['name']: _v2_finish(out[c['name']], 1 if c['encoding'] == 8 else 0, c) for c in cols}
 
 
+def _v3_group(r, m, cols, dicts, out, S3, piece):
+    """(2.0) one format 3 page group (see group3 in src/v2/stream.js)"""
+    pl = r.vu()
+    if pl:
+        S3['P'] = json.loads(r.take(pl).decode('utf-8')); S3['L'] = [{} for _ in cols]
+    P = S3.get('P')
+    if P is None: raise ValueError('LFCP: joined mid-stream (format 3 streams need their first page group)')
+    fl = r.vu(); r.take(fl)   # page facts
+    at = []
+    for i in range(len(cols)): cl = r.vu(); at.append(r.take(cl))
+    order = [i for i in range(len(cols)) if P['cls'][i] != 'L'] + [i for i in range(len(cols)) if P['cls'][i] == 'L']
+    codes_of = {}
+    for i in order:
+        c = cols[i]; cr = _R2(at[i]); ft = cr.vu(); name = c['name']
+        if ft in (1, 4, 7):
+            params = [cr.vu() for _ in range(cr.vu())]; ps = [piece(cr) for _ in range(cr.vu())]
+            v = _v2_dec(None, {'kind': 0, 'enc': ft, 'params': params, 'ps': ps}, m)
+            if len(v) != m: raise ValueError('LFCP: number page has the wrong count')
+            out[name].extend(v)
+        elif ft == 18:   # the page as a small saved table
+            tv = read_table(cr.take(cr.vu()))[name]
+            if len(tv) != m: raise ValueError('LFCP: damaged stream (page table rows)')
+            out[name].extend(float('nan') if x is None and c['encoding'] != 8 else x for x in tv)
+        elif ft == 8:
+            D = dicts[i]; srt = cr.vu(); before = cr.vu(); k = cr.vu()
+            if before != len(D) - 1: raise ValueError('LFCP: joined mid-stream (column %s word count)' % name)
+            if srt: pb = piece(cr); lb = piece(cr); bb = piece(cr); D.extend(_v2_unfront(pb, lb, bb, k))
+            else: lp = piece(cr); wb = piece(cr); D.extend(_v2_strs(wb, _uvarints(lp, k)))
+            w = cr.vu(); cp = piece(cr)
+            codes = _v3_steps(cp, m) if w == 9 else _v2_codes(cp, w, m)
+            if codes and (max(codes) >= len(D) or min(codes) < 0): raise ValueError('LFCP: word code out of range')
+            codes_of[i] = codes; out[name].extend(D[x] for x in codes)
+        elif ft == 10:
+            nk = json.loads(piece(cr).decode('utf-8')); ne = cr.vu(); ex = _uvarints(piece(cr), ne); exv = json.loads(piece(cr).decode('utf-8'))
+            cs = codes_of.get(P['src'][i])
+            if cs is None: raise ValueError('LFCP: damaged stream (link %s has no source page)' % name)
+            V = S3['L'][i]; q = e = 0; nx = ex[0] if ne else -1; o = out[name]
+            for j in range(m):
+                cc = cs[j]
+                if cc not in V: V[cc] = nk[q]; q += 1; o.append(V[cc])
+                elif j == nx:
+                    o.append(exv[e]); e += 1; nx = nx + ex[e] if e < ne else -1
+                else: o.append(V[cc])
+        else: raise ValueError('LFCP: column %s needs a newer reader (stream feature %d)' % (name, ft))
+
+
+def _v3_steps(p, n):
+    """word codes as zigzag steps, each a varint"""
+    o = []; q = 0; c = 0
+    for _ in range(n):
+        z = 0; s = 0
+        while True:
+            x = p[q]; q += 1; z |= (x & 127) << s; s += 7
+            if not x & 128: break
+        c += (z >> 1) ^ -(z & 1); o.append(c)
+    return o
+
+
 def read_table(path_or_bytes, columns=None):
     """A format 2 table or stream as {column name: list of values}, in the file's column order.
     columns: only these columns (a static table then decodes only them and the columns they are linked from)."""
@@ -1680,10 +1747,36 @@ def read_table(path_or_bytes, columns=None):
             if columns is not None and c['name'] in columns: raise ValueError('LFCP: column %s needs format 3 feature(s) %s that this lfc_pack.py does not have; update it to read this column' % (c['name'], c['missing']))
             continue
         if columns is None or c['name'] in columns: out[c['name']] = _v2_col(h, ci, memo, heads.get(c['name']))
+    if h.get('rmap'): out = _v2_mapped(h, out)
     if columns is not None:
         for k in columns:
             if k not in out: raise ValueError('LFCP: no column %s' % k)
     return out
+
+
+def _v2_mapped(h, out):
+    """(2.0) a file with rows inserted or deleted while packed: stored rows and added rows put in read order"""
+    R = h['rmap']; b = h['file']; nb = R['base']
+    def piece(ref):
+        off, ln, raw = ref
+        if off + ln > len(b): raise ValueError('LFCP: damaged file (row order out of range)')
+        x = b[off:off + ln]; return _dz(x, raw) if raw else x
+    rd = _R2(piece(R['ord'])); runs = []; k = 0
+    for _ in range(rd.vu()):
+        a = rd.vu(); l = rd.vu(); runs.append((a, l)); k += l
+    if k != R['n']: raise ValueError('LFCP: row order does not match the row count (damaged file)')
+    extra = read_table(piece(R['xt'])) if R['xt'][1] else {}
+    res = {}
+    for name, base in out.items():
+        x = extra.get(name); col = []
+        for a, l in runs:
+            if a < nb:
+                cut = min(l, nb - a); col.extend(base[a:a + cut]); a += cut; l -= cut
+            if l > 0:
+                if a - nb + l > (len(x) if x is not None else l): raise ValueError('LFCP: damaged file (added rows)')
+                col.extend(x[a - nb:a - nb + l] if x is not None else [None] * l)
+        res[name] = col
+    return res
 
 
 def read_parts(path_or_bytes):

@@ -61,6 +61,7 @@ type V2Head struct {
 	App       any
 	HeadBytes int
 	parts     []v2Part
+	major     int
 }
 
 type v2Part struct {
@@ -452,7 +453,7 @@ func tableHead(b []byte) *V2Head {
 		fail("LFCP: head check failed (damaged file)")
 	}
 	h := v2HeadBody(body)
-	h.Mode, h.HeadBytes = "static", 24+area
+	h.Mode, h.HeadBytes, h.major = "static", 24+area, int(major)
 	if flags&1 != 0 {
 		h.Mode, h.Final = "stream", flags&4 != 0
 	}
@@ -464,6 +465,7 @@ type v2Enc struct {
 	kind, enc int
 	params    []int
 	refs      [][3]int
+	ps        [][]byte // (2.0) stream pages: pieces already cut out
 }
 
 type v2ColIdx struct {
@@ -486,10 +488,17 @@ type v2File struct {
 	// format 3 (lfc-pack 2.0)
 	major   int
 	skipped []string
+	rmap    *v2RowMap // (2.0) rows inserted or deleted while packed
+}
+
+// v2RowMap: the rows as read (runs of stored row numbers) and the added rows (a small table of their own), tail flag 8.
+type v2RowMap struct {
+	base, n int
+	ord, xt [3]int
 }
 
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
-var v3Features = map[int]bool{1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true} // 15 JSON row shapes (a text column here), 16 UUID text
+var v3Features = map[int]bool{1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -600,6 +609,20 @@ func v2Open(b []byte) *v2File {
 		}
 		f.cols = append(f.cols, c)
 	}
+	if major == 3 {
+		r.vu() // the facts part: offset, length, raw length
+		r.vu()
+		r.vu()
+		for i, ns := 0, r.vu(); i < ns; i++ { // stale facts
+			r.vu()
+		}
+	}
+	if tfl&2 != 0 { // edit saves: bytes left dead by re-packed columns
+		r.vu()
+	}
+	if tfl&8 != 0 {
+		f.rmap = &v2RowMap{base: f.rows, n: r.vu(), ord: [3]int{r.vu(), r.vu(), r.vu()}, xt: [3]int{r.vu(), r.vu(), r.vu()}}
+	}
 	for changed := len(f.skipped) > 0; changed; { // a column built on a skipped column is skipped too
 		changed = false
 		for i := range f.cols {
@@ -648,6 +671,9 @@ func v2Open(b []byte) *v2File {
 }
 
 func (f *v2File) pieces(e *v2Enc) [][]byte {
+	if e.ps != nil {
+		return e.ps
+	}
 	out := make([][]byte, len(e.refs))
 	for i, rf := range e.refs {
 		p := f.b[rf[0] : rf[0]+rf[1]]
@@ -1187,6 +1213,7 @@ func v2Stream(b []byte) []*V2Col {
 		}
 		return p
 	}
+	s3 := &v3Stream{}
 	pos, rows := hd.HeadBytes, 0
 	for pos+12 <= n-24-ilen && binary.LittleEndian.Uint32(b[pos:]) == v2Group {
 		ln, chk := int(binary.LittleEndian.Uint32(b[pos+4:])), binary.LittleEndian.Uint32(b[pos+8:])
@@ -1200,6 +1227,11 @@ func v2Stream(b []byte) []*V2Col {
 		pos += 12 + ln
 		r := &rd2{b: body}
 		m := r.vu()
+		if hd.major == 3 {
+			s3.group(r, m, cols, dicts, piece)
+			rows += m
+			continue
+		}
 		r.take(r.vu())
 		for i, c := range cols {
 			cr := &rd2{b: r.take(r.vu())}
@@ -1233,6 +1265,173 @@ func v2Stream(b []byte) []*V2Col {
 	return cols
 }
 
+// v3Stream (2.0): what a format 3 stream carries from page group to page group: the plan (first group) and link values.
+type v3Stream struct {
+	P *struct {
+		Cls []string `json:"cls"`
+		Src []int    `json:"src"`
+	}
+	link []map[int]*string
+}
+
+// group reads one format 3 page group (see group3 in src/v2/stream.js).
+func (s *v3Stream) group(r *rd2, m int, cols []*V2Col, dicts [][]*string, piece func(*rd2) []byte) {
+	nc := len(cols)
+	if pl := r.vu(); pl > 0 {
+		s.P = nil
+		if json.Unmarshal(r.take(pl), &s.P) != nil || s.P == nil || len(s.P.Cls) != nc || len(s.P.Src) != nc {
+			fail("LFCP: damaged stream (plan)")
+		}
+		s.link = make([]map[int]*string, nc)
+		for i := range s.link {
+			s.link[i] = map[int]*string{}
+		}
+	}
+	if s.P == nil {
+		fail("LFCP: joined mid-stream (format 3 streams need their first page group)")
+	}
+	r.take(r.vu()) // page facts
+	at := make([][]byte, nc)
+	for i := range at {
+		at[i] = r.take(r.vu())
+	}
+	order := []int{}
+	for i := 0; i < nc; i++ {
+		if s.P.Cls[i] != "L" {
+			order = append(order, i)
+		}
+	}
+	for i := 0; i < nc; i++ {
+		if s.P.Cls[i] == "L" {
+			order = append(order, i)
+		}
+	}
+	codesBy := make([][]int, nc)
+	for _, i := range order {
+		c, cr := cols[i], &rd2{b: at[i]}
+		switch ft := cr.vu(); ft {
+		case 1, 4, 7:
+			e := &v2Enc{kind: 0, enc: ft}
+			for j, np := 0, cr.vu(); j < np; j++ {
+				e.params = append(e.params, cr.vu())
+			}
+			for j, np := 0, cr.vu(); j < np; j++ {
+				e.ps = append(e.ps, piece(cr))
+			}
+			if e.ps == nil {
+				e.ps = [][]byte{}
+			}
+			v := (&v2File{}).dec(e, m).Num
+			if len(v) != m {
+				fail("LFCP: number page has the wrong count")
+			}
+			c.Num = append(c.Num, v...)
+		case 18: // the page as a small saved table
+			tb := readTable(cr.take(cr.vu()))
+			var tc *V2Col
+			for _, x := range tb {
+				if x.Name == c.Name {
+					tc = x
+				}
+			}
+			if tc == nil || tc.IsText != c.IsText || (c.IsText && len(tc.Text) != m) || (!c.IsText && len(tc.Num) != m) {
+				fail("LFCP: damaged stream (page table)")
+			}
+			c.Num, c.Text = append(c.Num, tc.Num...), append(c.Text, tc.Text...)
+		case 8:
+			srt, before, k := cr.vu(), cr.vu(), cr.vu()
+			if before != len(dicts[i])-1 {
+				fail("LFCP: joined mid-stream (column %s word count)", c.Name)
+			}
+			if srt != 0 {
+				pb, lb, bb := piece(cr), piece(cr), piece(cr)
+				dicts[i] = append(dicts[i], unFront(pb, lb, bb, k)...)
+			} else {
+				lp, wb := piece(cr), piece(cr)
+				dicts[i] = append(dicts[i], strsOf(wb, uvarints(lp, k))...)
+			}
+			w, cp := cr.vu(), piece(cr)
+			var codes []int
+			if w == 9 {
+				codes = v3Steps(cp, m)
+			} else {
+				codes = codesOf(cp, w, m)
+			}
+			for _, x := range codes {
+				if x < 0 || x >= len(dicts[i]) {
+					fail("LFCP: word code out of range")
+				}
+				c.Text = append(c.Text, dicts[i][x])
+			}
+			codesBy[i] = codes
+		case 10:
+			var nk, exv []*string
+			if json.Unmarshal(piece(cr), &nk) != nil {
+				fail("LFCP: damaged stream (link words)")
+			}
+			ne := cr.vu()
+			ex := uvarints(piece(cr), ne)
+			if json.Unmarshal(piece(cr), &exv) != nil || len(exv) != ne {
+				fail("LFCP: damaged stream (link exceptions)")
+			}
+			src := s.P.Src[i]
+			if src < 0 || src >= nc || codesBy[src] == nil {
+				fail("LFCP: damaged stream (link %s has no source page)", c.Name)
+			}
+			cs, V, q, e, nx := codesBy[src], s.link[i], 0, 0, -1
+			if ne > 0 {
+				nx = ex[0]
+			}
+			for j := 0; j < m; j++ {
+				cc := cs[j]
+				if v, ok := V[cc]; !ok {
+					if q >= len(nk) {
+						fail("LFCP: damaged stream (link words)")
+					}
+					V[cc] = nk[q]
+					q++
+					c.Text = append(c.Text, V[cc])
+				} else if j == nx {
+					c.Text = append(c.Text, exv[e])
+					e++
+					if e < ne {
+						nx += ex[e]
+					} else {
+						nx = -1
+					}
+				} else {
+					c.Text = append(c.Text, v)
+				}
+			}
+		default:
+			fail("LFCP: column %s needs a newer reader (stream feature %d)", c.Name, ft)
+		}
+	}
+}
+
+// v3Steps: word codes as zigzag steps, each a varint.
+func v3Steps(p []byte, n int) []int {
+	o, q, c := make([]int, n), 0, 0
+	for j := 0; j < n; j++ {
+		z, sh := 0, 0
+		for {
+			if q >= len(p) {
+				fail("LFCP: code page cut off")
+			}
+			x := p[q]
+			q++
+			z |= int(x&127) << sh
+			sh += 7
+			if x&128 == 0 || sh > 35 {
+				break
+			}
+		}
+		c += (z >> 1) ^ -(z & 1)
+		o[j] = c
+	}
+	return o
+}
+
 // ReadTable reads a format 2 table or stream: one V2Col per column, in the file's order.
 func ReadTable(b []byte) (cols []*V2Col, err error) {
 	defer catchV2(&err)
@@ -1253,7 +1452,92 @@ func readTable(b []byte) []*V2Col {
 			out = append(out, f.col(i))
 		}
 	}
+	if f.rmap != nil {
+		return f.mapped(out)
+	}
 	return out
+}
+
+// mapped (2.0): stored rows and added rows put in read order, for a file with rows inserted or deleted while packed.
+func (f *v2File) mapped(cols []*V2Col) []*V2Col {
+	R := f.rmap
+	piece := func(rf [3]int) []byte {
+		if rf[0] < 0 || rf[1] < 0 || rf[0]+rf[1] > len(f.b) {
+			fail("LFCP: damaged file (row order out of range)")
+		}
+		p := f.b[rf[0] : rf[0]+rf[1]]
+		if rf[2] > 0 {
+			p = unzstd(p)
+			if len(p) != rf[2] {
+				fail("LFCP: damaged piece")
+			}
+		}
+		return p
+	}
+	rd := &rd2{b: piece(R.ord)}
+	nr := rd.vu()
+	runs := make([][2]int, 0, nr)
+	k := 0
+	for i := 0; i < nr; i++ {
+		a, l := rd.vu(), rd.vu()
+		if l < 0 || a < 0 {
+			fail("LFCP: damaged file (row order)")
+		}
+		runs = append(runs, [2]int{a, l})
+		k += l
+	}
+	if k != R.n {
+		fail("LFCP: row order does not match the row count (damaged file)")
+	}
+	extra := map[string]*V2Col{}
+	if R.xt[1] > 0 {
+		for _, c := range readTable(piece(R.xt)) {
+			extra[c.Name] = c
+		}
+	}
+	nb := R.base
+	for _, c := range cols {
+		x := extra[c.Name]
+		var num []float64
+		var txt []*string
+		for _, run := range runs {
+			a, l := run[0], run[1]
+			if a < nb {
+				cut := l
+				if nb-a < cut {
+					cut = nb - a
+				}
+				if c.IsText {
+					txt = append(txt, c.Text[a:a+cut]...)
+				} else {
+					num = append(num, c.Num[a:a+cut]...)
+				}
+				a += cut
+				l -= cut
+			}
+			if l > 0 {
+				lo, hi := a-nb, a-nb+l
+				if x != nil && ((c.IsText && hi > len(x.Text)) || (!c.IsText && hi > len(x.Num))) {
+					fail("LFCP: damaged file (added rows)")
+				}
+				for j := lo; j < hi; j++ {
+					if c.IsText {
+						if x != nil {
+							txt = append(txt, x.Text[j])
+						} else {
+							txt = append(txt, nil)
+						}
+					} else if x != nil {
+						num = append(num, x.Num[j])
+					} else {
+						num = append(num, math.NaN())
+					}
+				}
+			}
+		}
+		c.Num, c.Text = num, txt
+	}
+	return cols
 }
 
 // Skipped names the columns of a format 3 table this reader cannot read (they need a newer feature); ReadTable leaves them out.

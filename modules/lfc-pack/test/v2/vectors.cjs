@@ -128,9 +128,29 @@ function streamFile(cols, spec) {
     // 4) a stream file (pages written as they fill)
     const d = table(70000), spec = { columns: [{ name: 'id', type: 'whole', bits: 53 }, { name: 'price', type: 'decimal', scale: 2 }, { name: 'city', type: 'label' }, { name: 'note', kind: 'text' }, { name: 'temp', kind: 'num' }], app: { stream: true } };
     const dc = { id: d.id, price: d.price, city: d.city, note: d.note, temp: d.temp }; files.stream = [streamFile(dc, spec), dc];
+    // 4b) (2.0) a format 3 stream with a link (text that follows a word-list column, a few rows breaking it), word codes as
+    //     steps (labels in runs), sorted new words (many on page 1), a few-word label and numbers
+    { const sn = 140000, s3 = { grp: [], gname: [], small: [], v: new Float64Array(sn) };
+      for (let i = 0; i < sn; i++) { const g = i >> 8; s3.grp.push(i % 997 === 3 ? null : 'g' + g); s3.gname.push(i % 509 === 0 ? 'odd ' + i : 'Name \u00e9 ' + (g * 7919 % 100003)); s3.small.push(['a', 'b', 'c', 'd', 'e'][i % 5]); s3.v[i] = i % 211 === 0 ? NaN : i * 0.5; }
+      const sp3 = { columns: [{ name: 'grp', kind: 'text' }, { name: 'gname', kind: 'text' }, { name: 'small', type: 'label' }, { name: 'v', kind: 'num' }], app: { stream: true } };
+      files.stream3 = [streamFile(s3, sp3), s3]; }
     // 5) one file, several parts
     const e = { a: Float64Array.from([1, 2, 3]), t: ['x', null, '\u00e9'] }, e2 = { b: ['p', 'q', 'p'], n: Float64Array.from([NaN, -0, 5]) };
     files.parts = [T.packFile({ tables: { main: e, extra: e2 }, docs: { cfg: { zoom: 2, names: ['a', '\u00e9'], nested: { ok: true, n: null } } }, blobs: { raw: new Uint8Array([9, 8, 7, 0, 255]) } }), e];
+    // 6) (2.0) long text stored as it is at Save (300+ characters a value: non-ASCII, a pair of surrogates, nulls, a repeat)
+    //    and the same table after the idle repack (squeezed)
+    { const lt = { id: new Float64Array(3000), body: [] };
+      for (let i = 0; i < 3000; i++) { lt.id[i] = i * 3; lt.body.push(i % 113 === 7 ? null : i % 500 === 9 ? lt.body[0] : 'Article ' + i + ' \u00e9t\u00e9 \ud83d\ude00 ' + 'lorem ipsum dolor sit amet '.repeat(12 + i % 5) + (i % 2 ? '\u4e2d\u6587' : '')); }
+      const lr = T.pack(lt), lq = T.pack(lt, { pairs: true });
+      if (!(lr.length > lq.length * 2)) throw new Error('vectors: long text was not stored as it is at Save');
+      files.longraw = [lr, lt]; files.longrepack = [lq, lt]; }
+    // 7) (2.0) rows inserted and deleted while packed (row order, feature 21), over two pages
+    { const ro = table(70000), ed = T.edit(T.pack(ro)), rw = {}; for (const k in ro) rw[k] = Array.from(ro[k]);
+      const ins = (at, m) => { const add = {}; for (const k in ro) { add[k] = []; for (let q = 0; q < m; q++) { const v = ro[k][(at * 7 + q * 13) % 70000]; add[k].push(v === undefined ? null : v); } } ed.insertRows(at, add); for (const k in ro) rw[k].splice(at, 0, ...add[k]); };
+      const del = (at, m) => { ed.deleteRows(at, m); for (const k in ro) rw[k].splice(at, m); };
+      ins(0, 3); del(10, 40); ins(65530, 20); del(69000, 500); ins(rw.id.length, 7);
+      const want = {}; for (const k in rw) want[k] = ArrayBuffer.isView(ro[k]) ? Float64Array.from(rw[k], (v) => v === null ? NaN : v) : rw[k];
+      files.roworder = [ed.save(), want]; }
     fs.mkdirSync(DIR, { recursive: true });
     for (const k in files) {
       fs.writeFileSync(path.join(DIR, k + '.lfc'), files[k][0]);
