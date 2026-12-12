@@ -12443,9 +12443,10 @@ function v2Stream(C) {
         return [st[0], mb];
       }
       if (c === 'T') {   // the page as a small saved table
-        var one = {}; one[cols[i].name] = v; var pf = C.pack(one), nl0 = 0, lg = 0, x1; cb.vu(FT_TABLE); cb.vu(pf.length); cb.bytes(pf);
-        for (j = 0; j < n; j++) { x1 = v[j]; if (isNull(x1)) nl0++; else { if (typeof x1 !== 'string') x1 = String(x1); if (x1.length > lg) lg = x1.length; if (R.ascii && !/^[\x00-\x7f]*$/.test(x1)) R.ascii = false; } }
-        if (lg > R.longest) R.longest = lg; return [nl0, 0, lg];
+        var one = {}; one[cols[i].name] = v; var pf = C.pack(one); cb.vu(FT_TABLE); cb.vu(pf.length); cb.bytes(pf);
+        var ph = C.head(pf).cols[0], lg = ph.longest;   // the small table's head already counted nulls, longest and plain-ASCII
+        if (!ph.ascii && ph.nulls < n) R.ascii = false;
+        if (lg > R.longest) R.longest = lg; return [ph.nulls, 0, lg];
       }
       if (c === 'D' || S.demoted) return dictPage3(cb, i, v, n, S, R, PC);
       // a link chosen on the sample: if a page breaks its rule on more than 10% of rows, that page and the rest of the stream
