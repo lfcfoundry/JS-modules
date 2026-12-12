@@ -237,12 +237,74 @@
     var m = dv.getUint16(n - 8, true); return dv.getUint32(n - 4, true) === 0x3143464c && (m === 2 || m === 3);   // 2.0: format 3 too
   }
   // options only the format 1 table writer has; a save that uses one keeps writing format 1 until 1.1 moves it over
-  var V1_ONLY = ['views', 'geo', 'graph', 'pyramids', 'base'];   // 2.0: sortBy, keepOrder, scramble and summary are format 3 options
+  var V1_ONLY = ['pyramids', 'base'];   // 2.0: sortBy, keepOrder, scramble and summary are format 3 options
+  var V3_TOO = ['views', 'graph', 'geo'];   // 2.0: format 3 keeps these (as a part of the file); a format 2 Save (oldestReader '1.x') still writes format 1 for them
+  function oldReaders(opts) { return !!opts && opts.oldestReader != null && /^\s*[01](\.|\s*$)/.test(String(opts.oldestReader)); }
   function wantsV1(opts) {
     if (!opts) return false;
     if (opts.format === 1) return true;
     for (var i = 0; i < V1_ONLY.length; i++) if (opts[V1_ONLY[i]] != null && opts[V1_ONLY[i]] !== false) return true;
+    if (oldReaders(opts)) for (i = 0; i < V3_TOO.length; i++) if (opts[V3_TOO[i]] != null && opts[V3_TOO[i]] !== false) return true;
     return false;
+  }
+  // 2.0: two-way views in a format 3 file: the same JSON as format 1's section 22, kept as the document part '$views'
+  var VIEWS_PART = '$views';
+  function v3Parts(obj, opts) {
+    var parts = opts && opts.parts ? opts.parts.slice() : [];
+    if (opts && opts.views != null && opts.views !== false) { viewSpec(opts.views); var vb = viewsBuild(obj, opts.views, null); if (vb) parts.push({ name: VIEWS_PART, kind: 2, bytes: vb }); }
+    if (opts && opts.graph) {   // 2.0: a graph as the document part '$graph' (format 1's section 23 header) and the raw part '$graph.region'
+      var gb = graphBuild(opts.graph, obj); gb.header.at = [0, gb.region.length, crcOf(gb.region)];
+      parts.push({ name: GRAPH_PART, kind: 2, bytes: te.encode(JSON.stringify(gb.header)) }, { name: GRAPH_PART + '.region', kind: 3, bytes: gb.region });
+    }
+    return parts.length ? parts : undefined;
+  }
+  var GRAPH_PART = '$graph';
+  // 2.0: geo in a format 3 file: rows sorted by their Hilbert key as in format 1 (geoPrep), and the document part '$geo':
+  // format 1's section 24 header with v: 3 and the key range of every run of GEO_ZROWS rows (zones), so a box read decodes
+  // only the row runs whose keys meet the box
+  var GEO_PART = '$geo', GEO_ZROWS = 4096;
+  function v3Geo(obj, opts) {   // -> { cols (sorted), opts for the save, part }
+    var gp = geoPrep(obj, { geo: opts.geo, sortBy: opts.sortBy, scramble: opts.scramble, exact: opts.exact, base: opts.base }), o = {}, k, z = [], n = gp.P.length, a, b, i;
+    for (k in opts) if (k !== 'geo' && k !== 'keepOrder') o[k] = opts[k];
+    if (opts.keepOrder) { if (Object.prototype.hasOwnProperty.call(gp.obj, '$row')) throw new TypeError('LFCP: keepOrder adds a $row column; the table already has one'); gp.obj.$row = Float64Array.from(gp.P); o._table = { rowIndex: '$row' }; }
+    for (i = 0; i * GEO_ZROWS < n; i++) { a = i * GEO_ZROWS; b = Math.min(a + GEO_ZROWS, gp.nk) - 1; z.push(b >= a ? [gp.ks[a], gp.ks[b]] : null); }
+    gp.hd.v = 3; gp.hd.key = null; gp.hd.zrows = GEO_ZROWS; gp.hd.zones = z;
+    o.parts = (o.parts || []).concat([{ name: GEO_PART, kind: 2, bytes: te.encode(JSON.stringify(gp.hd)) }]);
+    return { cols: gp.obj, opts: o };
+  }
+  function v3GeoHd(b) { var hd = v3Doc(b, GEO_PART); if (hd && (hd.v !== 3 || !Array.isArray(hd.zones) || !Array.isArray(hd.bounds) || !(hd.zrows > 0))) throw new Error('LfcPack: geo part damaged'); return hd; }
+  // bbox for a format 3 file: the rows whose x and y lie inside the box (edges included), in file order; rows.blocksRead = row runs read
+  function v3Bbox(b, h, hd, x0, y0, x1, y1, bo) {
+    var C = v2s(), runs = geoRuns(hd, x0, y0, x1, y1), rng = [], i, z, ks = bo && bo.keys ? bo.keys.slice() : null, out = [], read = 0;
+    for (i = 0; i < hd.zones.length; i++) { z = hd.zones[i]; if (z && geoMeets(runs, z[0], z[1])) { read++; var s = i * hd.zrows, e = Math.min(s + hd.zrows, h.rows); if (rng.length && rng[rng.length - 1][1] === s) rng[rng.length - 1][1] = e; else rng.push([s, e]); } }
+    var names = ks || h.cols.filter(function (c) { return !c.missing && c.name !== '$row'; }).map(function (c) { return c.name; }), want = names.concat([hd.x, hd.y].filter(function (q) { return names.indexOf(q) < 0; }));
+    for (i = 0; i < rng.length; i++) {
+      var cols = {}, q, j, r, X, Y, xv, yv; for (q = 0; q < want.length; q++) cols[want[q]] = C.readRows(b, want[q], rng[i][0], rng[i][1], h);
+      X = cols[hd.x]; Y = cols[hd.y];
+      for (j = 0; j < X.length; j++) { xv = X[j]; yv = Y[j]; if (!(xv >= x0 && xv <= x1 && yv >= y0 && yv <= y1)) continue; r = {}; for (q = 0; q < names.length; q++) { var c = cols[names[q]]; r[names[q]] = c ? (c[j] !== c[j] && typeof c[j] === 'number' ? null : c[j]) : undefined; } out.push(r); }
+    }
+    out.blocksRead = read; return out;
+  }
+  function v3Graph(b, opts) {
+    var hd = v3Doc(b, GRAPH_PART); if (!hd) return null;
+    if (!hd || hd.v !== 1 || !Array.isArray(hd.at)) throw new Error('LfcPack: graph part damaged');
+    var rg = v2s().openFile(b).blob(GRAPH_PART + '.region');
+    if (rg.length !== hd.at[1]) throw new Error('LfcPack: graph region out of range');
+    if (!(opts && opts.verify === false) && crcOf(rg) !== hd.at[2]) throw new Error('LfcPack: graph region checksum mismatch');
+    return graphViews(hd, rg);
+  }
+  function v3Opts(cols, opts) {   // tables.pack options: views become the '$views' part (format 3 only)
+    if (!opts || ((opts.views == null || opts.views === false) && !opts.graph && !opts.geo)) return opts;
+    if (oldReaders(opts)) throw new Error("LfcPack: views, graph and geo need format 3; leave out oldestReader '1.x' or use packColumnsParallel");
+    var o = {}, k; for (k in opts) if (k !== 'views' && k !== 'graph' && k !== 'geo') o[k] = opts[k]; o.parts = v3Parts(cols, opts); return o;
+  }
+  function v3Geo2(cols, o, opts) {   // tables.pack: geo sorts the rows and adds its part
+    if (!opts || !opts.geo) return { cols: cols, opts: o };
+    var o2 = {}, k; for (k in o) if (k !== 'geo') o2[k] = o[k]; o2.geo = opts.geo; var g = v3Geo(cols, o2); return g;
+  }
+  function v3Doc(b, name) {
+    var h = v2s().open(b), i; for (i = 0; i < h.parts.length; i++) if (h.parts[i].name === name && h.parts[i].kind === 2) return v2s().openFile(b).doc(name);
+    return null;
   }
   // a stream file (written page group by page group) has tail flag bit 0 set; it is read by the stream reader
   function v2IsStream(b) { b = v2Bytes(b); return !!b && b.length >= 16 && (new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(b.length - 12, true) & 1) === 1; }
@@ -300,13 +362,16 @@
     api.packColumnsParallel = function (obj, opts) {
       if (wantsV1(opts)) return old.packColumnsParallel(obj, opts);
       var t = colTable(obj, 'packColumnsParallel'); if (t instanceof Error) return Promise.reject(t);
-      var cols = {}, k, a;
+      var cols = {}, k, a, parts;
       for (k in obj) {
         a = obj[k];
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      return v2a().then(function () { return V2C.packParallel(cols, { plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary }); });
+      try { parts = v3Parts(obj, opts); } catch (e) { return Promise.reject(e); }
+      var po = { parts: parts, plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary };
+      if (opts && opts.geo) { try { po.geo = opts.geo; var gg = v3Geo(cols, po); cols = gg.cols; po = gg.opts; po.parts = (parts || []).concat(po.parts); } catch (e) { return Promise.reject(e); } }
+      return v2a().then(function () { return V2C.packParallel(cols, po); });
     };
     // the column readers read both formats; a format 2 table comes back as one block holding every row
     api.unpackColumns = function (bytes, opts) {
@@ -376,7 +441,11 @@
             head: C.head(bytes), facts: function () { return C.facts(bytes, h); }, labels: function (name) { return C.labels(bytes, name, h); },
             read: function (name) { return C.read(bytes, name, h); }, readAll: function () { return C.readAll(bytes, h); },
             readRows: function (name, s, e) { return C.readRows(bytes, name, s, e, h); }, describe: function () { return C.describe(bytes); },
-            file: function () { return C.openFile(bytes); }
+            file: function () { return C.openFile(bytes); },
+            // the format 1 extras, read from this file's parts (null or [] when it has none)
+            views: function () { return viewList(v3Doc(bytes, VIEWS_PART)); }, view: function (a, b2) { return viewOf(v3Doc(bytes, VIEWS_PART), a, b2); },
+            graph: function (o) { return v3Graph(bytes, o); }, geo: function () { var hd = v3GeoHd(bytes); return hd ? geoInfo(hd) : null; },
+            bbox: function (x0, y0, x1, y1, bo) { var hd = v3GeoHd(bytes); if (!hd) return Promise.reject(new Error('LfcPack: bbox needs a file saved with geo')); try { return Promise.resolve(v3Bbox(bytes, h, hd, x0, y0, x1, y1, bo)); } catch (e) { return Promise.reject(e); } }
           };
         });
       }
@@ -392,7 +461,13 @@
       return open1.apply(this, arguments);
     };
     // format 1 only readers refuse a format 2 file with a plain message instead of a damaged-file error
-    ['unpack', 'info', 'metadata', 'stats', 'summary', 'pyramids', 'graph', 'geo', 'view', 'views', 'aggregate', 'unpackText', 'unpackTables', 'unpackRowsParallel'].forEach(function (nm) {
+    // 2.0: views(bytes) and view(bytes, a, b) also read a format 2 or 3 file's '$views' part
+    var view1 = api.view, views1 = api.views, graph1 = api.graph, geo1 = api.geo;
+    api.geo = function (bytes) { if (isV2(bytes) && !v2IsStream(bytes)) { var hd = v3GeoHd(v2Bytes(bytes)); return hd ? geoInfo(hd) : null; } return geo1.apply(this, arguments); };
+    api.graph = function (bytes, opts) { if (isV2(bytes) && !v2IsStream(bytes)) return v3Graph(v2Bytes(bytes), opts); return graph1.apply(this, arguments); };
+    api.views = function (bytes) { if (isV2(bytes) && !v2IsStream(bytes)) return viewList(v3Doc(v2Bytes(bytes), VIEWS_PART)); return views1.apply(this, arguments); };
+    api.view = function (bytes, ka, kb) { if (isV2(bytes) && !v2IsStream(bytes)) return viewOf(v3Doc(v2Bytes(bytes), VIEWS_PART), ka, kb); return view1.apply(this, arguments); };
+    ['unpack', 'info', 'metadata', 'stats', 'summary', 'pyramids', 'aggregate', 'unpackText', 'unpackTables', 'unpackRowsParallel'].forEach(function (nm) {
       var f = api[nm]; if (typeof f !== 'function') return;
       api[nm] = function (bytes) { if (isV2(bytes)) return v2Refuse(nm)(); return f.apply(this, arguments); };
     });
@@ -402,8 +477,8 @@
     api.tables = {
       isTableFile: isV2, isStream: v2IsStream,
       head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), facts: v2f(C, 'facts'), labels: v2f(C, 'labels'), readOriginal: v2f(C, 'readOriginal'), sortKeys: v2f(C, 'sortKeys'),
-      pack: function (cols, opts) { v2s(); return V2C.pack(v2Ts(cols), opts); },
-      packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(v2Ts(cols), opts); }); },
+      pack: function (cols, opts) { v2s(); var t = v3Geo2(v2Ts(cols), v3Opts(cols, opts), opts); return V2C.pack(t.cols, t.opts); },
+      packParallel: function (cols, opts) { return v2a().then(function () { var t = v3Geo2(v2Ts(cols), v3Opts(cols, opts), opts); return V2C.packParallel(t.cols, t.opts); }); },
       warm: function (opts) { return v2a().then(function () { return V2C.warm(opts); }); },
       packFile: v2f(C, 'packFile'), openFile: v2f(C, 'openFile'), graphTable: v2f(C, 'graphTable'), closePool: function () { if (V2C) V2C.closePool(); },
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')

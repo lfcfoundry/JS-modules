@@ -131,6 +131,20 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
         assert.strictEqual(T.describe(f)[0].enc, enc); assert.deepStrictEqual(T.readAll(f).u, c, 'uuid read back'); assert.deepStrictEqual(T.readRows(f, 'u', 70, 75), c.slice(70, 75)); }
     }
     assert.strictEqual(T.describe(T.pack({ u: uu }, { oldestReader: '1.8' }))[0].enc, 'text', 'format 2 keeps UUIDs as text'); }
+  // 15) format 1 extras in format 3: views, graph and geo as parts of the file (same answers as format 1's sections)
+  { const m = 20000, c = { reg: [], kind: [], amt: new Float64Array(m), from: new Float64Array(m), to: new Float64Array(m), lon: new Float64Array(m), lat: new Float64Array(m) };
+    for (let i = 0; i < m; i++) { c.reg.push(['N', 'S', 'E', 'W'][i % 4]); c.kind.push(i % 7 ? 'a' : 'b'); c.amt[i] = i * 1.5; c.from[i] = (i * 7919) % 3000; c.to[i] = (i * 104729) % 3000; c.lon[i] = -80 + (i * 37 % 1000) / 100; c.lat[i] = i % 97 ? 40 + (i * 53 % 500) / 100 : NaN; }
+    const g = { from: 'from', to: 'to', weight: 'amt', reverse: true }, fv = await LP.packColumnsParallel(c, { views: true, graph: g }), fg = await LP.packColumnsParallel(c, { geo: { x: 'lon', y: 'lat' }, keepOrder: true });
+    assert.ok(T.isTableFile(fv) && major(fv) === 3 && T.isTableFile(fg), 'views, graph and geo write format 3');
+    assert.deepStrictEqual(LP.views(fv), [['reg', 'kind']]); const v = LP.view(fv, 'kind', 'reg'); assert.strictEqual(v.cells.reduce((a, x) => a + x.count, 0), m, 'view counts every row');
+    const gr = LP.graph(fv); assert.strictEqual(gr.edges, m); assert.strictEqual(gr.offsets.length, 3001); assert.strictEqual(LP.graph(T.pack(c, { graph: g })).targets.length, m, 'tables.pack graph');
+    const t = await LP.open(fg), box = await t.bbox(-79, 41, -77, 43); assert.ok(box.length > 0 && box.every((r) => r.lon >= -79 && r.lon <= -77 && r.lat >= 41 && r.lat <= 43), 'bbox rows inside the box');
+    let want = 0; for (let i = 0; i < m; i++) if (c.lon[i] >= -79 && c.lon[i] <= -77 && c.lat[i] >= 41 && c.lat[i] <= 43) want++; assert.strictEqual(box.length, want, 'bbox finds every row');
+    assert.deepStrictEqual(T.readOriginal(fg).amt, c.amt, 'geo keepOrder: original order'); assert.ok(LP.geo(fg).heat.length === 65536 && LP.views(fg).length === 0 && LP.graph(fg) === null);
+    if (OLD) { const o1 = await OLD.packColumnsParallel(c, { views: true, graph: g }), og = await OLD.packColumnsParallel(c, { geo: { x: 'lon', y: 'lat' } });
+      assert.deepStrictEqual(LP.view(fv, 'reg', 'kind'), OLD.view(o1, 'reg', 'kind')); for (const k of ['offsets', 'targets', 'weights', 'rOffsets', 'rTargets', 'rWeights']) assert.deepStrictEqual(gr[k], OLD.graph(o1)[k], 'graph ' + k);
+      assert.deepStrictEqual(box, await (await OLD.open(og)).bbox(-79, 41, -77, 43).then((r) => { const x = r.slice(); return x; }).then((x) => Object.assign(x, { blocksRead: box.blocksRead })), 'bbox = format 1');
+      assert.deepStrictEqual(Buffer.from(await LP.packColumnsParallel(c, { views: true, oldestReader: '1.x' })), Buffer.from(await OLD.packColumnsParallel(c, { views: true })), "oldestReader '1.x' views = 1.8.4 file"); } }
   // 10) one open() for every kind: format 3, format 2, a Blob, and format 1 as before
   for (const src of [f3, f2, new Blob([f3])]) {
     const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));
