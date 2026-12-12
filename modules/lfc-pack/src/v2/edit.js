@@ -152,6 +152,11 @@ function v2Edit(C) {
         else ix.vu(0);
         endCol();
       }
+      if (f3) {   // the facts part stays where it is; columns changed by this save are marked stale (a repack makes them fresh)
+        var fr = h.factsRef, st = {}, sk; for (sk in h.stale || {}) st[sk] = 1; for (i = 0; i < nc; i++) if (redo[i] || patch[i]) st[i] = 1;
+        var sl = Object.keys(st); if (fr) { ix.vu(fr[0] + shift); ix.vu(fr[1]); ix.vu(fr[2]); } else { ix.vu(0); ix.vu(0); ix.vu(0); }
+        ix.vu(sl.length); sl.forEach(function (x) { ix.vu(+x); });
+      }
       ix.vu(dead);
       tailFlags = 2 | 4;   // other tables, documents and files stay where they are; their directory is in the start head
       var Z = I.Z(), raw = ix.out(), zi = Z.compress(raw, 3), useZ = zi.length < raw.length, ib = useZ ? zi : raw;

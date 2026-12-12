@@ -919,15 +919,27 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // ---------- headstart metadata: exact types and column facts, so readers skip guessing ----------
   // type ids: 1 whole number (bits), 2 decimal (scale), 3 double, 4 date-time kept as text (format), 6 text, 7 label
   var T_WHOLE = 1, T_DEC = 2, T_DBL = 3, T_DATE = 4, T_TEXT = 6, T_LABEL = 7;
+  // page facts (format 3, 2.0): for each page of PAGE rows its empty cells, lowest, highest and sum. The sum is exact for
+  // whole numbers and decimals (counted in units of the decimal scale; pgx[p] 0 when a page sum passed 2^53), a
+  // compensated double sum otherwise. Made in the same pass that finds the column's type, so no extra pass for most columns.
   function numMeta(f, n) {
     var mn = Infinity, mx = -Infinity, nulls = 0, isInt = true, asc = true, desc = true, prev = NaN, i, x, scale = 0, p10 = 1;
-    for (i = 0; i < n; i++) {
-      x = f[i]; if (x !== x) { nulls++; continue; }
-      if (x < mn) mn = x; if (x > mx) mx = x;
-      if (isInt && x !== Math.floor(x)) isInt = false;
-      if (prev === prev) { if (x < prev) asc = false; if (x > prev) desc = false; } prev = x;
+    var np = Math.ceil(n / PAGE) || 1, pgN = new Uint32Array(np), pgMin = new Float64Array(np), pgMax = new Float64Array(np), pgS = new Float64Array(np), pgC = new Float64Array(np), pgx = new Uint8Array(np), pg, e, pn, pmn, pmx, ps, pc, t;
+    for (pg = 0, i = 0; pg < np; pg++) {
+      e = Math.min(n, i + PAGE); pn = 0; pmn = Infinity; pmx = -Infinity; ps = 0; pc = 0;
+      for (; i < e; i++) {
+        x = f[i]; if (x !== x) { pn++; continue; }
+        if (x < pmn) pmn = x; if (x > pmx) pmx = x;
+        t = ps + x; pc += Math.abs(ps) >= Math.abs(x) ? (ps - t) + x : (x - t) + ps; ps = t;   // Neumaier
+        if (isInt && x !== Math.floor(x)) isInt = false;
+        if (prev === prev) { if (x < prev) asc = false; if (x > prev) desc = false; } prev = x;
+      }
+      nulls += pn; pgN[pg] = pn; pgMin[pg] = pn === e - pg * PAGE ? NaN : pmn; pgMax[pg] = pn === e - pg * PAGE ? NaN : pmx; pgS[pg] = ps + pc; pgx[pg] = isInt && Math.abs(ps) <= 9007199254740991 ? 1 : 0;
+      if (pmn < mn) mn = pmn; if (pmx > mx) mx = pmx;
     }
-    var m = { kind: 0, nulls: nulls, min: nulls === n ? 0 : mn, max: nulls === n ? 0 : mx, sorted: nulls === n ? 0 : asc ? 1 : desc ? 2 : 0 };
+    if (!isInt) pgx.fill(0);
+    var pf = { n: pgN, min: pgMin, max: pgMax, sum: pgS, exact: pgx, scale: 0 };
+    var m = { kind: 0, nulls: nulls, min: nulls === n ? 0 : mn, max: nulls === n ? 0 : mx, sorted: nulls === n ? 0 : asc ? 1 : desc ? 2 : 0, pages: pf };
     if (isInt && isFinite(mn) && isFinite(mx)) {
       var a = Math.max(Math.abs(mn), Math.abs(mx) + 1); m.type = T_WHOLE; m.bits = a <= 128 ? 8 : a <= 32768 ? 16 : a <= 2147483648 ? 32 : 53;
       if (mn >= 0) m.unsigned = 1;
@@ -935,8 +947,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // smallest decimal scale (up to 6) that holds every value exactly
       m.type = T_DBL;
       for (scale = 1, p10 = 10; scale <= 6; scale++, p10 *= 10) {
-        var ok = true; for (i = 0; i < n; i++) { x = f[i]; if (x !== x) continue; var y = Math.round(x * p10); if (y / p10 !== x || Math.abs(y) > 9007199254740991) { ok = false; break; } }
-        if (ok) { m.type = T_DEC; m.scale = scale; break; }
+        var ok = true, py = 0, pgi = 0, pe = PAGE, tS = new Float64Array(np), tX = new Uint8Array(np);
+        for (i = 0; i < n; i++) { if (i === pe) { tS[pgi] = py; tX[pgi] = Math.abs(py) <= 9007199254740991 ? 1 : 0; py = 0; pgi++; pe += PAGE; } x = f[i]; if (x !== x) continue; var y = Math.round(x * p10); if (y / p10 !== x || Math.abs(y) > 9007199254740991) { ok = false; break; } py += y; }
+        if (ok) { tS[pgi] = py; tX[pgi] = Math.abs(py) <= 9007199254740991 ? 1 : 0; pf.sum = tS; pf.exact = tX; pf.scale = scale; m.type = T_DEC; m.scale = scale; break; }
       }
     }
     return m;
@@ -951,6 +964,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // (1.5.5) the word finders know it already: UTF-8 as long as UTF-16 means ASCII only
     if (A.ascii !== undefined) ascii = A.ascii ? 1 : 0; else for (i = 0; i < all.length; i++) if (all[i] >= 128) { ascii = 0; break; }
     var m = { kind: 1, nulls: A.nulls, distinct: k, longest: longest, ascii: ascii, unique: k === n - A.nulls ? 1 : 0, sorted: 0 };
+    // format 3 page facts: empty cells per page (the null code is k)
+    var np = Math.ceil(n / PAGE) || 1, pgN = new Uint32Array(np);
+    if (A.nulls && A.codes) { var cs = A.codes, pi, pe, c0, tot = 0; for (pi = 0; pi < np; pi++) { pe = Math.min(n, (pi + 1) * PAGE); c0 = 0; for (i = pi * PAGE; i < pe; i++) if (cs[i] === k) c0++; pgN[pi] = c0; tot += c0; } if (tot !== A.nulls) pgN = null; }
+    if (pgN) m.pages = { n: pgN };
     m.type = e.enc === E_DICT && k <= Math.max(256, (n - A.nulls) * 0.5) ? T_LABEL : T_TEXT;
     // date-time kept as text: one of a few known forms on the first 64 words (all of them must match)
     if (k) {
@@ -1518,6 +1535,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       } else { ix.vu(0); writeEnc(enc[i]); }
       if (feat) { if (opts._feature && opts._feature[names[i]]) feat[opts._feature[names[i]]] = 1; putEntry(idx, feat, ix.out()); ix = idx; feat = null; }
     }
+    if (fmaj === MAJOR3) { var fp = zpiece(factsBytes(names, enc, n, opts)); idx.vu(put(fp)); idx.vu(fp.b.length); idx.vu(fp.raw); idx.vu(0); }   // the facts part, then no stale columns
     // parts: more named tables (each a whole format 2 file inside this one, with its own head), documents (canonical
     // JSON in one zstd piece) and raw files (stored as they are). Their directory is in the start head.
     var dir = [], tflag = 0;
@@ -1534,6 +1552,79 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var file = new Uint8Array(off), p2 = 0; for (i = 0; i < out.length; i++) { file.set(out[i], p2); p2 += out[i].length; }
     if (T) { T.total = now() - T.t0; opts.timing.push(T); }
     return file;
+  }
+  // ---------- format 3 facts part ----------
+  // What apps used to work out for themselves, stored once at Save: per column its empty cells, and per page of PAGE rows
+  // its empty cells and (numbers) lowest, highest and sum, exact for whole numbers and decimals; plus what the app handed
+  // in (columnFacts: decimals shown, date layout, type), which the data alone cannot tell ("10.0" read as the number 10).
+  // Layout: vu 1 (version), vu columns; per column: vu kind (0 numbers, 1 text), vu empty cells, vu pages (0: none),
+  // vu decimal scale of the sums, then per page vu empty cells and, for numbers, f64 lowest, f64 highest, f64 sum,
+  // u8 exact; then vu length and the app's column facts as JSON ({} when none).
+  var CF_KEYS = { decimals: 1, dateLayout: 1, type: 1, unit: 1, label: 1 };
+  function checkColumnFacts(cf, names) {
+    if (cf === undefined || cf === null) return null;
+    if (typeof cf !== 'object' || Array.isArray(cf)) throw new TypeError('LFCP: columnFacts must be { column name: { decimals, dateLayout, type, unit, label } }');
+    var o = {}, k, q, v;
+    for (k in cf) {
+      if (names.indexOf(k) < 0) throw new TypeError('LFCP: columnFacts names a column the table does not have: ' + k);
+      v = cf[k]; if (!v || typeof v !== 'object') throw new TypeError('LFCP: columnFacts.' + k + ' must be an object');
+      o[k] = {};
+      for (q in v) {
+        if (!CF_KEYS[q]) throw new TypeError('LFCP: columnFacts.' + k + '.' + q + ' is not a known fact (decimals, dateLayout, type, unit, label)');
+        if (q === 'decimals' && !(v[q] === (v[q] | 0) && v[q] >= 0 && v[q] <= 20)) throw new TypeError('LFCP: columnFacts.' + k + '.decimals must be a whole number from 0 to 20');
+        if (q !== 'decimals' && typeof v[q] !== 'string') throw new TypeError('LFCP: columnFacts.' + k + '.' + q + ' must be text');
+        o[k][q] = v[q];
+      }
+    }
+    return o;
+  }
+  function factsBytes(names, enc, n, opts) {
+    var b = new Buf(256 + names.length * 64), i, p, m, pg, f8 = new Float64Array(1), u8 = new Uint8Array(f8.buffer);
+    function f64(x) { f8[0] = x; b.bytes(u8); }
+    b.vu(1); b.vu(names.length);
+    for (i = 0; i < names.length; i++) {
+      m = enc[i].meta || {}; pg = m.pages;
+      b.vu(m.kind === 0 ? 0 : 1); b.vu(m.nulls || 0); b.vu(pg ? pg.n.length : 0); b.vu(pg && pg.scale ? pg.scale : 0);
+      if (pg) for (p = 0; p < pg.n.length; p++) { b.vu(pg.n[p]); if (m.kind === 0) { f64(pg.min[p]); f64(pg.max[p]); f64(pg.sum[p]); b.bytes([pg.exact[p]]); } }
+    }
+    var cf = te.encode(JSON.stringify(checkColumnFacts(opts.columnFacts, names) || {})); b.vu(cf.length); b.bytes(cf);
+    return b.out();
+  }
+  // facts(file): { rows, columns: { name: { empty, pages: [{ rows, empty, min, max, sum }], sum, sumExact, ...app facts } } }
+  // sum is the whole column's sum: exact (a decimal string, BigInt arithmetic) when every page sum is exact, else a double.
+  function facts(file, h) {
+    h = h || open(file); if (!h.factsRef) return null;
+    var fr = h.factsRef, pb = h.file.subarray(fr[0], fr[0] + fr[1]), r = new Rd(fr[2] ? Z.decompress(pb, fr[2]) : pb), dv, out = {}, i, p;
+    if (r.vu() !== 1) throw new Error('LFCP: facts part version not known');
+    var nc = r.vu(), cols = [];
+    for (i = 0; i < nc; i++) {
+      var kind = r.vu(), c = { empty: r.vu() }, np = r.vu(), sc = r.vu(), pages = [], allX = true, big = BigInt(0), dsum = 0;
+      for (p = 0; p < np; p++) {
+        var pr = Math.min(PAGE, h.rows - p * PAGE), q = { rows: pr, empty: r.vu() };
+        if (kind === 0) { dv = new DataView(r.b.buffer, r.b.byteOffset + r.p, 25); q.min = dv.getFloat64(0, true); q.max = dv.getFloat64(8, true); var sm = dv.getFloat64(16, true), ex = r.b[r.p + 24]; r.p += 25;
+          if (q.min !== q.min) { q.min = null; q.max = null; }
+          q.sum = sc ? sm / Math.pow(10, sc) : sm; if (ex) big += BigInt(sm); else allX = false; dsum += q.sum; }
+        pages.push(q);
+      }
+      if (np) c.pages = pages;
+      if (kind === 0 && np) {
+        c.min = null; c.max = null; for (p = 0; p < np; p++) if (pages[p].min !== null) { if (c.min === null || pages[p].min < c.min) c.min = pages[p].min; if (c.max === null || pages[p].max > c.max) c.max = pages[p].max; }
+        if (allX) { c.sumExact = scaled(big, sc); c.sum = Number(c.sumExact); } else c.sum = dsum;
+      }
+      cols.push(c);
+    }
+    var cl = r.vu(), app = cl ? JSON.parse(td.decode(r.b.subarray(r.p, r.p + cl))) : {};
+    for (i = 0; i < nc && i < h.cols.length; i++) {
+      var nm = h.cols[i].name, a = app[nm]; if (a) for (var k in a) cols[i][k] = a[k];
+      if (h.stale && h.stale[i]) cols[i] = { stale: true };   // changed by an edit save since the facts were made
+      out[nm] = cols[i];
+    }
+    return { rows: h.rows, columns: out };
+  }
+  function scaled(big, sc) {   // a BigInt count of 10^-sc units as decimal text
+    if (!sc) return big.toString();
+    var neg = big < BigInt(0), t = (neg ? -big : big).toString(); while (t.length <= sc) t = '0' + t;
+    return (neg ? '-' : '') + t.slice(0, t.length - sc) + '.' + t.slice(t.length - sc);
   }
   // format 3 column entry: feature count, feature ids (ascending), entry length, then the entry as format 2 writes it
   function putEntry(idx, feat, body) {
@@ -1585,6 +1676,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (feats && r.p !== endAt) throw new Error('LFCP: column entry length does not match (damaged file)');
       cols.push(c); byName[name] = i;
     }
+    var factsRef = null, stale = null;
+    if (major === MAJOR3) { factsRef = [r.vu(), r.vu(), r.vu()]; var ns = r.vu(); if (ns) { stale = {}; for (var q6 = 0; q6 < ns; q6++) stale[r.vu()] = 1; } if (!factsRef[1]) factsRef = null; }
     // end section (tail flag 2, written by edit saves): dead bytes, then the newest head body
     // tail flag 2 (edit saves): bytes left dead by re-packed columns
     var dead = (tflags & 2) ? r.vu() : 0;
@@ -1601,7 +1694,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < nc; i++) { var cc = cols[i]; if (cc.missing) continue; var srcs = cc.link === 3 ? cc.srcs : cc.link ? [cc.src].concat(cc.src2 !== undefined ? [cc.src2] : []) : [];
         for (var q5 = 0; q5 < srcs.length; q5++) if (cols[srcs[q5]].missing) { cc.missing = cols[srcs[q5]].missing; cc.via = cols[srcs[q5]].name; skipped.push(cc.name); more = true; break; } }
     }
-    return { file: file, major: major, oldestReader: oldest[0] + '.' + oldest[1], rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags, skipped: skipped };
+    return { file: file, major: major, oldestReader: oldest[0] + '.' + oldest[1], rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags, skipped: skipped, factsRef: factsRef, stale: stale };
   }
   // read arena: pieces decompress into one reused buffer (8-byte steps), so a read makes no garbage for them. Decoders
   // copy out of pieces, so the arena is reset at the start of each read() / readAll().
@@ -1899,5 +1992,5 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }

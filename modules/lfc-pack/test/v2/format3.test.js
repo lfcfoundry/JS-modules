@@ -27,7 +27,7 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   assert.strictEqual(T.pack(cols, { oldestReader: '2.0' }).length, f3.length);
   assert.throws(() => T.pack(cols, { oldestReader: 'new' }), /oldestReader/);
   // format 3 costs a few bytes per column only
-  assert.ok(f3.length - f2.length < 16 * 5 + 8, 'format 3 overhead ' + (f3.length - f2.length) + ' bytes');
+  assert.ok(f3.length - f2.length < f2.length * 0.005, 'format 3 overhead (feature lists and facts part) ' + (f3.length - f2.length) + ' bytes');
   if (OLD) {
     assert.deepStrictEqual(Buffer.from(f2), Buffer.from(OLD.tables.pack(cols)), 'oldestReader 1.8 file = lfc-pack 1.8.4 file');
     same(OLD.tables.readAll(f2), cols, '1.8.4 reads the oldestReader 1.8 file');
@@ -54,5 +54,27 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   const fp = T.packFile({ tables: { main: cols, extra: { a: [1, 2, 3] } }, docs: { cfg: { a: 1 } } }); assert.strictEqual(major(fp), 3);
   const of = T.openFile(fp); assert.deepStrictEqual(of.doc('cfg'), { a: 1 }); assert.deepStrictEqual(Array.from(T.read(of.table('extra'), 'a')), [1, 2, 3]);
   same(LP.unpackColumns(f3)[0].cols, cols, 'unpackColumns'); assert.deepStrictEqual(LP.unpackRows(f3)[1].city, city[1]);
+  // 8) facts part: empty cells per column and page, lowest/highest, exact sums, app facts (columnFacts)
+  const price = Float64Array.from({ length: n }, (_, i) => i % 13 ? Math.round(((i * 7919) % 100000) - 50000) / 100 : NaN), big = Float64Array.from({ length: n }, (_, i) => 9e15 + i), dbl = Float64Array.from({ length: n }, (_, i) => Math.sin(i));
+  const fc = { zip, note, price, big, dbl, id };
+  for (const f of [T.pack(fc, { columnFacts: { price: { decimals: 2, unit: 'USD' }, zip: { type: 'text' } } }), await T.packParallel(fc, { workers: 2, columnFacts: { price: { decimals: 2, unit: 'USD' }, zip: { type: 'text' } } })]) {
+    const F = T.facts(f), P = F.columns.price;
+    assert.strictEqual(F.rows, n); assert.strictEqual(P.decimals, 2); assert.strictEqual(P.unit, 'USD'); assert.strictEqual(F.columns.zip.type, 'text');
+    assert.strictEqual(P.empty, Array.from(price).filter((x) => x !== x).length); assert.strictEqual(P.pages.length, 2);
+    assert.strictEqual(P.pages[1].empty, Array.from(price.subarray(65536)).filter((x) => x !== x).length);
+    let cents = 0n, mn = Infinity, mx = -Infinity; for (const x of price) if (x === x) { cents += BigInt(Math.round(x * 100)); mn = Math.min(mn, x); mx = Math.max(mx, x); }
+    const neg = cents < 0n, ab = (neg ? -cents : cents).toString().padStart(3, '0');
+    assert.strictEqual(P.sumExact, (neg ? '-' : '') + ab.slice(0, -2) + '.' + ab.slice(-2), 'exact decimal sum'); assert.strictEqual(P.min, mn); assert.strictEqual(P.max, mx);
+    let ib = 0n; for (const x of id) ib += BigInt(x); assert.strictEqual(F.columns.id.sumExact, ib.toString());
+    assert.strictEqual(F.columns.big.sumExact, undefined, 'page sums over 2^53 are not claimed exact');
+    assert.ok(Math.abs(F.columns.dbl.sum - Array.from(dbl).reduce((a, b) => a + b, 0)) < 1e-6);
+    assert.strictEqual(F.columns.note.empty, note.filter((x) => x === null).length); assert.strictEqual(F.columns.note.pages[0].empty, note.slice(0, 65536).filter((x) => x === null).length);
+  }
+  assert.throws(() => T.pack(fc, { columnFacts: { nope: { decimals: 1 } } }), /does not have/);
+  assert.throws(() => T.pack(fc, { columnFacts: { price: { decimals: 1.5 } } }), /whole number/);
+  assert.throws(() => T.pack(fc, { columnFacts: { price: { color: 'red' } } }), /not a known fact/);
+  assert.strictEqual(T.facts(T.pack(fc, { oldestReader: '1.8' })), null, 'format 2 files have no facts part');
+  const fe3 = T.edit(T.pack(fc, { columnFacts: { price: { decimals: 2 } } })); fe3.set('id', 1, 5); const ff = T.facts(fe3.save());
+  assert.ok(ff.columns.id.stale && !ff.columns.price.stale && ff.columns.price.decimals === 2, 'edit marks changed columns stale, keeps the rest');
   console.log('format 3 ok: file', f3.length, 'bytes (format 2:', f2.length + ')', OLD ? 'checked against 1.8.4' : '');
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });
