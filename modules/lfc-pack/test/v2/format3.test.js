@@ -86,5 +86,12 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   assert.strictEqual(T.facts(T.pack(fc, { oldestReader: '1.8' })), null, 'format 2 files have no facts part');
   const fe3 = T.edit(T.pack(fc, { columnFacts: { price: { decimals: 2 } } })); fe3.set('id', 1, 5); const ff = T.facts(fe3.save());
   assert.ok(ff.columns.id.stale && !ff.columns.price.stale && ff.columns.price.decimals === 2, 'edit marks changed columns stale, keeps the rest');
+  // 10) one open() for every kind: format 3, format 2, a Blob, and format 1 as before
+  for (const src of [f3, f2, new Blob([f3])]) {
+    const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));
+    same({ amt: t.read('amt') }, { amt }, 'open().read'); assert.deepStrictEqual(t.readRows('city', 5, 9), city.slice(5, 9));
+  }
+  assert.strictEqual((await LP.open(f3)).format, 3); assert.ok((await LP.open(f3)).facts().columns.amt);
+  const old1 = LP.pack(Array.from({ length: 50 }, (_, i) => JSON.stringify({ a: i })).join('\n')), o1 = await LP.open(old1); assert.ok(o1.blocks && !o1.format, 'format 1 opens as before');
   console.log('format 3 ok: file', f3.length, 'bytes (format 2:', f2.length + ')', OLD ? 'checked against 1.8.4' : '');
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });

@@ -115,8 +115,39 @@
       for (i = 0; i < r.n; i++) { o = {}; for (j = 0; j < keys.length; j++) { var v = r.cols[keys[j]][i]; o[keys[j]] = v !== v ? null : v; } out[i] = o; }
       return out;
     };
+    // 2.0: one open() for every kind of file. A format 2 or 3 file (bytes, a Blob or File, or a read function with .size)
+    // opens as a table: { format, rows, size, columns(), head, facts(), labels(name), read(name), readAll(), readRows(name,
+    // start, end), describe(), skipped, file() }. A format 1 file opens as before (the same object as 1.x).
+    // (First version: a Blob or read function is read whole for format 2/3; range reads come with the network step.)
+    var open1 = api.open;
+    api.open = function (src) {
+      var b = v2Bytes(src);
+      function asTable(bytes) {
+        return v2a().then(function () {
+          var C = v2s(), h = C.open(bytes), maj = h.major;
+          return {
+            format: maj, rows: h.rows, size: bytes.length, skipped: h.skipped || [], oldestReader: h.oldestReader,
+            columns: function () { return h.cols.map(function (c) { return c.name; }); },
+            head: C.head(bytes), facts: function () { return C.facts(bytes, h); }, labels: function (name) { return C.labels(bytes, name, h); },
+            read: function (name) { return C.read(bytes, name, h); }, readAll: function () { return C.readAll(bytes, h); },
+            readRows: function (name, s, e) { return C.readRows(bytes, name, s, e, h); }, describe: function () { return C.describe(bytes); },
+            file: function () { return C.openFile(bytes); }
+          };
+        });
+      }
+      if (b) return isV2(b) && !v2IsStream(b) ? asTable(b) : open1.apply(this, arguments);
+      var size = src && typeof src.size === 'number' ? src.size : -1;
+      if (size >= 24 && src && typeof src.slice === 'function' && typeof src.arrayBuffer === 'function') {
+        return src.slice(size - 24, size).arrayBuffer().then(function (t) {
+          var tb = new Uint8Array(t), dv = new DataView(t), m = dv.getUint16(16, true);
+          if (dv.getUint32(20, true) === 0x3143464c && (m === 2 || m === 3) && !(dv.getUint32(12, true) & 1)) return src.arrayBuffer().then(function (all) { return asTable(new Uint8Array(all)); });
+          return open1.call(api, src);
+        });
+      }
+      return open1.apply(this, arguments);
+    };
     // format 1 only readers refuse a format 2 file with a plain message instead of a damaged-file error
-    ['open', 'unpack', 'info', 'metadata', 'stats', 'summary', 'pyramids', 'graph', 'geo', 'view', 'views', 'aggregate', 'unpackText', 'unpackTables', 'unpackRowsParallel'].forEach(function (nm) {
+    ['unpack', 'info', 'metadata', 'stats', 'summary', 'pyramids', 'graph', 'geo', 'view', 'views', 'aggregate', 'unpackText', 'unpackTables', 'unpackRowsParallel'].forEach(function (nm) {
       var f = api[nm]; if (typeof f !== 'function') return;
       api[nm] = function (bytes) { if (isV2(bytes)) return v2Refuse(nm)(); return f.apply(this, arguments); };
     });
