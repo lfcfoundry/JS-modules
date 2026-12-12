@@ -2131,8 +2131,24 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var vv = new Float64Array(k), tt; for (i = 0, k = 0; i < m; i++) if (v[i] === v[i]) vv[k++] = v[i]; tt = dateCol(vv, k, DP[0]);
       out = denseArray(m); for (i = 0, k = 0; i < m; i++) out[i] = v[i] === v[i] ? tt[k++] : null; return out;
     }
-    var s = at[0], span = readRows(file, name, s, at[m - 1] + 1, h); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m);
-    for (i = 0; i < m; i++) out[i] = span[at[i] - s]; return out;
+    out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m);
+    var e = c.e;
+    if (!c.link && !c.np && e.enc === E_DICT) {   // the word list once, then each page's codes for the rows asked
+      var piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
+      var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words, n = h.rows, pg = -1, arr = null, q;
+      words = srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0); words[k] = null;
+      for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } out[i] = words[arr[at[i] - pg * PAGE]]; }
+      return out;
+    }
+    if (c.link) { var span = readRows(file, name, at[0], at[m - 1] + 1, h); for (i = 0; i < m; i++) out[i] = span[at[i] - at[0]]; return out; }   // a link needs its sources' rows up to the last one anyway
+    if (!(e.enc === E_MC || (e.enc === E_F64 || e.enc === E_TEXT) && !e.params[0])) {   // no page reader for this layout: the column once
+      var full = h._full ? h._full[name] || (h._full[name] = read(file, name, h)) : read(file, name, h); for (i = 0; i < m; i++) out[i] = full[at[i]]; return out;
+    }
+    for (i = 0; i < m;) {   // one read per page group, from the first to the last row asked in it
+      var p0 = Math.floor(at[i] / PAGE), j = i; while (j + 1 < m && Math.floor(at[j + 1] / PAGE) === p0) j++;
+      var sp = readRows(file, name, at[i], at[j] + 1, h), s0 = at[i]; for (; i <= j; i++) out[i] = sp[at[i] - s0];
+    }
+    return out;
   }
   // which word blocks the codes of rows start..end-1 use (one flag per FRONT_BLOCK words)
   function codesIn(piece, first, w, n, start, end) {

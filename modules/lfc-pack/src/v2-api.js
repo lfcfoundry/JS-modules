@@ -489,8 +489,46 @@
       if (rowsV1(opts) || !Array.isArray(rows)) return old.packRowsParallel(rows, opts);
       return v2a().then(function () { return V2C.packParallel(shredRows(rows), rowsOpts(opts)); });
     };
+    // 2.0: equality, anyOf and range reads (and positions: true) on a format 2 or 3 file, as format 1's unpack options: rows whose
+    // value under key is === value (a missing key never matches), is one of anyOf's values, or is a number in [min, max]. Only
+    // the key's column is read for every row; the other columns only for the rows that match
+    function v3Query(b, opts) {
+      var C = v2s(), h = C.open(b), n = h.rows, js = rowsFile(h), q = opts.equals || opts.range, key = q.key, i, pos = [];
+      if (typeof key !== 'string') throw new Error('LfcPack: equals and range need { key }');
+      var test, prim = function (v) { return typeof v === 'number' || typeof v === 'string'; }, simple = true;
+      if (opts.range) { var lo = q.min, hi = q.max; test = function (v) { return typeof v === 'number' && v >= lo && v <= hi; }; }
+      else if (Array.isArray(q.anyOf)) { var set = new Set(q.anyOf); set.forEach(function (v) { if (!prim(v)) simple = false; }); test = function (v) { return set.has(v); }; }
+      else { var want = q.value; simple = prim(want) && want === want; test = function (v) { return v === want; }; }
+      var names = [];
+      if (js) { var pk = pathKey(key); [pk, pk + '$', pk + '!'].forEach(function (nm) { if (h.byName[nm] !== undefined) names.push(nm); }); }
+      else if (h.byName[key] !== undefined) names.push(key);
+      if (!names.length && !js) return { pos: new Uint32Array(0), h: h };
+      if (!simple || !names.length) {   // values only the shapes hold (true, false, null) or a key kept with the rare fields: rows built and tested
+        var all = api.unpackRows(b);
+        for (i = 0; i < n; i++) { var r0 = all[i], v0 = js ? (r0 !== null && typeof r0 === 'object' && !Array.isArray(r0) && OP.hasOwnProperty.call(r0, key) ? r0[key] : undefined) : r0[key]; if (v0 !== undefined && test(v0)) pos.push(i); }
+        return { pos: Uint32Array.from(pos), h: h, rows: all };
+      }
+      var hit = new Uint8Array(n);
+      names.forEach(function (nm) {
+        var col = C.read(b, nm, h), isJ = nm.charAt(nm.length - 1) === '!' && js;
+        for (i = 0; i < n; i++) { var v = col[i]; if (v === null || v === undefined || v !== v) continue; if (isJ) v = JSON.parse(v); if (test(v)) hit[i] = 1; }
+      });
+      for (i = 0; i < n; i++) if (hit[i]) pos.push(i);
+      return { pos: Uint32Array.from(pos), h: h };
+    }
+    function v3QueryRows(b, opts) {
+      var Q = v3Query(b, opts), pos = Q.pos, h = Q.h, m = pos.length, C = v2s(), out, i, j;
+      if (opts.positions) return pos;
+      if (Q.rows) out = Array.prototype.map.call(pos, function (p) { return Q.rows[p]; });
+      else if (rowsFile(h)) { var cols = {}; for (i = 0; i < h.cols.length; i++) cols[h.cols[i].name] = m ? C.readRowsAt(b, h.cols[i].name, pos, h) : []; out = buildRows(cols, m); }
+      else { var ks = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return atomKey(c.name); }), cv = {}; ks.forEach(function (k) { cv[k] = m ? C.readRowsAt(b, k, pos, h) : []; }); out = new Array(m);
+        for (i = 0; i < m; i++) { var o = {}; for (j = 0; j < ks.length; j++) { var v = cv[ks[j]][i]; o[ks[j]] = v !== v ? null : v; } out[i] = o; } }
+      if (opts.keys) { var kk = opts.keys; out = out.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o2 = {}; kk.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o2[k] = r[k]; }); return o2; }); }
+      return out;
+    }
     api.unpackRows = function (bytes, opts) {
       if (!isV2(bytes)) return old.unpackRows(bytes, opts);
+      if (opts && (opts.equals || opts.range) && !v2IsStream(bytes)) return v3QueryRows(v2Bytes(bytes), opts);
       if (!v2IsStream(bytes)) { var hb = v2Bytes(bytes), h0 = v2s().open(hb); if (rowsFile(h0)) return v2JsonRows(hb, h0, opts || {}); }
       var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), out = new Array(r.n), i, j, o;
       for (i = 0; i < r.n; i++) { o = {}; for (j = 0; j < keys.length; j++) { var v = r.cols[keys[j]][i]; o[keys[j]] = v !== v ? null : v; } out[i] = o; }
@@ -551,7 +589,7 @@
       v2s(); var t = v3Text(b, opts), o = rowsOpts(t.opts); o.parts = t.opts.parts; return V2C.pack(shredRows(t.rows), o);
     };
     api.unpackText = function (bytes) { if (isV2(bytes) && !v2IsStream(bytes)) { var b = v2Bytes(bytes); return v3TextOut(b, api.unpackRows(b)); } return unpackText1.apply(this, arguments); };
-    api.unpack = function (bytes, opts) { if (isV2(bytes)) { if (!v2IsStream(bytes) && rowsFile(v2s().open(v2Bytes(bytes)))) return api.unpackRows(bytes, opts); return v2Refuse('unpack')(); } return unpack1.apply(this, arguments); };
+    api.unpack = function (bytes, opts) { if (isV2(bytes)) { if (!v2IsStream(bytes) && (opts && (opts.equals || opts.range) || rowsFile(v2s().open(v2Bytes(bytes))))) return api.unpackRows(bytes, opts); return v2Refuse('unpack')(); } return unpack1.apply(this, arguments); };
     // 2.0: views(bytes) and view(bytes, a, b) also read a format 2 or 3 file's '$views' part
     var view1 = api.view, views1 = api.views, graph1 = api.graph, geo1 = api.geo;
     api.geo = function (bytes) { if (isV2(bytes) && !v2IsStream(bytes)) { var hd = v3GeoHd(v2Bytes(bytes)); return hd ? geoInfo(hd) : null; } return geo1.apply(this, arguments); };

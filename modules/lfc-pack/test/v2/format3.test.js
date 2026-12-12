@@ -153,6 +153,19 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     for (const b of ins) { const f = LP.pack(b, { _rows3: true, exact: true }); assert.ok(T.isTableFile(f) && major(f) === 3); assert.deepStrictEqual(Buffer.from(LP.unpackText(f)), Buffer.from(b), 'exact text'); }
     const v = LP.pack(te.encode('{"a":1}\n\n{"b":[1,2]}\n'), { _rows3: true }); assert.deepStrictEqual(LP.unpack(v), [{ a: 1 }, { b: [1, 2] }]); assert.strictEqual(new TextDecoder().decode(LP.unpackText(v)), '{"a":1}\n{"b":[1,2]}\n');
     assert.throws(() => LP.pack(te.encode('{"a":1}\nnope\n'), { _rows3: true }), /line 2 is not JSON/); }
+  // 17) equality, anyOf and range reads on format 3 files (JSON rows and tables), same rows as format 1's unpack options
+  { const rows = [{ s: 'a', n: 1 }, { s: 'b', n: 2.5 }, { s: true }, { s: null }, { t: 1 }, 5, 'x', { s: 'a', n: -0, d: { e: 1 } }];
+    for (let i = 0; i < 200; i++) rows.push({ s: i % 3 ? 'a' : 'c', n: i, u: 'k' + (i % 9) });
+    const f = LP.packRows(rows, { _rows3: true }), J = JSON.parse(JSON.stringify(rows)), ref = (pred) => J.filter((r) => r !== null && typeof r === 'object' && pred(r));
+    assert.deepStrictEqual(LP.unpack(f, { equals: { key: 's', value: 'a' } }), ref((r) => r.s === 'a'));
+    assert.deepStrictEqual(LP.unpack(f, { equals: { key: 's', value: true } }), ref((r) => r.s === true));
+    assert.deepStrictEqual(LP.unpack(f, { equals: { key: 's', value: null } }), ref((r) => 's' in r && r.s === null));
+    assert.deepStrictEqual(LP.unpack(f, { equals: { key: 'u', anyOf: ['k1', 'k2'] } }), ref((r) => r.u === 'k1' || r.u === 'k2'));
+    assert.deepStrictEqual(LP.unpack(f, { range: { key: 'n', min: 2, max: 50 } }), ref((r) => typeof r.n === 'number' && r.n >= 2 && r.n <= 50));
+    assert.deepStrictEqual(Array.from(LP.unpack(f, { equals: { key: 's', value: 'c' }, positions: true })), rows.map((r, i) => r && r.s === 'c' ? i : -1).filter((i) => i >= 0));
+    const t = await LP.packColumnsParallel({ city: rows.map((r, i) => i % 4 ? 'c' + (i % 5) : null), v: Float64Array.from(rows, (r, i) => i % 6 ? i / 2 : NaN) });
+    const all = LP.unpackRows(t); assert.deepStrictEqual(LP.unpack(t, { equals: { key: 'city', value: 'c3' } }), all.filter((r) => r.city === 'c3'));
+    assert.deepStrictEqual(LP.unpack(t, { range: { key: 'v', min: 10, max: 30 } }), all.filter((r) => r.v !== null && r.v >= 10 && r.v <= 30)); }
   // 10) one open() for every kind: format 3, format 2, a Blob, and format 1 as before
   for (const src of [f3, f2, new Blob([f3])]) {
     const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));
