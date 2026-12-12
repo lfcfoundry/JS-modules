@@ -9931,12 +9931,22 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < n && m < 64; i++) { v = col[i]; if (typeof v === 'string') { m++; t += v.length; seen.add(v); } }
     return m >= 8 && t >= m * 256 && seen.size >= m * 0.9;
   }
+  var WORDS_B = typeof globalThis !== 'undefined' && globalThis.__WORDSB !== undefined ? !!globalThis.__WORDSB : !(typeof navigator === 'object' && navigator !== null && /Firefox\//.test(navigator.userAgent));   // test switch
+  function manyWords(col, n) {
+    var m = Math.min(n, 4096), seen = new Set(), q; for (q = 0; q < m; q++) seen.add(col[q]);
+    return seen.size > m * 0.4;
+  }
   function encText(col, n) {
     if (TEXT_MODE === 'wasm' && tw()) return encTextFlat(flatText(col, n));
     // (2.0) long values (256+ characters on average over the first 64): straight to the byte path. The Map hashes every
     // whole string and then encodes each distinct word, which for long text is the whole column encoded twice
     if (longVals(col, n)) return encTextFlat(flatLong(col, n));
     // try the Map on the strings first; fall back to the byte path for mostly-distinct columns (plain text needs the bytes anyway)
+    // (2.0) format 3: a column with many different words (over 40% of the first 4,096 values differ) goes the byte path, the
+    // one a Save with helpers takes for it (the helpers get such columns joined): its words are sorted in wasm, 8 bytes at a
+    // time, not as strings (SEC labels: 66,596 words, string sort 52 ms in WebKitGTK)
+    // Firefox keeps the string path: its own string sort is quick there (36 ms on those labels) and the byte path timed 5% slower
+    if (ENC3 && WORDS_B && tw() && manyWords(col, n)) return encTextFlat(flatText(col, n));
     var A = analyzeMap(col, n);
     if (A.k < (n - A.nulls) * 0.9) return encTextA(A, n, null, null);
     return encTextFlat(flatText(col, n));
