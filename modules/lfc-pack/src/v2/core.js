@@ -128,10 +128,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // (2.0) a column sampled for its layout (over 2 pages) is priced on its first 16,384 rows, not a whole page (a page of
     // each of 3 layouts cost more than the column's own encoding; files the same size within 2 bytes on 6 tables)
     var pre = numPre(f, n), m0 = typeof globalThis !== 'undefined' && globalThis.__NUMSAMP !== undefined ? globalThis.__NUMSAMP | 0 : 16384;
-    if (sp && m0) { var f0 = f.subarray(0, m0); for (i = 0; i < hows.length; i++) { var r0 = encNumWith(hows[i], f0, m0, null, null), s0 = sizeOf(r0.ps) * (hows[i] === E_MC ? 1.0 / 0.95 : 1); if (s0 < bs) { bs = s0; best = hows[i]; } } }
+    // (2.0) also columns of 32,769 rows to 2 pages (priced on their whole length 3 times before)
+    if (m0 && (sp || n > m0 * 2)) { var f0 = f.subarray(0, m0); for (i = 0; i < hows.length; i++) { var r0 = encNumWith(hows[i], f0, m0, null, null), s0 = sizeOf(r0.ps) * (hows[i] === E_MC ? 1.0 / 0.95 : 1); if (s0 < bs) { bs = s0; best = hows[i]; } } }
     else
     for (i = 0; i < hows.length; i++) { var r = encNumWith(hows[i], f, n, sp, pre), sz = sizeOf(r.ps) * (hows[i] === E_MC ? 1.0 / 0.95 : 1); if (sz < bs) { bs = sz; best = hows[i]; if (!sp) best = r; } }
-    var out = sp ? encNumWith(best, f, n, null, pre) : best;
+    var out = typeof best === 'number' ? encNumWith(best, f, n, null, pre) : best;
     out.kind = KIND_NUM; return out;
   }
   function decNum(c, n, out) {
