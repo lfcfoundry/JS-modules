@@ -10014,10 +10014,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var nm = null;
     if (A.nulls) { nm = new Uint8Array((n + 7) >> 3); for (i = 0; i < n; i++) if (F.lens[i] === 0xffffffff) nm[i >> 3] |= 1 << (i & 7); ps.push(zpiece(nm)); }
     var idx = new Uint32Array(nn), q = 0; for (i = 0; i < n; i++) if (F.lens[i] !== 0xffffffff) idx[q++] = i;
+    // (2.0) long text (256+ bytes a value on average) is stored as it is at a format 3 Save and squeezed at the idle repack
+    // (owner 12.11: a bigger file between the two is fine); same layout, so older readers read it as before
+    var rawLong = ENC3 && LEVEL !== REPACK_LEVEL && nn > 0 && T.all.length >= nn * 256;
     for (s = 0; s < nn; s += PAGE) {
       var e = Math.min(nn, s + PAGE), lens = new Float64Array(e - s), first = T.off[idx[s]], last = T.off[idx[e - 1]] + T.len[idx[e - 1]];
       for (i = s; i < e; i++) lens[i - s] = T.len[idx[i]];
-      ps.push(zpiece(varints(lens, e - s)), zpiece(T.all.slice(first, last)));
+      ps.push(zpiece(varints(lens, e - s)), rawLong ? { b: T.all.subarray(first, last), raw: 0 } : zpiece(T.all.slice(first, last)));
     }
     return { kind: KIND_TEXT, enc: E_TEXT, ps: ps, params: [nm ? 1 : 0, nn], A: A };
   }
