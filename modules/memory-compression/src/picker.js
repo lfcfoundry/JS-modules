@@ -4,6 +4,9 @@
   // a common factor, or a byte-coded bucket table), decimals (ALP: 12.34 as the whole number 1234; float noise such as 1.8630000000000002 is kept as a tiny distance from the decimal
   // guess), and other doubles (their front bits, a dictionary of doubles, or byte planes: each of the 8 bytes of every double coded on its own). Anything that fits none is stored
   // as plain doubles, so every input comes back bit for bit (NaN, infinities, -0 and 5e-324 included). Plain JavaScript; used for number columns in the balanced and small modes.
+  // swapFast() state lives here, next to the picker that reads it, so every build that carries the picker also carries it (lfc-pack's format 2 copy has the picker but wraps v3.js in a closure of its own)
+  var SWAP_BUDGET = 0.5;      // swapFast(): a fast page is kept when at most 1.5 times its compact page (measured: files +11%, reads 21-39% faster on the 11 test and held-out columns)
+  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var PK = (function () {
     var LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;        // the bit tricks below assume the usual little-endian memory layout
     function pfail(m) { throw new Error('MemoryCompressionJSO: ' + m); }

@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.1 · API 4 · 2026-12-11
+
+### Quick
+Fix.
+
+### Deep
+Fix. memory-compression 4.2.0 put its two swapFast() state variables (SWAP_BUDGET, SWAPV3) in src/v3.js and read them from src/picker.js. lfc-pack's build.py wraps v3.js in a closure of its own, so a fresh lfc-pack build from 4.2.0's src threw 'ReferenceError: SWAPV3 is not defined' in the picker: it could not read V3 number pages ('an adaptive number array is damaged') and its saves silently fell back to the 2.x blocks (a 65,536-value decimal page 215,108 B instead of 82,383 B). The shipped lfc-pack 1.8.4 was built before 4.2.0 and was never affected; memory-compression.js 4.2.0 itself was sound. 4.2.1 moves the two variables to src/picker.js; memory-compression.js behaves and writes exactly as 4.2.0. Checked in Firefox 158.0, ungoogled Chromium 156.0.8078.79 and WebKitGTK 2.52.6 (one at a time): the module's own 92 + 17 page checks pass; 6 column shapes x 4 option sets written by 4.0.2, 4.1.0, 4.2.0 and 4.2.1 are byte-identical and every version reads every other's files exactly; swapFast() output identical to 4.2.0; a fresh lfc-pack build from 4.2.1 writes the same page bytes as shipped lfc-pack 1.8.4 and both read each other (354 of 354 checks per browser). Speed, same-vs-same, medians: Chromium 31 rounds twice: save 34.6/34.3 vs 35.2/34.5 ms, read 6.3/6.3 vs 6.3/6.2 ms (level, within 2%); Firefox and WebKitGTK 9 rounds: save 34 vs 37 and 39 vs 42 ms, read level. New Node check test/lfc-pack-build.js (in tests/kits.js) builds lfc-pack from this src and fails when lfc-pack's copy and this module write or read different bytes (on 4.2.0's src: 12 of 14 checks fail).
+
 ## 4.2.0 · API 4 · 2026-12-11
 
 ### Quick
