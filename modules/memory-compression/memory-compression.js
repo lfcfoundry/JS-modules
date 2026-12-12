@@ -2,7 +2,7 @@
  * memory-compression.js: keep big data packed in memory (bytes, typed arrays, big lists of plain JavaScript objects) and bring it back exactly, fast. One file.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 4.2.0 (API 4)
+ * Version 4.2.1 (API 4)
  *
  * What it gives you (plain JavaScript, no dependencies, works offline, one file; sets MemoryCompression, and MemoryCompressionJSO as the object layer alone)
  *  - pack(value) / unpack(bytes) / view(bytes) on MemoryCompression choose the layer by themselves: bytes and typed arrays go through the packing core (as memory-compression 1.x did),
@@ -1108,6 +1108,9 @@
   // a common factor, or a byte-coded bucket table), decimals (ALP: 12.34 as the whole number 1234; float noise such as 1.8630000000000002 is kept as a tiny distance from the decimal
   // guess), and other doubles (their front bits, a dictionary of doubles, or byte planes: each of the 8 bytes of every double coded on its own). Anything that fits none is stored
   // as plain doubles, so every input comes back bit for bit (NaN, infinities, -0 and 5e-324 included). Plain JavaScript; used for number columns in the balanced and small modes.
+  // swapFast() state lives here, next to the picker that reads it, so every build that carries the picker also carries it (lfc-pack's format 2 copy has the picker but wraps v3.js in a closure of its own)
+  var SWAP_BUDGET = 0.5;      // swapFast(): a fast page is kept when at most 1.5 times its compact page (measured: files +11%, reads 21-39% faster on the 11 test and held-out columns)
+  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var PK = (function () {
     var LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;        // the bit tricks below assume the usual little-endian memory layout
     function pfail(m) { throw new Error('MemoryCompressionJSO: ' + m); }
@@ -6552,8 +6555,6 @@
   // The JavaScript below and the WebAssembly helpers (wasm/v3/bt3e.c packs, wasm/v3/bt3.c unpacks) write and read exactly the same bytes; the JavaScript runs when WebAssembly is off.
   // Column bytes (inside the picker's container): vi(count), vi(V3_MARK), then per page vi(bytes * 2 + big), vi(values) when big, the page bytes.
   // Readers before 3.0.0 refuse V3_MARK cleanly (they read it as a block size over their limit).
-  var SWAP_BUDGET = 0.5;      // swapFast(): a fast page is kept when at most 1.5 times its compact page (measured: files +11%, reads 21-39% faster on the 11 test and held-out columns)
-  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var V3 = (function () {
     // ---------------------------------------------------------------- the back end: latents (whole numbers 0 <= v < 2^53) as adaptive bins (lower bound + fixed offset width)
     // with the bin of each value coded by 4 interleaved tANS states, in batches of 256 (tANS bits of the batch, then its offsets).

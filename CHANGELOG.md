@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.2.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.2.1 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 1.8.5 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -66,6 +66,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-11 · **memory-compression** 4.2.1 · API 4: Fixes lfc-pack builds made from this version: they could not read their own number pages. Files and speed are unchanged.
 - 2026-12-11 · **memory-compression** 4.2.0 · API 4: New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
 - 2026-12-11 · **lfc-pack** 1.8.5 · API 1: Reading values one at a time with readRows() is 4 to 267 times quicker: each open file keeps what it already unpacked (up to 64 MB per file, the last 4 files; LfcPack.clearCache() frees it). Files are unchanged. Built on the same memory-compression code as 1.8.4 (4.1.0); 4.2.0 is not included yet.
 - 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files. The idle repack squeezes harder: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster. The idle repack may keep links with up to 5% odd rows where that pays. Old readers read the files. Reading a page of rows from a wide file is 13 to 22% faster. ID columns are checked on 256 values spread over a block, not the first 8, and ID columns given as bytes are packed directly. Files are unchanged. One loss: WebKitGTK e-commerce Save is about 6% slower (158 vs 149 ms). Built on memory-compression 4.1.0. Files are unchanged.
