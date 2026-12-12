@@ -10503,6 +10503,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < n; i++) cnt[codes[i]]++;
       if (srt) { for (i = 1; i < n; i++) if (codes[i] < codes[i - 1] && codes[i] !== k && codes[i - 1] !== k) { up = 0; break; } }
       m.wordsSorted = srt; m.sorted = up; m.counts = cnt;
+      // format 3: a word list kept in first-seen order gets its sort ranks (code -> rank) when it is small enough to sort
+      // at Save (up to 4,096 words; bigger lists get them at the idle repack), so apps sort and filter by code
+      if (!srt && k > 1 && k <= RANK_MAX && wasmWords(A)) {
+        var ord = new Uint32Array(k), rk = new Uint32Array(k), al = A.all, wo = A.wOff, wl = A.wLen; for (i = 0; i < k; i++) ord[i] = i;
+        ord.sort(function (x, y) { return cmpBytes(al, wo[x], wl[x], wo[y], wl[y]); });
+        for (i = 0; i < k; i++) rk[ord[i]] = i;
+        m.ranks = rk;
+      }
     }
     return m;
   }
@@ -11026,7 +11034,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // 3) lay out: pieces, 8-byte aligned, then index, head, trailer
     var out = [], off = 0, idx = new Buf(4096), fmaj = fileMajor(opts), ix = idx;
     var est = 0; for (i = 0; i < nc; i++) { est += link[i] ? link[i].sz : tmpl[i] ? tmpl[i].sz : enc[i].size; if (enc[i].meta && !enc[i].meta.distinct && groups[i] && !enc[i].ticks) enc[i].meta.distinct = groups[i].groups; }
-    var hb = writeHead(names, enc, link, n, opts.facts === false ? 0 : Math.floor(est * 0.01), opts.app);
+    var hb = writeHead(names, enc, link, n, opts.facts === false || fmaj === MAJOR3 ? 0 : Math.floor(est * 0.01), opts.app);   // format 3: word counts live in the facts part (all of them, within the same 1%)
     var partsIn = opts.parts || [], dirEst = 1; for (i = 0; i < partsIn.length; i++) dirEst += te.encode(partsIn[i].name).length + 24;
     var area = (hb.length + dirEst + headRoom(hb.length) + 7) & ~7;
     out.push(null); off = HEAD_FIXED + area;   // the start head goes here once the parts directory is known
@@ -11083,6 +11091,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // Layout: vu 1 (version), vu columns; per column: vu kind (0 numbers, 1 text), vu empty cells, vu pages (0: none),
   // vu decimal scale of the sums, then per page vu empty cells and, for numbers, f64 lowest, f64 highest, f64 sum,
   // u8 exact; then vu length and the app's column facts as JSON ({} when none).
+  var RANK_MAX = 4096;
   var CF_KEYS = { decimals: 1, dateLayout: 1, type: 1, unit: 1, label: 1 };
   function checkColumnFacts(cf, names) {
     if (cf === undefined || cf === null) return null;
@@ -11104,11 +11113,19 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function factsBytes(names, enc, n, opts) {
     var b = new Buf(256 + names.length * 64), i, p, m, pg, f8 = new Float64Array(1), u8 = new Uint8Array(f8.buffer);
     function f64(x) { f8[0] = x; b.bytes(u8); }
+    var budget = 0, j; for (i = 0; i < names.length; i++) budget += enc[i].size || 0; budget = opts.facts === false ? 0 : Math.max(256, Math.floor(budget * 0.01));   // label counts and ranks: within 1% of the file (design A5)
     b.vu(1); b.vu(names.length);
     for (i = 0; i < names.length; i++) {
       m = enc[i].meta || {}; pg = m.pages;
       b.vu(m.kind === 0 ? 0 : 1); b.vu(m.nulls || 0); b.vu(pg ? pg.n.length : 0); b.vu(pg && pg.scale ? pg.scale : 0);
       if (pg) for (p = 0; p < pg.n.length; p++) { b.vu(pg.n[p]); if (m.kind === 0) { f64(pg.min[p]); f64(pg.max[p]); f64(pg.sum[p]); b.bytes([pg.exact[p]]); } }
+      if (m.kind !== 0) {
+        // label columns: every word's count (code order, the empty-cell code last) and, for first-seen lists, sort ranks; within the budget
+        var cn = m.type === T_LABEL && m.counts ? m.counts : null, rk = cn && m.ranks ? m.ranks : null, cost = (cn ? cn.length * 3 : 0) + (rk ? rk.length * 2 : 0);
+        if (cost > budget) { cn = null; rk = null; } else budget -= cost;
+        b.vu(cn ? cn.length : 0); if (cn) for (j = 0; j < cn.length; j++) b.vu(cn[j]);
+        b.vu(rk ? rk.length : 0); if (rk) for (j = 0; j < rk.length; j++) b.vu(rk[j]);
+      }
     }
     var cf = te.encode(JSON.stringify(checkColumnFacts(opts.columnFacts, names) || {})); b.vu(cf.length); b.bytes(cf);
     return b.out();
@@ -11130,6 +11147,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         pages.push(q);
       }
       if (np) c.pages = pages;
+      if (kind !== 0) { var nk = r.vu(), q7; if (nk) { c.counts = new Uint32Array(nk); for (q7 = 0; q7 < nk; q7++) c.counts[q7] = r.vu(); } nk = r.vu(); if (nk) { c.ranks = new Uint32Array(nk); for (q7 = 0; q7 < nk; q7++) c.ranks[q7] = r.vu(); } }
       if (kind === 0 && np) {
         c.min = null; c.max = null; for (p = 0; p < np; p++) if (pages[p].min !== null) { if (c.min === null || pages[p].min < c.min) c.min = pages[p].min; if (c.max === null || pages[p].max > c.max) c.max = pages[p].max; }
         if (allX) { c.sumExact = scaled(big, sc); c.sum = Number(c.sumExact); } else c.sum = dsum;
@@ -11143,6 +11161,20 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       out[nm] = cols[i];
     }
     return { rows: h.rows, columns: out };
+  }
+  // labels(file, name): a word-list column's words, each word's count and sort rank, read from the facts part and the
+  // word list alone (the column's codes are not decoded): { words, counts, ranks, empty }. words[code]; counts[code];
+  // ranks[code] = place in sorted order. null when the column has no word list or its counts did not fit the budget.
+  function labels(file, name, h) {
+    h = h || open(file); var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
+    if (c.missing) throw cantRead(c);
+    if (c.link || c.e.enc !== E_DICT) return null;
+    var F = facts(file, h), fc = F && F.columns[name]; if (!fc || !fc.counts || fc.stale) return null;
+    var e = c.e, k = e.params[0], srt = e.params[3], nr = srt ? 3 : 2, ps = [], i, rf;
+    for (i = 0; i < nr; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps.push(rf[2] ? Z.decompress(b, rf[2]) : b); }
+    var words = srt ? unFront(ps[0], ps[1], ps[2], k, new Array(k)) : unStr(ps[0], ps[1], k, new Array(k), 0), ranks = fc.ranks;
+    if (srt) { ranks = new Uint32Array(k); for (i = 0; i < k; i++) ranks[i] = i; }
+    return { words: words, counts: fc.counts.subarray(0, k), empty: fc.empty, ranks: ranks || null };
   }
   function scaled(big, sc) {   // a BigInt count of 10^-sc units as decimal text
     if (!sc) return big.toString();
@@ -11515,7 +11547,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
 }
 
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
@@ -12076,7 +12108,7 @@ function v2Stream(C) {
     function C() { return V2C; } function E() { return V2E; } function S2() { return V2S; }
     api.tables = {
       isTableFile: isV2, isStream: v2IsStream,
-      head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), facts: v2f(C, 'facts'), sortKeys: v2f(C, 'sortKeys'),
+      head: v2f(C, 'head'), open: v2f(C, 'open'), read: v2f(C, 'read'), readAll: v2f(C, 'readAll'), readRows: v2f(C, 'readRows'), describe: v2f(C, 'describe'), facts: v2f(C, 'facts'), labels: v2f(C, 'labels'), sortKeys: v2f(C, 'sortKeys'),
       pack: function (cols, opts) { v2s(); return V2C.pack(v2Ts(cols), opts); },
       packParallel: function (cols, opts) { return v2a().then(function () { return V2C.packParallel(v2Ts(cols), opts); }); },
       warm: function (opts) { return v2a().then(function () { return V2C.warm(opts); }); },

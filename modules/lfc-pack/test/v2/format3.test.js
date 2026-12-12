@@ -27,7 +27,7 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   assert.strictEqual(T.pack(cols, { oldestReader: '2.0' }).length, f3.length);
   assert.throws(() => T.pack(cols, { oldestReader: 'new' }), /oldestReader/);
   // format 3 costs a few bytes per column only
-  assert.ok(f3.length - f2.length < f2.length * 0.005, 'format 3 overhead (feature lists and facts part) ' + (f3.length - f2.length) + ' bytes');
+  assert.ok(f3.length - f2.length < f2.length * 0.015, 'format 3 overhead (feature lists and facts part) ' + (f3.length - f2.length) + ' bytes');
   if (OLD) {
     assert.deepStrictEqual(Buffer.from(f2), Buffer.from(OLD.tables.pack(cols)), 'oldestReader 1.8 file = lfc-pack 1.8.4 file');
     same(OLD.tables.readAll(f2), cols, '1.8.4 reads the oldestReader 1.8 file');
@@ -69,6 +69,16 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     assert.strictEqual(F.columns.big.sumExact, undefined, 'page sums over 2^53 are not claimed exact');
     assert.ok(Math.abs(F.columns.dbl.sum - Array.from(dbl).reduce((a, b) => a + b, 0)) < 1e-6);
     assert.strictEqual(F.columns.note.empty, note.filter((x) => x === null).length); assert.strictEqual(F.columns.note.pages[0].empty, note.slice(0, 65536).filter((x) => x === null).length);
+  }
+  // 9) labels(): words, counts and sort ranks without decoding the codes
+  const lab = Array.from({ length: n }, (_, i) => i % 9 ? ['pear', 'apple', 'fig', 'kiwi', 'banana', 'date'][(i * 31) % 6] + (i % 5) : null);
+  for (const f of [T.pack({ lab, id }), await T.packParallel({ lab, id }, { workers: 2 })]) {
+    const L = T.labels(f, 'lab'); assert.ok(L, 'labels for a word-list column');
+    const want = new Map(); for (const v of lab) if (v !== null) want.set(v, (want.get(v) || 0) + 1);
+    assert.strictEqual(L.words.length, want.size); L.words.forEach((w, c) => assert.strictEqual(L.counts[c], want.get(w), 'count of ' + w));
+    assert.strictEqual(L.empty, lab.filter((x) => x === null).length);
+    assert.ok(L.ranks, 'ranks'); const byRank = []; L.words.forEach((w, c) => { byRank[L.ranks[c]] = w; }); assert.deepStrictEqual(byRank, [...want.keys()].sort());
+    assert.strictEqual(T.labels(f, 'id'), null);
   }
   assert.throws(() => T.pack(fc, { columnFacts: { nope: { decimals: 1 } } }), /does not have/);
   assert.throws(() => T.pack(fc, { columnFacts: { price: { decimals: 1.5 } } }), /whole number/);
