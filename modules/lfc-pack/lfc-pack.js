@@ -9925,10 +9925,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       all: new Uint8Array(mem, oAll, wrote).slice(), ord: new Uint32Array(mem, oIds, k).slice(), off: new Uint32Array(mem, oOff, n).slice(), len: new Uint32Array(mem, oLen, n).slice(), ascii: wrote === jl };
   }
   var TEXT_MODE = 'map';
-  function longVals(col, n) {
-    var i, v, m = 0, t = 0;
-    for (i = 0; i < n && m < 64; i++) { v = col[i]; if (typeof v === 'string') { m++; t += v.length; } }
-    return m >= 8 && t >= m * 256;
+  function longVals(col, n) {   // long (256+ characters on average) and mostly different values on the first 64: repeating long
+    // text (grants descriptions: 414 values in 60,000 rows) keeps the word-list path, where each repeat costs a lookup, not an encode
+    var i, v, m = 0, t = 0, seen = new Set();
+    for (i = 0; i < n && m < 64; i++) { v = col[i]; if (typeof v === 'string') { m++; t += v.length; seen.add(v); } }
+    return m >= 8 && t >= m * 256 && seen.size >= m * 0.9;
   }
   function encText(col, n) {
     if (TEXT_MODE === 'wasm' && tw()) return encTextFlat(flatText(col, n));
