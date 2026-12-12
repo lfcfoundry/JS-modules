@@ -998,21 +998,29 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // page facts (format 3, 2.0): for each page of PAGE rows its empty cells, lowest, highest and sum. The sum is exact for
   // whole numbers and decimals (counted in units of the decimal scale; pgx[p] 0 when a page sum passed 2^53), a
   // compensated double sum otherwise. Made in the same pass that finds the column's type, so no extra pass for most columns.
-  function numMeta(f, n) {
-    var mn = Infinity, mx = -Infinity, nulls = 0, isInt = true, asc = true, desc = true, prev = NaN, i, x, scale = 0, p10 = 1;
-    var np = Math.ceil(n / PAGE) || 1, pgN = new Uint32Array(np), pgMin = new Float64Array(np), pgMax = new Float64Array(np), pgS = new Float64Array(np), pgx = new Uint8Array(np), pg, e, pn, pmn, pmx, ps;
-    for (pg = 0, i = 0; pg < np; pg++) {
-      e = Math.min(n, i + PAGE); pn = 0; pmn = Infinity; pmx = -Infinity; ps = 0;
-      for (; i < e; i++) {
-        x = f[i]; if (x !== x) { pn++; continue; }
-        if (x < pmn) pmn = x; if (x > pmx) pmx = x;
-        ps += x;
-        if (isInt && x !== Math.floor(x)) isInt = false;
-        if (prev === prev) { if (x < prev) asc = false; if (x > prev) desc = false; } prev = x;
-      }
-      nulls += pn; pgN[pg] = pn; pgMin[pg] = pn === e - pg * PAGE ? NaN : pmn; pgMax[pg] = pn === e - pg * PAGE ? NaN : pmx; pgS[pg] = ps; pgx[pg] = isInt && Math.abs(ps) <= 9007199254740991 ? 1 : 0;
-      if (pmn < mn) mn = pmn; if (pmx > mx) mx = pmx;
+  // one page of a number column in its own small function (engines optimize a small loop on its own: the same loop nested
+  // inside numMeta made Firefox 158 cricket Save on 3 helpers about 14% slower). S: [empty, lowest, highest, sum, whole (1/0),
+  // rising (1/0), falling (1/0), last value]; the last four carry over from page to page.
+  function numPage(f, s, e, S) {
+    var pn = 0, pmn = Infinity, pmx = -Infinity, ps = 0, isInt = S[4], asc = S[5], desc = S[6], prev = S[7], i, x;
+    for (i = s; i < e; i++) {
+      x = f[i]; if (x !== x) { pn++; continue; }
+      if (x < pmn) pmn = x; if (x > pmx) pmx = x;
+      ps += x;
+      if (isInt && x !== Math.floor(x)) isInt = 0;
+      if (prev === prev) { if (x < prev) asc = 0; if (x > prev) desc = 0; } prev = x;
     }
+    S[0] = pn; S[1] = pmn; S[2] = pmx; S[3] = ps; S[4] = isInt; S[5] = asc; S[6] = desc; S[7] = prev;
+  }
+  function numMeta(f, n) {
+    var mn = Infinity, mx = -Infinity, nulls = 0, isInt = true, asc = true, desc = true, i, scale = 0, p10 = 1;
+    var np = Math.ceil(n / PAGE) || 1, pgN = new Uint32Array(np), pgMin = new Float64Array(np), pgMax = new Float64Array(np), pgS = new Float64Array(np), pgx = new Uint8Array(np), pg, e, pn, S = new Float64Array([0, 0, 0, 0, 1, 1, 1, NaN]);
+    for (pg = 0, i = 0; pg < np; pg++, i = e) {
+      e = Math.min(n, i + PAGE); numPage(f, i, e, S); pn = S[0];
+      nulls += pn; pgN[pg] = pn; pgMin[pg] = pn === e - i ? NaN : S[1]; pgMax[pg] = pn === e - i ? NaN : S[2]; pgS[pg] = S[3]; pgx[pg] = S[4] && Math.abs(S[3]) <= 9007199254740991 ? 1 : 0;
+      if (S[1] < mn) mn = S[1]; if (S[2] > mx) mx = S[2];
+    }
+    isInt = S[4] === 1; asc = S[5] === 1; desc = S[6] === 1;
     if (!isInt) pgx.fill(0);
     var pf = { n: pgN, min: pgMin, max: pgMax, sum: pgS, exact: pgx, scale: 0 };
     var m = { kind: 0, nulls: nulls, min: nulls === n ? 0 : mn, max: nulls === n ? 0 : mx, sorted: nulls === n ? 0 : asc ? 1 : desc ? 2 : 0, pages: pf };
@@ -1042,19 +1050,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { q: q, bins: b };
   }
   // true when every value is a decimal of this scale; then out[p] holds each page's sum in units of 1/p10 (whole numbers, exact under 2^53)
-  function decSums(f, n, p10, out) {
-    var pg = 0, s0, e, py, i, x, y;
-    for (s0 = 0; s0 < n; s0 += PAGE, pg++) {
-      e = s0 + PAGE < n ? s0 + PAGE : n; py = 0;
-      for (i = s0; i < e; i++) { x = f[i]; if (x !== x) continue; y = Math.round(x * p10); if (y / p10 !== x || Math.abs(y) > 9007199254740991) return false; py += y; }
-      out[pg] = py;
-    }
+  function decSums(f, n, p10, out) {   // per page in its own small function, as numPage
+    for (var s0 = 0, pg = 0; s0 < n; s0 += PAGE, pg++) { var y = decPage(f, s0, s0 + PAGE < n ? s0 + PAGE : n, p10); if (y !== y) return false; out[pg] = y; }
     return true;
   }
+  function decPage(f, s, e, p10) {   // the page's sum in units of 1 / p10, or NaN when a value does not fit the scale
+    var py = 0, i, x, y;
+    for (i = s; i < e; i++) { x = f[i]; if (x !== x) continue; y = Math.round(x * p10); if (y / p10 !== x || Math.abs(y) > 9007199254740991) return NaN; py += y; }
+    return py;
+  }
+
   var DATE_FORMATS = [
     [/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD'], [/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?$/, 'ISO-8601'],
     [/^\d{8}$/, 'YYYYMMDD'], [/^\d{1,2}\/\d{1,2}\/\d{4}( \d{1,2}:\d{2}(:\d{2})?)?$/, 'M/D/YYYY h:mm'], [/^\d{1,2}\.\d{1,2}\.\d{4}$/, 'D.M.YYYY']
   ];
+  function countCode(cs, s, e, k) { var c = 0; for (var i = s; i < e; i++) if (cs[i] === k) c++; return c; }
   function textMeta(e, n) {
     var A = e.A, k = A.k, i, longest = 0, ascii = 1, all = A.all, maxB = 0;
     for (i = 0; i < k; i++) if (A.wLen[i] > longest) longest = A.wLen[i];
@@ -1063,7 +1073,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var m = { kind: 1, nulls: A.nulls, distinct: k, longest: longest, ascii: ascii, unique: k === n - A.nulls ? 1 : 0, sorted: 0 };
     // format 3 page facts: empty cells per page (the null code is k)
     var np = Math.ceil(n / PAGE) || 1, pgN = new Uint32Array(np);
-    if (A.nulls && A.codes) { var cs = A.codes, pi, pe, c0, tot = 0; for (pi = 0; pi < np; pi++) { pe = Math.min(n, (pi + 1) * PAGE); c0 = 0; for (i = pi * PAGE; i < pe; i++) if (cs[i] === k) c0++; pgN[pi] = c0; tot += c0; } if (tot !== A.nulls) pgN = null; }
+    if (A.nulls && A.codes) { var cs = A.codes, pi, c0, tot = 0; for (pi = 0; pi < np; pi++) { c0 = countCode(cs, pi * PAGE, Math.min(n, (pi + 1) * PAGE), k); pgN[pi] = c0; tot += c0; } if (tot !== A.nulls) pgN = null; }
     if (pgN) m.pages = { n: pgN };
     m.type = e.enc === E_DICT && k <= Math.max(256, (n - A.nulls) * 0.5) ? T_LABEL : T_TEXT;
     // date-time kept as text: one of a few known forms on the first 64 words (all of them must match)

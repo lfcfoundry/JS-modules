@@ -193,6 +193,56 @@
     if (nk === 4) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); o[k2] = f2(r); o[k3] = f3(r); return o; };
     return function (r) { var o = {}, i; for (i = 0; i < nk; i++) o[K[i]] = F[i](r); return o; };
   }
+  // rowPlan(shape, colOf): the shape as a plan for one walking function (format 1's reader works the same way: one function
+  // over plan objects of one form keeps the engine on its fast path, where a closure per part did not)
+  // t: 0 object (keys, subs), 1 array (subs), 2 leaf column (c), 3 JSON text leaf (c), 4 rest value, 5 true, 6 false, 7 null
+  function rowPlan(shape, colOf) {
+    var p = 0;
+    function val(path) {
+      var ch = shape.charCodeAt(p), e, k;
+      if (ch === 123 || ch === 91) {
+        var obj = ch === 123, keys = obj ? [] : null, subs = [], i = 0, proto = false; p++;
+        if (shape.charCodeAt(p) !== (obj ? 125 : 93)) {
+          for (;;) {
+            if (obj) { e = keyEnd(shape, p); k = JSON.parse(shape.slice(p, e)); p = e + 1; if (k === '__proto__') proto = true; keys.push(k); subs.push(val(path === null ? pathKey(k) : path + '.' + pathKey(k))); }
+            else subs.push(val((path === null ? '' : path) + '[' + (i++) + ']'));
+            if (shape.charCodeAt(p++) !== 44) break;
+          }
+        } else p++;
+        return { t: obj ? 0 : 1, keys: keys, subs: subs, n: subs.length, c: null, proto: proto };
+      }
+      p++;
+      if (ch === 116) return { t: 5, keys: null, subs: null, n: 0, c: null, proto: false };
+      if (ch === 102) return { t: 6, keys: null, subs: null, n: 0, c: null, proto: false };
+      if (ch === 110) return { t: 7, keys: null, subs: null, n: 0, c: null, proto: false };
+      if (ch === 114) return { t: 4, keys: null, subs: null, n: 0, c: null, proto: false };
+      return { t: ch === 106 ? 3 : 2, keys: null, subs: null, n: 0, c: colOf(path === null ? '[]' : path, shape[p - 1]), proto: false };
+    }
+    return val(null);
+  }
+  function buildPlan(pl, r, ctx) {
+    var t = pl.t, i, n, o, v, sb;
+    if (t === 2) return pl.c[r];
+    if (t === 0) {
+      var keys = pl.keys; sb = pl.subs; n = pl.n; o = {};
+      for (i = 0; i < n; i++) {
+        v = buildPlan(sb[i], r, ctx);
+        if (pl.proto && keys[i] === '__proto__') Object.defineProperty(o, keys[i], { value: v, enumerable: true, writable: true, configurable: true }); else o[keys[i]] = v;
+      }
+      return o;
+    }
+    if (t === 1) { sb = pl.subs; n = pl.n; o = new Array(n); for (i = 0; i < n; i++) o[i] = buildPlan(sb[i], r, ctx); return o; }
+    if (t === 3) return JSON.parse(pl.c[r]);
+    if (t === 4) { if (ctx.rest === null) ctx.rest = JSON.parse(ctx.col[r]); return ctx.rest[ctx.ri++]; }
+    return t === 5 ? true : t === 6 ? false : null;
+  }
+  function buildRows2(cols, n) {
+    var shapes = cols[SHAPE_COL], P = new Map(), out = new Array(n), r, f, s;
+    function colOf(path, type) { var nm = colName(path, type, function (q) { return OP.hasOwnProperty.call(cols, q) && ArrayBuffer.isView(cols[q]); }); var c = cols[nm]; if (!c) throw new Error('LFCP: JSON rows column ' + nm + ' is missing (damaged file)'); return c; }
+    var ctx = { rest: null, ri: 0, col: cols[REST_COL] || null };
+    for (r = 0; r < n; r++) { s = shapes[r]; f = P.get(s); if (f === undefined) { f = rowPlan(s, colOf); P.set(s, f); } ctx.rest = null; ctx.ri = 0; out[r] = buildPlan(f, r, ctx); }
+    return out;
+  }
   // buildRows(cols, n): cols holds '$shape' and the leaf columns (any rows from..from+n-1, given from 0) -> the row objects
   function buildRows(cols, n) {
     var shapes = cols[SHAPE_COL], fns = new Map(), out = new Array(n), r, f, s;
@@ -332,8 +382,9 @@
     };
     function v2JsonRows(b, h, opts) {
       var C = v2s(), n = h.rows, from = Math.max(0, Math.min(n, opts.from | 0)), cnt = opts.count == null ? n - from : Math.max(0, Math.min(n - from, opts.count | 0)), cols = {}, i, c, rows;
-      for (i = 0; i < h.cols.length; i++) { c = h.cols[i]; if (c.kind === -1) throw new Error('LfcPack: this file has JSON rows that need a newer reader (column ' + c.name + ')');
-        cols[c.name] = from === 0 && cnt === n ? C.read(b, c.name, h) : C.readRows(b, c.name, from, from + cnt, h); }
+      for (i = 0; i < h.cols.length; i++) { c = h.cols[i]; if (c.kind === -1) throw new Error('LfcPack: this file has JSON rows that need a newer reader (column ' + c.name + ')'); }
+      if (from === 0 && cnt === n) cols = C.readAll(b, h);   // one pass: link and template sources are decoded once
+      else for (i = 0; i < h.cols.length; i++) cols[h.cols[i].name] = C.readRows(b, h.cols[i].name, from, from + cnt, h);
       rows = buildRows(cols, cnt);
       if (opts.keys) { var ks = opts.keys; rows = rows.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o = {}; ks.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o[k] = r[k]; }); return o; }); }
       return rows;
@@ -387,6 +438,6 @@
       edit: v2f(E, 'edit'), writer: v2f(S2, 'writer'), reader: v2f(S2, 'reader'), readStream: v2f(S2, 'readAll')
     };
     Object.defineProperty(api.tables, '_core', { get: v2, enumerable: true });
-    Object.defineProperty(api, '_rowsI', { value: { shredRows: shredRows, buildRows: buildRows } });   // internals for tests
+    Object.defineProperty(api, '_rowsI', { value: { shredRows: shredRows, buildRows: buildRows, buildRows2: buildRows2 } });   // internals for tests
     api.apiVersion = 1;
   })();
