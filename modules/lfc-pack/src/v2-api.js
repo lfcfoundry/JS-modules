@@ -11,6 +11,165 @@
   var V2_SYNC = false;
   function v2s() { v2(); if (!V2_SYNC) { V2C.initSync(); V2_SYNC = true; } return V2C; }
   if (V2_ROOT.LFCP2_WORKER) v2();
+
+  // ================================================================ JSON rows in format 3 (2.0)
+  // A row array is split into columns: '$shape' holds each row's skeleton (keys, nesting, true/false/null, and a typed hole for
+  // each leaf: '#' number, '$' text, 'j' JSON text kept whole), and each leaf path is one ordinary column (numbers or text), so
+  // nested rows get word lists, links and number encodings like any table. Rows come back as JSON.parse(JSON.stringify(row)).
+  // Column names are leaf paths: keys joined by '.', array places as [i]; '\' '.' '[' ']' '$' '!' in keys are escaped with '\'.
+  // A path holding both numbers and text names its text column path + '$'; whole-JSON leaves are path + '!'; a row that is a
+  // single value is the column '[]'. Kept whole as JSON text: a nested array or object over 64 items (4,096 at the top), a part
+  // deeper than 64, text with a lone surrogate (format 3 text is UTF-8), and any row that would need a column past 2,048.
+  var SHAPE_COL = '$shape', ROWS_MAXC = 2048, ROWS_WIDE = 64, ROWS_TOP = 4096, ROWS_DEEP = 64, OP = Object.prototype;
+  var wellFormed = typeof ''.isWellFormed === 'function' ? function (s) { return s.isWellFormed(); }
+    : function (s) { return !/[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/.test(s); };
+  function pathKey(k) { return k === '' ? '\\0' : k.replace(/[\\.\[\]$!]/g, '\\$&'); }
+  function plainObj(v) { var p = Object.getPrototypeOf(v); return (p === OP || p === null) && typeof v.toJSON !== 'function'; }
+  function jsonVal(v) { var t = JSON.stringify(v); return t === undefined ? undefined : JSON.parse(t); }   // toJSON, boxed values, Maps -> what JSON keeps
+  function shredRows(rows) {
+    var n = rows.length, shapes = new Array(n), info = new Map(), cols = new Map(), ncol = 0, vals = [], r, sh, it, i, j, v;
+    function walk(v, d, top) {   // -> shape text; leaves pushed to vals as [type, value]
+      if (v === null) return 'n';
+      switch (typeof v) {
+        case 'number': if (v !== v || v === Infinity || v === -Infinity) return 'n'; vals.push('#', v === 0 ? 0 : v); return '#';   // -0 is 0, as in JSON text
+        case 'string': if (!wellFormed(v)) { vals.push('j', JSON.stringify(v)); return 'j'; } vals.push('$', v); return '$';
+        case 'boolean': return v ? 't' : 'f';
+        case 'object': break;
+        default: JSON.stringify(v); return 'n';   // bigint throws as JSON.stringify does
+      }
+      if (!Array.isArray(v) && !plainObj(v)) { v = jsonVal(v); if (v === null || typeof v !== 'object') return walk(v, d, top); }
+      var lim = top ? ROWS_TOP : ROWS_WIDE, s, k, x, c = 0;
+      if (d >= ROWS_DEEP) { vals.push('j', JSON.stringify(v)); return 'j'; }
+      if (Array.isArray(v)) {
+        if (v.length > lim) { vals.push('j', JSON.stringify(v)); return 'j'; }
+        s = '['; for (k = 0; k < v.length; k++) { x = v[k]; s += (k ? ',' : '') + (x === undefined || typeof x === 'function' || typeof x === 'symbol' ? 'n' : walk(x, d + 1, false)); }
+        return s + ']';
+      }
+      for (k in v) if (OP.hasOwnProperty.call(v, k)) c++;
+      if (c > lim) { vals.push('j', JSON.stringify(v)); return 'j'; }
+      s = '{'; c = 0;
+      for (k in v) { if (!OP.hasOwnProperty.call(v, k)) continue; x = v[k]; if (x === undefined || typeof x === 'function' || typeof x === 'symbol') continue;
+        s += (c++ ? ',' : '') + JSON.stringify(k) + ':' + walk(x, d + 1, false); }
+      return s + '}';
+    }
+    // tw(): the same walk without building text: each row steps through a tree of shapes seen before (one node per token:
+    // keys by name, the rest by symbol), and only a row that ends on a new node has its shape text made (walk above)
+    function node() { return { k: null, s: null, sh: null, it: null, whole: false }; }
+    function sym(nd, c) { var a = nd.s || (nd.s = []), x = a[c]; return x || (a[c] = node()); }
+    function keyStep(nd, k) { var m = nd.k || (nd.k = new Map()), x = m.get(k); if (!x) { x = node(); m.set(k, x); } return x; }
+    function tw(v, d, top, nd) {
+      if (v === null) return sym(nd, 9);
+      switch (typeof v) {
+        case 'number': if (v !== v || v === Infinity || v === -Infinity) return sym(nd, 9); vals.push('#', v === 0 ? 0 : v); return sym(nd, 4);
+        case 'string': if (!wellFormed(v)) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); } vals.push('$', v); return sym(nd, 5);
+        case 'boolean': return sym(nd, v ? 7 : 8);
+        case 'object': break;
+        default: JSON.stringify(v); return sym(nd, 9);
+      }
+      if (!Array.isArray(v) && !plainObj(v)) { v = jsonVal(v); if (v === null || typeof v !== 'object') return tw(v, d, top, nd); }
+      var lim = top ? ROWS_TOP : ROWS_WIDE, k, x, c = 0;
+      if (d >= ROWS_DEEP) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); }
+      if (Array.isArray(v)) {
+        if (v.length > lim) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); }
+        nd = sym(nd, 2); for (k = 0; k < v.length; k++) { x = v[k]; nd = x === undefined || typeof x === 'function' || typeof x === 'symbol' ? sym(nd, 9) : tw(x, d + 1, false, nd); }
+        return sym(nd, 3);
+      }
+      var ks = Object.keys(v), nk = ks.length;   // a plain object's own keys, in for-in order
+      if (nk > lim) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); }
+      nd = sym(nd, 0);
+      for (c = 0; c < nk; c++) { k = ks[c]; x = v[k]; if (x === undefined || typeof x === 'function' || typeof x === 'symbol') continue;
+        nd = tw(x, d + 1, false, keyStep(nd, k)); }
+      return sym(nd, 1);
+    }
+    var ROOT = node();
+    function slotsOf(shape) {   // the column of each leaf, in walk order (made once per shape)
+      var out = [], p = 0;
+      function val(path) {
+        var ch = shape.charCodeAt(p), e, k;
+        if (ch === 123 || ch === 91) {   // { [
+          var obj = ch === 123, i = 0; p++;
+          if (shape.charCodeAt(p) === (obj ? 125 : 93)) { p++; return; }
+          for (;;) {
+            if (obj) { e = keyEnd(shape, p); k = JSON.parse(shape.slice(p, e)); p = e + 1; val(path === null ? pathKey(k) : path + '.' + pathKey(k)); }
+            else val((path === null ? '' : path) + '[' + (i++) + ']');
+            ch = shape.charCodeAt(p++); if (ch !== 44) return;   // ,
+          }
+        }
+        p++; if (ch === 35 || ch === 36 || ch === 106) out.push([path === null ? '[]' : path, shape[p - 1]]);
+      }
+      val(null); return out;
+    }
+    for (r = 0; r < n; r++) {
+      vals.length = 0; var nd = tw(rows[r], 0, true, ROOT);
+      if (nd.sh !== null) {
+        sh = nd.sh; it = nd.it;
+        if (nd.whole) { vals.length = 0; vals.push('j', JSON.stringify(rows[r])); }
+        shapes[r] = sh; for (i = 0, j = 0; j < it.length; i += 2, j++) it[j][r] = vals[i + 1];
+        continue;
+      }
+      vals.length = 0; sh = walk(rows[r], 0, true); var sh0 = sh; it = info.get(sh);
+      if (it === undefined) {
+        var sl = slotsOf(sh), add = 0;
+        for (j = 0; j < sl.length; j++) if (!cols.has(sl[j][0] + '\u0000' + sl[j][1])) add++;
+        if (ncol + add > ROWS_MAXC && sh !== 'j') { var t = JSON.stringify(rows[r]); vals.length = 0; vals.push('j', t); sh = 'j'; it = info.get(sh); if (it === undefined) sl = [['[]', 'j']]; }
+        if (it === undefined) {
+          it = new Array(sl.length);
+          for (j = 0; j < sl.length; j++) { var key = sl[j][0] + '\u0000' + sl[j][1], c = cols.get(key);
+            if (!c) { c = { path: sl[j][0], type: sl[j][1], v: sl[j][1] === '#' ? new Float64Array(n).fill(NaN) : new Array(n).fill(null) }; cols.set(key, c); ncol++; }
+            it[j] = c.v; }
+          info.set(sh, it);
+        }
+      }
+      shapes[r] = sh; nd.sh = sh; nd.it = it; nd.whole = sh === 'j' && sh0 !== 'j';
+      for (i = 0, j = 0; j < it.length; i += 2, j++) it[j][r] = vals[i + 1];
+    }
+    var out = {}; out[SHAPE_COL] = shapes;
+    cols.forEach(function (c) { out[colName(c.path, c.type, function (q) { return cols.has(q + '\u0000#'); })] = c.v; });
+    return out;
+  }
+  function colName(path, type, hasNum) { return type === '#' ? path : type === 'j' ? path + '!' : hasNum(path) ? path + '$' : path; }
+  function keyEnd(s, p) { var i = p + 1; for (;;) { var c = s.charCodeAt(i); if (c === 92) i += 2; else if (c === 34) return i + 1; else i++; } }
+  // rowBuilder(shape, colOf): a function (row index) -> the row, made once per shape; colOf(path, type) gives the column's values
+  function rowBuilder(shape, colOf) {
+    var p = 0;
+    function val(path) {
+      var ch = shape.charCodeAt(p), e, k;
+      if (ch === 123) {
+        var keys = [], fns = [], proto = false; p++;
+        if (shape.charCodeAt(p) === 125) { p++; return function () { return {}; }; }
+        for (;;) { e = keyEnd(shape, p); k = JSON.parse(shape.slice(p, e)); p = e + 1; if (k === '__proto__') proto = true;
+          keys.push(k); fns.push(val(path === null ? pathKey(k) : path + '.' + pathKey(k))); if (shape.charCodeAt(p++) !== 44) break; }
+        var nk = keys.length;
+        return proto ? function (r) { var o = {}, i; for (i = 0; i < nk; i++) Object.defineProperty(o, keys[i], { value: fns[i](r), enumerable: true, writable: true, configurable: true }); return o; }
+          : function (r) { var o = {}, i; for (i = 0; i < nk; i++) o[keys[i]] = fns[i](r); return o; };
+      }
+      if (ch === 91) {
+        var its = [], i = 0; p++;
+        if (shape.charCodeAt(p) === 93) { p++; return function () { return []; }; }
+        for (;;) { its.push(val((path === null ? '' : path) + '[' + (i++) + ']')); if (shape.charCodeAt(p++) !== 44) break; }
+        var ni = its.length;
+        return function (r) { var a = new Array(ni), q; for (q = 0; q < ni; q++) a[q] = its[q](r); return a; };
+      }
+      p++;
+      if (ch === 116) return function () { return true; };
+      if (ch === 102) return function () { return false; };
+      if (ch === 110) return function () { return null; };
+      var col = colOf(path === null ? '[]' : path, shape[p - 1]);
+      if (ch === 106) return function (r) { return JSON.parse(col[r]); };
+      if (ch === 35) return function (r) { return col[r]; };
+      return function (r) { return col[r]; };
+    }
+    return val(null);
+  }
+  // buildRows(cols, n): cols holds '$shape' and the leaf columns (any rows from..from+n-1, given from 0) -> the row objects
+  function buildRows(cols, n) {
+    var shapes = cols[SHAPE_COL], fns = new Map(), out = new Array(n), r, f, s;
+    function colOf(path, type) { var nm = colName(path, type, function (q) { return OP.hasOwnProperty.call(cols, q) && ArrayBuffer.isView(cols[q]); }); var c = cols[nm]; if (!c) throw new Error('LFCP: JSON rows column ' + nm + ' is missing (damaged file)'); return c; }
+    for (r = 0; r < n; r++) { s = shapes[r]; f = fns.get(s); if (f === undefined) { f = rowBuilder(s, colOf); fns.set(s, f); } out[r] = f(r); }
+    return out;
+  }
+  var FEAT_SHAPES = 15;
+  function rowsFile(h) { for (var i = 0; i < h.cols.length; i++) { var c = h.cols[i]; if (c.name === SHAPE_COL && c.features && c.features.indexOf(FEAT_SHAPES) >= 0) return true; } return false; }
   function v2Bytes(b) {
     if (b instanceof Uint8Array) return b;
     if (b instanceof ArrayBuffer) return new Uint8Array(b);
@@ -109,12 +268,43 @@
         return cols;
       });
     };
+    // packRows(rows, opts): since 2.0 a format 3 file (JSON rows as shape + leaf columns, above). Options only the format 1
+    // row writer has (exact, share, block, sortBy, keepOrder, scramble, views and the rest) and oldestReader '1.x' keep format 1.
+    var ROWS_V1 = ['exact', 'share', 'block', 'blockBytes', 'access', 'paths', 'meta', 'lazy', 'equals', 'numberTrial', 'sortBy', 'keepOrder', 'scramble'];
+    // (2.0 work in progress: format 3 JSON rows are behind opts._rows3 until their Save and open match 1.8.4's in the 3 browsers)
+    function rowsV1(opts) {
+      if (!opts || !opts._rows3) return true;
+      if (wantsV1(opts)) return true;
+      for (var i = 0; i < ROWS_V1.length; i++) if (opts[ROWS_V1[i]] != null && opts[ROWS_V1[i]] !== false) return true;
+      return opts.oldestReader != null && /^\s*[01](\.|\s*$)/.test(String(opts.oldestReader));
+    }
+    // JSON records often repeat a value in two places (an id and its identifier, a period and a participant's period): the
+    // row-template search is on for JSON rows (health records: Encounter 0.91 of 1.8.4's size with it, 1.97 without)
+    function rowsOpts(opts) { var o = Object.assign({}, opts || {}), f = Object.assign({}, o._feature || {}); f[SHAPE_COL] = FEAT_SHAPES; o._feature = f; if (o.templates === undefined) o.templates = true; return o; }
+    old.packRows = api.packRows; old.packRowsParallel = api.packRowsParallel;
+    api.packRows = function (rows, opts) {
+      if (rowsV1(opts) || !Array.isArray(rows)) return old.packRows(rows, opts);
+      v2s(); return V2C.pack(shredRows(rows), rowsOpts(opts));
+    };
+    api.packRowsParallel = function (rows, opts) {
+      if (rowsV1(opts) || !Array.isArray(rows)) return old.packRowsParallel(rows, opts);
+      return v2a().then(function () { return V2C.packParallel(shredRows(rows), rowsOpts(opts)); });
+    };
     api.unpackRows = function (bytes, opts) {
       if (!isV2(bytes)) return old.unpackRows(bytes, opts);
+      if (!v2IsStream(bytes)) { var hb = v2Bytes(bytes), h0 = v2s().open(hb); if (rowsFile(h0)) return v2JsonRows(hb, h0, opts || {}); }
       var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), out = new Array(r.n), i, j, o;
       for (i = 0; i < r.n; i++) { o = {}; for (j = 0; j < keys.length; j++) { var v = r.cols[keys[j]][i]; o[keys[j]] = v !== v ? null : v; } out[i] = o; }
       return out;
     };
+    function v2JsonRows(b, h, opts) {
+      var C = v2s(), n = h.rows, from = Math.max(0, Math.min(n, opts.from | 0)), cnt = opts.count == null ? n - from : Math.max(0, Math.min(n - from, opts.count | 0)), cols = {}, i, c, rows;
+      for (i = 0; i < h.cols.length; i++) { c = h.cols[i]; if (c.kind === -1) throw new Error('LfcPack: this file has JSON rows that need a newer reader (column ' + c.name + ')');
+        cols[c.name] = from === 0 && cnt === n ? C.read(b, c.name, h) : C.readRows(b, c.name, from, from + cnt, h); }
+      rows = buildRows(cols, cnt);
+      if (opts.keys) { var ks = opts.keys; rows = rows.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o = {}; ks.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o[k] = r[k]; }); return o; }); }
+      return rows;
+    }
     // 2.0: one open() for every kind of file. A format 2 or 3 file (bytes, a Blob or File, or a read function with .size)
     // opens as a table: { format, rows, size, columns(), head, facts(), labels(name), read(name), readAll(), readRows(name,
     // start, end), describe(), skipped, file() }. A format 1 file opens as before (the same object as 1.x).

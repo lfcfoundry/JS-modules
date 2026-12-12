@@ -1355,7 +1355,7 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
-_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 20}   # format 3 (lfc-pack 2.0) core features this reader has
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20}   # 15: JSON row shapes (a plain text column here), 16: UUID text   # format 3 (lfc-pack 2.0) core features this reader has
 
 
 def _v2_open(b):
@@ -1493,6 +1493,20 @@ def _v2_dec(h, e, n):
             t = int(x) * sc
             if x != int(x) or t < 0 or t > lim: raise ValueError('damaged block: date out of range')
             out.append(_date_text(t, wf))
+        return out
+    if enc == 16:   # UUID text (format 3): params [nulls, upper case]; per page the 16 bytes of each value, byte 0 of all first
+        has, up = P[0], P[1]; nm = ps[0] if has else None; pi = 1 if has else 0; out = []
+        hx = '%02X' if up else '%02x'
+        for s in range(0, n, _V2_PAGE):
+            e2 = min(n, s + _V2_PAGE)
+            live = [i for i in range(s, e2) if nm is None or not (nm[i >> 3] >> (i & 7)) & 1]
+            cnt = len(live); pg = ps[pi]; pi += 1
+            if len(pg) != cnt * 16: raise ValueError('LFCP: UUID page has the wrong size (damaged file)')
+            vals = {}
+            for r, i in enumerate(live):
+                h16 = ''.join(hx % pg[j * cnt + r] for j in range(16))
+                vals[i] = h16[0:8] + '-' + h16[8:12] + '-' + h16[12:16] + '-' + h16[16:20] + '-' + h16[20:32]
+            out.extend(vals.get(i) for i in range(s, e2))
         return out
     if enc == _E_DICT:
         k, has, w, srt = P[0], P[1], P[2], P[3]

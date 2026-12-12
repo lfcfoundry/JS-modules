@@ -109,6 +109,28 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     assert.throws(() => T.pack(src, { sortBy: 'k', scramble: true }), /do not go together/); assert.throws(() => T.pack(src, { sortBy: 'nope' }), /does not have/);
     const fq2 = await LP.packColumnsParallel({ k: Float64Array.from(k), id: Float64Array.from({ length: 3000 }, (_, i) => i) }, { summary: true, workers: 2 }); assert.ok(T.facts(fq2).columns.k.quantiles, 'summary: true gives the quick-look at Save');
     same(T.readOriginal(T.pack(src)), { k: src.k, t }, 'readOriginal on a plain file'); }
+  // 13) JSON rows in format 3: shape + leaf columns; rows come back as JSON.parse(JSON.stringify(row)); old options keep format 1
+  { const rows = [{ a: 1, b: 'x', c: { d: [1, 2, { e: null }], f: true } }, { a: 'text', b: 2.5, g: [] }, {}, 7, 'top', null, [1, [2]],
+      { 'a.b': 1, a: { b: 2 }, '': 3, 'x$': 'q', '\\': 4, z: -0, s: 'a\ud800b', d: new Date(0), u: undefined, n: NaN, big: Array.from({ length: 80 }, (_, i) => i) }];
+    for (let i = 0; i < 300; i++) rows.push({ id: i, name: 'n' + (i % 7), tags: i % 3 ? ['a', 'b'] : [], v: i % 5 ? i / 3 : 'txt', deep: { x: { y: i % 2 } } });
+    rows.push(JSON.parse('{"__proto__":{"z":1},"q":2}'));
+    const want = JSON.parse(JSON.stringify(rows)), fj = LP.packRows(rows, { _rows3: true });
+    assert.ok(T.isTableFile(fj) && major(fj) === 3, 'packRows writes format 3');
+    assert.ok(T.open(fj).cols.find((c) => c.name === '$shape').features.includes(15), 'shape column lists feature 15');
+    assert.deepStrictEqual(LP.unpackRows(fj), want, 'JSON rows read back'); assert.deepStrictEqual(LP.unpackRows(await LP.packRowsParallel(rows, { _rows3: true })), want, 'JSON rows on helpers');
+    assert.deepStrictEqual(LP.unpackRows(fj, { from: 2, count: 3 }), want.slice(2, 5), 'from/count');
+    assert.ok(Object.prototype.hasOwnProperty.call(LP.unpackRows(fj).pop(), '__proto__'), '__proto__ stays an own key');
+    assert.ok(!T.isTableFile(LP.packRows(rows, { _rows3: true, oldestReader: '1.8' })) && !T.isTableFile(LP.packRows(rows, { _rows3: true, exact: true })), 'format 1 options keep format 1');
+    const wide = Array.from({ length: 50 }, (_, i) => ({ ['k' + i]: Object.fromEntries(Array.from({ length: 60 }, (_, j) => ['p' + j, j])) }));
+    const fw = LP.packRows(wide, { _rows3: true }); assert.ok(T.open(fw).cols.length <= 2050); assert.deepStrictEqual(LP.unpackRows(fw), wide, 'over 2,048 columns: rows kept whole'); }
+  // 14) UUID text (feature 16): lower and upper case, empty cells; mixed case or other text stays text; format 2 never uses it
+  { const hx = (i) => ((Math.imul(i + 7, 2654435761) >>> 0).toString(16).padStart(8, '0')), uu = Array.from({ length: 5000 }, (_, i) => i % 11 === 0 ? null : hx(i) + '-' + hx(i * 3).slice(0, 4) + '-4' + hx(i * 5).slice(0, 3) + '-a' + hx(i * 7).slice(0, 3) + '-' + hx(i * 11) + hx(i * 13).slice(0, 4));
+    const up = uu.map((x) => x && x.toUpperCase()), mix = uu.slice(); mix[3] = 'x';
+    for (const [c, enc] of [[uu, 'uuid'], [up, 'uuid'], [mix, 'text']]) {
+      for (const f of [T.pack({ u: c }), await T.packParallel({ u: c, k: new Float64Array(5000) }, { workers: 2 })]) {
+        assert.strictEqual(T.describe(f)[0].enc, enc); assert.deepStrictEqual(T.readAll(f).u, c, 'uuid read back'); assert.deepStrictEqual(T.readRows(f, 'u', 70, 75), c.slice(70, 75)); }
+    }
+    assert.strictEqual(T.describe(T.pack({ u: uu }, { oldestReader: '1.8' }))[0].enc, 'text', 'format 2 keeps UUIDs as text'); }
   // 10) one open() for every kind: format 3, format 2, a Blob, and format 1 as before
   for (const src of [f3, f2, new Blob([f3])]) {
     const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));

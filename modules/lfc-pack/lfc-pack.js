@@ -9540,8 +9540,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // refusing the whole file. Feature ids: the encoding ids below, 11 for a two-source link, 20 for patched rows (edit
   // saves). The core set (2.0) is frozen: a later feature gets a new id and ships with a plain fallback or on request.
   var FEAT_LINK2 = 11, FEAT_PATCH = 20;
-  var FEATURES = { 1: 'plain doubles', 4: 'whole-number steps', 7: 'memory-compression numbers', 8: 'word list', 10: 'link', 11: 'two-source link', 12: 'plain text', 13: 'row template', 14: 'date-time', 20: 'patched rows' };
-  var KNOWN_FEAT = { 1: 1, 4: 1, 7: 1, 8: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 20: 1 };
+  var FEATURES = { 1: 'plain doubles', 4: 'whole-number steps', 7: 'memory-compression numbers', 8: 'word list', 10: 'link', 11: 'two-source link', 12: 'plain text', 13: 'row template', 14: 'date-time', 15: 'JSON row shapes', 16: 'UUID text', 20: 'patched rows' };
+  var KNOWN_FEAT = { 1: 1, 4: 1, 7: 1, 8: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1, 20: 1 };
   var MAJOR3 = 3;
   function isMajor(m) { return m === MAJOR || m === MAJOR3; }
   // oldestReader (Save option, owner's name 12.11): the oldest lfc-pack the file must open in. '2.0' or later (the
@@ -9557,7 +9557,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   var FRONT_BLOCK = 1024;
   var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3;
   // encoding ids (design draft 1 registry)
-  var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12, E_TMPL = 13, E_DATE = 14, MINOR = 2;
+  var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12, E_TMPL = 13, E_DATE = 14, E_UUID = 16, MINOR = 2;
   var te = new TextEncoder(), td = new TextDecoder();
   // wasm/v2-text.wasm (wasm/v2-text.c, rebuilt by wasm/build-v2-text.sh): word finding and sorting on bytes
   var TEXT_WASM = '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';
@@ -10065,6 +10065,76 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return out2;
   }
 
+
+  // ---------- UUID text (format 3, 2.0) ----------
+  // A text column whose every value is a UUID in its usual 36-character form (8-4-4-4-12 hex digits, all lower case or all
+  // upper case) and more than 40% of whose first 4,096 values differ is stored as its 16 bytes per value, byte 0 of every
+  // value of a page first, then byte 1, and so on (ids made together share their first bytes). Format 1 kept such ids as
+  // raw bytes; format 2 kept the text (health-record ids: 9.5 bytes a row as text at Save, about 7.5 this way).
+  // params: [nulls (0/1), upper case (0/1)]; pieces: the empty-cell bits when nulls, then one piece per page of PAGE rows.
+  var HEXV = new Int8Array(128).fill(-1);
+  (function () { var i; for (i = 0; i < 10; i++) HEXV[48 + i] = i; for (i = 0; i < 6; i++) { HEXV[97 + i] = 10 + i; HEXV[65 + i] = 10 + i; } })();
+  function uuidCase(s, o) {   // 1 lower, 2 upper, 3 digits only, 0 not a UUID (s: the text, o: where the value starts)
+    var i, c, k = 3;
+    for (i = 0; i < 36; i++) {
+      c = s.charCodeAt(o + i);
+      if (i === 8 || i === 13 || i === 18 || i === 23) { if (c !== 45) return 0; continue; }
+      if (c >= 48 && c <= 57) continue;
+      if (c >= 97 && c <= 102) { k &= 1; } else if (c >= 65 && c <= 70) { k &= 2; } else return 0;
+      if (!k) return 0;
+    }
+    return k;
+  }
+  function encUuid(col, n) {
+    if (!col || n < 64) return null;
+    var js, L, i, o = 0, k = 3, nulls = 0, c;
+    if (col.joined !== undefined && !col.bc) { js = col.joined; L = col.lens; }
+    else if (Array.isArray(col)) {
+      for (i = 0; i < n; i++) { c = col[i]; if (c === null || c === undefined) continue; if (typeof c !== 'string' || c.length !== 36) return null; break; }
+      if (i === n) return null;
+      var m = Math.min(n, 4096), seen = new Set(); for (i = 0; i < m; i++) seen.add(col[i]); if (seen.size <= m * 0.4) return null;
+      var f = flatText(col, n); js = f.joined; L = f.lens; col = f;
+    } else return null;
+    for (i = 0; i < n; i++) {
+      if (L[i] === 0xffffffff) { nulls++; continue; }
+      if (L[i] !== 36 || !(k &= uuidCase(js, o))) return null;
+      o += 36;
+    }
+    if (nulls === n) return null;
+    var ps = [], nm = null, s, e, q, j, r, p;
+    if (nulls) { nm = new Uint8Array((n + 7) >> 3); for (i = 0; i < n; i++) if (L[i] === 0xffffffff) nm[i >> 3] |= 1 << (i & 7); ps.push(zpiece(nm)); }
+    var POS = [0, 2, 4, 6, 9, 11, 14, 16, 19, 21, 24, 26, 28, 30, 32, 34];
+    for (s = 0, o = 0; s < n; s += PAGE) {
+      e = Math.min(n, s + PAGE); var cnt = 0; for (i = s; i < e; i++) if (L[i] !== 0xffffffff) cnt++;
+      var b = new Uint8Array(cnt * 16);
+      for (i = s, r = 0; i < e; i++) {
+        if (L[i] === 0xffffffff) continue;
+        for (j = 0; j < 16; j++) { p = o + POS[j]; b[j * cnt + r] = (HEXV[js.charCodeAt(p)] << 4) | HEXV[js.charCodeAt(p + 1)]; }
+        o += 36; r++;
+      }
+      ps.push(zpiece(b));
+    }
+    var up = k === 2 ? 1 : 0, A = analyzeBytes(textBytes(col)), g = firstSeen(A.codes, A.k + (A.nulls ? 1 : 0));
+    return { e: { kind: KIND_TEXT, enc: E_UUID, ps: ps, params: [nulls ? 1 : 0, up],
+      meta: { kind: 1, nulls: nulls, distinct: A.k, longest: 36, ascii: 1, unique: A.k === n - nulls ? 1 : 0, sorted: 0, type: T_TEXT, fmt: 'UUID' } }, g: g };
+  }
+  var HEX2L = null, HEX2U = null;
+  function decUuid(c, n) {
+    var P = c.params, hasN = P[0], up = P[1], ps = c.ps, nm = hasN ? ps[0] : null, out = denseArray(n), s, e, i, j, r, cnt, b, t;
+    if (!HEX2L) { HEX2L = new Uint16Array(256); HEX2U = new Uint16Array(256); var hl = '0123456789abcdef', hu = '0123456789ABCDEF';
+      for (i = 0; i < 256; i++) { HEX2L[i] = hl.charCodeAt(i >> 4) | (hl.charCodeAt(i & 15) << 8); HEX2U[i] = hu.charCodeAt(i >> 4) | (hu.charCodeAt(i & 15) << 8); } }
+    var H = up ? HEX2U : HEX2L, POS = [0, 2, 4, 6, 9, 11, 14, 16, 19, 21, 24, 26, 28, 30, 32, 34], pg = hasN ? 1 : 0;
+    for (s = 0; s < n; s += PAGE, pg++) {
+      e = Math.min(n, s + PAGE); cnt = 0; for (i = s; i < e; i++) if (!nm || !(nm[i >> 3] & (1 << (i & 7)))) cnt++;
+      b = ps[pg]; if (b.length !== cnt * 16) throw new Error('LFCP: UUID page has the wrong size (damaged file)');
+      var tx = new Uint8Array(cnt * 36), w16;
+      for (r = 0; r < cnt; r++) { var o = r * 36; tx[o + 8] = tx[o + 13] = tx[o + 18] = tx[o + 23] = 45;
+        for (j = 0; j < 16; j++) { w16 = H[b[j * cnt + r]]; tx[o + POS[j]] = w16 & 255; tx[o + POS[j] + 1] = w16 >> 8; } }
+      t = td.decode(tx);
+      for (i = s, r = 0; i < e; i++) { if (nm && (nm[i >> 3] & (1 << (i & 7)))) continue; out[i] = t.substring(r * 36, r * 36 + 36); r++; }
+    }
+    return out;
+  }
   // first-seen groups of a text column from plain values (reader side, and links on decoded text)
   function textGroups(col, n) { var A = analyzeBytes(textBytes(flatText(col, n))); return firstSeen(A.codes, A.k + (A.nulls ? 1 : 0)); }
   function codeView(p, w, cnt) {
@@ -10083,6 +10153,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function decText(c, n, wantCodes) {
     if (c.enc === E_DATE) return decDate(c, n);
+    if (c.enc === E_UUID) return decUuid(c, n);
     var ps = c.ps, out = denseArray(n), s, i, j, pi = 0;
     if (c.enc === E_DICT) {
       var k = c.params[0], hasNull = c.params[1], w = c.params[2], srt = c.params[3], words = srt ? unFront(ps[0], ps[1], ps[2], k, new Array(k + 1)) : unStr(ps[0], ps[1], k, new Array(k + 1), 0);
@@ -10397,12 +10468,15 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // one target over every row with its chosen sources (on a helper thread or here)
   function templateTry(colB, srcCols, n) {
     var res = templateRows(colB, srcCols, n);
-    return res.ev.length > n * 0.8 ? null : encTemplate(res, n);
+    if (res.ev.length > n * 0.8) return null;
+    var e = encTemplate(res, n), p0 = res.pats[0];
+    e.copy = res.pats.length === 1 && p0.length === 3 && p0[0] === '' && p0[2] === '' ? 1 : 0;   // 2.0: the column copies its source
+    return e;
   }
   // the second half, after the base encodings and links: a template must save at least 10% of the column and 2 KB;
   // linked columns and link sources are left alone; the biggest savings win, and a target whose source became
   // templated is tried again (here) without that source
-  function findTemplates(cols, names, n, enc, link, isSrc, plan, tries, T) {
+  function findTemplates(cols, names, n, enc, link, isSrc, plan, tries, T, copyFirst) {
     var nc = names.length, tm = new Array(nc), used = new Uint8Array(nc), isTm = new Uint8Array(nc), j, k = [];
     for (j = 0; j < plan.length; j++) {
       var b = plan[j].b; if (link[b] || isSrc[b] || enc[b].kind !== KIND_TEXT || enc[b].size < 4096) continue;
@@ -10412,7 +10486,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       e.srcs = plan[j].cs; e.gain = enc[b].size - e.sz;
       if (e.gain >= Math.max(2048, enc[b].size * 0.1)) k.push({ p: plan[j], e: e });
     }
-    k.sort(function (x, y) { return y.e.gain - x.e.gain; });
+    // 2.0: copies first (a JSON record's id and its identifier value): a column that copies another is templated from it, so
+    // targets that could use either take the source (before, a bigger target took the copy as its source and the copy stayed whole)
+    k.sort(function (x, y) { return (copyFirst ? (y.e.copy | 0) - (x.e.copy | 0) : 0) || y.e.gain - x.e.gain; });   // (format 3 only: format 2 stays the 1.8.4 bytes)
     for (j = 0; j < k.length; j++) {
       var bj = k[j].p.b; if (used[bj]) continue;
       var e1 = k[j].e;
@@ -10479,7 +10555,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // quick-look for a number column (made at the idle repack, read by apps before any page): the exact quantile grid (QL_Q
   // points: lowest, 1/(QL_Q-1) steps, highest) and QL_B even bins from lowest to highest with their row counts
-  var QL_Q = 257, QL_B = 64, QUICK = false;   // QUICK: summary: true asks for the quick-look at Save
+  var QL_Q = 257, QL_B = 64, QUICK = false, ENC3 = false;   // ENC3: a format 3 Save (encodings older readers lack may be used)   // QUICK: summary: true asks for the quick-look at Save
   function quickLook(f, n, m, mn, mx) {
     var v = new Float64Array(m), i, j = 0, x; for (i = 0; i < n; i++) { x = f[i]; if (x === x) v[j++] = x; }
     v.sort();
@@ -10676,6 +10752,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function encodeColumn(col, isNum, n) {
     if (isBC(col)) col = bcCompact(col);
     if (!isNum && col && (col.dtCol || col.dtj)) { var s0 = tsSec(col.v, col.unit, col.f, n), dz = s0 ? encDateA(s0, col.f, n, null, true) : encDateA(tsTicks(col.v, col.unit, col.f, n), col.f, n, null); dz.e.size = sizeOf(dz.e.ps); return dz; }
+    if (!isNum && ENC3 && !(col && col.pre)) { var uu = encUuid(col, n); if (uu) { uu.e.size = sizeOf(uu.e.ps); return uu; } }   // format 3: UUID text as 16 bytes
     if (!isNum) { var dt = col && col.pre ? null : encDate(col && (col.joined !== undefined || col.bc) ? col : flatDates(col, n), n); if (dt) { dt.e.size = sizeOf(dt.e.ps); return dt; } }
     var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);
@@ -10737,8 +10814,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     opts = opts || {}; cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     return atLevel(levelOf(opts), function () { return packAt(cols, opts); });
   }
+  // one helper job's column (on a helper, or stolen by this thread): its level, quick-look and format 3 flags, then back
+  function jobEncode(j) {
+    var q0 = QUICK, f0 = ENC3; QUICK = !!j.quick; ENC3 = !!j.f3;
+    try { return atLevel(j.level || 3, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); } finally { QUICK = q0; ENC3 = f0; }
+  }
   function packAt(cols, opts) {
-    QUICK = !!opts.summary; try { return packAt2(cols, opts); } finally { QUICK = false; }
+    QUICK = !!opts.summary; ENC3 = fileMajor(opts) === MAJOR3; try { return packAt2(cols, opts); } finally { QUICK = false; ENC3 = false; }
   }
   function packAt2(cols, opts) {
     var P = prep(cols), enc = new Array(P.nc), groups = new Array(P.nc), i, T = opts.timing ? { t0: now() } : null;
@@ -10779,13 +10861,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       if (opts.summary) job.quick = 1;
+      if (fileMajor(opts) === MAJOR3) job.f3 = 1;
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
     // the calling thread packs queued columns itself while the helpers are busy or still starting (one per turn, so helper
     // answers are handled in between); the last jobs it leaves to helpers, which are about to be free
     if (!low) jobs.push(later().then(function steal() {
       var it = pl.steal(); if (!it) return null;
-      try { var j = it.job, r = atLevel(j.level || 3, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); it.ok(r); }
+      try { var r = jobEncode(it.job); it.ok(r); }
       catch (e) { it.bad(e); }
       return later().then(steal);
     }));
@@ -10832,7 +10915,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var d = ev.data;
       init().then(function () {
         try {
-          QUICK = !!d.quick; var r = atLevel(d.level || 3, function () { return encodeColumn(d.joined !== undefined || d.pre || d.bc || d.dtj ? d : d.col, d.isNum, d.n); }); root.postMessage({ id: d.id, r: r }, transferList(r));
+          var r = jobEncode(d); root.postMessage({ id: d.id, r: r }, transferList(r));
         }
         catch (e) { root.postMessage({ id: d.id, err: String(e && e.message || e) }); }
       });
@@ -11089,7 +11172,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
     }
     if (T) T.links = now() - T.t0;
-    var tplan = !useTemplates(opts) ? [] : P.tplan || templatePlan(cols, names, isNum, n), tmpl = tplan.length ? findTemplates(cols, names, n, enc, link, isSrc, tplan, P.ttries || [], T) : [], hasTm = 0;
+    var tplan = !useTemplates(opts) ? [] : P.tplan || templatePlan(cols, names, isNum, n), tmpl = tplan.length ? findTemplates(cols, names, n, enc, link, isSrc, tplan, P.ttries || [], T, fileMajor(opts) === MAJOR3) : [], hasTm = 0;
     for (i = 0; i < nc; i++) if (tmpl[i]) { hasTm = 1; enc[i].headEnc = E_TMPL; }
     if (T) T.templates = now() - T.t0;
     if (opts.plan && typeof opts.plan === 'object') {
@@ -11635,7 +11718,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var h = open(file); return h.cols.map(function (c) {
       if (c.missing) return { name: c.name, kind: 'unknown', enc: 'needs ' + c.missing.map(featName).join(', '), bytes: 0 };
       var e = c.link ? c.t : c.e, sz = 0; (c.link ? [c.t, c.ei, c.ev] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { sz += rf[1]; }); });
-      return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time' })[e.enc], bytes: sz };
+      return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time', 16: 'uuid' })[e.enc], bytes: sz };
     });
   }
   var internals = { sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
@@ -12086,6 +12169,165 @@ function v2Stream(C) {
   var V2_SYNC = false;
   function v2s() { v2(); if (!V2_SYNC) { V2C.initSync(); V2_SYNC = true; } return V2C; }
   if (V2_ROOT.LFCP2_WORKER) v2();
+
+  // ================================================================ JSON rows in format 3 (2.0)
+  // A row array is split into columns: '$shape' holds each row's skeleton (keys, nesting, true/false/null, and a typed hole for
+  // each leaf: '#' number, '$' text, 'j' JSON text kept whole), and each leaf path is one ordinary column (numbers or text), so
+  // nested rows get word lists, links and number encodings like any table. Rows come back as JSON.parse(JSON.stringify(row)).
+  // Column names are leaf paths: keys joined by '.', array places as [i]; '\' '.' '[' ']' '$' '!' in keys are escaped with '\'.
+  // A path holding both numbers and text names its text column path + '$'; whole-JSON leaves are path + '!'; a row that is a
+  // single value is the column '[]'. Kept whole as JSON text: a nested array or object over 64 items (4,096 at the top), a part
+  // deeper than 64, text with a lone surrogate (format 3 text is UTF-8), and any row that would need a column past 2,048.
+  var SHAPE_COL = '$shape', ROWS_MAXC = 2048, ROWS_WIDE = 64, ROWS_TOP = 4096, ROWS_DEEP = 64, OP = Object.prototype;
+  var wellFormed = typeof ''.isWellFormed === 'function' ? function (s) { return s.isWellFormed(); }
+    : function (s) { return !/[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/.test(s); };
+  function pathKey(k) { return k === '' ? '\\0' : k.replace(/[\\.\[\]$!]/g, '\\$&'); }
+  function plainObj(v) { var p = Object.getPrototypeOf(v); return (p === OP || p === null) && typeof v.toJSON !== 'function'; }
+  function jsonVal(v) { var t = JSON.stringify(v); return t === undefined ? undefined : JSON.parse(t); }   // toJSON, boxed values, Maps -> what JSON keeps
+  function shredRows(rows) {
+    var n = rows.length, shapes = new Array(n), info = new Map(), cols = new Map(), ncol = 0, vals = [], r, sh, it, i, j, v;
+    function walk(v, d, top) {   // -> shape text; leaves pushed to vals as [type, value]
+      if (v === null) return 'n';
+      switch (typeof v) {
+        case 'number': if (v !== v || v === Infinity || v === -Infinity) return 'n'; vals.push('#', v === 0 ? 0 : v); return '#';   // -0 is 0, as in JSON text
+        case 'string': if (!wellFormed(v)) { vals.push('j', JSON.stringify(v)); return 'j'; } vals.push('$', v); return '$';
+        case 'boolean': return v ? 't' : 'f';
+        case 'object': break;
+        default: JSON.stringify(v); return 'n';   // bigint throws as JSON.stringify does
+      }
+      if (!Array.isArray(v) && !plainObj(v)) { v = jsonVal(v); if (v === null || typeof v !== 'object') return walk(v, d, top); }
+      var lim = top ? ROWS_TOP : ROWS_WIDE, s, k, x, c = 0;
+      if (d >= ROWS_DEEP) { vals.push('j', JSON.stringify(v)); return 'j'; }
+      if (Array.isArray(v)) {
+        if (v.length > lim) { vals.push('j', JSON.stringify(v)); return 'j'; }
+        s = '['; for (k = 0; k < v.length; k++) { x = v[k]; s += (k ? ',' : '') + (x === undefined || typeof x === 'function' || typeof x === 'symbol' ? 'n' : walk(x, d + 1, false)); }
+        return s + ']';
+      }
+      for (k in v) if (OP.hasOwnProperty.call(v, k)) c++;
+      if (c > lim) { vals.push('j', JSON.stringify(v)); return 'j'; }
+      s = '{'; c = 0;
+      for (k in v) { if (!OP.hasOwnProperty.call(v, k)) continue; x = v[k]; if (x === undefined || typeof x === 'function' || typeof x === 'symbol') continue;
+        s += (c++ ? ',' : '') + JSON.stringify(k) + ':' + walk(x, d + 1, false); }
+      return s + '}';
+    }
+    // tw(): the same walk without building text: each row steps through a tree of shapes seen before (one node per token:
+    // keys by name, the rest by symbol), and only a row that ends on a new node has its shape text made (walk above)
+    function node() { return { k: null, s: null, sh: null, it: null, whole: false }; }
+    function sym(nd, c) { var a = nd.s || (nd.s = []), x = a[c]; return x || (a[c] = node()); }
+    function keyStep(nd, k) { var m = nd.k || (nd.k = new Map()), x = m.get(k); if (!x) { x = node(); m.set(k, x); } return x; }
+    function tw(v, d, top, nd) {
+      if (v === null) return sym(nd, 9);
+      switch (typeof v) {
+        case 'number': if (v !== v || v === Infinity || v === -Infinity) return sym(nd, 9); vals.push('#', v === 0 ? 0 : v); return sym(nd, 4);
+        case 'string': if (!wellFormed(v)) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); } vals.push('$', v); return sym(nd, 5);
+        case 'boolean': return sym(nd, v ? 7 : 8);
+        case 'object': break;
+        default: JSON.stringify(v); return sym(nd, 9);
+      }
+      if (!Array.isArray(v) && !plainObj(v)) { v = jsonVal(v); if (v === null || typeof v !== 'object') return tw(v, d, top, nd); }
+      var lim = top ? ROWS_TOP : ROWS_WIDE, k, x, c = 0;
+      if (d >= ROWS_DEEP) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); }
+      if (Array.isArray(v)) {
+        if (v.length > lim) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); }
+        nd = sym(nd, 2); for (k = 0; k < v.length; k++) { x = v[k]; nd = x === undefined || typeof x === 'function' || typeof x === 'symbol' ? sym(nd, 9) : tw(x, d + 1, false, nd); }
+        return sym(nd, 3);
+      }
+      var ks = Object.keys(v), nk = ks.length;   // a plain object's own keys, in for-in order
+      if (nk > lim) { vals.push('j', JSON.stringify(v)); return sym(nd, 6); }
+      nd = sym(nd, 0);
+      for (c = 0; c < nk; c++) { k = ks[c]; x = v[k]; if (x === undefined || typeof x === 'function' || typeof x === 'symbol') continue;
+        nd = tw(x, d + 1, false, keyStep(nd, k)); }
+      return sym(nd, 1);
+    }
+    var ROOT = node();
+    function slotsOf(shape) {   // the column of each leaf, in walk order (made once per shape)
+      var out = [], p = 0;
+      function val(path) {
+        var ch = shape.charCodeAt(p), e, k;
+        if (ch === 123 || ch === 91) {   // { [
+          var obj = ch === 123, i = 0; p++;
+          if (shape.charCodeAt(p) === (obj ? 125 : 93)) { p++; return; }
+          for (;;) {
+            if (obj) { e = keyEnd(shape, p); k = JSON.parse(shape.slice(p, e)); p = e + 1; val(path === null ? pathKey(k) : path + '.' + pathKey(k)); }
+            else val((path === null ? '' : path) + '[' + (i++) + ']');
+            ch = shape.charCodeAt(p++); if (ch !== 44) return;   // ,
+          }
+        }
+        p++; if (ch === 35 || ch === 36 || ch === 106) out.push([path === null ? '[]' : path, shape[p - 1]]);
+      }
+      val(null); return out;
+    }
+    for (r = 0; r < n; r++) {
+      vals.length = 0; var nd = tw(rows[r], 0, true, ROOT);
+      if (nd.sh !== null) {
+        sh = nd.sh; it = nd.it;
+        if (nd.whole) { vals.length = 0; vals.push('j', JSON.stringify(rows[r])); }
+        shapes[r] = sh; for (i = 0, j = 0; j < it.length; i += 2, j++) it[j][r] = vals[i + 1];
+        continue;
+      }
+      vals.length = 0; sh = walk(rows[r], 0, true); var sh0 = sh; it = info.get(sh);
+      if (it === undefined) {
+        var sl = slotsOf(sh), add = 0;
+        for (j = 0; j < sl.length; j++) if (!cols.has(sl[j][0] + '\u0000' + sl[j][1])) add++;
+        if (ncol + add > ROWS_MAXC && sh !== 'j') { var t = JSON.stringify(rows[r]); vals.length = 0; vals.push('j', t); sh = 'j'; it = info.get(sh); if (it === undefined) sl = [['[]', 'j']]; }
+        if (it === undefined) {
+          it = new Array(sl.length);
+          for (j = 0; j < sl.length; j++) { var key = sl[j][0] + '\u0000' + sl[j][1], c = cols.get(key);
+            if (!c) { c = { path: sl[j][0], type: sl[j][1], v: sl[j][1] === '#' ? new Float64Array(n).fill(NaN) : new Array(n).fill(null) }; cols.set(key, c); ncol++; }
+            it[j] = c.v; }
+          info.set(sh, it);
+        }
+      }
+      shapes[r] = sh; nd.sh = sh; nd.it = it; nd.whole = sh === 'j' && sh0 !== 'j';
+      for (i = 0, j = 0; j < it.length; i += 2, j++) it[j][r] = vals[i + 1];
+    }
+    var out = {}; out[SHAPE_COL] = shapes;
+    cols.forEach(function (c) { out[colName(c.path, c.type, function (q) { return cols.has(q + '\u0000#'); })] = c.v; });
+    return out;
+  }
+  function colName(path, type, hasNum) { return type === '#' ? path : type === 'j' ? path + '!' : hasNum(path) ? path + '$' : path; }
+  function keyEnd(s, p) { var i = p + 1; for (;;) { var c = s.charCodeAt(i); if (c === 92) i += 2; else if (c === 34) return i + 1; else i++; } }
+  // rowBuilder(shape, colOf): a function (row index) -> the row, made once per shape; colOf(path, type) gives the column's values
+  function rowBuilder(shape, colOf) {
+    var p = 0;
+    function val(path) {
+      var ch = shape.charCodeAt(p), e, k;
+      if (ch === 123) {
+        var keys = [], fns = [], proto = false; p++;
+        if (shape.charCodeAt(p) === 125) { p++; return function () { return {}; }; }
+        for (;;) { e = keyEnd(shape, p); k = JSON.parse(shape.slice(p, e)); p = e + 1; if (k === '__proto__') proto = true;
+          keys.push(k); fns.push(val(path === null ? pathKey(k) : path + '.' + pathKey(k))); if (shape.charCodeAt(p++) !== 44) break; }
+        var nk = keys.length;
+        return proto ? function (r) { var o = {}, i; for (i = 0; i < nk; i++) Object.defineProperty(o, keys[i], { value: fns[i](r), enumerable: true, writable: true, configurable: true }); return o; }
+          : function (r) { var o = {}, i; for (i = 0; i < nk; i++) o[keys[i]] = fns[i](r); return o; };
+      }
+      if (ch === 91) {
+        var its = [], i = 0; p++;
+        if (shape.charCodeAt(p) === 93) { p++; return function () { return []; }; }
+        for (;;) { its.push(val((path === null ? '' : path) + '[' + (i++) + ']')); if (shape.charCodeAt(p++) !== 44) break; }
+        var ni = its.length;
+        return function (r) { var a = new Array(ni), q; for (q = 0; q < ni; q++) a[q] = its[q](r); return a; };
+      }
+      p++;
+      if (ch === 116) return function () { return true; };
+      if (ch === 102) return function () { return false; };
+      if (ch === 110) return function () { return null; };
+      var col = colOf(path === null ? '[]' : path, shape[p - 1]);
+      if (ch === 106) return function (r) { return JSON.parse(col[r]); };
+      if (ch === 35) return function (r) { return col[r]; };
+      return function (r) { return col[r]; };
+    }
+    return val(null);
+  }
+  // buildRows(cols, n): cols holds '$shape' and the leaf columns (any rows from..from+n-1, given from 0) -> the row objects
+  function buildRows(cols, n) {
+    var shapes = cols[SHAPE_COL], fns = new Map(), out = new Array(n), r, f, s;
+    function colOf(path, type) { var nm = colName(path, type, function (q) { return OP.hasOwnProperty.call(cols, q) && ArrayBuffer.isView(cols[q]); }); var c = cols[nm]; if (!c) throw new Error('LFCP: JSON rows column ' + nm + ' is missing (damaged file)'); return c; }
+    for (r = 0; r < n; r++) { s = shapes[r]; f = fns.get(s); if (f === undefined) { f = rowBuilder(s, colOf); fns.set(s, f); } out[r] = f(r); }
+    return out;
+  }
+  var FEAT_SHAPES = 15;
+  function rowsFile(h) { for (var i = 0; i < h.cols.length; i++) { var c = h.cols[i]; if (c.name === SHAPE_COL && c.features && c.features.indexOf(FEAT_SHAPES) >= 0) return true; } return false; }
   function v2Bytes(b) {
     if (b instanceof Uint8Array) return b;
     if (b instanceof ArrayBuffer) return new Uint8Array(b);
@@ -12184,12 +12426,43 @@ function v2Stream(C) {
         return cols;
       });
     };
+    // packRows(rows, opts): since 2.0 a format 3 file (JSON rows as shape + leaf columns, above). Options only the format 1
+    // row writer has (exact, share, block, sortBy, keepOrder, scramble, views and the rest) and oldestReader '1.x' keep format 1.
+    var ROWS_V1 = ['exact', 'share', 'block', 'blockBytes', 'access', 'paths', 'meta', 'lazy', 'equals', 'numberTrial', 'sortBy', 'keepOrder', 'scramble'];
+    // (2.0 work in progress: format 3 JSON rows are behind opts._rows3 until their Save and open match 1.8.4's in the 3 browsers)
+    function rowsV1(opts) {
+      if (!opts || !opts._rows3) return true;
+      if (wantsV1(opts)) return true;
+      for (var i = 0; i < ROWS_V1.length; i++) if (opts[ROWS_V1[i]] != null && opts[ROWS_V1[i]] !== false) return true;
+      return opts.oldestReader != null && /^\s*[01](\.|\s*$)/.test(String(opts.oldestReader));
+    }
+    // JSON records often repeat a value in two places (an id and its identifier, a period and a participant's period): the
+    // row-template search is on for JSON rows (health records: Encounter 0.91 of 1.8.4's size with it, 1.97 without)
+    function rowsOpts(opts) { var o = Object.assign({}, opts || {}), f = Object.assign({}, o._feature || {}); f[SHAPE_COL] = FEAT_SHAPES; o._feature = f; if (o.templates === undefined) o.templates = true; return o; }
+    old.packRows = api.packRows; old.packRowsParallel = api.packRowsParallel;
+    api.packRows = function (rows, opts) {
+      if (rowsV1(opts) || !Array.isArray(rows)) return old.packRows(rows, opts);
+      v2s(); return V2C.pack(shredRows(rows), rowsOpts(opts));
+    };
+    api.packRowsParallel = function (rows, opts) {
+      if (rowsV1(opts) || !Array.isArray(rows)) return old.packRowsParallel(rows, opts);
+      return v2a().then(function () { return V2C.packParallel(shredRows(rows), rowsOpts(opts)); });
+    };
     api.unpackRows = function (bytes, opts) {
       if (!isV2(bytes)) return old.unpackRows(bytes, opts);
+      if (!v2IsStream(bytes)) { var hb = v2Bytes(bytes), h0 = v2s().open(hb); if (rowsFile(h0)) return v2JsonRows(hb, h0, opts || {}); }
       var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), out = new Array(r.n), i, j, o;
       for (i = 0; i < r.n; i++) { o = {}; for (j = 0; j < keys.length; j++) { var v = r.cols[keys[j]][i]; o[keys[j]] = v !== v ? null : v; } out[i] = o; }
       return out;
     };
+    function v2JsonRows(b, h, opts) {
+      var C = v2s(), n = h.rows, from = Math.max(0, Math.min(n, opts.from | 0)), cnt = opts.count == null ? n - from : Math.max(0, Math.min(n - from, opts.count | 0)), cols = {}, i, c, rows;
+      for (i = 0; i < h.cols.length; i++) { c = h.cols[i]; if (c.kind === -1) throw new Error('LfcPack: this file has JSON rows that need a newer reader (column ' + c.name + ')');
+        cols[c.name] = from === 0 && cnt === n ? C.read(b, c.name, h) : C.readRows(b, c.name, from, from + cnt, h); }
+      rows = buildRows(cols, cnt);
+      if (opts.keys) { var ks = opts.keys; rows = rows.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o = {}; ks.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o[k] = r[k]; }); return o; }); }
+      return rows;
+    }
     // 2.0: one open() for every kind of file. A format 2 or 3 file (bytes, a Blob or File, or a read function with .size)
     // opens as a table: { format, rows, size, columns(), head, facts(), labels(name), read(name), readAll(), readRows(name,
     // start, end), describe(), skipped, file() }. A format 1 file opens as before (the same object as 1.x).

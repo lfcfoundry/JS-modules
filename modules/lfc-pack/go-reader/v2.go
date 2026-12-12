@@ -489,7 +489,7 @@ type v2File struct {
 }
 
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
-var v3Features = map[int]bool{1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 20: true}
+var v3Features = map[int]bool{1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true} // 15 JSON row shapes (a text column here), 16 UUID text
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -802,6 +802,52 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 				out = append(out, words[c])
 			}
 			pi++
+		}
+	case 16:
+		// UUID text (format 3): params [nulls, upper case]; per page the 16 bytes of each value, byte 0 of all values first
+		if len(P) < 2 {
+			fail("LFCP: damaged encoding")
+		}
+		has, pi := P[0], 0
+		var nm []byte
+		if has != 0 {
+			nm, pi = need(ps, 0), 1
+		}
+		hx := "0123456789abcdef"
+		if P[1] != 0 {
+			hx = "0123456789ABCDEF"
+		}
+		for s := 0; s < n; s += v2Page {
+			e2 := min(n, s+v2Page)
+			cnt := 0
+			for i := s; i < e2; i++ {
+				if nm == nil || nm[i>>3]>>(i&7)&1 == 0 {
+					cnt++
+				}
+			}
+			pg := need(ps, pi)
+			pi++
+			if len(pg) != cnt*16 {
+				fail("LFCP: UUID page has the wrong size (damaged file)")
+			}
+			r := 0
+			for i := s; i < e2; i++ {
+				if nm != nil && nm[i>>3]>>(i&7)&1 != 0 {
+					out = append(out, nil)
+					continue
+				}
+				b := make([]byte, 0, 36)
+				for j := 0; j < 16; j++ {
+					if j == 4 || j == 6 || j == 8 || j == 10 {
+						b = append(b, '-')
+					}
+					x := pg[j*cnt+r]
+					b = append(b, hx[x>>4], hx[x&15])
+				}
+				str := string(b)
+				out = append(out, &str)
+				r++
+			}
 		}
 	case eText:
 		if len(P) < 2 {
