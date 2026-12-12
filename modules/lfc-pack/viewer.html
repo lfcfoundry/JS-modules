@@ -9912,7 +9912,41 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return [zpiece(varints(pre, k)), zpiece(varints(sl, k)), zpiece(sb)];
   }
   // word finding in wasm, from a joined column (one string plus UTF-16 lengths; 0xffffffff = null)
+  // (2.0) long text at a format 3 Save (stored as it is, squeezed at the idle repack): values encoded straight into one
+  // buffer of its own and matched by byte length, so no copy into wasm memory and back and no hash over every byte (WebKitGTK:
+  // 25 ms of a 115 ms Wikipedia Save). Gives what analyzeWasm gives the plain path (same codes, k, words in first-seen order);
+  // a column with many repeats, or more than 8 different values of one length, goes the usual way.
+  function longJs(F) {
+    var n = F.n, L = F.lens, src = F.src, i, j, l, q, sv, nulls = 0, cap = Math.ceil(F.jlen * 1.125) + 1024;
+    var buf = new Uint8Array(cap), wrote = 0, off = new Uint32Array(n), len = new Uint32Array(n);
+    for (i = 0; i < n; i++) {
+      l = L[i]; off[i] = wrote; if (l === 0xffffffff) { len[i] = l; nulls++; continue; }
+      sv = src[i]; if (typeof sv !== 'string') sv = String(sv);
+      if (cap - wrote < sv.length * 3) { cap = Math.max(cap * 2, wrote + sv.length * 3); var nb = new Uint8Array(cap); nb.set(buf.subarray(0, wrote)); buf = nb; }
+      q = te.encodeInto(sv, buf.subarray(wrote)).written; len[i] = q; wrote += q;
+    }
+    var nn = n - nulls, codes = new Uint32Array(n), byLen = new Map(), k = 0, wOff = new Uint32Array(nn), wLen = new Uint32Array(nn), h, r, c, a, b, m;
+    for (i = 0; i < n; i++) {
+      l = len[i]; if (l === 0xffffffff) continue;
+      h = byLen.get(l); c = -1;
+      if (h !== undefined) {
+        for (j = 0; j < h.length; j++) {
+          r = h[j]; a = off[r]; b = off[i]; for (m = 0; m < l && buf[a + m] === buf[b + m]; m++);
+          if (m === l) { c = codes[r]; break; }
+        }
+      }
+      if (c < 0) {
+        if (h === undefined) byLen.set(l, [i]); else if (h.length >= 8) return null; else h.push(i);
+        c = k++; wOff[c] = off[i]; wLen[c] = l;
+      }
+      codes[i] = c;
+    }
+    if (k < nn * 0.9) return null;
+    if (nulls) for (i = 0; i < n; i++) if (len[i] === 0xffffffff) codes[i] = k;
+    return { codes: codes, k: k, nulls: nulls, wOff: wOff.subarray(0, k), wLen: wLen.subarray(0, k), all: buf.subarray(0, wrote), off: off, len: len, ascii: wrote === F.jlen };
+  }
   function analyzeWasm(F) {
+    if (F.src && ENC3 && LEVEL !== REPACK_LEVEL && LONG_JS) { var J = longJs(F); if (J) return J; }
     var W = tw(); if (!W) return null;
     var n = F.n, L = F.lens, js = F.joined, jl = js !== undefined ? js.length : F.jlen, x = W.x, base = W.base, i, p = 0, q, l, nulls = 0;
     var cap = 1; while (cap < n * 2 + 2) cap <<= 1;
@@ -10878,6 +10912,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // zstd level of a save: 3, and REPACK_LEVEL for an idle repack (pairs: true). Level 9 since 1.2.4 (owner card 12.3): files
   // 3 to 9% smaller on 6 tables for a repack 1.2 to 1.8 times longer; level 19 was 4.5 to 15% smaller but 5 to 16 times longer.
   var REPACK_LEVEL = 15;
+  var LONG_JS = !(typeof globalThis !== 'undefined' && globalThis.__NOLONGJS);   // test switch: off = the wasm path (same results)
   function levelOf(opts) { return opts.pairs === true ? REPACK_LEVEL : 3; }
   function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
   // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
