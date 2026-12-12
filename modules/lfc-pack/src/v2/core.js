@@ -317,9 +317,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // word finding in wasm, from a joined column (one string plus UTF-16 lengths; 0xffffffff = null)
   function analyzeWasm(F) {
     var W = tw(); if (!W) return null;
-    var n = F.n, L = F.lens, js = F.joined, x = W.x, base = W.base, i, p = 0, q, l, nulls = 0;
+    var n = F.n, L = F.lens, js = F.joined, jl = js !== undefined ? js.length : F.jlen, x = W.x, base = W.base, i, p = 0, q, l, nulls = 0;
     var cap = 1; while (cap < n * 2 + 2) cap <<= 1;
-    var maxB = js.length * 3 + 8, oAll = base, oOff = (oAll + maxB + 15) & ~15, oLen = oOff + n * 4, oCodes = oLen + n * 4, oWOff = oCodes + n * 4, oWLen = oWOff + (n + 1) * 4, oWh = oWLen + (n + 1) * 4, oTab = oWh + (n + 1) * 4, oIds = oTab + cap * 4, oTmp = oIds + (n + 1) * 4, oK1 = (oTmp + (n + 1) * 4 + 7) & ~7, oK2 = oK1 + (n + 1) * 8, end = oK2 + (n + 1) * 8;
+    var maxB = jl * 3 + 8, oAll = base, oOff = (oAll + maxB + 15) & ~15, oLen = oOff + n * 4, oCodes = oLen + n * 4, oWOff = oCodes + n * 4, oWLen = oWOff + (n + 1) * 4, oWh = oWLen + (n + 1) * 4, oTab = oWh + (n + 1) * 4, oIds = oTab + cap * 4, oTmp = oIds + (n + 1) * 4, oK1 = (oTmp + (n + 1) * 4 + 7) & ~7, oK2 = oK1 + (n + 1) * 8, end = oK2 + (n + 1) * 8;
     if (!x.ensure(end)) return null;
     var mem = x.memory.buffer, u8 = new Uint8Array(mem), wrote, off = new Uint32Array(mem, oOff, n), len = new Uint32Array(mem, oLen, n);
     if (F.src) {   // (2.0) long values: each one encoded on its own gives its byte length (no walk over every character)
@@ -328,7 +328,6 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         l = L[i]; off[i] = wrote; if (l === 0xffffffff) { len[i] = l; nulls++; continue; }
         sv = src[i]; q = te.encodeInto(typeof sv === 'string' ? sv : String(sv), dst.subarray(wrote)).written; len[i] = q; wrote += q;
       }
-      var asc = wrote === js.length;
     }
     else wrote = te.encodeInto(js, u8.subarray(oAll, oAll + maxB)).written;
     if (F.src) { }
@@ -346,7 +345,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     x.sortw2(k, oAll, oWOff, oWLen, oIds, oTmp, oK1, oK2);   // 1.5.2: sorts 8 bytes at a time (the merge sort it replaces took 32 ms on 66,596 SEC labels, this 12)
     mem = x.memory.buffer;
     return { codes: new Uint32Array(mem, oCodes, n).slice(), k: k, nulls: nulls, wOff: new Uint32Array(mem, oWOff, k).slice(), wLen: new Uint32Array(mem, oWLen, k).slice(),
-      all: new Uint8Array(mem, oAll, wrote).slice(), ord: new Uint32Array(mem, oIds, k).slice(), off: new Uint32Array(mem, oOff, n).slice(), len: new Uint32Array(mem, oLen, n).slice(), ascii: wrote === js.length };
+      all: new Uint8Array(mem, oAll, wrote).slice(), ord: new Uint32Array(mem, oIds, k).slice(), off: new Uint32Array(mem, oOff, n).slice(), len: new Uint32Array(mem, oLen, n).slice(), ascii: wrote === jl };
   }
   var TEXT_MODE = 'map';
   function longVals(col, n) {
@@ -358,7 +357,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (TEXT_MODE === 'wasm' && tw()) return encTextFlat(flatText(col, n));
     // (2.0) long values (256+ characters on average over the first 64): straight to the byte path. The Map hashes every
     // whole string and then encodes each distinct word, which for long text is the whole column encoded twice
-    if (longVals(col, n)) { var LF = flatText(col, n); LF.src = col; return encTextFlat(LF); }
+    if (longVals(col, n)) return encTextFlat(flatLong(col, n));
     // try the Map on the strings first; fall back to the byte path for mostly-distinct columns (plain text needs the bytes anyway)
     var A = analyzeMap(col, n);
     if (A.k < (n - A.nulls) * 0.9) return encTextA(A, n, null, null);
@@ -400,6 +399,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function encTextFlat(F) {
     var A = analyzeWasm(F);
     if (A) return encTextA(A, F.n, F, { all: A.all, off: A.off, len: A.len });
+    if (F.joined === undefined) F.joined = Array.prototype.join.call(F.src, '');   // (2.0) long text sent without its joined copy
     var T = textBytes(F); A = analyzeBytes(T); return encTextA(A, F.n, F, T);
   }
   function encTextA(A, n, F, T) {
@@ -1376,13 +1376,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
     order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
     for (i = 0; i < order.length; i++) (function (ci) {
-      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      var c0 = cols[P.names[ci]], lg = !low && !P.isNum[ci] && !isDT(c0) && !isBC(c0) && longVals(c0, P.n), job = lg ? { col: c0, isNum: false, n: P.n } : P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       if (opts.summary) job.quick = 1;
       if (fileMajor(opts) === MAJOR3) job.f3 = 1;
       // (2.0) long values stay on this thread: handing a long joined string to a helper cost about 50 ms on Wikipedia in Chromium
-      if (!low && !P.isNum[ci] && !job.dtj && !job.bc && job.joined !== undefined && longVals(c0, P.n)) { job.src = c0; here.push(function () { var r = jobEncode(job); enc[ci] = r.e; groups[ci] = r.g; }); return; }
+      if (lg) { here.push(function () { var r = jobEncode(job); enc[ci] = r.e; groups[ci] = r.g; }); return; }
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
     })(order[i]);
     if (here.length) jobs.push(later().then(function () { here.forEach(function (f) { f(); }); }));
@@ -1421,6 +1421,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // A text column crosses to a helper thread as one joined string plus lengths: copying one string is far cheaper than
   // copying 200,000 small ones. A null has length 0xffffffff.
+  function flatLong(col, n) {   // (2.0) long text: lengths and the values themselves, no joined copy (joining took 50 ms on Wikipedia in Firefox)
+    var lens = new Uint32Array(n), i, v, t = 0;
+    for (i = 0; i < n; i++) { v = col[i]; lens[i] = (v === null || v === undefined) ? 0xffffffff : typeof v === 'string' ? v.length : String(v).length; if (lens[i] !== 0xffffffff) t += lens[i]; }
+    return { src: col, jlen: t, lens: lens, isNum: false, n: n };
+  }
   function flatText(col, n) {
     var lens = new Uint32Array(n), i, v;
     for (i = 0; i < n; i++) { v = col[i]; lens[i] = (v === null || v === undefined) ? 0xffffffff : typeof v === 'string' ? v.length : String(v).length; }
