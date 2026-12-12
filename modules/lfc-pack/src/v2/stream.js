@@ -214,7 +214,8 @@ function v2Stream(C) {
           hows.forEach(function (hw) { var r0 = I.encNumWith(hw, f0, m0, null, null), s0 = 0; r0.ps.forEach(function (pp) { s0 += pp.b.length; }); if (hw === 7) s0 /= 0.95; if (s0 < bs) { bs = s0; S.how = hw; } });
         }
         if (S.how === 4 && (st[3] !== 1 || mn <= -1125899906842624 || mx >= 1125899906842624 || mn <= 0 && mx >= 0 && hasNegZero(f, n))) S.how = 7;   // a later page with fractions: back to memory-compression
-        var e = I.encNumWith(S.how, f, n, null, null); cb.vu(e.enc); cb.vu(e.params.length); e.params.forEach(function (pp) { cb.vu(pp); }); cb.vu(e.ps.length); e.ps.forEach(function (pp) { cb.vu(pp.b.length); cb.vu(pp.raw); cb.bytes(pp.b); });
+        // no empty cells (counted above): numPre's pass over the page is skipped
+        var e = I.encNumWith(S.how, f, n, null, st[0] === 0 ? { nm: null, nn: n, vals: f, nmp: null, got: {} } : null); cb.vu(e.enc); cb.vu(e.params.length); e.params.forEach(function (pp) { cb.vu(pp); }); cb.vu(e.ps.length); e.ps.forEach(function (pp) { cb.vu(pp.b.length); cb.vu(pp.raw); cb.bytes(pp.b); });
         var mb = new Uint8Array(16), mdv = new DataView(mb.buffer); mdv.setFloat64(0, mn <= mx ? mn : NaN, true); mdv.setFloat64(8, mn <= mx ? mx : NaN, true);
         return [st[0], mb];
       }
@@ -246,8 +247,9 @@ function v2Stream(C) {
       if (S.sorted) { putPiece(cb, I.varints(fc.pre, k)); putPiece(cb, I.varints(fc.sl, k)); putPiece(cb, fc.sb); }
       else { var ln = new Float64Array(k); for (j = 0; j < k; j++) ln[j] = fc.pre[j] + fc.sl[j]; putPiece(cb, I.varints(ln, k)); putPiece(cb, te.encode(ord.join(''))); }
       var K = D.words.length + 1, w = I.codeWidth(K);
-      if (S.mode === undefined) { var a1 = I.zpiece(I.codeBytes(codes, 0, n, w)).b.length, a2 = I.zpiece(dvar(codes, n)).b.length; S.mode = a2 < a1 * 0.9 ? 1 : 0; }   // codes as steps only when 10% smaller on page 1: steps read slower than fixed width
-      cb.vu(S.mode ? 9 : w); putPiece(cb, S.mode ? dvar(codes, n) : I.codeBytes(codes, 0, n, w));
+      var cp = null;
+      if (S.mode === undefined) { var a1 = I.zpiece(I.codeBytes(codes, 0, n, w)), a2 = I.zpiece(dvar(codes, n)); S.mode = a2.b.length < a1.b.length * 0.9 ? 1 : 0; cp = S.mode ? a2 : a1; }   // codes as steps only when 10% smaller on page 1: steps read slower than fixed width (the priced piece is the one written)
+      cb.vu(S.mode ? 9 : w); if (cp) { cb.vu(cp.b.length); cb.vu(cp.raw); cb.bytes(cp.b); } else putPiece(cb, S.mode ? dvar(codes, n) : I.codeBytes(codes, 0, n, w));
       return [nulls, k, longNew];
     }
     function linkPage3(cb, i, v, n, S, R, PC, si) {
