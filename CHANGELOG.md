@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 4.2.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.8.4 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.8.5 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -66,8 +66,9 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
-- 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Workbench taxi Save 20 to 29% faster (small blocks skip the slow layout search); idle repack files 4 to 13% smaller, loans open 17 to 21% faster; page reads 13 to 22% faster. One loss: WebKitGTK e-commerce Save about 6% slower. Old readers read the files.
 - 2026-12-11 · **memory-compression** 4.2.0 · API 4: New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
+- 2026-12-11 · **lfc-pack** 1.8.5 · API 1: Reading values one at a time with readRows() is 5 to 196 times quicker: each open file keeps what it already unpacked (up to 64 MB per file, the last 4 files; LfcPack.clearCache() frees it). Files are unchanged. Built on the same memory-compression code as 1.8.4 (4.1.0); 4.2.0 is not included yet.
+- 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files. The idle repack squeezes harder: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster. The idle repack may keep links with up to 5% odd rows where that pays. Old readers read the files. Reading a page of rows from a wide file is 13 to 22% faster. ID columns are checked on 256 values spread over a block, not the first 8, and ID columns given as bytes are packed directly. Files are unchanged. One loss: WebKitGTK e-commerce Save is about 6% slower (158 vs 149 ms). Built on memory-compression 4.1.0. Files are unchanged.
 - 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
 - 2026-12-05 · **memory-compression** 4.1.0 · API 4: New fastRead option: number arrays read 2 to 3 times faster (files about 1.5 times bigger than the default). Files made with it need 4.1.0 or newer. New eachPage(): reads a packed number array one page at a time, without making one big array.
 - 2026-12-05 · **memory-compression** 4.0.2 · API 4: Big reads (1 to 8 MB) with pauses between them are 10 to 40% faster: after a big read, a ready array of the same size is made while the page is idle and kept up to 4 seconds. Files and values are unchanged.
