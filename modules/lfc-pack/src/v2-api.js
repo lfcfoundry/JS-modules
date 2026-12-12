@@ -508,6 +508,10 @@
         for (i = 0; i < n; i++) { var r0 = all[i], v0 = js ? (r0 !== null && typeof r0 === 'object' && !Array.isArray(r0) && OP.hasOwnProperty.call(r0, key) ? r0[key] : undefined) : r0[key]; if (v0 !== undefined && test(v0)) pos.push(i); }
         return { pos: Uint32Array.from(pos), h: h, rows: all };
       }
+      if (names.length === 1) {   // one column: its matching rows straight as positions
+        var nm1 = names[0], isJ1 = nm1.charAt(nm1.length - 1) === '!' && js;
+        return { pos: C.matchRows(b, nm1, isJ1 ? function (v) { return test(JSON.parse(v)); } : test, h, true), h: h };
+      }
       var hit = new Uint8Array(n);
       names.forEach(function (nm) {
         var isJ = nm.charAt(nm.length - 1) === '!' && js, hm = C.matchRows(b, nm, isJ ? function (v) { return test(JSON.parse(v)); } : test, h);
@@ -516,6 +520,18 @@
       for (i = 0; i < n; i++) if (hit[i]) pos.push(i);
       return { pos: Uint32Array.from(pos), h: h };
     }
+    // rows of a table from its columns: every row starts as a copy of one template object (same keys, same order), so the
+    // engine shares one object layout and each value store overwrites a slot (a template from JSON.parse, copied with spread)
+    function tableRows(ks, ca, m) {
+      var nk = ks.length, t = {}, out = new Array(m), i, j, o, v, a;
+      if (ks.indexOf('__proto__') >= 0) {   // a column named __proto__ must stay a plain key, never the row's prototype
+        for (i = 0; i < m; i++) { o = {}; for (j = 0; j < nk; j++) { v = ca[j][i]; Object.defineProperty(o, ks[j], { value: v !== v ? null : v, enumerable: true, writable: true, configurable: true }); } out[i] = o; }
+        return out;
+      }
+      t = JSON.parse('{' + ks.map(function (k) { return JSON.stringify(k) + ':null'; }).join(',') + '}');   // as 1.8.4's rowsFromCols
+      for (i = 0; i < m; i++) { o = { ...t }; for (j = 0; j < nk; j++) { a = ca[j]; v = a[i]; o[ks[j]] = v !== v ? null : v; } out[i] = o; }
+      return out;
+    }
     function v3QueryRows(b, opts) {
       var Q = v3Query(b, opts), pos = Q.pos, h = Q.h, m = pos.length, C = v2s(), out, i, j;
       if (opts.positions) return pos;
@@ -523,7 +539,7 @@
       else if (rowsFile(h)) { var cols = {}; for (i = 0; i < h.cols.length; i++) cols[h.cols[i].name] = m ? C.readRowsAt(b, h.cols[i].name, pos, h) : []; out = buildRows(cols, m); }
       else { var ks = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return atomKey(c.name); }), cv = {}; ks.forEach(function (k) { cv[k] = m ? C.readRowsAt(b, k, pos, h) : []; }); out = new Array(m);
         var ca = ks.map(function (k) { return cv[k]; }), nk = ks.length;
-        for (i = 0; i < m; i++) { var o = {}; for (j = 0; j < nk; j++) { var v = ca[j][i]; o[ks[j]] = v !== v ? null : v; } out[i] = o; } }
+        out = tableRows(ks, ca, m); }
       if (opts.keys) { var kk = opts.keys; out = out.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o2 = {}; kk.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o2[k] = r[k]; }); return o2; }); }
       return out;
     }

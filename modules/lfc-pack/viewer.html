@@ -9759,6 +9759,15 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return [zpiece(varints(lens, to - from)), zpiece(b)];
   }
   // strings back from lengths + bytes; fast path when the bytes are all ASCII
+  // (2.0) only the flagged words of a plain word list (others left empty): their bytes found from the lengths, each decoded alone
+  function someStr(lb, bb, n, need) {
+    var lens = unvarints(lb, n, new Float64Array(n)), out = new Array(n + 1), p = 0, i, j, e, a;
+    for (i = 0; i < n; i++) { e = p + lens[i];
+      if (need[i]) { a = true; for (j = p; j < e; j++) if (bb[j] > 127) { a = false; break; }
+        out[i] = !a ? td.decode(bb.subarray(p, e)) : e - p < 64 ? String.fromCharCode.apply(null, bb.subarray(p, e)) : td.decode(bb.subarray(p, e)); }
+      p = e; }
+    return out;
+  }
   function unStr(lb, bb, n, out, o) { return strsFrom(bb, unvarints(lb, n, new Float64Array(n)), n, out, o); }
   function strsFrom(bb, lens, n, out, o) {
     var i, p = 0, all = td.decode(bb);
@@ -11717,6 +11726,23 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // (2.0) readRowsAt(file, name, at, h): the values of the rows listed in at (rising row numbers, within one page group for
   // speed). A date-time column makes text only for those rows; others read the span of rows from the first to the last.
+  // (2.0) whole numbers kept as running differences, read at rising rows `at` into out (NaN for an empty row): the values are
+  // decoded in order only up to the last row asked; no list of every value is made
+  function idAt(ld, at, out) {
+    var ps = ld.ps, nn = ld.params[1], pi = 0, nm = ld.params[0] ? ps[pi++] : null, m = at.length, prev = 0, vi = 0, pe = 0, b = null, q = 0, k = 0, r = 0, i, x, u, mm, want;
+    for (i = 0; i < m; i++) {
+      var row = at[i];
+      if (nm) { for (; r < row; r++) if (!((nm[r >> 3] >> (r & 7)) & 1)) k++; if ((nm[row >> 3] >> (row & 7)) & 1) { out[i] = NaN; continue; } want = k; }
+      else want = row;
+      while (vi <= want) {
+        if (vi === pe) { b = ps[pi++]; q = 0; pe = Math.min(nn, pe + PAGE); }
+        x = b[q++]; if (x < 128) u = x; else { u = x & 127; mm = 128; do { x = b[q++]; u += (x & 127) * mm; mm *= 128; } while (x & 128); }
+        prev += (u % 2) ? -(u + 1) / 2 : u / 2; vi++;
+      }
+      out[i] = prev;
+    }
+  }
+  var AT_TMP = null;   // readRowsAt's page of numbers (64 K values, 512 KB), kept for the next call
   function readRowsAt(file, name, at, h) {
     h = h || open(file); var m = at.length, out, i; if (!m) return [];
     var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
@@ -11732,15 +11758,36 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m);
     var e = c.e;
     if (!c.link && !c.np && e.enc === E_DICT) {   // the word list once, then each page's codes for the rows asked
-      var piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
+      var piece = function (j) { return dictPiece(h, ci, j); };
       var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words, n = h.rows, pg = -1, arr = null, q;
+      if (!srt && m * 2 < k) {   // far fewer rows than words: the codes asked, then only those words made into text (as 1.8.4 does)
+        var cd = new Uint32Array(m), need = new Uint8Array(k + 1);
+        for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } cd[i] = arr[at[i] - pg * PAGE]; need[cd[i]] = 1; }
+        words = someStr(piece(0), piece(1), k, need); words[k] = null;
+        for (i = 0; i < m; i++) out[i] = words[cd[i]];
+        return out;
+      }
       words = srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0); words[k] = null;
+      var CD = h._codes && h._codes[ci]; if (CD && CD.codes.length > at[m - 1]) { for (i = 0; i < m; i++) out[i] = words[CD.codes[at[i]]]; return out; }
       for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } out[i] = words[arr[at[i] - pg * PAGE]]; }
       return out;
     }
+    if (c.link && c.link !== 3 && !c.np && linkAt(h, c, at, out)) return out;   // a plain-word-list link: no span of text made
     if (c.link) { var span = readRows(file, name, at[0], at[m - 1] + 1, h); for (i = 0; i < m; i++) out[i] = span[at[i] - at[0]]; return out; }   // a link needs its sources' rows up to the last one anyway
+    if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { idAt(load(h, e), at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
     if (!(e.enc === E_MC || (e.enc === E_F64 || e.enc === E_TEXT) && !e.params[0])) {   // no page reader for this layout: the column once
       var full = h._full ? h._full[name] || (h._full[name] = read(file, name, h)) : read(file, name, h); for (i = 0; i < m; i++) out[i] = full[at[i]]; return out;
+    }
+    if (!c.link && !c.np && (e.enc === E_MC || e.enc === E_F64 && !e.params[0])) {   // numbers: each page once into one scratch list, then only the rows asked
+      var pc = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; }, n2 = h.rows;
+      if (!AT_TMP) AT_TMP = new Float64Array(PAGE);
+      for (i = 0; i < m;) {
+        var pg2 = Math.floor(at[i] / PAGE), s2 = pg2 * PAGE, cnt2 = Math.min(n2, s2 + PAGE) - s2, src;
+        if (e.enc === E_MC) { src = AT_TMP.subarray(0, cnt2); M.unpack(pc(pg2), { into: src }); }
+        else { var pb2 = pc(pg2); src = (pb2.byteOffset & 7) === 0 ? new Float64Array(pb2.buffer, pb2.byteOffset, cnt2) : new Float64Array(pb2.buffer.slice(pb2.byteOffset, pb2.byteOffset + cnt2 * 8)); }
+        for (; i < m && at[i] < s2 + cnt2; i++) out[i] = src[at[i] - s2];
+      }
+      return out;
     }
     for (i = 0; i < m;) {   // one read per page group, from the first to the last row asked in it
       var p0 = Math.floor(at[i] / PAGE), j = i; while (j + 1 < m && Math.floor(at[j + 1] / PAGE) === p0) j++;
@@ -11750,8 +11797,15 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // (2.0) matchRows(file, name, test, h): a Uint8Array with 1 for each row whose value passes test, testing each word of a
   // word list once and then comparing codes (no text made per row); other layouts read the column and test each value
-  function matchRows(file, name, test, h) {
-    h = h || open(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, hit = new Uint8Array(n), i;
+  function matchRows(file, name, test, h, asPos) {
+    h = h || open(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, hit = asPos ? null : new Uint8Array(n), i;
+    var e0 = c.e;
+    if (!c.link && !c.np && e0.enc === E_DICT && hit === null) {   // positions wanted: tested page by page from the codes, no copy of every code
+      var pz = function (j) { return dictPiece(h, ci, j); }, k0 = e0.params[0], ok0 = new Uint8Array(k0 + 1), any0 = 0;
+      var ws = e0.params[3] ? unFront(pz(0), pz(1), pz(2), k0, new Array(k0 + 1)) : unStr(pz(0), pz(1), k0, new Array(k0 + 1), 0);
+      for (i = 0; i < k0; i++) if (test(ws[i])) { ok0[i] = 1; any0 = 1; }
+      return any0 ? codePos(pz, e0.params[3] ? 3 : 2, e0.params[2], n, ok0) : new Uint32Array(0);
+    }
     var D = dictCodes(h, ci, n);
     if (D) {
       var e = c.e, piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
@@ -11760,14 +11814,61 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (any) for (i = 0; i < n; i++) hit[i] = ok[cd[i]];
       return hit;
     }
-    var col = read(file, name, h); for (i = 0; i < n; i++) { var v = col[i]; if (v !== null && v !== undefined && v === v && test(v)) hit[i] = 1; }
+    var col = read(file, name, h); if (!hit) hit = new Uint8Array(n); for (i = 0; i < n; i++) { var v = col[i]; if (v !== null && v !== undefined && v === v && test(v)) hit[i] = 1; }
+    if (asPos) { var ps = []; for (i = 0; i < n; i++) if (hit[i]) ps.push(i); return Uint32Array.from(ps); }
     return hit;
   }
   // (2.0) a link's group ids for rows 0..end-1 from its sources' word codes (no strings made): first-seen order of the code
   // (or code pair), as the writer numbered the groups; null when a source is not a plain word list
+  // a word-list column's decompressed parts, kept for the life of one opened file (a lookup's test, its rows and its links share them)
+  function dictPiece(h, ci, j) {
+    var pm = h._pc || (h._pc = {}), a = pm[ci] || (pm[ci] = []), got = a[j]; if (got) return got;
+    var rf = h.cols[ci].e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return (a[j] = rf[2] ? Z.decompress(b, rf[2]) : b);
+  }
+  // (2.0) a plain-word-list link's values at rising rows `at`: the source codes of those rows, then first-seen group numbers
+  // counted only until every code asked for has been seen (most first appear early), so the rest of the source is not scanned
+  function linkAt(h, c, at, out) {
+    var A = h.cols[c.src], B = c.link === 2 ? h.cols[c.src2] : null, m = at.length, n = h.rows, i, j;
+    var ok = function (x) { return !x.link && !x.np && x.e.enc === E_DICT; }; if (!ok(A) || B && !ok(B)) return false;
+    var codesAt = function (ci, x) { var e = x.e, w = e.params[2], first = e.params[3] ? 3 : 2, r = new Uint32Array(m), pg = -1, arr = null, q;
+      for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(dictPiece(h, ci, first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } r[i] = arr[at[i] - pg * PAGE]; }
+      return r; };
+    var ka = A.e.params[0] + 1, kb = B ? B.e.params[0] + 1 : 1, ca = codesAt(c.src, A), cb = B ? codesAt(c.src2, B) : null, gid = new Map(), left = 0, key;
+    for (i = 0; i < m; i++) { key = B ? ca[i] * kb + cb[i] : ca[i]; if (!gid.has(key)) { gid.set(key, -1); left++; } }
+    var g = 0, seen = B ? new Map() : new Int32Array(ka).fill(-1), wa = A.e.params[2], fa = A.e.params[3] ? 3 : 2, wb = B ? B.e.params[2] : 0, fb = B && B.e.params[3] ? 3 : 2;
+    for (var pg = 0; left && pg * PAGE < n; pg++) {
+      var s0 = pg * PAGE, cnt = Math.min(n, s0 + PAGE) - s0, xa = codeView(dictPiece(h, c.src, fa + pg), wa, cnt), xb = B ? codeView(dictPiece(h, c.src2, fb + pg), wb, cnt) : null;
+      for (j = 0; j < cnt && left; j++) {
+        if (!B) { if (seen[xa[j]] >= 0) continue; seen[xa[j]] = g; key = xa[j]; }
+        else { key = xa[j] * kb + xb[j]; if (seen.has(key)) continue; seen.set(key, g); }
+        if (gid.get(key) === -1) { gid.set(key, g); left--; } g++;
+      }
+    }
+    var gi = new Uint32Array(m), tab; for (i = 0; i < m; i++) gi[i] = gid.get(B ? ca[i] * kb + cb[i] : ca[i]);
+    if (c.t.enc === E_TEXT && !c.t.params[0] && c.kA <= PAGE && m * 2 < c.kA) {   // text groups: only the ones asked made into text
+      var need = new Uint8Array(c.kA), tp = load(h, c.t).ps; for (i = 0; i < m; i++) need[gi[i]] = 1; tab = someStr(tp[0], tp[1], c.kA, need);
+    } else tab = decEnc(h, c.t, c.kA, null);
+    for (i = 0; i < m; i++) out[i] = tab[gi[i]];
+    if (c.ne) {
+      var end = at[m - 1] + 1, d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = null, q = 0, x = 0;
+      for (var t = 0; t < c.ne; t++) { q += d[t]; if (q >= end) break; while (x < m && at[x] < q) x++; if (x < m && at[x] === q) { ev = ev || decEnc(h, c.ev, c.ne, null); out[x] = ev[t]; } }
+    }
+    return true;
+  }
+  // rows whose word code is flagged in ok, page by page (a growing list of positions, no list of every row)
+  function codePos(pz, first, w, n, ok) {
+    var out = new Uint32Array(1024), m = 0, pg, s0, cnt, arr, i;
+    for (pg = 0; pg * PAGE < n; pg++) { s0 = pg * PAGE; cnt = Math.min(n, s0 + PAGE) - s0; arr = codeView(pz(first + pg), w, cnt);
+      for (i = 0; i < cnt; i++) if (ok[arr[i]]) { if (m === out.length) { var o2 = new Uint32Array(m * 2); o2.set(out); out = o2; } out[m++] = s0 + i; } }
+    return out.subarray(0, m);
+  }
   function dictCodes(h, ci, end) {
+    var memo = h._codes || (h._codes = {}), got = memo[ci]; if (got && got.codes.length >= end) return got;   // one decode per opened file (a lookup's test and its links share it)
+    var r = dictCodes0(h, ci, end); if (r) memo[ci] = r; return r;
+  }
+  function dictCodes0(h, ci, end) {
     var c = h.cols[ci], e = c.e; if (c.link || c.np || e.enc !== E_DICT) return null;
-    var piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
+    var piece = function (j) { return dictPiece(h, ci, j); };
     var k = e.params[0], w = e.params[2], first = e.params[3] ? 3 : 2, n = h.rows, out = new Uint32Array(end), pg, s0, cnt, arr, i;
     for (pg = 0; pg * PAGE < end; pg++) { s0 = pg * PAGE; cnt = Math.min(n, s0 + PAGE) - s0; arr = codeView(piece(first + pg), w, cnt); for (i = 0; i < cnt && s0 + i < end; i++) out[s0 + i] = arr[i]; }
     return { codes: out, k: k };
@@ -12824,6 +12925,10 @@ function v2Stream(C) {
         for (i = 0; i < n; i++) { var r0 = all[i], v0 = js ? (r0 !== null && typeof r0 === 'object' && !Array.isArray(r0) && OP.hasOwnProperty.call(r0, key) ? r0[key] : undefined) : r0[key]; if (v0 !== undefined && test(v0)) pos.push(i); }
         return { pos: Uint32Array.from(pos), h: h, rows: all };
       }
+      if (names.length === 1) {   // one column: its matching rows straight as positions
+        var nm1 = names[0], isJ1 = nm1.charAt(nm1.length - 1) === '!' && js;
+        return { pos: C.matchRows(b, nm1, isJ1 ? function (v) { return test(JSON.parse(v)); } : test, h, true), h: h };
+      }
       var hit = new Uint8Array(n);
       names.forEach(function (nm) {
         var isJ = nm.charAt(nm.length - 1) === '!' && js, hm = C.matchRows(b, nm, isJ ? function (v) { return test(JSON.parse(v)); } : test, h);
@@ -12832,6 +12937,18 @@ function v2Stream(C) {
       for (i = 0; i < n; i++) if (hit[i]) pos.push(i);
       return { pos: Uint32Array.from(pos), h: h };
     }
+    // rows of a table from its columns: every row starts as a copy of one template object (same keys, same order), so the
+    // engine shares one object layout and each value store overwrites a slot (a template from JSON.parse, copied with spread)
+    function tableRows(ks, ca, m) {
+      var nk = ks.length, t = {}, out = new Array(m), i, j, o, v, a;
+      if (ks.indexOf('__proto__') >= 0) {   // a column named __proto__ must stay a plain key, never the row's prototype
+        for (i = 0; i < m; i++) { o = {}; for (j = 0; j < nk; j++) { v = ca[j][i]; Object.defineProperty(o, ks[j], { value: v !== v ? null : v, enumerable: true, writable: true, configurable: true }); } out[i] = o; }
+        return out;
+      }
+      t = JSON.parse('{' + ks.map(function (k) { return JSON.stringify(k) + ':null'; }).join(',') + '}');   // as 1.8.4's rowsFromCols
+      for (i = 0; i < m; i++) { o = { ...t }; for (j = 0; j < nk; j++) { a = ca[j]; v = a[i]; o[ks[j]] = v !== v ? null : v; } out[i] = o; }
+      return out;
+    }
     function v3QueryRows(b, opts) {
       var Q = v3Query(b, opts), pos = Q.pos, h = Q.h, m = pos.length, C = v2s(), out, i, j;
       if (opts.positions) return pos;
@@ -12839,7 +12956,7 @@ function v2Stream(C) {
       else if (rowsFile(h)) { var cols = {}; for (i = 0; i < h.cols.length; i++) cols[h.cols[i].name] = m ? C.readRowsAt(b, h.cols[i].name, pos, h) : []; out = buildRows(cols, m); }
       else { var ks = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return atomKey(c.name); }), cv = {}; ks.forEach(function (k) { cv[k] = m ? C.readRowsAt(b, k, pos, h) : []; }); out = new Array(m);
         var ca = ks.map(function (k) { return cv[k]; }), nk = ks.length;
-        for (i = 0; i < m; i++) { var o = {}; for (j = 0; j < nk; j++) { var v = ca[j][i]; o[ks[j]] = v !== v ? null : v; } out[i] = o; } }
+        out = tableRows(ks, ca, m); }
       if (opts.keys) { var kk = opts.keys; out = out.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o2 = {}; kk.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o2[k] = r[k]; }); return o2; }); }
       return out;
     }
