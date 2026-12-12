@@ -2359,10 +2359,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!h.rmap) return readRowsAt(h.file, h.cols[ci].name, at, h);
     var R = h.rmap; h.rows = R.base; h.rmap = null; try { return readRowsAt(h.file, h.cols[ci].name, at, h); } finally { h.rows = R.n; h.rmap = R; }
   }
-  function mappedCol(h, ci) {
+  function mappedCol(h, ci, memo) {   // memo (optional): shared by readAll so a link's source column is decoded once
     var mc = h._mc || (h._mc = {}); if (mc[ci]) return mc[ci];
     var R = h.rmap, c = h.cols[ci], num = c.kind === KIND_NUM, base, extra = null, i;
-    h.rows = R.base; h.rmap = null; try { base = readCol(h, ci, {}); } finally { h.rows = R.n; h.rmap = R; }
+    h.rows = R.base; h.rmap = null; try { base = readCol(h, ci, memo || {}); } finally { h.rows = R.n; h.rmap = R; }
     if (R.xt[1]) { if (!h._xt) { var xb = h.file.subarray(R.xt[0], R.xt[0] + R.xt[1]); h._xt = R.xt[2] ? Z.decompress(xb, R.xt[2]) : xb; h._xh = open(h._xt); }
       if (h._xh.byName[c.name] !== undefined) extra = read(h._xt, c.name, h._xh); }
     // copy whole runs (a stored run is one slice of the stored column, an added run one slice of the added rows)
@@ -2394,7 +2394,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function readAll(file, h) {
     h = h || open(file); var memo = {}, out = {}, i; arenaStart(h);
-    for (i = 0; i < h.cols.length; i++) if (!h.cols[i].missing) out[h.cols[i].name] = h.rmap ? mappedCol(h, i) : readCol(h, i, memo);   // columns this reader cannot read are left out and listed in open(file).skipped
+    for (i = 0; i < h.cols.length; i++) if (!h.cols[i].missing) out[h.cols[i].name] = h.rmap ? mappedCol(h, i, memo) : readCol(h, i, memo);   // columns this reader cannot read are left out and listed in open(file).skipped
     return out;
   }
   // ---------- one file, many parts (Workbench tables, Netflow nodes and links, Story Editor documents, fonts) ----------
