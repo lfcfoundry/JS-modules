@@ -17,8 +17,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // refusing the whole file. Feature ids: the encoding ids below, 11 for a two-source link, 20 for patched rows (edit
   // saves). The core set (2.0) is frozen: a later feature gets a new id and ships with a plain fallback or on request.
   var FEAT_LINK2 = 11, FEAT_PATCH = 20;
-  var FEATURES = { 1: 'plain doubles', 4: 'whole-number steps', 7: 'memory-compression numbers', 8: 'word list', 10: 'link', 11: 'two-source link', 12: 'plain text', 13: 'row template', 14: 'date-time', 15: 'JSON row shapes', 16: 'UUID text', 20: 'patched rows' };
-  var KNOWN_FEAT = { 1: 1, 4: 1, 7: 1, 8: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1, 20: 1 };
+  var FEATURES = { 1: 'plain doubles', 4: 'whole-number steps', 7: 'memory-compression numbers', 8: 'word list', 10: 'link', 11: 'two-source link', 12: 'plain text', 13: 'row template', 14: 'date-time', 15: 'JSON row shapes', 16: 'UUID text', 20: 'patched rows', 21: 'row order' };
+  var KNOWN_FEAT = { 1: 1, 4: 1, 7: 1, 8: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1, 20: 1, 21: 1 };
+  var FEAT_ROWS = 21;   // (2.0) rows inserted or deleted by an edit save: the row order and the added rows (every column lists it)
   var MAJOR3 = 3;
   function isMajor(m) { return m === MAJOR || m === MAJOR3; }
   // oldestReader (Save option, owner's name 12.11): the oldest lfc-pack the file must open in. '2.0' or later (the
@@ -1907,6 +1908,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // end section (tail flag 2, written by edit saves): dead bytes, then the newest head body
     // tail flag 2 (edit saves): bytes left dead by re-packed columns
     var dead = (tflags & 2) ? r.vu() : 0;
+    // (2.0) tail flag 8 (edit saves with inserted or deleted rows): the rows as read (order of stored rows, as runs) and
+    // the added rows (a small table of their own, after the stored rows); index rows = stored rows, the file's rows = order's length
+    var rmap = null;
+    if (tflags & 8) { rmap = { base: rows, n: r.vu(), ord: [r.vu(), r.vu(), r.vu()], xt: [r.vu(), r.vu(), r.vu()] }; rows = rmap.n; }
     // the start head: its area (data starts after it) and the parts directory, which sits before the column facts
     var parts = [], headArea = 0;
     if (n >= HEAD_FIXED && dv.getUint32(0, true) === HEAD_MAGIC) {
@@ -1920,7 +1925,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < nc; i++) { var cc = cols[i]; if (cc.missing) continue; var srcs = cc.link === 3 ? cc.srcs : cc.link ? [cc.src].concat(cc.src2 !== undefined ? [cc.src2] : []) : [];
         for (var q5 = 0; q5 < srcs.length; q5++) if (cols[srcs[q5]].missing) { cc.missing = cols[srcs[q5]].missing; cc.via = cols[srcs[q5]].name; skipped.push(cc.name); more = true; break; } }
     }
-    return { file: file, major: major, oldestReader: oldest[0] + '.' + oldest[1], rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags, skipped: skipped, factsRef: factsRef, stale: stale };
+    return { file: file, major: major, oldestReader: oldest[0] + '.' + oldest[1], rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags, skipped: skipped, factsRef: factsRef, stale: stale, rmap: rmap };
   }
   // read arena: pieces decompress into one reused buffer (8-byte steps), so a read makes no garbage for them. Decoders
   // copy out of pieces, so the arena is reset at the start of each read() / readAll().
@@ -2069,6 +2074,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function readRows(file, name, start, end, h) {
     h = h || open(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, i, out;
     if (c && c.missing) throw cantRead(c);
+    if (h.rmap && ci !== undefined) { var mcol = mappedCol(h, ci); start = Math.max(0, start | 0); end = Math.min(n, end === undefined ? n : end | 0); return mcol.slice(start, Math.max(start, end)); }
     if (ci === undefined) throw new Error('LFCP: no column ' + name);
     start = Math.max(0, start | 0); end = Math.min(n, end === undefined ? n : end | 0); if (end < start) end = start;
     if (h._full && c.link) { var fl = h._full[name] || (h._full[name] = read(file, name, h)); return fl.slice(start, end); }   // a box read: a link or template column is made once, not once per page group
@@ -2150,6 +2156,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     h = h || open(file); var m = at.length, out, i; if (!m) return [];
     var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
     if (c.missing) throw cantRead(c);
+    if (h.rmap) { var mc2 = mappedCol(h, ci); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m); for (i = 0; i < m; i++) out[i] = mc2[at[i]]; return out; }
     if (!c.link && !c.np && c.e.enc === E_DATE) {
       var ld = load(h, c.e), DP = ld.params, mk = '#' + name, nums = h._full && h._full[mk] || decNum({ enc: DP[1], ps: ld.ps, params: DP.slice(2) }, h.rows);
       if (h._full) h._full[mk] = nums;
@@ -2203,13 +2210,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function matchRows(file, name, test, h, asPos) {
     h = h || open(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, hit = asPos ? null : new Uint8Array(n), i;
     var e0 = c.e;
-    if (!c.link && !c.np && e0.enc === E_DICT && hit === null) {   // positions wanted: tested page by page from the codes, no copy of every code
+    if (!h.rmap && !c.link && !c.np && e0.enc === E_DICT && hit === null) {   // positions wanted: tested page by page from the codes, no copy of every code
       var pz = function (j) { return dictPiece(h, ci, j); }, k0 = e0.params[0], ok0 = new Uint8Array(k0 + 1), any0 = 0;
       var ws = e0.params[3] ? unFront(pz(0), pz(1), pz(2), k0, new Array(k0 + 1)) : unStr(pz(0), pz(1), k0, new Array(k0 + 1), 0);
       for (i = 0; i < k0; i++) if (test(ws[i])) { ok0[i] = 1; any0 = 1; }
       return any0 ? codePos(pz, e0.params[3] ? 3 : 2, e0.params[2], n, ok0) : new Uint32Array(0);
     }
-    var D = dictCodes(h, ci, n);
+    var D = h.rmap ? null : dictCodes(h, ci, n);
     if (D) {
       var e = c.e, piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
       var k = e.params[0], words = e.params[3] ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0), ok = new Uint8Array(k + 1), any = 0, cd = D.codes;
@@ -2327,14 +2334,42 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return out;
   }
   function cantRead(c) { return new Error('LFCP: column ' + c.name + (c.via ? ' is built on column ' + c.via + ', which' : '') + ' needs ' + c.missing.map(featName).join(', ') + ', which this lfc-pack does not have; update lfc-pack to read it (the other columns read as usual)'); }
+  // (2.0) the stored row numbers in read order (rows inserted by an edit come after the index's rows)
+  function rowOrder(h) {
+    if (h._ord) return h._ord;
+    var R = h.rmap, rf = R.ord, pb = h.file.subarray(rf[0], rf[0] + rf[1]), rd = new Rd(rf[2] ? Z.decompress(pb, rf[2]) : pb), nr = rd.vu(), o = new Uint32Array(R.n), k = 0, q, j, a, l;
+    for (q = 0; q < nr; q++) { a = rd.vu(); l = rd.vu(); for (j = 0; j < l; j++) o[k++] = a + j; }
+    if (k !== R.n) throw new Error('LFCP: row order does not match the row count (damaged file)');
+    return (h._ord = o);
+  }
+  // (2.0) a column of a file with inserted or deleted rows: its stored rows (patches applied), the added rows, in read order
+  // (2.0) a column's stored rows only (patches applied, inserted rows and row order not applied), for edits
+  function storedCol(h, ci) {
+    if (!h.rmap) return readCol(h, ci, {});
+    var R = h.rmap; h.rows = R.base; h.rmap = null; try { return readCol(h, ci, {}); } finally { h.rows = R.n; h.rmap = R; }
+  }
+  function storedAt(h, ci, at) {   // stored rows `at` (rising, all below the index's row count), patches applied
+    if (!h.rmap) return readRowsAt(h.file, h.cols[ci].name, at, h);
+    var R = h.rmap; h.rows = R.base; h.rmap = null; try { return readRowsAt(h.file, h.cols[ci].name, at, h); } finally { h.rows = R.n; h.rmap = R; }
+  }
+  function mappedCol(h, ci) {
+    var mc = h._mc || (h._mc = {}); if (mc[ci]) return mc[ci];
+    var R = h.rmap, c = h.cols[ci], num = c.kind === KIND_NUM, base, extra = null, i;
+    h.rows = R.base; h.rmap = null; try { base = readCol(h, ci, {}); } finally { h.rows = R.n; h.rmap = R; }
+    if (R.xt[1]) { if (!h._xt) { var xb = h.file.subarray(R.xt[0], R.xt[0] + R.xt[1]); h._xt = R.xt[2] ? Z.decompress(xb, R.xt[2]) : xb; h._xh = open(h._xt); }
+      if (h._xh.byName[c.name] !== undefined) extra = read(h._xt, c.name, h._xh); }
+    var ord = rowOrder(h), n = R.n, nb = R.base, out = num ? new Float64Array(n) : denseArray(n), p;
+    for (i = 0; i < n; i++) { p = ord[i]; out[i] = p < nb ? base[p] : extra ? extra[p - nb] : num ? NaN : null; }
+    return (mc[ci] = out);
+  }
   function read(file, name, h) {
     h = h || open(file); var ci = h.byName[name]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
     if (h.cols[ci].missing) throw cantRead(h.cols[ci]);
-    arenaStart(h); return readCol(h, ci, {});
+    arenaStart(h); return h.rmap ? mappedCol(h, ci) : readCol(h, ci, {});
   }
   function readAll(file, h) {
     h = h || open(file); var memo = {}, out = {}, i; arenaStart(h);
-    for (i = 0; i < h.cols.length; i++) if (!h.cols[i].missing) out[h.cols[i].name] = readCol(h, i, memo);   // columns this reader cannot read are left out and listed in open(file).skipped
+    for (i = 0; i < h.cols.length; i++) if (!h.cols[i].missing) out[h.cols[i].name] = h.rmap ? mappedCol(h, i) : readCol(h, i, memo);   // columns this reader cannot read are left out and listed in open(file).skipped
     return out;
   }
   // ---------- one file, many parts (Workbench tables, Netflow nodes and links, Story Editor documents, fonts) ----------
@@ -2383,6 +2418,6 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time', 16: 'uuid' })[e.enc], bytes: sz };
     });
   }
-  var internals = { fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
+  var internals = { storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
