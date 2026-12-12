@@ -74,3 +74,9 @@ Owner rule: this thread was replaced after its second clock break; a fresh threa
 - Still listed: stream write/read losses (t-s5), edited-file reads 1.5-2.3x (repack restores), table page data has no check (19-41 of 150 damaged copies read without error), step codes trade size for read speed on e-com, WebKitGTK 3-helper Save slower than one thread on Wikipedia.
 - Step 2.12 held-out race (SEC, grants) running: build/t-ho1, script /tmp/f3w/ho.sh (page rw.html?v=lpr|lpa).
 - Lesson: TextEncoder.encodeInto is slow in WebKitGTK on long text (57 vs 25 ms for a JS loop); Firefox and Chromium are the other way round.
+
+## Part 2 hunt, 12.12 morning (3c29676, acf7c48)
+- One-thread format 3 Save: text columns where over 40% of the first 4,096 values differ take the wasm byte path (words sorted 8 bytes at a time) in Chromium and WebKitGTK; Firefox keeps its string sort (the byte path timed 5% slower there). Test switch globalThis.__WORDSB. Same file bytes on 6 tables. SEC one thread: Chromium 328 -> 236 ms (Arrow 264), WebKitGTK 303 -> 254 (Arrow 186, still a loss). Grants: Chromium 1,006 -> 797 (Arrow 1,297), WebKitGTK 900 -> 756 (Arrow 904).
+- Streams: the page-1 code piece priced for the layout choice is the one written (it was squeezed twice); number pages with no empty cells skip numPre's pass. Same stream bytes on 7 tables. Chromium still slower than 1.8.4 on cricket and e-com streams (link pages, plan and step codes).
+- Tried and dropped (no gain, measured): Zstandard built -O3 (same bytes); a repacked long-text piece split into 3 frames and unsqueezed on helpers in unpackColumnsParallel (slower on 4 cores, file +1.35%); a packed link value array in stream link pages.
+- Open for Codex: Chromium stream write/read vs 1.8.4; WebKitGTK SEC one-thread Save vs Arrow (number columns cost about 10 ms each); repacked Wikipedia open vs Arrow.
