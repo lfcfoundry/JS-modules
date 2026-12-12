@@ -313,11 +313,60 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   var TEXT_MODE = 'map';
   function encText(col, n) {
     if (TEXT_MODE === 'wasm' && tw()) return encTextFlat(flatText(col, n));
+    // 1.8.6: long text that is all different (first 64 values different, 256+ characters on average, then every value
+    // checked) goes straight to the plain layout: one UTF-8 pass, no word list. The file is the same as before.
+    if (Array.isArray(col) && longSample(col, n)) { var L = longText(col, n); if (L) return L; }
     // try the Map on the strings first; fall back to the byte path for mostly-distinct columns (plain text needs the bytes anyway)
     var A = analyzeMap(col, n);
     if (A.k < (n - A.nulls) * 0.9) return encTextA(A, n, null, null);
+    // 1.8.6: every value different: the word bytes are the rows' bytes in row order, so the plain layout takes them as
+    // they are (no second UTF-8 pass, no second word search). The file is the same as before.
+    if (A.k === n - A.nulls) {
+      var Fl = new Uint32Array(n), To = new Uint32Array(n), Tl = new Uint32Array(n), i, c;
+      for (i = 0; i < n; i++) { c = A.codes[i]; if (c === A.k) { Fl[i] = 0xffffffff; continue; } Fl[i] = A.wLen[c]; To[i] = A.wOff[c]; Tl[i] = A.wLen[c]; }
+      return encTextA(A, n, { lens: Fl }, { off: To, len: Tl, all: A.all });
+    }
     return encTextFlat(flatText(col, n));
   }
+  // long all-different text (1.8.6, measured by the format 3 design work: Wikipedia Save about 2x quicker)
+  function longSample(col, n) {
+    var seen = new Set(), tot = 0, c = 0, i, v;
+    for (i = 0; i < n && c < 64; i++) { v = col[i]; if (v === null || v === undefined) continue; if (typeof v !== 'string' || seen.has(v)) return false; seen.add(v); tot += v.length; c++; }
+    return c > 0 && tot / c >= 256;
+  }
+  var LT_BUF = null;
+  function longText(col, n) {
+    var cap = 0, i, s; for (i = 0; i < n; i++) { s = col[i]; if (s !== null && s !== undefined) { if (typeof s !== 'string') return null; cap += s.length * 3; } }
+    if (!LT_BUF || LT_BUF.length < cap) LT_BUF = new Uint8Array(Math.max(cap, 1));
+    var lens = new Uint32Array(n), off = new Uint32Array(n), len = new Uint32Array(n), p = 0, nulls = 0, chars = 0, w;
+    for (i = 0; i < n; i++) { s = col[i]; if (s === null || s === undefined) { lens[i] = 0xffffffff; nulls++; continue; } w = te.encodeInto(s, LT_BUF.subarray(p)).written; off[i] = p; len[i] = w; lens[i] = w; p += w; chars += s.length; }
+    var all = LT_BUF.subarray(0, p);
+    if (!allDifferent(all, off, len, lens, n)) return null;   // a repeat changes the column's groups (and maybe its layout): the usual path
+    var k = n - nulls, codes = new Uint32Array(n), wOff = new Uint32Array(k), wLen = new Uint32Array(k), q = 0;
+    for (i = 0; i < n; i++) { if (lens[i] === 0xffffffff) { codes[i] = k; continue; } codes[i] = q; wOff[q] = off[i]; wLen[q] = len[i]; q++; }
+    var A = { codes: codes, k: k, nulls: nulls, wOff: wOff, wLen: wLen, all: all, ascii: p === chars };
+    var e = encTextA(A, n, { lens: lens }, { off: off, len: len, all: all, reused: true });
+    A.all = all.slice(0, Math.min(p, wOff.length ? wOff[Math.min(k, 64) - 1] + wLen[Math.min(k, 64) - 1] : 0));   // what textMeta reads (the first 64 words); the shared buffer is reused by the next column
+    return e;
+  }
+  // true when no two non-null values have the same bytes: values are grouped by length and a hash of their first and
+  // last 32 bytes, and only values in the same group are compared byte by byte
+  function allDifferent(all, off, len, lens, n) {
+    var m = new Map(), i, j, o, l, h, a, b, got;
+    for (i = 0; i < n; i++) {
+      if (lens[i] === 0xffffffff) continue;
+      o = off[i]; l = len[i]; h = (l * 2654435761) >>> 0; a = Math.min(l, 32);
+      for (j = 0; j < a; j++) h = Math.imul(h ^ all[o + j], 16777619);
+      for (j = Math.max(a, l - 32); j < l; j++) h = Math.imul(h ^ all[o + j], 16777619);
+      h >>>= 0; got = m.get(h);
+      if (got === undefined) { m.set(h, i); continue; }
+      if (typeof got === 'number') got = [got];
+      for (b = 0; b < got.length; b++) { var r = got[b]; if (len[r] === l && sameBytes(all, off[r], o, l)) return false; }
+      got.push(i); m.set(h, got);
+    }
+    return true;
+  }
+  function sameBytes(all, x, y, l) { for (var j = 0; j < l; j++) if (all[x + j] !== all[y + j]) return false; return true; }
   // text given as bytes (bcCompact): words found on the bytes as they are (no strings, no encoding step)
   function analyzeWasmB(F) {
     var W = tw(); if (!W) return null;
@@ -393,7 +442,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (s = 0; s < nn; s += PAGE) {
       var e = Math.min(nn, s + PAGE), lens = new Float64Array(e - s), first = T.off[idx[s]], last = T.off[idx[e - 1]] + T.len[idx[e - 1]];
       for (i = s; i < e; i++) lens[i - s] = T.len[idx[i]];
-      ps.push(zpiece(varints(lens, e - s)), zpiece(T.all.slice(first, last)));
+      var tb = T.all.subarray(first, last), tz = zpiece(tb); if (tz.b === tb) tz.b = tb.slice();   // 1.8.6: no copy before zstd; a piece kept as is gets its own copy
+      ps.push(zpiece(varints(lens, e - s)), tz);
     }
     return { kind: KIND_TEXT, enc: E_TEXT, ps: ps, params: [nm ? 1 : 0, nn], A: A };
   }
