@@ -87,6 +87,12 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   assert.strictEqual(T.facts(T.pack(fc, { oldestReader: '1.8' })), null, 'format 2 files have no facts part');
   const fe3 = T.edit(T.pack(fc, { columnFacts: { price: { decimals: 2 } } })); fe3.set('id', 1, 5); const ff = T.facts(fe3.save());
   assert.ok(ff.columns.id.stale && !ff.columns.price.stale && ff.columns.price.decimals === 2, 'edit marks changed columns stale, keeps the rest');
+  // 11) quick-look at the idle repack: exact quantile grid and even bins, within the 1% budget
+  { const big2 = Float64Array.from({ length: n }, (_, i) => i % 17 ? ((i * 7919) % 100003) / 10 : NaN), fq = T.pack({ big2, id }, { pairs: true }), Q = T.facts(fq).columns.big2;
+    const v = Array.from(big2).filter((x) => x === x).sort((x, y) => x - y);
+    const G = Q.quantiles, L = G.length - 1; assert.ok(G && [17, 33, 65, 129, 257].includes(G.length), 'grid ' + (G && G.length)); assert.strictEqual(G[0], v[0]); assert.strictEqual(G[L], v[v.length - 1]); assert.strictEqual(G[L / 2], v[Math.round(128 * (v.length - 1) / 256)]);
+    assert.strictEqual(Q.bins.counts.reduce((a, b) => a + b, 0), v.length); assert.strictEqual(Q.bins.lo, v[0]);
+    assert.ok(!T.facts(T.pack({ big2, id })).columns.big2.quantiles, 'plain Save: no quick-look (idle repack makes it)'); }
   // 10) one open() for every kind: format 3, format 2, a Blob, and format 1 as before
   for (const src of [f3, f2, new Blob([f3])]) {
     const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));

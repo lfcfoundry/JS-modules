@@ -940,6 +940,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!isInt) pgx.fill(0);
     var pf = { n: pgN, min: pgMin, max: pgMax, sum: pgS, exact: pgx, scale: 0 };
     var m = { kind: 0, nulls: nulls, min: nulls === n ? 0 : mn, max: nulls === n ? 0 : mx, sorted: nulls === n ? 0 : asc ? 1 : desc ? 2 : 0, pages: pf };
+    if (LEVEL === REPACK_LEVEL && n - nulls > 1) m.quick = quickLook(f, n, n - nulls, mn, mx);   // quick-look (format 3): at the idle repack
     if (isInt && isFinite(mn) && isFinite(mx)) {
       var a = Math.max(Math.abs(mn), Math.abs(mx) + 1); m.type = T_WHOLE; m.bits = a <= 128 ? 8 : a <= 32768 ? 16 : a <= 2147483648 ? 32 : 53;
       if (mn >= 0) m.unsigned = 1;
@@ -952,6 +953,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
     }
     return m;
+  }
+  // quick-look for a number column (made at the idle repack, read by apps before any page): the exact quantile grid (QL_Q
+  // points: lowest, 1/(QL_Q-1) steps, highest) and QL_B even bins from lowest to highest with their row counts
+  var QL_Q = 257, QL_B = 64;
+  function quickLook(f, n, m, mn, mx) {
+    var v = new Float64Array(m), i, j = 0, x; for (i = 0; i < n; i++) { x = f[i]; if (x === x) v[j++] = x; }
+    v.sort();
+    var q = new Float64Array(QL_Q), b = new Uint32Array(QL_B), w = mx - mn;
+    for (i = 0; i < QL_Q; i++) q[i] = v[Math.round(i * (m - 1) / (QL_Q - 1))];
+    if (w > 0 && isFinite(w)) for (i = 0; i < m; i++) { j = Math.floor((v[i] - mn) / w * QL_B); b[j >= QL_B ? QL_B - 1 : j]++; } else b[0] = m;
+    return { q: q, bins: b };
   }
   // true when every value is a decimal of this scale; then out[p] holds each page's sum in units of 1/p10 (whole numbers, exact under 2^53)
   function decSums(f, n, p10, out) {
@@ -1614,6 +1626,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
     }
     var cf = te.encode(JSON.stringify(checkColumnFacts(opts.columnFacts, names) || {})); b.vu(cf.length); b.bytes(cf);
+    // quick-look (since 2.0): per column vu points (0: none) and f64 quantile grid, vu bins and their row counts; within what is left of the budget
+    for (i = 0; i < names.length; i++) {
+      var ql = (enc[i].meta || {}).quick, qn = ql ? ql.q.length : 0, step = 1;
+      while (qn > 17 && qn * 8 + 192 > budget) { qn = (qn >> 1) + 1; step *= 2; }   // a coarser grid (129, 65, 33, 17 points) when the budget is small
+      if (!ql || qn * 8 + 192 > budget) { b.vu(0); b.vu(0); continue; }
+      budget -= qn * 8 + 192; b.vu(qn); for (j = 0; j < qn; j++) f64(ql.q[j * step]); b.vu(ql.bins.length); for (j = 0; j < ql.bins.length; j++) b.vu(ql.bins[j]);
+    }
     return b.out();
   }
   // facts(file): { rows, columns: { name: { empty, pages: [{ rows, empty, min, max, sum }], sum, sumExact, ...app facts } } }
@@ -1640,7 +1659,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
       cols.push(c);
     }
-    var cl = r.vu(), app = cl ? JSON.parse(td.decode(r.b.subarray(r.p, r.p + cl))) : {};
+    var cl = r.vu(), app = cl ? JSON.parse(td.decode(r.b.subarray(r.p, r.p + cl))) : {}; r.p += cl;
+    if (r.p < r.b.length) for (i = 0; i < nc; i++) {   // quick-look: quantiles (257 points, lowest to highest) and even bins from min to max
+      var nq = r.vu(), qg = null, nb2, bn = null, q8;
+      if (nq) { qg = new Float64Array(nq); dv = new DataView(r.b.buffer, r.b.byteOffset + r.p, nq * 8); for (q8 = 0; q8 < nq; q8++) qg[q8] = dv.getFloat64(q8 * 8, true); r.p += nq * 8; }
+      nb2 = r.vu(); if (nb2) { bn = new Uint32Array(nb2); for (q8 = 0; q8 < nb2; q8++) bn[q8] = r.vu(); }
+      if (qg) cols[i].quantiles = qg; if (bn) cols[i].bins = { lo: cols[i].min, hi: cols[i].max, counts: bn };
+    }
     for (i = 0; i < nc && i < h.cols.length; i++) {
       var nm = h.cols[i].name, a = app[nm]; if (a) for (var k in a) cols[i][k] = a[k];
       if (h.stale && h.stale[i]) cols[i] = { stale: true };   // changed by an edit save since the facts were made
