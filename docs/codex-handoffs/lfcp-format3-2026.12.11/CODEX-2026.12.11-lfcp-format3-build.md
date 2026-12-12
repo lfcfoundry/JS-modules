@@ -1,0 +1,69 @@
+# Codex brief: LFCP format 3 build (lfc-pack 2.0), stage 2
+
+Requested by the owner. Branch `claude/lfcp-format3-202612112016` in lfcfoundry/JS-modules (head 96a05e0). Build only with `modules/lfc-pack/build-pinned.sh`; run `node test/run.js` and `node test/v2/format3.test.js` (OLD=path to lfc-pack 1.8.4 for byte checks). Speed is judged only in Firefox 158, Chromium 156 and WebKitGTK 2.52.6, never Node. No PR or merge without an owner card.
+
+## Codex tasks (pick any; report numbers, no PR)
+1. Table lookups (unpackRows with equals/range on format 3 tables) are slower than 1.8.4: e-com +24/+59/+29% (Chromium/Firefox/WebKitGTK), cricket Chromium +70%. Code: v3Query/v3QueryRows in src/v2-api.js, readRowsAt/matchRows in src/v2/core.js. About 15-30 ms of the Chromium cricket lookup is not readRowsAt or object building.
+2. Map box read (bbox, v3Bbox in src/v2-api.js) is 11-40% slower than 1.8.4.
+3. JSON rows open in Firefox (Observation file) about 19% slower (rowBuilder in src/v2-api.js); no run-time generated code allowed (Workbench security settings).
+4. Step 2.8: format 3 stream page groups (see handoff "Next" item 3).
+
+---
+Full handoff follows.
+
+# Handoff: Build LFCP format 3 (lfc-pack 2.0), stage 2
+
+Thread "Build LFCP format 3". Requested by the owner. JS-modules branch `claude/lfcp-format3-202612112016` (cut from main 17d26f3, lfc-pack 1.8.4). No PR until an owner card says so.
+
+## Build
+`modules/lfc-pack/build-pinned.sh` (NOT plain build.py): pins memory-compression source to 4272591 (4.1.0), the source 1.8.4 was built from. Plain build.py pulls mc 4.2.0 (swapFast) and breaks byte identity and the mcslim test. Moving to mc 4.2 is a deliberate later step (fastRead pages need their own feature id).
+
+## Done
+- 2.1 Setting name: `oldestReader` (owner tap 8:18 PM Dec 11).
+- 2.2/2.3 (commit 3791559): format 3 = format 2 layout, major 3 in start head and tail, tail minor 0. Index: after rows/cols, vu 2, vu 0 (oldest reader 2.0); each column: name, feature count, feature ids, entry length, entry (format 2 entry). Feature ids = encoding ids (1,4,7,8,10,12,13,14) + 11 two-source link + 20 patched rows. Unknown feature -> column skipped, named in open().skipped, read() says which feature; columns built on it skipped too. oldestReader '1.x' -> format 2, byte-identical to 1.8.4. 1.8.4 refuses format 3 plainly. Edits keep file format. Streams still format 2 (step 2.8 redoes them). Overhead: 18 bytes on a 5-column 70k-row test.
+- Tests: test/v2/format3.test.js (OLD=/path/lfc-pack-1.8.4.js for the byte checks); `node test/run.js` all pass.
+- 2.2b-2.6 (e73b220..99a385b): facts part (page empties, low/high/sum, exact decimal sums), label counts + ranks (ranks only at idle repack), labels(), columnFacts (working label, card open), quick look (257 quantiles, 64 bars, 1% budget; summary:true keeps full detail), one open() for every file, Python and Go readers (skip unknown features).
+- 2.7a (3cc1018): sortBy / keepOrder / scramble / summary write format 3; readOriginal().
+- 2ccaeea: UUID text (enc/feature 16, format 3 only; ENC3 flag reaches helpers via jobEncode); row templates take exact copies first (format 3 only); JSON rows (feature 15 '$shape' + leaf path columns), behind internal `_rows3`.
+- 73ec46f: JSON rows put leaf paths held by < 1 row in 8 into one JSON list per row ('$rest', 'r' holes); shape tree walk. Sizes vs 1.8.4 (FHIR JSON, 6 files): first Save 0.85-0.96, idle repack 0.67-0.90.
+- Browser check of 2.6+2.7a vs 1.8.4 (t-s27-ab/ba; chart charts/format3-steps-2.6-2.7a-vs-184.png): level in 40 of 45; 5 over 5% rechecked one version per page (tools/fs1.html + solo.sh, t-solo/). Two copies on one page bias the second-loaded copy up to 30% in WebKitGTK opens.
+- 12fda29 quicker row rebuild; 8ec89e8 page facts in small per-page functions (fixed Firefox cricket helper Save: 104.8 vs 103.8 ms; Firefox 1-thread +3.9% stays listed) + JSON rows open via readAll; 10accc1 rest lists parsed in one JSON.parse (t-jr4: Save 15-42% faster in 15/15, open slower in 7/15; chart charts/format3-json-rows-open-t-jr4.png).
+- 198c636 (12:53 AM) quicker rebuild. One-per-page recheck (tools/jr1.html + solo3.sh + jrsolo.sh, t-jrsolo): open losses left MedicationRequest Chromium 14.7 vs 12.4, Firefox 23 vs 20; Firefox Observation 58 vs 44 ms. Owner card 12:53 AM (cmsg_01DSjpZyt6oRY7fhnyC78cFJH7UM4Q8Le1uVoQZsD935FH): turn rows on with loss listed (rec) / keep hunting / keep old layout. Chart charts/format3-json-rows-t-jr5.png.
+- Earlier note (12:45 AM, src/v2-api.js): open split (tools in /dev/shm/f3site jrs.html, jrs3.html; copies none yet) showed the row rebuild = whole cost. RB_MODE: 1 = leaf values read straight from columns (leaf fn carries .c); 3 = Firefox only, objects as one literal with computed keys (2-3x slower in Chromium). `_rowsI.mode(m)` switches for tests. Full timing t-jr5 (tools/step27f.sh) running.
+- Stage 1 thread (12:41 AM): owner card open to move its steps 1.3-1.5 (16k-row number pricing, link-first, remembered layouts, warm helpers) into format 3 because they change bytes. If tapped, they are ours. Trick-table generator: stage1-2026.12.11/harness/rnd3.cjs.
+
+- ea900f8 (1:03 AM): views, graph, geo in format 3 as file parts ('$views' doc = format 1 section 22 JSON; '$graph' doc + '$graph.region' raw part, crc kept; '$geo' doc = section 24 header v:3 with zones per 4,096 rows). Readers: api.views/view/graph/geo on bytes and on the open() table object (+ bbox). oldestReader '1.x' + views/graph/geo still writes format 1 (byte-identical). Test section 15. Firefox floor test (tools in /dev/shm/f3site floor.html): a hand-written literal row builder is 9x faster than closures, but needs generated code, which Workbench's CSP (no unsafe-eval) blocks -> not used.
+- cd61552 exact text (pack(text,{_rows3,exact}) -> '$exact' doc: lines, end, style 0/1/2 = compact / Python json.dumps / ensure_ascii, x = [line,0|1,latin1] or [line,2,prefix,del,ins] edits). Python-style files 3.3x smaller than 1.8.4 exact. 222b865: atomKey (keys from the file made engine property names; big Firefox win), bbox builds other columns only for rows in the box (core readRowsAt). Remaining losses (one version per page): JSON open Firefox Obs 50.9 vs 42.8, MedReq FF +8%, Chromium +10%, Chromium Encounter +8%; taxi box read +40/+23/+11% (Chromium/Firefox/WebKitGTK; geo Save ~2x faster); WebKitGTK taxi graph Save 621 vs 496 was noise: one-per-page recheck 361 vs 468 ms (faster). Chart charts/format3-open-and-box-read-after-fixes.png.
+- Earlier note (1:07 AM): bbox reads each page once and date columns once per box read (h._full memo); readRows on date-time columns makes text only for the wanted rows (was: whole column). Timing t-ex1 (tools/exrun.sh, ex.html) running.
+- 50c7c4f, 25383cb, 96a05e0 (pushed 1:55 AM Dec 12): lookups on format 3 files. unpackRows(f,{equals:{key,value}|{key,anyOf:[..]}, range:{key,min,max}, keys, positions}) via v3Query/v3QueryRows in src/v2-api.js; JSON rows look in columns pk, pk+'$', pk+'!' (non-primitive values or missing column: build rows and filter). core.readRowsAt(file,name,at,h) reads only the wanted rows; core.matchRows tests a word list's words once and compares codes; link group ids come from word codes (dictLinkIds). Test section 17.
+- Lookup timing t-q3 (tools/qrun.sh, qx.html, one version per page, 3 launches, median ms, 1.8.4 reads its format 1 file): record lookup on health records (Observation) 35-39% faster everywhere (Chromium 15.4 -> 9.6, Firefox 21.2 -> 13.0, WebKitGTK 16.1 -> 10.5); row positions 1.5-17x faster everywhere. LOSSES table rows: e-com Chromium 10.0 vs 12.4 (+24%), Firefox 7.9 vs 12.6 (+59%), WebKitGTK 11.2 vs 14.4 (+29%); cricket Chromium 39.6 vs 67.5 (+70%). Cricket Firefox 48.1 vs 50.6 (-5%), WebKitGTK 40.2 vs 68.9 (-42%). Profile (Chromium cricket): readRowsAt ~35 ms, building objects ~17 ms, ~15-30 ms unexplained (suspects: re-open per call, first-call warm-up in buildRows/readRowsAt, key matching). Chart charts/format3-lookups-t-q3.png.
+
+## Clock
+Every time is pasted from `sh /mnt/project-files/project-rules/tools/now.sh` at the moment of posting. This thread broke it twice (12:25 AM header typed ahead; 1:56 AM checklist header typed when now.sh said 1:55). Owner rule: replacement on the second break.
+
+## Next (in order)
+1. Table lookup losses above: find the unexplained Chromium cricket cost; e-com losses in all 3; then list leftovers for the owner card.
+2. Firefox JSON rows open (Observation) and taxi box read losses (still listed).
+3. Step 2.8 streams: port measurements/tools/s2e.js (plan from 4,096 sample rows; numbers priced once on 16,384 rows; growing word lists sorted+front-coded when a page has >64 new words; plain text when mostly distinct; links from source word codes) into src/v2/stream.js as format 3 page groups with feature ids; keep format 2 stream readable. Size target near saved file; idle repack is the size guarantee (losses D, E stay listed).
+4. 2.9 row inserts/deletes while packed; 2.10 raw long text at Save (no size card, owner 8:16 PM); 2.4b old-reader split (last); 2.11 vectors, damaged-file refusals, related modules (memory-compression, zstd-kit, lz4-kit, text-columns, elias-fano, save-kit, Python/Go readers; name touched modules in every summary); 2.12 held-out race (SEC pre 200k, grants) + ship card.
+5. Name cards held until the end of this stage part (orchestrater): facts(), labels(), readOriginal(), skipped, open() widened (views/view/graph/geo/bbox), summary:true detail, columnFacts (card cmsg_01DSjpZyt6oRY7fhnyC78cFJN1pQzxfA826773NkRvXJ7j untapped).
+6. Open owner cards: JSON rows (cmsg_01DSjpZyt6oRY7fhnyC78cFJH7UM4Q8Le1uVoQZsD935FH), columnFacts. Stage 1 card on moving its steps 1.3-1.5 into format 3.
+
+## Tools and site
+- Rebuild /dev/shm/f3site after a restart with tools/setup3.sh; current build copy = lpx.js (cmp with modules/lfc-pack/lfc-pack.js), 1.8.4 = lpa.js.
+- Before each commit: `git checkout go-reader/lfcpread` (the build rewrites that binary). Commits by JNFoo, trailer Co-Authored-By: Claude only.
+- Timing: qrun.sh (CELLS="chromium:q:ecom ..."), exrun2.sh (JOBS="taxi:geo"), jrsolo2.sh, step27f.sh, solo3.sh; pages fs1/fs2/jr/jr1/ex/qx in tools/. Don't run Node load during browser timing.
+- Tools: fs2.html (Save+open A/B), jr.html (JSON rows A/B), tm.html (helper split), fs1.html + solo.sh (one version per page), sum2.py (both orders), go3.sh.
+
+## Losses to keep listed
+A long text squeezed Save vs Arrow; B SEC first Save WebKitGTK; C e-com first Save one thread; D stream write speed; E grants stream +11.2%. Temporary cost (owner OK 8:16 PM): raw long text at Save bigger than Parquet until idle squeeze (wiki 21.4 vs 7.8 MB). Also listed: Firefox 1-thread cricket Save +3.9%; JSON rows open (Firefox Observation, MedicationRequest, Chromium MedicationRequest/Encounter); taxi box read +11-40%; table lookups above.
+
+## Handover (2:0x AM Dec 12)
+Owner rule: this thread was replaced after its second clock break; a fresh thread builds from here. Branch `claude/lfcp-format3-202612112016`, head 96a05e0 (pushed, working tree clean). This thread stays open only to relay taps on the JSON rows and columnFacts cards.
+
+## Lessons
+- One version per page load is the judge: two copies on one page bias the second-loaded copy (up to 14% Save, 30% WebKitGTK opens). Run each version in its own page, alternate, take medians.
+- Firefox runs small loops much faster in their own small functions than nested inside a big function (cricket helper Save fix 8ec89e8).
+- Workbench's security settings (no 'unsafe-eval') block code built at run time (new Function), so a 9x faster generated row builder can't be used; Firefox-only computed-key literals (mode 3) are the fallback, and computed keys are 2-3x slower in Chromium.
+- Keys taken from file text must become engine property names (atomKey via defineProperty) or Firefox row building is far slower; plain o[k]=0 breaks on `__proto__`.
+- This machine is noisy (10-20%); recheck any loss one version per page before reporting it. Don't run Node load during browser timing. A machine restart wipes /dev/shm (setup3.sh).
