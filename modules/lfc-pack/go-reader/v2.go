@@ -34,7 +34,8 @@ var v2TypeNames = map[int]string{1: "whole", 2: "decimal", 3: "double", 4: "date
 // IsTableFile: true for a format 2 file (a table or a stream).
 func IsTableFile(b []byte) bool {
 	n := len(b)
-	return n >= 24 && string(b[n-4:]) == "LFC1" && binary.LittleEndian.Uint16(b[n-8:]) == 2
+	m := binary.LittleEndian.Uint16(b[n-8:])
+	return n >= 24 && string(b[n-4:]) == "LFC1" && (m == 2 || m == 3) // 2.0: format 3 too
 }
 
 // V2Col is one column: Num (NaN = empty) for numbers, Text (nil = empty) for text.
@@ -440,7 +441,7 @@ func tableHead(b []byte) *V2Head {
 	}
 	major, flags := binary.LittleEndian.Uint16(b[4:]), binary.LittleEndian.Uint16(b[6:])
 	hl, crc, area := int(binary.LittleEndian.Uint32(b[8:])), binary.LittleEndian.Uint32(b[12:]), int(binary.LittleEndian.Uint32(b[16:]))
-	if major != 2 {
+	if major != 2 && major != 3 {
 		fail("LFCP: unsupported format major %d", major)
 	}
 	if hl < 0 || len(b) < 24+hl {
@@ -468,6 +469,7 @@ type v2Enc struct {
 type v2ColIdx struct {
 	name                              string
 	link, src, src2, kA, ne, kind, np int
+	missing                           []int // format 3: features this reader does not have (the column is skipped)
 	e, t, ei, ev, pp, pv              *v2Enc
 	srcs                              []int // row templates (link 3): source columns
 	P                                 int   // row templates: pattern count
@@ -481,7 +483,13 @@ type v2File struct {
 	parts []v2Part
 	memo  map[int]*V2Col
 	busy  map[int]bool
+	// format 3 (lfc-pack 2.0)
+	major   int
+	skipped []string
 }
+
+// v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
+var v3Features = map[int]bool{1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 20: true}
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -492,7 +500,8 @@ func v2Open(b []byte) *v2File {
 	if tfl&1 != 0 {
 		fail("LFCP: this is a stream file")
 	}
-	if minor := int(binary.LittleEndian.Uint16(b[n-6:])); minor > 2 {
+	major := int(binary.LittleEndian.Uint16(b[n-8:]))
+	if minor := int(binary.LittleEndian.Uint16(b[n-6:])); major == 2 && minor > 2 {
 		fail("LFCP: this file uses format 2.%d features; update the reader", minor)
 	}
 	if ilen > n-24 {
@@ -525,10 +534,35 @@ func v2Open(b []byte) *v2File {
 		}
 		return e
 	}
-	f := &v2File{b: b, rows: r.vu(), memo: map[int]*V2Col{}, busy: map[int]bool{}}
+	f := &v2File{b: b, rows: r.vu(), memo: map[int]*V2Col{}, busy: map[int]bool{}, major: major}
 	nc := r.vu()
+	if major == 3 {
+		r.vu() // oldest reader the file was written for
+		r.vu()
+	}
 	for i := 0; i < nc; i++ {
-		c := v2ColIdx{name: r.str(), link: r.vu()}
+		name, endAt := r.str(), -1
+		if major == 3 { // format 3: the features this column needs, then its entry length
+			nf := r.vu()
+			var miss []int
+			for j := 0; j < nf; j++ {
+				if x := r.vu(); !v3Features[x] {
+					miss = append(miss, x)
+				}
+			}
+			ln := r.vu()
+			endAt = r.p + ln
+			if endAt > len(r.b) {
+				fail("LFCP: damaged file (column entry length)")
+			}
+			if len(miss) > 0 {
+				r.p = endAt
+				f.cols = append(f.cols, v2ColIdx{name: name, kind: -1, missing: miss})
+				f.skipped = append(f.skipped, name)
+				continue
+			}
+		}
+		c := v2ColIdx{name: name, link: r.vu()}
 		if c.link == 3 {
 			// row template (format 2.1): sources, pattern count, own-text rows, patterns, codes, own text
 			ns := r.vu()
@@ -561,9 +595,40 @@ func v2Open(b []byte) *v2File {
 				c.pp, c.pv = enc(), enc()
 			}
 		}
+		if endAt >= 0 && r.p != endAt {
+			fail("LFCP: damaged file (column entry length)")
+		}
 		f.cols = append(f.cols, c)
 	}
+	for changed := len(f.skipped) > 0; changed; { // a column built on a skipped column is skipped too
+		changed = false
+		for i := range f.cols {
+			c := &f.cols[i]
+			if c.missing != nil {
+				continue
+			}
+			src := c.srcs
+			if c.link == 1 {
+				src = []int{c.src}
+			} else if c.link == 2 {
+				src = []int{c.src, c.src2}
+			} else if c.link == 0 {
+				src = nil
+			}
+			for _, x := range src {
+				if x < nc && f.cols[x].missing != nil {
+					c.missing = f.cols[x].missing
+					f.skipped = append(f.skipped, c.name)
+					changed = true
+					break
+				}
+			}
+		}
+	}
 	for _, c := range f.cols {
+		if c.missing != nil {
+			continue
+		}
 		if c.link == 3 {
 			for _, x := range c.srcs {
 				if x >= nc || f.cols[x].link == 3 {
@@ -1136,11 +1201,22 @@ func readTable(b []byte) []*V2Col {
 		return v2Stream(b)
 	}
 	f := v2Open(b)
-	out := make([]*V2Col, len(f.cols))
+	out := make([]*V2Col, 0, len(f.cols))
 	for i := range f.cols {
-		out[i] = f.col(i)
+		if f.cols[i].missing == nil { // format 3: columns needing features this reader lacks are left out (see Skipped)
+			out = append(out, f.col(i))
+		}
 	}
 	return out
+}
+
+// Skipped names the columns of a format 3 table this reader cannot read (they need a newer feature); ReadTable leaves them out.
+func Skipped(b []byte) (names []string, err error) {
+	defer catchV2(&err)
+	if binary.LittleEndian.Uint32(b[len(b)-12:])&1 != 0 {
+		return nil, nil
+	}
+	return v2Open(b).skipped, nil
 }
 
 // ReadParts reads the extra parts of a file written by LfcPack.tables.packFile: tables (as columns), documents
