@@ -9771,7 +9771,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function unStr(lb, bb, n, out, o) { return strsFrom(bb, unvarints(lb, n, new Float64Array(n)), n, out, o); }
   function strsFrom(bb, lens, n, out, o) {
-    var i, p = 0, all = td.decode(bb);
+    var i, p = 0;
+    if (bb.length >= n * 256) { for (i = 0; i < n; i++) { out[o + i] = td.decode(bb.subarray(p, p + lens[i])); p += lens[i]; } return out; }   // (2.0) long values: one decode each (no byte walk)
+    var all = td.decode(bb);
     if (all.length === bb.length) { for (i = 0; i < n; i++) { out[o + i] = all.substring(p, p + lens[i]); p += lens[i]; } }
     else {
       // not all ASCII: walk the bytes once to turn byte lengths into UTF-16 lengths, then cut the one decoded string
