@@ -19,7 +19,7 @@ function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, 
 
 function fakeBackend(options) {
   options = options || {};
-  var state = { active: 0, maxActive: 0, created: 0, removed: 0, cleanupFailures: 0, sessions: [] };
+  var state = { active: 0, maxActive: 0, created: 0, removed: 0, cleanupFailures: 0, sessions: [], writePayloads: [] };
   var backend = {
     capabilities: { id: 'test-memory', label: 'test memory store', maxQueueDepth: 4, workers: true,
       commitBoundary: 'in-memory write completion', semantics: 'Test fixture only; not storage performance.' },
@@ -50,8 +50,10 @@ function fakeBackend(options) {
         writeAt: function (offset, data) {
           state.active++;
           state.maxActive = Math.max(state.maxActive, state.active);
+          state.writePayloads.push(data.slice());
           return wait(options.latencyMs == null ? 1 : options.latencyMs).then(function () {
             state.active--;
+            if (options.dropWrites) return data.length;
             if (options.corruptWrites) { var bad = data.slice(); bad[0] ^= 0xff; bytes.set(bad, offset); }
             else bytes.set(data, offset);
             return data.length;
@@ -140,6 +142,29 @@ async function main() {
       'opfs-sync', { navigator: { storage: {} } });
     assert.strictEqual(capped.fileBytes * capped.workers, 512 * 1024 * 1024);
   });
+  await test('does not expose an adaptive-size planning bypass to callers', function () {
+    assert.throws(function () {
+      IOBench.normalizeWorkload({ adaptiveSize: true, fileBytes: 512 * 1024 * 1024, blockBytes: 4096, workers: 4 });
+    }, RangeError);
+    assert.throws(function () {
+      IOBench.normalizeWorkload({ adaptiveSize: true, fileBytes: 512 * 1024 * 1024, blockBytes: 4096, workers: 4 }, true);
+    }, RangeError, 'an extra public argument must not bypass allocation safety');
+    var backend = fakeBackend({ latencyMs: 0 });
+    return IOBench.run(workload({ adaptiveSize: true, fileBytes: 4096, durationMs: 20 }),
+      { backend: backend, _ioBenchSizePlanned: true }).then(function (result) {
+        assert.strictEqual(result.status, 'completed');
+        assert.strictEqual(result.workload.sizePlanning.mode, 'custom-backend-no-estimate');
+      });
+  });
+  await test('starts only one custom-backend worker when the global target is one', function () {
+    return IOBench.run(workload({ workers: 4, targetOperations: 1, durationMs: 20, warmupMs: 0 }),
+      { backend: fakeBackend({ latencyMs: 0 }) }).then(function (result) {
+        assert.strictEqual(result.status, 'completed');
+        assert.strictEqual(result.execution.requestedWorkerCount, 4);
+        assert.strictEqual(result.execution.workerCount, 1);
+        assert.strictEqual(result.workload.workers, 4);
+      });
+  });
 
   console.log('Backend-neutral workload engine');
   await test('runs a sequential read, validates all operation data, samples intervals, and cleans up', function () {
@@ -155,7 +180,7 @@ async function main() {
       assert.deepStrictEqual(result.cleanup.artifactsRemaining, []);
       assert.strictEqual(backend.state.removed, 1);
       assert.ok(result.samples[0].intervals.length > 0);
-      assert.strictEqual(result.samples[0].intervals[0].endMs, 80);
+      assert.ok(result.samples[0].intervals[0].endMs >= 80);
       assert.ok(result.samples[0].elapsedMs >= 80, 'measured wall time includes draining and in-phase integrity checks');
       assert.ok(result.execution.measuredElapsedMs <= result.execution.elapsedMs);
       assert.ok(result.totals.read.iops > 0);
@@ -170,6 +195,16 @@ async function main() {
       assert.ok(plan.pilotOperations > 0);
       assert.ok(plan.selectedDurationMs >= 10 && plan.selectedDurationMs < 500);
       assert.strictEqual(result.status, 'completed');
+    });
+  });
+  await test('uses the whole measured drain span as the final interval denominator', function () {
+    var backend = fakeBackend({ latencyMs: 35 });
+    return IOBench.runLocal(workload({ durationMs: 10, warmupMs: 0, sampleIntervalMs: 100 }), backend).then(function (result) {
+      var interval = result.samples[0].intervals[result.samples[0].intervals.length - 1];
+      assert.ok(interval.endMs > 10, 'the in-flight read should complete after the deadline');
+      var span = interval.endMs - interval.startMs;
+      assert.ok(span > 10);
+      assert.ok(Math.abs(interval.read.iops - interval.read.operations * 1000 / span) < 1e-9);
     });
   });
   await test('runs random mixed operations at bounded queue depth and verifies overwritten blocks', function () {
@@ -217,6 +252,76 @@ async function main() {
       assert.strictEqual(result.integrity.failures, 1);
       assert.strictEqual(result.cleanup.removed, 1);
     });
+  });
+  await test('rejects a backend that reports measured writes complete without storing them', function () {
+    var backend = fakeBackend({ dropWrites: true, latencyMs: 0 });
+    return IOBench.runLocal(workload({ mode: 'write', fileBytes: 4096, durationMs: 20, warmupMs: 0 }), backend).then(function (result) {
+      assert.ok(backend.state.writePayloads.length > 0);
+      assert.strictEqual(result.status, 'failed');
+      assert.strictEqual(result.integrity.passed, false);
+      assert.strictEqual(result.integrity.failures, 1);
+      assert.match(result.samples[0].error, /Write verification failed/);
+    });
+  });
+  await test('changes the deterministic payload on repeated measured writes to one block', function () {
+    var backend = fakeBackend({ latencyMs: 0 });
+    return IOBench.runLocal(workload({ mode: 'write', fileBytes: 4096, durationMs: 20, warmupMs: 0 }), backend).then(function (result) {
+      assert.strictEqual(result.status, 'completed');
+      assert.ok(backend.state.writePayloads.length > 1);
+      var first = backend.state.writePayloads[0];
+      assert.ok(backend.state.writePayloads.some(function (data) {
+        return data.some(function (byte, index) { return byte !== first[index]; });
+      }), 'repeated writes must use distinct payloads');
+    });
+  });
+  await test('times synchronous backend calls before queued Promise continuations run', function () {
+    var originalNow = global.performance.now;
+    var clock = 0;
+    var storage = new Uint8Array(4096);
+    global.performance.now = function () { return clock++; };
+    var backend = { capabilities: { id: 'sync-test', maxQueueDepth: 2, workers: true }, createRun: function () {
+      return Promise.resolve({
+        prepare: function (seed) { storage.set(IOBench.patternBlock(seed, 0, 4096)); },
+        readAt: function () {
+          Promise.resolve().then(function () { clock += 100; });
+          return storage.slice();
+        },
+        writeAt: function (offset, data) { storage.set(data, offset); return data.length; },
+        flush: function () { return Promise.resolve(); }, close: function () { return Promise.resolve(); }, cleanup: function () { return Promise.resolve(true); }
+      });
+    } };
+    return IOBench.runLocal(workload({ mode: 'read', fileBytes: 4096, blockBytes: 4096, durationMs: 20, queueDepth: 2 }), backend).then(function (result) {
+      assert.strictEqual(result.status, 'completed');
+      assert.ok(result.totals.read.latency.maxMs < 10, 'Promise continuation delay must not be included in synchronous call latency');
+    }).finally(function () { global.performance.now = originalNow; });
+  });
+  await test('clears progress timers on success, cancellation and failure', async function () {
+    var nativeSetTimeout = global.setTimeout;
+    var nativeClearTimeout = global.clearTimeout;
+    var active = new Set();
+    global.setTimeout = function (fn, delay) {
+      var id = nativeSetTimeout(function () { active.delete(id); fn(); }, delay);
+      active.add(id);
+      return id;
+    };
+    global.clearTimeout = function (id) { active.delete(id); return nativeClearTimeout(id); };
+    async function assertCleared(options, signal) {
+      var config = workload({ durationMs: 10, warmupMs: 0, sampleIntervalMs: 100 });
+      var result = await IOBench.runLocal(config, fakeBackend(options), { signal: signal, onProgress: function () {} });
+      assert.ok(result.status === 'completed' || result.status === 'stopped' || result.status === 'failed');
+      assert.strictEqual(active.size, 0, 'all timers must be cleared after ' + result.status);
+    }
+    try {
+      await assertCleared({ latencyMs: 0 });
+      var controller = new AbortController();
+      var abortTimer = nativeSetTimeout(function () { controller.abort(); }, 5);
+      await assertCleared({ latencyMs: 2 }, controller.signal);
+      nativeClearTimeout(abortTimer);
+      await assertCleared({ corruptReads: true, latencyMs: 0 });
+    } finally {
+      global.setTimeout = nativeSetTimeout;
+      global.clearTimeout = nativeClearTimeout;
+    }
   });
   await test('reports cleanup failure without claiming removal', function () {
     var backend = fakeBackend({ failCleanup: true });

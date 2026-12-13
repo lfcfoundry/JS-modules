@@ -1,8 +1,8 @@
 # io-bench
 
-**Version 1.0.0 · API 1**
+**Version 1.0.1 · API 1**
 
-**Tested in:** ungoogled Chromium 156.0.8078.79-1 and WebKitGTK 2.52.6 passed. Firefox 158.0 not tested; Safari, mobile and manual File System Access tests not run.
+**Tested in:** ungoogled Chromium 156.0.8078.79-1 (qualified); Firefox 158.0 not qualified (available executable reported 162.0); WebKitGTK 2.52.6 not run (not extracted)
 
 IOBench runs repeatable read, write and mixed workloads against browser storage APIs. It reports browser API operation timings, payload throughput, IOPS, latency distributions, integrity checks and backend limits; it does not measure raw physical disk speed.
 
@@ -64,7 +64,7 @@ Returns a Promise for a structured result. Options:
 | `adaptiveSize` | `false` | When `true`, `run()` uses `navigator.storage.estimate()` for OPFS and IndexedDB and allocates at most 25% of estimated free origin quota, divided among workers and bounded by backend caps. It never increases the requested size. The estimate can be absent or stale and does not guarantee allocation; `sizePlanning` records what happened. User-selected directories and custom adapters do not get a quota-based adjustment, but hard module/backend limits still apply. |
 | `blockBytes` | 4096 | Power of two from 512 bytes to 1 MiB. |
 | `durationMs` | 2000 | Measured phase, 10 ms to 120 seconds. |
-| `targetOperations` | `0` | `0` keeps a fixed duration. A positive count runs a short uncounted pilot and selects a measured duration between `minDurationMs` and `durationMs` to aim for that many total operations. Backend speed can change after the pilot, so the target is not guaranteed; every sample reports its pilot and chosen duration. |
+| `targetOperations` | `0` | `0` keeps a fixed duration. A positive count runs a short uncounted pilot and selects a measured duration between `minDurationMs` and `durationMs` to aim for that many total operations per repetition, distributed across all active workers. Remainder operations go to the first workers; if the target is smaller than `workers`, only that many workers start. Backend speed can change after the pilot, so the target is not guaranteed; each worker sample reports its allocated target, pilot and chosen duration, and the run workload retains the global target. |
 | `minDurationMs` | up to 500 | Lower bound for pilot-selected duration; must be 10 ms through `durationMs`. |
 | `warmupMs` | 250 | Untallied warmup, 0 to 30 seconds. |
 | `repetitions` | 3 | 1 to 9; each repetition uses a fresh file and deterministic pattern. |
@@ -73,7 +73,7 @@ Returns a Promise for a structured result. Options:
 | `workers` | 1 | Independent dedicated workers and files, from 1 to 4. |
 | `maxIopsPerWorker` | 0 | Optional request-rate ceiling per worker; `0` means unlimited. It schedules operation starts and is not a bandwidth limit. |
 | `seed` | 1 | Reproducible starting seed. Worker and repetition seeds are derived from it. |
-| `verifyWrites` | `true` | Read back each distinct block written in the measured phase after timing and verify its expected contents. |
+| `verifyWrites` | `true` | Read back each distinct block written in the measured phase after timing and verify a versioned measured-write pattern, distinct from setup and warmup data. |
 
 The result includes per-repetition and total read/write operation counts, payload bytes, IOPS, bytes per second, latency summaries, interval samples, execution-context and worker data, backend capability and commit-boundary descriptions, integrity status, size-planning metadata, duration-planning metadata, and cleanup counts. Local custom-adapter runs are labeled `caller context`; built-in runs identify their dedicated workers, and an explicitly allowed fallback is labeled `main-thread fallback`. Latency summaries retain fixed-size logarithmic histograms (1/16-octave buckets), so percentile values are estimates and memory use does not grow with operation count. The standalone `summarize(values)` helper provides exact interpolated percentiles and population variance for a supplied finite list.
 
@@ -88,20 +88,20 @@ The result includes per-repetition and total read/write operation counts, payloa
 
 ### Browser qualification matrix
 
-The qualification page checks backend operations, adaptive planning metadata, read/write integrity, worker and queue limits, cancellation and artifact cleanup, standalone demo loading, page errors and network independence. It does not compare performance. Run one browser at a time with `node modules/io-bench/test/qualify-browser.js <chromium|firefox|webkit>` after reading the current browser pins in the private knowledge-base branch.
+The qualification page checks backend operations, adaptive planning metadata, global target allocation across 1, 2 and 4 workers, read/write integrity, worker and queue limits, cancellation and artifact cleanup, standalone demo loading, page errors and network independence. It does not compare performance. Run one browser at a time with `node modules/io-bench/test/qualify-browser.js <chromium|firefox|webkit>` after reading the current browser pins in the private knowledge-base branch.
 
-| Browser build | OPFS synchronous and asynchronous | IndexedDB | File System Access | Evidence |
+| Browser build / qualification | OPFS synchronous and asynchronous | IndexedDB | File System Access | Evidence |
 |---|---|---|---|---|
-| Ungoogled Chromium 156.0.8078.79-1 | Both passed; sync used two independent workers. | Passed with three in-flight operations. | Picker and writable-file APIs were detected; actual selection and writes need a user gesture and were not automated. | Backend, integrity, cancellation cleanup and standalone demo checks passed; no external requests or page errors. |
-| WebKitGTK 2.52.6 | OPFS was unavailable in this build. | Passed with three in-flight operations. | Picker and writable-file APIs were not detected. | IndexedDB, cancellation cleanup and standalone demo checks passed; requested size was retained because quota estimates were unavailable; no external requests or page errors. |
-| Firefox 158.0 | Not tested. | Not tested. | Not tested. | The available local executable reported Firefox 162.0b4, outside the pinned test set, and was not substituted. |
+| Ungoogled Chromium 156.0.8078.79-1 (1.0.1) | Passed; sync used two independent workers. | Passed with three in-flight operations. | Picker and writable-file APIs were detected; actual selection and writes need a user gesture and were not automated. | Backend integrity, cancellation cleanup and standalone demo checks passed. Global targets passed with 1, 2 and 4 workers, including a target smaller than the requested worker count. No external requests or page errors. |
+| WebKitGTK 2.52.6 (1.0.0 only) | OPFS was unavailable in that qualification. | Passed with three in-flight operations. | Picker and writable-file APIs were not detected. | Prior-version evidence only; 1.0.1 was not tested here. |
+| Firefox 158.0 (1.0.1) | Not qualified. | Not qualified. | Not qualified. | The available local executable reported Firefox 162.0, outside the pinned test set, and was not counted. |
 | Safari and mobile browsers | Not tested. | Not tested. | Not tested. | WebKitGTK does not establish Safari or iOS behavior. |
 
 The passing browser checks are correctness qualifications only. Operation counts from these short tests are not published as benchmark results. They do not validate private browsing, actual quota exhaustion, power-loss recovery or all device-specific restrictions.
 
 Use `supports(scope)` for capability hints; `opfsSync` is `null` on a page because the handle is worker-only. Runtime backend creation remains authoritative. Use `authorizeDirectory(handle)` and call `requestDirectoryPermission(handle)` only from a user action when needed. `listArtifacts(kind, options)` reports files or IndexedDB run groups matching IOBench's private names. `cleanupArtifacts(kind, options, names)` deletes only the supplied names after checking their IOBench name pattern; inspect the list before asking users to remove data.
 
-`patternBlock(seed, blockIndex, blockBytes)` creates the deterministic block bytes used by built-in sessions. `matchesPattern(bytes, seed, blockIndex, blockBytes)` checks them. Custom adapters can use these public helpers in `prepare()` and integrity fixtures.
+`patternBlock(seed, blockIndex, blockBytes)` creates the deterministic setup bytes used by built-in sessions. Measured writes use changing, versioned payloads that cannot be confused with setup data; repeated writes to one block therefore change the bytes. `matchesPattern(bytes, seed, blockIndex, blockBytes)` checks setup data. Custom adapters should use `patternBlock()` in `prepare()`; write payloads arrive through `writeAt()` and must be stored as supplied.
 
 `planAdaptiveSize(workload, backend, scope)` returns a Promise for a normalized workload with `sizePlanning` metadata. The optional `scope` argument supports tests and embedded environments; ordinary pages can omit it. Planning does not allocate storage, and the estimate is not a reservation.
 
@@ -121,13 +121,13 @@ Pass an adapter to `run()` for a single worker, or use `runLocal()` directly. An
 }
 ```
 
-`prepare(seed)` must fill every workload block with `IOBench.patternBlock(seed, blockIndex, blockBytes)` semantics. Reads must resolve to exactly one requested block. Writes must resolve only when the adapter's documented operation boundary has completed. `capabilities` should identify the backend, queue limit, maximum file size and block count, whether separate workers/files are supported, and its commit boundary. `runLocal()` keeps the same workload accounting and integrity checks but does not create a worker; do not describe a custom adapter as worker-isolated unless it is.
+`prepare(seed)` must fill every workload block with `IOBench.patternBlock(seed, blockIndex, blockBytes)` semantics. Reads must resolve to exactly one requested block. Writes must store the supplied bytes and resolve only when the adapter's documented operation boundary has completed; writing an unchanged setup pattern is an integrity failure. `capabilities` should identify the backend, queue limit, maximum file size and block count, whether separate workers/files are supported, and its commit boundary. `runLocal()` keeps the same workload accounting and integrity checks but does not create a worker; do not describe a custom adapter as worker-isolated unless it is.
 
 ### Integrity, timing and cleanup
 
 Before each repetition, the entire test file is initialized with a reproducible per-block pattern. Measured reads are verified as part of each operation; that CPU check occurs after the backend promise resolves and is outside the reported operation latency. Measured writes are read back after the timed phase and are not included in throughput. The output records write verification time and checked blocks.
 
-Operation latency starts just before a backend call and ends when the backend's documented Promise or synchronous call completes. Pattern generation before the call and in-phase read validation after it are excluded from operation latency but remain inside measured workload wall time. Throughput divides completed payload bytes by that wall time, so CPU and scheduling overhead affect the rate. Setup, initial file fill, warmup, post-run write verification and cleanup are outside the measured denominator. Each interval rate uses that interval's exact elapsed span, so a final interval shorter than the requested sample interval has a shorter denominator.
+Operation latency starts just before a backend call and ends when its documented Promise resolves or its synchronous call returns. Synchronous end timestamps are captured before Promise continuation overhead. Pattern generation before the call and in-phase read validation after it are excluded from operation latency but remain inside measured workload wall time. Throughput divides completed payload bytes by that wall time, so CPU and scheduling overhead affect the rate. Setup, initial file fill, warmup, post-run write verification and cleanup are outside the measured denominator. Each interval rate uses its elapsed span; if in-flight operations complete after the workload deadline, the final interval extends through the last completion so drain operations are not divided by an artificially short planned span.
 
 The browser, OS and device caches are uncontrolled. OPFS sync writes, file-writable stream closes and IndexedDB transaction completion have different meanings and costs. None of them is a raw-device measurement or a guaranteed physical flush. Browser quota and eviction policies vary; file-size limits are safety bounds, not a promise that the browser has that much free space. Quota, permission, unsupported API and transaction failures reject or produce a failed/partial result and cleanup is attempted. After process or worker termination, call `listArtifacts()` and review exact names before cleanup.
 

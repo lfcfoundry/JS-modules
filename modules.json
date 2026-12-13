@@ -429,7 +429,7 @@
     },
     {
       "id": "io-bench",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api": 1,
       "global": "IOBench",
       "summary": "Runs browser storage read, write and mixed workloads against OPFS, IndexedDB or user-selected files, with integrity checks and API-specific latency and throughput reporting. No raw-device claims.",

@@ -2,7 +2,7 @@
  * io-bench.js: browser-native, workload-driven storage I/O measurements.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.0.0 (API 1)
+ * Version 1.0.1 (API 1)
  *
  * IOBench.run({ access: 'random', mode: 'mixed', readPercent: 70,
  *   fileBytes: 16 * 1024 * 1024, blockBytes: 4096, durationMs: 2000 },
@@ -17,7 +17,7 @@
 })(typeof self !== 'undefined' ? self : (typeof globalThis !== 'undefined' ? globalThis : this), function (root, moduleFactory, workerBootstrap) {
   'use strict';
 
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var API_VERSION = 1;
   var MAX_FILE_BYTES = 512 * 1024 * 1024;
   var MAX_TOTAL_BYTES = 512 * 1024 * 1024;
@@ -53,7 +53,8 @@
     });
   }
 
-  function normalizeWorkload(input) {
+  function normalizeWorkload(input) { return normalizeWorkloadInternal(input, false); }
+  function normalizeWorkloadInternal(input, allowAdaptiveRequest) {
     input = input || {};
     var mode = input.mode || 'read';
     var access = input.access || 'random';
@@ -70,11 +71,12 @@
     var minDurationMs = integer(input.minDurationMs, Math.min(500, durationMs));
     var maxIopsPerWorker = input.maxIopsPerWorker == null ? 0 : input.maxIopsPerWorker;
     var seed = integer(input.seed, 1) >>> 0;
+    var aggregateWorkers = targetOperations > 0 ? Math.min(workers, targetOperations) : workers;
 
     if (mode !== 'read' && mode !== 'write' && mode !== 'mixed') throw new RangeError('mode must be read, write or mixed.');
     if (access !== 'sequential' && access !== 'random') throw new RangeError('access must be sequential or random.');
     if (fileBytes < MIN_BLOCK_BYTES || fileBytes > MAX_FILE_BYTES ||
-        (fileBytes * workers > MAX_TOTAL_BYTES && input.adaptiveSize !== true) || fileBytes % blockBytes !== 0) {
+        (fileBytes * aggregateWorkers > MAX_TOTAL_BYTES && !(allowAdaptiveRequest === true && input.adaptiveSize === true)) || fileBytes % blockBytes !== 0) {
       throw new RangeError('fileBytes must be from 512 bytes to 512 MiB, fit the 512 MiB aggregate worker cap, and be divisible by blockBytes.');
     }
     if (blockBytes < MIN_BLOCK_BYTES || blockBytes > MAX_BLOCK_BYTES || (blockBytes & (blockBytes - 1)) !== 0) {
@@ -233,7 +235,35 @@
       x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
       out[i] = x >>> 24;
     }
+    out[0] = 0x4c; out[1] = 0x46; out[2] = 0x43; out[3] = 0x53;
     return out;
+  }
+  function writePattern(seed, blockIndex, version, length, measured) {
+    var out = patternBlock(seed ^ Math.imul(version, 0x9e3779b1), blockIndex, length);
+    out[0] = 0x4c; out[1] = 0x46; out[2] = 0x43; out[3] = measured ? 0x57 : 0x50;
+    out[4] = version & 255;
+    out[5] = (version >>> 8) & 255;
+    out[6] = (version >>> 16) & 255;
+    out[7] = (version >>> 24) & 255;
+    return out;
+  }
+  function writePatternInfo(data) {
+    if (!data || data.byteLength < 8 || data[0] !== 0x4c || data[1] !== 0x46 || data[2] !== 0x43 ||
+        (data[3] !== 0x50 && data[3] !== 0x57)) return null;
+    return { version: (data[4] | (data[5] << 8) | (data[6] << 16) | (data[7] << 24)) >>> 0, measured: data[3] === 0x57 };
+  }
+  function matchesWritePattern(data, seed, blockIndex, version, length, measured) {
+    if (!data || data.byteLength !== length || !version) return false;
+    var expected = writePattern(seed, blockIndex, version, length, measured);
+    var i;
+    for (i = 0; i < length; i++) if (data[i] !== expected[i]) return false;
+    return true;
+  }
+  function matchesCurrentPattern(data, seed, blockIndex, length, highestIssuedVersion) {
+    if (matchesPattern(data, seed, blockIndex, length)) return true;
+    var info = writePatternInfo(data);
+    return info !== null && info.version > 0 && info.version <= highestIssuedVersion &&
+      matchesWritePattern(data, seed, blockIndex, info.version, length, info.measured);
   }
   function matchesPattern(data, seed, blockIndex, length) {
     if (!data || data.byteLength !== length) return false;
@@ -726,8 +756,15 @@
   function operationType(workload, random) {
     return workload.mode === 'mixed' ? (random() % 100 < workload.readPercent ? 'read' : 'write') : workload.mode;
   }
+  function effectiveWorkerCount(workload) {
+    return workload.targetOperations > 0 ? Math.min(workload.workers, workload.targetOperations) : workload.workers;
+  }
+  function targetForWorker(total, workerCount, workerIndex) {
+    var base = Math.floor(total / workerCount);
+    return base + (workerIndex < total % workerCount ? 1 : 0);
+  }
 
-  function runDuration(session, workload, seed, signal, onProgress, measured, workerIndex, repetition) {
+  function runDuration(session, workload, seed, signal, onProgress, measured, workerIndex, repetition, writeState) {
     var scope = root || {};
     var started = now(scope);
     var deadline = started + (measured ? workload.durationMs : workload.warmupMs);
@@ -742,6 +779,7 @@
     var failure = null;
     var nextIssueAt = started;
     var timer = null;
+    var progressTimer = null;
     var intervals = [];
     var total = intervalMetrics(0, workload.durationMs);
     var written = new Uint8Array(Math.ceil(blockCount / 8));
@@ -759,52 +797,80 @@
       written[block >>> 3] |= 1 << (block & 7);
     }
     function intervalFor(at) {
-      var within = Math.max(0, Math.min(workload.durationMs - 0.000001, at - started));
+      var elapsed = Math.max(0, at - started);
+      var within = Math.max(0, Math.min(workload.durationMs - 0.000001, elapsed));
       var index = Math.max(0, Math.floor(within / intervalWidth));
       var start = index * intervalWidth;
       var end = Math.min(workload.durationMs, start + intervalWidth);
       var bucket = intervals[index];
       if (!bucket) bucket = intervals[index] = intervalMetrics(start, end);
+      if (elapsed > bucket.endMs) bucket.endMs = elapsed;
       return bucket;
     }
     function issue() {
       if (shouldStop(signal)) stopping = true;
       var at = now(scope);
       if (at >= deadline) stopping = true;
-      if (stopping) return;
+      if (stopping) return false;
       if (workload.maxIopsPerWorker > 0 && at < nextIssueAt) {
         if (!timer) timer = scope.setTimeout(function () { timer = null; pump(); }, Math.max(0, nextIssueAt - at));
-        return;
+        return false;
       }
       var type = operationType(workload, random);
       var offset = nextOffset();
-      var bytes = type === 'write' ? patternBlock(seed, offset / workload.blockBytes, workload.blockBytes) : null;
+      var blockIndex = offset / workload.blockBytes;
+      var version = 0;
+      var bytes = null;
+      if (type === 'write') {
+        if (writeState.versions[blockIndex] >= 0xffffffff) {
+          stopping = true;
+          failure = new RangeError('The deterministic write-version space was exhausted for one block.');
+          return true;
+        }
+        version = writeState.versions[blockIndex] + 1;
+        writeState.versions[blockIndex] = version;
+        bytes = writePattern(seed, blockIndex, version, workload.blockBytes, measured);
+      }
       var operationStarted = now(scope);
       issued++;
       active++;
       maxActive = Math.max(maxActive, active);
       if (workload.maxIopsPerWorker > 0) nextIssueAt = Math.max(at, nextIssueAt) + 1000 / workload.maxIopsPerWorker;
       var result;
-      try {
-        result = type === 'read' ? session.readAt(offset, workload.blockBytes) : session.writeAt(offset, bytes);
-      } catch (e) { result = Promise.reject(e); }
-      Promise.resolve(result).then(function (data) {
-        var ended = now(scope);
-        var latency = Math.max(0, ended - operationStarted);
-        if (type === 'read' && !matchesPattern(data, seed, offset / workload.blockBytes, workload.blockBytes)) {
-          throw error('IntegrityError', 'Read data did not match the generated pattern at byte ' + offset + '.');
-        }
-        if (type === 'write') markWritten(offset);
-        completedWindowOperations++;
-        if (measured) recordOperation(intervalFor(ended), type, workload.blockBytes, latency);
-        if (measured) recordOperation(total, type, workload.blockBytes, latency);
-      }).catch(function (e) {
+      function fail(e) {
         stopping = true;
         failure = e;
-      }).then(function () {
         active--;
         pump();
-      });
+      }
+      function complete(data, ended, synchronous) {
+        try {
+          var latency = Math.max(0, ended - operationStarted);
+          if (type === 'read' && !matchesCurrentPattern(data, seed, blockIndex, workload.blockBytes, writeState.versions[blockIndex])) {
+            throw error('IntegrityError', 'Read data did not match the generated pattern at byte ' + offset + '.');
+          }
+          if (type === 'write' && measured) markWritten(offset);
+          completedWindowOperations++;
+          if (measured) recordOperation(intervalFor(ended), type, workload.blockBytes, latency);
+          if (measured) recordOperation(total, type, workload.blockBytes, latency);
+        } catch (e) { failure = e; stopping = true; }
+        active--;
+        if (synchronous) {
+          var enqueue = typeof scope.queueMicrotask === 'function' ? scope.queueMicrotask.bind(scope) : function (callback) { Promise.resolve().then(callback); };
+          enqueue(pump);
+        } else pump();
+      }
+      try {
+        result = type === 'read' ? session.readAt(offset, workload.blockBytes) : session.writeAt(offset, bytes);
+        var syncEnded = now(scope);
+      } catch (e) { fail(e); return true; }
+      if (result && typeof result.then === 'function') {
+        Promise.resolve(result).then(function (data) { complete(data, now(scope)); }, fail);
+        return false;
+      } else {
+        complete(result, syncEnded, true);
+        return true;
+      }
     }
     function makeIntervals() {
       return intervals.filter(Boolean).map(function (bucket) {
@@ -816,6 +882,7 @@
     }
     function finish(resolve, reject) {
       if (timer) { scope.clearTimeout(timer); timer = null; }
+      if (progressTimer) { scope.clearTimeout(progressTimer); progressTimer = null; }
       if (failure) { reject(failure); return; }
       var actualMs = Math.max(0, now(scope) - started);
       resolve({
@@ -838,8 +905,8 @@
           if (!timer) timer = scope.setTimeout(function () { timer = null; pump(); }, Math.max(0, nextIssueAt - now(scope)));
           break;
         }
-        issue();
-        if (workload.queueDepth === 1) break;
+        var synchronousIssue = issue();
+        if (workload.queueDepth === 1 || synchronousIssue) break;
       }
       if (measured && onProgress) {
         var elapsedMs = now(scope) - started;
@@ -854,11 +921,12 @@
     var promise = new Promise(function (resolve, reject) { promiseResolve = resolve; promiseReject = reject; });
     if (measured && onProgress) {
       var progressTick = function () {
+        progressTimer = null;
         if (stopping || failure) return;
         try { onProgress({ phase: 'measure', workerIndex: workerIndex, repetition: repetition + 1, elapsedMs: now(scope) - started, issuedOperations: issued }); } catch (ignore) {}
-        if (now(scope) < deadline) scope.setTimeout(progressTick, intervalWidth);
+        if (now(scope) < deadline) progressTimer = scope.setTimeout(progressTick, intervalWidth);
       };
-      scope.setTimeout(progressTick, intervalWidth);
+      progressTimer = scope.setTimeout(progressTick, intervalWidth);
     }
     pump();
     return promise;
@@ -871,7 +939,7 @@
   }
   function planAdaptiveSize(input, backendSpec, scope) {
     var workload;
-    try { workload = normalizeWorkload(input); }
+    try { workload = normalizeWorkloadInternal(input, true); }
     catch (e) { return Promise.reject(e); }
     scope = scope || root || {};
     var kind = typeof backendSpec === 'string' ? backendSpec : backendSpec && backendSpec.kind;
@@ -881,7 +949,8 @@
     function applySafetyLimit(mode, note) {
       var backendMax = kind === 'indexeddb' ? 128 * 1024 * 1024 : MAX_FILE_BYTES;
       var blockLimit = kind === 'indexeddb' ? 65536 * workload.blockBytes : MAX_FILE_BYTES;
-      var aggregateLimit = Math.floor(MAX_TOTAL_BYTES / workload.workers);
+      var planningWorkerCount = effectiveWorkerCount(workload);
+      var aggregateLimit = Math.floor(MAX_TOTAL_BYTES / planningWorkerCount);
       var selected = Math.min(workload.fileBytes, backendMax, blockLimit, aggregateLimit);
       selected = Math.floor(selected / workload.blockBytes) * workload.blockBytes;
       if (selected < workload.blockBytes) throw error('QuotaExceededError', 'The workload cannot fit one block within the backend and aggregate safety limits.');
@@ -907,7 +976,8 @@
       }
       var available = Math.max(0, quota - usage);
       var budget = Math.floor(available * 0.25);
-      var perWorker = Math.min(Math.floor(budget / workload.workers), Math.floor(MAX_TOTAL_BYTES / workload.workers));
+      var planningWorkerCount = effectiveWorkerCount(workload);
+      var perWorker = Math.min(Math.floor(budget / planningWorkerCount), Math.floor(MAX_TOTAL_BYTES / planningWorkerCount));
       var backendMax = kind === 'indexeddb' ? 128 * 1024 * 1024 : MAX_FILE_BYTES;
       var blockLimit = kind === 'indexeddb' ? 65536 * workload.blockBytes : MAX_FILE_BYTES;
       var selected = Math.min(workload.fileBytes, backendMax, blockLimit, perWorker);
@@ -965,6 +1035,7 @@
         var session;
         var phaseWorkload = workload;
         var durationPlanning = null;
+        var writeState = { versions: new Uint32Array(workload.fileBytes / workload.blockBytes) };
         if (onProgress) onProgress({ phase: 'setup', workerIndex: workerIndex, repetition: current + 1 });
         return Promise.resolve(adapter.createRun({ workload: workload, workerIndex: workerIndex, repetition: current })).then(function (opened) {
           session = opened;
@@ -976,7 +1047,7 @@
           if (!pilotMs) return null;
           var pilotWorkload = copyObject(workload);
           pilotWorkload.warmupMs = pilotMs;
-          return runDuration(session, pilotWorkload, seed, signal, null, false, workerIndex, current).then(function (pilot) {
+          return runDuration(session, pilotWorkload, seed, signal, null, false, workerIndex, current, writeState).then(function (pilot) {
             if (!workload.targetOperations) return pilot;
             var rate = pilot.elapsedMs > 0 ? pilot.completedWindowOperations / pilot.elapsedMs : 0;
             var desiredMs = rate > 0 ? Math.ceil(workload.targetOperations / rate) : workload.durationMs;
@@ -991,7 +1062,7 @@
           });
         }).then(function () {
           if (signal.aborted) return { elapsedMs: 0, read: metricsResult(operationMetrics(), 0), write: metricsResult(operationMetrics(), 0), intervals: [] };
-          return runDuration(session, phaseWorkload, seed, signal, onProgress, true, workerIndex, current);
+          return runDuration(session, phaseWorkload, seed, signal, onProgress, true, workerIndex, current, writeState);
         }).then(function (measured) {
           return Promise.resolve(session.flush()).then(function () {
             var verifyResult = { blocksChecked: 0, bytesChecked: 0, passed: true, elapsedMs: 0 };
@@ -1006,7 +1077,9 @@
               return Promise.resolve(session.readAt(index * workload.blockBytes, workload.blockBytes)).then(function (bytes) {
                 verifyResult.blocksChecked++;
                 verifyResult.bytesChecked += workload.blockBytes;
-                if (!matchesPattern(bytes, seed, index, workload.blockBytes)) {
+                var info = writePatternInfo(bytes);
+                if (info === null || !info.measured || info.version > (writeState.versions[index] || 0) ||
+                    !matchesWritePattern(bytes, seed, index, info.version, workload.blockBytes, true)) {
                   verifyResult.passed = false;
                   throw error('IntegrityError', 'Write verification failed at byte ' + (index * workload.blockBytes) + '.');
                 }
@@ -1086,7 +1159,7 @@
             failures: state.integrityFailures },
           cleanup: { created: state.created, removed: state.removed, failed: Math.max(0, state.created - state.removed),
             artifactsRemaining: state.artifactsRemaining.slice() },
-          methodology: { operationLatency: 'Time from immediately before the backend operation until its Promise resolves; pattern generation and in-phase read verification are outside this latency but remain inside the measured wall-time denominator.',
+          methodology: { operationLatency: 'Time from immediately before a backend operation until its Promise resolves or its synchronous call returns; synchronous end timestamps are captured before Promise continuation overhead. Pattern generation and in-phase read verification are outside this latency but remain inside the measured wall-time denominator.',
             throughput: 'Completed payload bytes divided by measured run wall time; includes scheduling, pattern generation and in-phase integrity verification.',
             percentiles: 'Estimated from a fixed logarithmic histogram with 1/16-octave buckets; all operations are counted without retaining an unbounded latency list.',
             cache: 'Browser, operating-system and device caches are uncontrolled.',
@@ -1175,7 +1248,8 @@
       status: failedWorkers ? (failedWorkers === results.length ? 'failed' : 'partial') :
         (results.some(function (r) { return r.status === 'stopped'; }) ? 'stopped' : 'completed'),
       workload: workload,
-      execution: { workerCount: results.length, fileBytesPerWorker: workload.fileBytes,
+      execution: { workerCount: results.length, requestedWorkerCount: workload.workers, targetOperations: workload.targetOperations,
+        fileBytesPerWorker: workload.fileBytes,
         maxBytesAllocated: workload.fileBytes * results.length, queueDepth: workload.queueDepth,
         aggregateMaximumInFlightOperations: workload.queueDepth * results.length, elapsedMs: totalElapsed,
         measuredElapsedMs: measuredElapsed, maxInFlightOperationsObserved: maxInFlightObserved,
@@ -1192,35 +1266,44 @@
     };
   }
 
-  function run(input, options) {
+  function run(input, options) { return runInternal(input, options, false); }
+  function runInternal(input, options, plannedInternally) {
     options = options || {};
     var workload;
-    try { workload = normalizeWorkload(input); }
+    try { workload = normalizeWorkloadInternal(input, !plannedInternally); }
     catch (e) { return Promise.reject(e); }
-    if (workload.adaptiveSize && options._ioBenchSizePlanned !== true) {
+    if (workload.adaptiveSize && !plannedInternally) {
       var requestedBackend = options.backend || 'opfs-sync';
       return planAdaptiveSize(workload, requestedBackend, root).then(function (planned) {
-        var plannedOptions = copyObject(options);
-        plannedOptions._ioBenchSizePlanned = true;
-        return run(planned, plannedOptions);
+        return runInternal(planned, options, true);
       });
     }
     var backend = options.backend || 'opfs-sync';
+    var workerCount = effectiveWorkerCount(workload);
     if (backend && typeof backend.createRun === 'function') {
-      if (workload.workers > 1) return Promise.reject(new RangeError('A custom backend object must manage its own workers; set workers: 1.'));
-      return runLocal(workload, backend, options);
+      if (workerCount > 1) return Promise.reject(new RangeError('A custom backend object must manage its own workers; set workers: 1 or use a targetOperations value that selects one worker.'));
+      var customWorkload = copyObject(workload);
+      customWorkload.workers = 1;
+      return runLocal(customWorkload, backend, options).then(function (result) {
+        result.workload = workload;
+        result.execution.requestedWorkerCount = workload.workers;
+        return result;
+      });
     }
     var backendSpec = typeof backend === 'string' ? { kind: backend, options: options.backendOptions || {} } : backend;
-    var workerCount = workload.workers;
     var started = now(root);
     if (!root || typeof root.Worker !== 'function' || !root.Blob || !root.URL || typeof root.URL.createObjectURL !== 'function') {
       if (backendSpec.kind === 'opfs-sync' || options.allowMainThreadFallback !== true) {
         return Promise.reject(new Error('A Blob-backed dedicated Worker is unavailable. Async backends can opt into a labelled main-thread fallback with allowMainThreadFallback: true; opfs-sync requires a worker.'));
       }
-      if (workload.workers > 1) return Promise.reject(new Error('The main-thread fallback supports one worker only; reduce workers to 1 or use dedicated workers.'));
+      if (workerCount > 1) return Promise.reject(new Error('The main-thread fallback supports one worker only; reduce workers or choose targetOperations below workers.'));
+      var fallbackWorkload = copyObject(workload);
+      fallbackWorkload.workers = 1;
       return createBackend(backendSpec, root).then(function (adapter) {
         adapter.createRun = function (context) { return createBrowserSession(adapter, context.workload, 0, context.repetition); };
-        return runLocal(workload, adapter, options).then(function (result) {
+        return runLocal(fallbackWorkload, adapter, options).then(function (result) {
+          result.workload = workload;
+          result.execution.requestedWorkerCount = workload.workers;
           result.execution.executionContext = 'main-thread fallback';
           return result;
         });
@@ -1296,6 +1379,7 @@
         var single = {};
         Object.keys(workload).forEach(function (key) { single[key] = workload[key]; });
         single.workers = 1;
+        if (workload.targetOperations > 0) single.targetOperations = targetForWorker(workload.targetOperations, workerCount, index);
         try { worker.postMessage({ type: 'run', id: runId, workerIndex: index, workload: single, backend: backendSpec }); }
         catch (e) { failOne(index, 'Backend options could not be passed to the worker: ' + (e.message || e)); }
       })(workerIndex);

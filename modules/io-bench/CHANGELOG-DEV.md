@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.0.1 · API 1 · 2026-12-13
+
+### Quick
+Write verification now distinguishes measured writes from setup data. No public method or parameter was added or removed.
+
+### Details
+API 1. A run-wide `targetOperations` total is divided across active workers for each repetition; synchronous-call latency ends before Promise continuation overhead; drain completions use the full final interval; caller options cannot bypass adaptive allocation limits; and progress timers are cleared on all exits. The 24-case Node suite passed. Ungoogled Chromium 156.0.8078.79-1 passed OPFS sync/async and IndexedDB qualification, including target allocation across one, two and four workers. Firefox 158.0 and WebKitGTK 2.52.6 were not qualified in this environment. No performance result was measured.
+
+### Deep
+Measured writes now use per-block versioned payloads distinct from the deterministic setup and pilot patterns. Read verification accepts known setup or issued write versions during concurrent work; post-run verification requires a measured-phase version, so a successful no-op adapter write cannot pass against untouched setup bytes. Each write generates fresh bytes. Rate samples extend the last interval through drain completion. `targetOperations` is split across effective workers; when the positive target is below the requested worker count, only the target number of workers starts, including local custom-backend and main-thread fallback execution. Adaptive planning is now private to `run()` and public normalization preserves the aggregate allocation cap. Synchronous backend results are timed as soon as the call returns, then the next issue is queued to prevent unbounded recursion. Progress timeout handles are retained and cleared during finish. The 24-case Node suite and filtered `tests/kits.js` step passed. Pinned ungoogled Chromium 156.0.8078.79-1 passed OPFS sync/async, IndexedDB, cancellation cleanup and global-target allocation checks. An attempted local Firefox executable reported 162.0 and is not counted against the 158.0 pin; WebKitGTK's archive was not extracted. No performance benchmark was run.
+
 ## 1.0.0 · API 1 · 2026-12-13
 
 ### Quick
