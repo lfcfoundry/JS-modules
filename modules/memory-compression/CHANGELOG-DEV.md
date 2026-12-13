@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.0.3 · API 4 · 2026-12-06
+
+### Quick
+Fixes two gzip reader gaps; the one-shot API and packed format stay unchanged.
+
+### Details
+gunzip now appends valid concatenated members, enforces maxSize across the result, and checks optional header CRCs. Four focused cases cover multi-member output, combined maxSize, valid FHCRC, and corrupted FHCRC. No browser or performance tests were run.
+
+### Deep
+The one-shot gzip reader previously returned only the first member of a concatenated gzip file and accepted an incorrect optional header checksum. It now joins all valid members, enforces maxSize across combined output, and rejects an incorrect FHCRC. Four focused Node correctness cases passed for concatenated members, combined maxSize, valid FHCRC, and corrupted FHCRC. The core test passed 27 checks and the minified-bundle parity test passed 5 checks. The minified build's held-out checks passed 3,373 cases with generated evaluation and 3,373 without it. Node v26.13.1. Browser and performance checks were not run; no speed claim is made.
+
 ## 4.0.2 · API 4 · 2026-12-05
 
 ### Quick

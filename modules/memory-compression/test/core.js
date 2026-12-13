@@ -129,6 +129,24 @@ t('zlib and gzip wrappers agree with Node both ways', function () {
   assert.strictEqual(FP.crc32(d), zlib.crc32 ? zlib.crc32(d) : FP.crc32(d)); assert.strictEqual(FP.crc32(Buffer.from('123456789')), 0xCBF43926);
   assert.strictEqual(FP.adler32(Buffer.from('Wikipedia')), 0x11E60398);
 });
+t('gzip: concatenated members are joined and share the maxSize limit', function () {
+  var a = Buffer.from('first member'), b = Buffer.from('second member'), joined = Buffer.concat([a, b]);
+  var gz = Buffer.concat([zlib.gzipSync(a), zlib.gzipSync(b)]);
+  same(zlib.gunzipSync(gz), joined, 'Node reads both members');
+  same(FP.gunzip(gz), joined, 'both members');
+  same(FP.gunzip(gz, { size: joined.length }), joined, 'exact total size');
+  throwsFP(function () { FP.gunzip(gz, { maxSize: joined.length - 1 }); }, 'combined maxSize');
+});
+t('gzip: validates a present header CRC', function () {
+  var plain = Buffer.from('header checksum fixture'), gz = Buffer.from(zlib.gzipSync(plain)), crc, withCrc, bad;
+  gz[3] |= 2; crc = FP.crc32(gz.subarray(0, 10)) & 0xFFFF;
+  withCrc = Buffer.concat([gz.subarray(0, 10), Buffer.from([crc & 255, crc >>> 8]), gz.subarray(10)]);
+  same(zlib.gunzipSync(withCrc), plain, 'Node accepts valid header CRC');
+  same(FP.gunzip(withCrc), plain, 'valid header CRC');
+  bad = Buffer.from(withCrc); bad[10] ^= 1;
+  assert.throws(function () { zlib.gunzipSync(bad); }, /header crc mismatch/i, 'Node rejects bad header CRC');
+  throwsFP(function () { FP.gunzip(bad); }, 'bad header CRC');
+});
 t('inflate: damaged, cut-off and bomb input throws a MemoryCompression error', function () {
   var r = rng(6), d = makeBytes(r, 20000, 2), c = FP.deflate(d, { level: 6 });
   for (var cut = 0; cut < c.length; cut += 11) { try { FP.inflate(c.subarray(0, cut), { size: 20000 }); assert.fail('cut ' + cut + ' accepted'); } catch (e) { assert.ok(/MemoryCompression/.test(e.message), e.message); } }

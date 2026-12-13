@@ -1,8 +1,8 @@
 # memory-compression
 
-**Version 4.0.2 · API 4**
+**Version 4.0.3 · API 4**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
+**Tested in:** Node v26.13.1: core 27/27, min 5/5, min-build held-out 3373 per mode; browser tests not run: Firefox 158, ungoogled Chromium 155, WebKitGTK 2.52.6
 
 ## What it is and how it works
 
