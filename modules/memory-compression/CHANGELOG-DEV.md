@@ -11,7 +11,7 @@ gunzip reads concatenated members and rejects bad optional header checksums; the
 gunzip joins all concatenated members, validates optional FHCRC, and applies maxSize to the combined output. No packed-format change.
 
 ### Deep
-The one-shot gzip reader previously returned only the first member of a concatenated gzip file and accepted an incorrect optional header checksum. It now joins valid members, enforces maxSize across the combined output, and rejects an incorrect FHCRC. Four focused Node cases cover concatenated members, combined maxSize, valid FHCRC, and corrupted FHCRC. The core test passed 27 checks and the minified-bundle parity test passed 5 checks. The minified build held-out checks passed 3,389 cases with generated evaluation and 3,389 without it. Node v26.13.1. Browser and performance checks were not run; no speed claim is made.
+The one-shot gzip reader previously returned only the first member of a concatenated gzip file and accepted an incorrect optional header checksum. It now joins valid members, enforces maxSize across the combined output, and rejects an incorrect FHCRC. Four focused Node cases cover concatenated members, combined maxSize, valid FHCRC, and corrupted FHCRC. The core test passed 27 checks and the minified-bundle parity test passed 6 checks. The minified build held-out checks passed 3,389 cases with generated evaluation and 3,389 without it. Node v26.13.1. Browser and performance checks were not run; no speed claim is made.
 
 ## 4.2.1 · API 4 · 2026-12-11
 
