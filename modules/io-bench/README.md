@@ -6,11 +6,13 @@
 
 IOBench runs repeatable read, write and mixed workloads against browser storage APIs. It reports browser API operation timings, payload throughput, IOPS, latency distributions, integrity checks and backend limits; it does not measure raw physical disk speed.
 
+## What it is and how it works
+
+IOBench is an independent workload engine for browser applications and other LFC Foundry tools. It separates workload scheduling, storage sessions, timing and result reporting. Its built-in backends are OPFS synchronous access handles in dedicated workers, OPFS asynchronous file operations, user-selected directory files through the File System Access API, and IndexedDB block records. Applications can also provide a backend adapter.
+
 ## Why it exists
 
-FIO is a useful reference for workload ideas such as block size, access pattern, read/write mix, runtime, parallel jobs and latency percentiles. Browser storage does not expose native device queues, direct I/O or stable physical flush guarantees, so a browser benchmark needs to label each storage API's own behavior instead of claiming FIO equivalence. IOBench is an independent, small workload engine intended for browser applications and other LFC Foundry tools.
-
-The module separates workload scheduling, storage sessions, timing and result reporting. Its built-in backends are OPFS synchronous access handles in dedicated workers, OPFS asynchronous file operations, user-selected directory files through the File System Access API, and IndexedDB block records. Applications can also provide a backend adapter.
+FIO is a useful reference for workload ideas such as block size, access pattern, read/write mix, runtime, parallel jobs and latency percentiles. Browser storage does not expose native device queues, direct I/O or stable physical flush guarantees, so a browser benchmark needs to label each storage API's own behavior instead of claiming FIO equivalence.
 
 ## Use
 
