@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* Copyright (c) 2026 LFC Foundry. MIT License. */
 'use strict';
 
 var assert = require('assert');
