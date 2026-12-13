@@ -5,6 +5,7 @@
    ALP: Afroozeh, Kuffo and Boncz, SIGMOD 2024, https://doi.org/10.1145/3626717 */
 typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; typedef unsigned long long u64; typedef long long i64;
 #define EXPORT __attribute__((visibility("default")))
+#include <wasm_simd128.h>
 void *memcpy(void *d, const void *s, unsigned long n) { u8 *o = (u8 *)d; const u8 *q = (const u8 *)s; while (n >= 8) { u64 w; __builtin_memcpy(&w, q, 8); __builtin_memcpy(o, &w, 8); o += 8; q += 8; n -= 8; } while (n--) *o++ = *q++; return d; }
 static u32 tt[4096];      /* per state: symbol (12 bits) | bits to read << 12 | next state base << 16 */
  static double lod[4096]; static u64 lou[4096]; static u8 ob[4096]; static u64 om[4096]; static int wt[4096], nx[4096]; static u16 sy[4096];
@@ -96,6 +97,20 @@ static NOI u64 aLook(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u32 
 static NOI u64 aU32(const u8 *s, u64 pos, const u16 *bi, u32 m, u32 *u) {
   u32 j; for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; u64 x = lou[kk] + OFF; pos += w; if (x > 0xFFFFFFFFull) return ~0ull; u[j] = (u32)x; } return pos;
 }
+static NOI u64 a9Plain(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, int sc, double ff, double fe) {
+  u32 j;
+  if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(lou[kk] + OFF) * ff / fe; pos += w; }
+  else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(lou[kk] + OFF) * ff * fe; pos += w; }
+  else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; o[j] = (double)(long long)(lou[kk] + OFF); pos += w; }
+  return pos;
+}
+static NOI u64 a9Delta(const u8 *s, u64 pos, const u16 *bi, u32 m, double *o, u64 *ivp, int sc, double ff, double fe) {
+  u32 j; u64 iv = *ivp;
+  if (sc == 2) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += lou[kk] + OFF; o[j + 1] = (double)(long long)iv * ff / fe; pos += w; }
+  else if (sc) for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += lou[kk] + OFF; o[j + 1] = (double)(long long)iv * ff * fe; pos += w; }
+  else for (j = 0; j < m; j++) { u32 kk = bi[j], w = ob[kk]; iv += lou[kk] + OFF; o[j + 1] = (double)(long long)iv; pos += w; }
+  *ivp = iv; return pos;
+}
 #undef OFF
 static int bins(const u8 *src, u32 len, u32 n, double *out, ACT *a) {
   RD r = { src, len, 0, 0 }; u32 K, L, T, k; double prev = 0;
@@ -151,6 +166,31 @@ static int run_latents(const u8 *p, u32 l, u32 n, double *out, int mode, double 
   { double v1 = base + d1; out[1] = scale == 2 ? v1 * ff / fe : scale ? v1 * ff * fe : v1; a.base = v1; }
   a.act = A_DELTA2; return bins(q, l, n - 2, out, &a);
 }
+/* one fastRead block; MODE (steps), BIG (over 32 bits) and SC (0 none, 1 multiply, 2 divide) are constants in each copy, so each copy keeps only the values it needs */
+static __attribute__((always_inline)) inline void blk10(const u8 *s, u32 m, u32 w, i64 base, i64 dm, double F, double I, double *o, const u32 MODE, const u32 BIG, const u32 SC) {
+  u32 m4 = (m + 3) >> 2, j, wl = BIG ? w - 32 : w; const u8 *sb = BIG ? s + 16 * m4 : s; double tmp[4];
+  v128_t bv = wasm_f64x2_splat((double)base), dmv = wasm_f64x2_splat((double)dm), Fv = wasm_f64x2_splat(F), Iv = wasm_f64x2_splat(I), P32 = wasm_f64x2_splat(4294967296.0), SGN = wasm_i32x4_splat((int)0x80000000), H31 = wasm_f64x2_splat(2147483648.0),
+    mk = wasm_i32x4_splat(wl == 32 ? -1 : (int)((1u << wl) - 1)), pv = bv;
+  for (j = 0; j < m4; j++) {
+    u32 bp = j * wl, k = bp >> 5, sh = bp & 31; v128_t v = wasm_u32x4_shr(wasm_v128_load(sb + 16 * k), sh), a, c;
+    if (sh + wl > 32) v = wasm_v128_or(v, wasm_i32x4_shl(wasm_v128_load(sb + 16 * k + 16), 32 - sh));
+    v = wasm_v128_and(v, mk);
+    if (wl < 32) { a = wasm_f64x2_convert_low_i32x4(v); c = wasm_f64x2_convert_low_i32x4(wasm_i32x4_shuffle(v, v, 2, 3, 0, 1)); }
+    else { v128_t vs = wasm_v128_xor(v, SGN); a = wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(vs), H31); c = wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(wasm_i32x4_shuffle(vs, vs, 2, 3, 0, 1)), H31); }
+    if (BIG) { v128_t lo = wasm_v128_xor(wasm_v128_load(s + 16 * j), SGN);
+      a = wasm_f64x2_add(wasm_f64x2_mul(a, P32), wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(lo), H31)); c = wasm_f64x2_add(wasm_f64x2_mul(c, P32), wasm_f64x2_add(wasm_f64x2_convert_low_i32x4(wasm_i32x4_shuffle(lo, lo, 2, 3, 0, 1)), H31)); }
+    if (MODE) {
+      a = wasm_f64x2_add(a, dmv); c = wasm_f64x2_add(c, dmv);
+      a = wasm_f64x2_add(a, wasm_i64x2_shuffle(wasm_f64x2_splat(0), a, 0, 2)); c = wasm_f64x2_add(c, wasm_i64x2_shuffle(wasm_f64x2_splat(0), c, 0, 2));
+      c = wasm_f64x2_add(c, wasm_i64x2_shuffle(a, a, 1, 1));
+      a = wasm_f64x2_add(a, pv); c = wasm_f64x2_add(c, pv); pv = wasm_i64x2_shuffle(c, c, 1, 1);
+    } else { a = wasm_f64x2_add(a, bv); c = wasm_f64x2_add(c, bv); }
+    if (SC == 2) { a = wasm_f64x2_div(a, Fv); c = wasm_f64x2_div(c, Fv); } else if (SC == 1) { a = wasm_f64x2_mul(a, Iv); c = wasm_f64x2_mul(c, Iv); }
+    if (4 * j + 4 <= m) { wasm_v128_store(o + 4 * j, a); wasm_v128_store(o + 4 * j + 2, c); }
+    else { u32 q; wasm_v128_store(tmp, a); wasm_v128_store(tmp + 2, c); for (q = 0; 4 * j + q < m; q++) o[4 * j + q] = tmp[q]; }
+  }
+}
+#define B10(M, G, S) case M * 6 + G * 3 + S: blk10(s, m, w, base, dm, F, I, o, M, G, S); break;
 static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
   RD r = { src, len, 0, 0 }; u32 kind, i;
   if (depth > 4) return -1;
@@ -237,9 +277,35 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
         u32 m = n - b0 < 256 ? n - b0 : 256; double *op = out + b0;
         pos = tans9B(s, pos, m, xs, bi, tt9);
         if (pos > maxbits) return -1;      /* no check of the bins: every table place holds a bin under K (or 0 in an empty table) */
-        pos = ord ? aDelta(s, pos, bi, m, op - 1, &iv, 1, 0, sc, a1, fe) : aPlain(s, pos, bi, m, op, 0, 1, sc, a1, fe);
+        pos = ord ? a9Delta(s, pos, bi, m, op - 1, &iv, sc, a1, fe) : a9Plain(s, pos, bi, m, op, sc, a1, fe);      /* no base or step math: kind 9 has none */
         if (pos > maxbits) return -1;
       } }
+    return 0;
+  }
+#define PB10 256u      /* values a fastRead block */
+  if (kind == 10) {      /* fast-read pages: blocks of 1,024 whole numbers at one width, from a base (mode 0) or as steps (mode 1); 4 lanes side by side, 4 numbers a step */
+    u32 e7 = r8(&r), e = e7 & 63, dv = e7 >> 7, up = e7 >> 6 & 1, b0, i, ne; double F, I; u32 *xp; double *xr;
+    if (r.bad || e > 15 || (up && dv)) return -1;
+    ne = (u32)rvd(&r); if (r.bad || ne > n) return -1;
+    xp = (u32 *)al((u64)ne * 4 + 4); xr = (double *)al((u64)ne * 8 + 8); if (!xp || !xr) return -1;
+    { u32 q = r.p, at = (u32)-1; for (i = 0; i < ne; i++) {      /* gaps as 32-bit varints, then the value: a tight loop (3,000 a page on SEC) */
+        u32 g = 0, sh = 0, c; do { if (q >= r.len || sh > 28) return -1; c = src[q++]; g |= (c & 127) << sh; sh += 7; } while (c & 128);
+        at += g + 1; if (at >= n || q + 8 > r.len) return -1; xp[i] = at; __builtin_memcpy(xr + i, src + q, 8); q += 8; }
+      r.p = q; }
+    F = F10[e]; I = up ? F10[e] : IF10[e];      /* up: whole numbers kept divided by 10^e */
+    for (b0 = 0; b0 < n; b0 += PB10) {
+      u32 m = n - b0 < PB10 ? n - b0 : PB10, mode = r8(&r), w = r8(&r), m4 = (m + 3) >> 2, nw; i64 base, dm = 0; const u8 *s; double *o = out + b0;
+      if (r.bad || mode > 1 || w > 53 || r.p + 8 > r.len) return -1;
+      __builtin_memcpy(&base, src + r.p, 8); r.p += 8;
+      if (mode) { if (r.p + 8 > r.len) return -1; __builtin_memcpy(&dm, src + r.p, 8); r.p += 8; }
+      nw = w <= 32 ? (m4 * w + 31) >> 5 : m4 + ((m4 * (w - 32) + 31) >> 5); if ((u64)nw * 16 > r.len - r.p) return -1;
+      s = src + r.p; r.p += nw * 16;      /* the page has 16 readable bytes after it (pad()); over 32 bits: the low 32 bits of every number, then the rest */
+      { u32 sc = !e ? 0 : dv ? 2 : 1, big = w > 32;
+        switch (mode * 6 + big * 3 + sc) { B10(0,0,0) B10(0,0,1) B10(0,0,2) B10(0,1,0) B10(0,1,1) B10(0,1,2) B10(1,0,0) B10(1,0,1) B10(1,0,2) B10(1,1,0) B10(1,1,1) B10(1,1,2) }
+      }
+    }
+    if (r.bad) return -1;
+    for (i = 0; i < ne; i++) out[xp[i]] = xr[i];
     return 0;
   }
   if (kind == 3) {
@@ -267,6 +333,7 @@ static int page(const u8 *src, u32 len, u32 n, double *out, int depth) {
 /* decodes one page of n values into out. scratch: scap bytes of working memory. 0, or -1 when the data is damaged or the scratch is too small. */
 EXPORT int v3_page(const u8 *src, u32 len, u32 n, double *out, u8 *scratch, u32 scap) {
   int rc; SP = scratch; SE = scratch + scap;
+  if (len && src[0] == 10) return page(src, len, n, out, 0);      /* fast-read pages need no zero padding: they only read bytes inside wasm memory and mask what lies past the page */
   { const u8 *q = pad(src, len); if (!q) return -1; rc = page(q, len, n, out, 0); }
   return rc;
 }

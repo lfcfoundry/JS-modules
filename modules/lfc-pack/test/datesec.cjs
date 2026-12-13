@@ -1,4 +1,5 @@
 // 0.12.3: date columns whose values are all whole seconds are stored as seconds (date form bit 8, format minor 3): the same text comes back, the file is smaller than the plain millisecond or microsecond numbers, and one value off a whole second keeps the old form. Pass/fail only.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 const JF = require('../lfc-pack.js'), assert = require('assert');
 const hasM = (b) => JF.stats(b).some((x) => (x.keys || []).some((k) => k.type === 'M' || k.inner === 'M'));   // 0.27.0: a number column in memory-compression's format makes the file minor 5
 (async () => {

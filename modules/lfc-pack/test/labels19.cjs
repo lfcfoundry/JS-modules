@@ -1,4 +1,5 @@
 // 0.14.0: dictionary columns handed to packBlock whole ({ kind: 'dict', labels, ids }) and cut into several blocks write their labels once in a footer table (section 19, format minor 4). Rows, columns, open() reads and a pushPacked stream must give the same values as without the table; the file is smaller; a file made without the table still reads. Pass/fail only.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 const JF = require('../lfc-pack.js'), assert = require('assert'), enc = new TextEncoder();
 (async () => {
   await JF.init();

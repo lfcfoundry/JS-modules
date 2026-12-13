@@ -1,0 +1,30 @@
+# Handoff: lfc-pack 1.8.4 build (thread "Build lfc-pack 1.8.4"), Thu Dec 10 2026
+
+Commits by JNFoo, "Requested by the owner". Times are from `sh /mnt/project-files/project-rules/tools/now.sh` (Detroit).
+
+## Where it is
+- JS-modules branch `claude/project-thread-w43447`, stacked on PR 1032's head 5db2e36 (lfc-pack 1.8.3). There is no PR, because JS-modules allows at most 3 open and the orchestrater says when to open one. Nothing goes to main.
+  - 54dadb5: the fixed 5% exception cap (patch core-fixed-5pct-CLEAN-v2), as approved by the owner on Dec 5 ("Yes, hand it to lfc-pack"). Shipping still needs a 1.8.4 ship card.
+  - b25c6d3: ID-column check samples 256 values spread over the block (it used to check the first 8). Same bytes. Test switch `globalThis.__PU='off'`.
+  - 0cafff1: cap fix. The wide 5% search now runs only on columns over n/16 + 2 KB, because a smaller column can never keep a link with more than 1% exceptions. Two-column links stay at 1%. Candidates that only the 5% cap lets in are priced against n/16. Cricket idle repack is level again. Loans file is 1,019,329 bytes after repack (the first draft gave 1,016,447; 1.8.3 gives 1,064,640).
+  - Version bump to 1.8.4 and changelog lines: see the branch log.
+- Parked, NOT in 1.8.4 (local branches, in `lfc-pack-184-branches.bundle`, based on b25c6d3, not on the fix):
+  - `local/184-small-blocks` 40c62b2: small-block quick path (needs its own owner card, cmsg_01DSjpZyt6oRY7fhnyC78cFJGYDvyx3pjKPeqEwzTpDt1a; 13 checks to rewrite, see small-save-2026.12.10/test-fails-smallquick.txt).
+  - `local/184-middle-squeeze` 8fc7e3f: level 15 / level 9 over 4 MiB idle repack (needs the squeeze thread's card).
+  - To add one: `git fetch <bundle> 'refs/heads/*:refs/remotes/p/*'`, then cherry-pick it onto the branch head and rebuild with `python3 build.py`.
+- Not touched: PR 1032 and its three owner cards (the old thread keeps them). The page-row read (a001545e) is not in 1.8.4 because its card is untapped.
+
+## Measured (4-core cloud machine; Chromium 156.0.8078.79, Firefox 158.0b5, WebKitGTK 2.52.6; one at a time)
+- Full flow in the Workbench rebuild (879d485, lfc-pack swapped in the vendor/lfcp/1.8.2 slot), 5 rounds, rotated, fresh browser per run, same input for every engine. Whole job: 1.8.4 is level with 1.8.3 everywhere (SEC 0.82/0.86 Chr, 0.62/0.67 FF, 0.85/0.89 WK). Taxi was rechecked with 10 rounds: within 2%. It beats the fastest rival by 1.5 to 2.8x. Saved files are byte-identical to 1.8.3 (SEC 3,059,855; e-com 977,794; taxi 2,292,192).
+- Save step losses (both 1.8.3 and 1.8.4) to threaded DuckDB: SEC Chromium 488 vs 335 ms, Firefox 334 vs 271; e-com Chromium 203 vs 188. Arrow also wins SEC Save in Chromium (410) and e-com Save in WebKitGTK (153 vs 168).
+- Cap, lfc-pack alone (cap.html/multi.html, 14 runs, 3 builds per page): loans (SBA, held out) repack file -4.3%, whole read -10/-11/-19% (Chr/FF/WK, after the fix), edits -16/-33/-16%, repack time -14/-7/-8%. Cricket repack: the first draft was +20-26% (MISS). After the fix it is +2.8% Chr, +3.5% FF (24 runs, same-vs-same +4.5%), -4.9% WK. Cricket file byte-identical.
+- Checks: 108/108 on b25c6d3 and on 0cafff1; version commit b382d2b.
+- ID-fix gain on SEC in the full flow is small today (-4 to -7% whole job, inside the noise). This morning's 10% did not repeat.
+
+## Files
+charts/ (3 PNGs, opened and checked), raw/ (flow-race, flow-taxi-recheck, out..out5 cap runs), harness/ (race.sh, re.sh, setup.sh, med.py, chart.py, cap race.sh/sum.py/chart.py, prof.cjs and sz.cjs: Node is used only to locate cost and sizes, never for speed numbers).
+Rebuild the race site: `bash harness/setup.sh` (makes /dev/shm/rbsite with v183, v183b, v184 and /dev/shm/rbdata with taxi, ecom, sec). Cap data: SBA from the project's FY2025 zip (head 25001), cricket from cricsheet ipl_male_csv2.zip (head 200001); `prep-cols.py` from exception-cap-2026.12.05/tools; checksums match data-checksums/cols.sha256.
+
+## Next
+1. After 1.8.3 merges: merge main into the branch, re-run the checks, and ask the orchestrater for a PR slot. Then post the 1.8.4 ship card (fixed cap plus ID fix; no new setting; old readers read the files).
+2. Lessons: the Dec 5 cap timing never measured the cricket repack with the final rule. Always time every test file's idle repack.

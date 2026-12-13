@@ -2,16 +2,50 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
-## 4.0.3 · API 4 · 2026-12-06
+## 4.2.2 · API 4 · 2026-12-12
 
 ### Quick
-Fixes two gzip reader gaps; the one-shot API and packed format stay unchanged.
+gunzip reads concatenated members and rejects bad optional header checksums; the one-shot API stays the same.
 
 ### Details
-gunzip now appends valid concatenated members, enforces maxSize across the result, and checks optional header CRCs. Four focused cases cover multi-member output, combined maxSize, valid FHCRC, and corrupted FHCRC. No browser or performance tests were run.
+gunzip joins all concatenated members, validates optional FHCRC, and applies maxSize to the combined output. No packed-format change.
 
 ### Deep
-The one-shot gzip reader previously returned only the first member of a concatenated gzip file and accepted an incorrect optional header checksum. It now joins all valid members, enforces maxSize across combined output, and rejects an incorrect FHCRC. Four focused Node correctness cases passed for concatenated members, combined maxSize, valid FHCRC, and corrupted FHCRC. The core test passed 27 checks and the minified-bundle parity test passed 5 checks. The minified build's held-out checks passed 3,373 cases with generated evaluation and 3,373 without it. Node v26.13.1. Browser and performance checks were not run; no speed claim is made.
+The one-shot gzip reader previously returned only the first member of a concatenated gzip file and accepted an incorrect optional header checksum. It now joins valid members, enforces maxSize across the combined output, and rejects an incorrect FHCRC. Four focused Node cases cover concatenated members, combined maxSize, valid FHCRC, and corrupted FHCRC. The core test passed 27 checks and the minified-bundle parity test passed 5 checks. The minified build held-out checks passed 3,389 cases with generated evaluation and 3,389 without it. Node v26.13.1. Browser and performance checks were not run; no speed claim is made.
+
+## 4.2.1 · API 4 · 2026-12-11
+
+### Quick
+Fix.
+
+### Deep
+Fix. memory-compression 4.2.0 put its two swapFast() state variables (SWAP_BUDGET, SWAPV3) in src/v3.js and read them from src/picker.js. lfc-pack's build.py wraps v3.js in a closure of its own, so a fresh lfc-pack build from 4.2.0's src threw 'ReferenceError: SWAPV3 is not defined' in the picker: it could not read V3 number pages ('an adaptive number array is damaged') and its saves silently fell back to the 2.x blocks (a 65,536-value decimal page 215,108 B instead of 82,383 B). The shipped lfc-pack 1.8.4 was built before 4.2.0 and was never affected; memory-compression.js 4.2.0 itself was sound. 4.2.1 moves the two variables to src/picker.js; memory-compression.js behaves and writes exactly as 4.2.0. Checked in Firefox 158.0, ungoogled Chromium 156.0.8078.79 and WebKitGTK 2.52.6 (one at a time): the module's own 92 + 17 page checks pass; 6 column shapes x 4 option sets written by 4.0.2, 4.1.0, 4.2.0 and 4.2.1 are byte-identical and every version reads every other's files exactly; swapFast() output identical to 4.2.0; a fresh lfc-pack build from 4.2.1 writes the same page bytes as shipped lfc-pack 1.8.4 and both read each other (354 of 354 checks per browser). Speed, same-vs-same, medians: Chromium 31 rounds twice: save 34.6/34.3 vs 35.2/34.5 ms, read 6.3/6.3 vs 6.3/6.2 ms (level, within 2%); Firefox and WebKitGTK 9 rounds: save 34 vs 37 and 39 vs 42 ms, read level. New Node check test/lfc-pack-build.js (in tests/kits.js) builds lfc-pack from this src and fails when lfc-pack's copy and this module write or read different bytes (on 4.2.0's src: 12 of 14 checks fail).
+
+## 4.2.0 · API 4 · 2026-12-11
+
+### Quick
+4.2.0: new swapFast(bytes, opts): packs a saved value again with kind 10 (fast-read) pages wherever a page is at most 1.5 times its compact page; other pages are copied from the earlier bytes. Save, default files and every existing option write the same bytes as 4.1.0. Swapped files need 4.1.0+ to read.
+
+### Details
+Meant for idle time after a Save (the owner's pick on the Dec 10 card "Swap in fast pages when idle"). Pass the options the bytes were saved with. Every V3 column read on the way in is kept; each column packed on the way out takes the earlier column it was read from (the same array: pages copied without a check), else the first unused one with the same count whose first page reads back to the same values (then each page is copied only when its values read back bit for bit, else packed as usual). A kind 10 page is tried only when a 4,096-value first look (16 runs of 256) fits the budget with 10% to spare, and kept only when at most 1.5 times the compact page. WebAssembly and plain JavaScript give the same bytes; swapping twice changes nothing. Plain byte containers come back unchanged; small mode files come back the same. Reads after it, 3 browsers, 7 test + 4 held-out taxi columns: 17 to 34% faster; files +11%; the idle step 1.1 to 1.3 times a Save. Arrow still reads faster in 5 of 6 browser/column groups (Firefox held-out: 3.74 vs 3.96 ms, ours faster).
+
+### Deep
+Tried and dropped on the way (Dec 10): fast pages mixed in at Save (Save 1.9 to 2.1 times as long), unpacking and packing everything again in the idle step (about 2 Saves), 8 side-by-side lanes for the compact reader (SEC 7 to 13% faster, retail up to 16% slower, format change), 64/128-value fast blocks (no smaller), dictionary pages with packed indexes (bigger), one-stream SEC pages (1.22 times the size for 4 to 13%). The SEC column keeps the read gap to Arrow: its fast pages are 1.72 times its compact pages, over the 1.5 budget. Measured Dec 11 (7 test + 4 held-out taxi columns, median of 9 runs, one browser at a time): reads with eachPage() after swapFast(), test/held-out ms, Chromium 156 8.10->6.74 / 5.34->3.73 (Arrow 4.70 / 3.01), Firefox 158 7.56->5.98 / 5.70->3.74 (Arrow 4.58 / 3.96), WebKitGTK 2.52.6 7.76->6.12 / 5.50->3.92 (Arrow 4.34 / 2.76); files 3.24 -> 3.61 MB (Pcodec 3.61, DuckDB 4.95, Parquet 5.44, Arrow 19.8); idle step vs Save over 11 columns Chromium 110.7 vs 94.8 ms, Firefox 104.6 vs 95.2, WebKitGTK 136.8 vs 108.3. Save bytes identical to 4.1.0 on 33 of 33 column/option cases; swapFast values exact on all 11 columns; WebAssembly and JavaScript give the same bytes.
+
+## 4.1.0 · API 4 · 2026-12-05
+
+### Quick
+4.1.0: new pack option fastRead (kind 10 bit-packed pages, WebAssembly SIMD reader) and new eachPage(bytes, fn); default files and reads unchanged; fastRead files need 4.1.0+.
+
+### Details
+fastRead: true on pack() stores Float64Array number columns as kind 10 pages: blocks of 256 values, one bit width each, base or steps, 4 lanes read 4 numbers a step with WebAssembly SIMD; decimals by a power-of-ten scale, round whole numbers without their trailing zeros, at most n/16 values kept aside.
+eachPage(bytes, fn) hands each page to fn(values, start); the page is valid only until fn returns.
+Full race, 11 number columns (4 held-out taxi), same input for all, read and use: Chromium 156 9.5 ms vs Arrow 8.8, Pcodec 52.3, Parquet 127.0, DuckDB 161.8; Firefox 158 8.9 vs Arrow 9.0; WebKitGTK 2.52.6 8.1 vs Arrow 7.9. Default 4.0.2 files 25 to 30 ms.
+Files: fastRead 4.74 MB, default 3.09, Pcodec 3.44, DuckDB 4.72, Parquet 5.18, Arrow 18.89. Save: fastRead 125 to 142 ms, default 114 to 129, Pcodec 191 to 214.
+Default files: same bytes; reads level or faster.
+
+### Deep
+Requested by the owner. Kind 10 fastRead pages (pack opts.fastRead) and eachPage(). Reader bt3.c kind 10 SIMD128 loop (build -O3 -msimd128), JS fallback unpackedPage gives the same values; packer v3_pk10 in bt3e.c, byte-identical to packedPage() in v3.js. Kind 9 offset loops without ig/ib math (same bytes, about 6% faster). Compiled reader module kept after trim(). Clean read race (rb4, 8 ms pauses): eachPage+use beats Arrow read+use in all 3 browsers on 7 test and 8 held-out taxi columns (e.g. Chromium 3.9 vs 4.5 ms, Firefox 3.9 vs 5.6, WebKitGTK 4.0 vs 5.9 on test columns). Full race (race9u, DuckDB threads running): Chromium 9.5 vs 8.8 (8% behind), Firefox level, WebKitGTK level. Tried and dropped: 8-stream tANS, page helpers in threads, mask tables, lanes Huffman rebuild (slower), patched widths (estimate 4.7% smaller, not built). Trap: Chromium runs an eachPage callback made per call that writes a captured variable several times slower.
 
 ## 4.0.2 · API 4 · 2026-12-05
 

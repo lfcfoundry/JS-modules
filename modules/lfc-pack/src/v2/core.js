@@ -10,7 +10,7 @@
 // place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
 function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read when the file loaded (1.2.1: format 2 is made on first use, when document.currentScript is gone); selfSrc (1.5.0): this file's code, for helpers started where there is no address
   'use strict';
-  var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01;
+  var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01, EXC_REPACK = 0.05;   // share of rows a link may keep as exceptions: first Save 1%; idle repack and remembered plans 5% (1.8.4, owner card 12.5)
   var KIND_NUM = 0, KIND_TEXT = 1;
   // sorted word lists restart their shared-start chain every FRONT_BLOCK words, so a reader can rebuild only the words
   // it needs (first screens, readRows) without rebuilding the whole list
@@ -44,9 +44,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function unvarints(b, n, out) { var p = 0, i, v, m, x; for (i = 0; i < n; i++) { v = 0; m = 1; do { x = b[p++]; v += (x & 127) * m; m *= 128; } while (x & 128); out[i] = v; } return out; }
 
   // A piece is stored bytes; zstd when it saves space. raw = 0 means stored as is.
+  // idle repack: level 15; a piece over 4 MiB keeps level 9 (one huge text piece took 10x longer at 15+ for a few % size)
+  function zlv(n) { return LEVEL === 15 && n > 4194304 ? 9 : LEVEL; }
   function zpiece(bytes) {
     if (bytes.length < 32) return { b: bytes, raw: 0 };
-    var c = Z.compress(bytes, LEVEL);
+    var c = Z.compress(bytes, zlv(bytes.length));
     return c.length < bytes.length ? { b: c, raw: bytes.length } : { b: bytes, raw: 0 };
   }
   function plainPiece(bytes) { return { b: bytes, raw: 0 }; }
@@ -311,11 +313,60 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   var TEXT_MODE = 'map';
   function encText(col, n) {
     if (TEXT_MODE === 'wasm' && tw()) return encTextFlat(flatText(col, n));
+    // 1.8.6: long text that is all different (first 64 values different, 256+ characters on average, then every value
+    // checked) goes straight to the plain layout: one UTF-8 pass, no word list. The file is the same as before.
+    if (Array.isArray(col) && longSample(col, n)) { var L = longText(col, n); if (L) return L; }
     // try the Map on the strings first; fall back to the byte path for mostly-distinct columns (plain text needs the bytes anyway)
     var A = analyzeMap(col, n);
     if (A.k < (n - A.nulls) * 0.9) return encTextA(A, n, null, null);
+    // 1.8.6: every value different: the word bytes are the rows' bytes in row order, so the plain layout takes them as
+    // they are (no second UTF-8 pass, no second word search). The file is the same as before.
+    if (A.k === n - A.nulls) {
+      var Fl = new Uint32Array(n), To = new Uint32Array(n), Tl = new Uint32Array(n), i, c;
+      for (i = 0; i < n; i++) { c = A.codes[i]; if (c === A.k) { Fl[i] = 0xffffffff; continue; } Fl[i] = A.wLen[c]; To[i] = A.wOff[c]; Tl[i] = A.wLen[c]; }
+      return encTextA(A, n, { lens: Fl }, { off: To, len: Tl, all: A.all });
+    }
     return encTextFlat(flatText(col, n));
   }
+  // long all-different text (1.8.6, measured by the format 3 design work: Wikipedia Save about 2x quicker)
+  function longSample(col, n) {
+    var seen = new Set(), tot = 0, c = 0, i, v;
+    for (i = 0; i < n && c < 64; i++) { v = col[i]; if (v === null || v === undefined) continue; if (typeof v !== 'string' || seen.has(v)) return false; seen.add(v); tot += v.length; c++; }
+    return c > 0 && tot / c >= 256;
+  }
+  var LT_BUF = null;
+  function longText(col, n) {
+    var cap = 0, i, s; for (i = 0; i < n; i++) { s = col[i]; if (s !== null && s !== undefined) { if (typeof s !== 'string') return null; cap += s.length * 3; } }
+    if (!LT_BUF || LT_BUF.length < cap) LT_BUF = new Uint8Array(Math.max(cap, 1));
+    var lens = new Uint32Array(n), off = new Uint32Array(n), len = new Uint32Array(n), p = 0, nulls = 0, chars = 0, w;
+    for (i = 0; i < n; i++) { s = col[i]; if (s === null || s === undefined) { lens[i] = 0xffffffff; nulls++; continue; } w = te.encodeInto(s, LT_BUF.subarray(p)).written; off[i] = p; len[i] = w; lens[i] = w; p += w; chars += s.length; }
+    var all = LT_BUF.subarray(0, p);
+    if (!allDifferent(all, off, len, lens, n)) return null;   // a repeat changes the column's groups (and maybe its layout): the usual path
+    var k = n - nulls, codes = new Uint32Array(n), wOff = new Uint32Array(k), wLen = new Uint32Array(k), q = 0;
+    for (i = 0; i < n; i++) { if (lens[i] === 0xffffffff) { codes[i] = k; continue; } codes[i] = q; wOff[q] = off[i]; wLen[q] = len[i]; q++; }
+    var A = { codes: codes, k: k, nulls: nulls, wOff: wOff, wLen: wLen, all: all, ascii: p === chars };
+    var e = encTextA(A, n, { lens: lens }, { off: off, len: len, all: all, reused: true });
+    A.all = all.slice(0, Math.min(p, wOff.length ? wOff[Math.min(k, 64) - 1] + wLen[Math.min(k, 64) - 1] : 0));   // what textMeta reads (the first 64 words); the shared buffer is reused by the next column
+    return e;
+  }
+  // true when no two non-null values have the same bytes: values are grouped by length and a hash of their first and
+  // last 32 bytes, and only values in the same group are compared byte by byte
+  function allDifferent(all, off, len, lens, n) {
+    var m = new Map(), i, j, o, l, h, a, b, got;
+    for (i = 0; i < n; i++) {
+      if (lens[i] === 0xffffffff) continue;
+      o = off[i]; l = len[i]; h = (l * 2654435761) >>> 0; a = Math.min(l, 32);
+      for (j = 0; j < a; j++) h = Math.imul(h ^ all[o + j], 16777619);
+      for (j = Math.max(a, l - 32); j < l; j++) h = Math.imul(h ^ all[o + j], 16777619);
+      h >>>= 0; got = m.get(h);
+      if (got === undefined) { m.set(h, i); continue; }
+      if (typeof got === 'number') got = [got];
+      for (b = 0; b < got.length; b++) { var r = got[b]; if (len[r] === l && sameBytes(all, off[r], o, l)) return false; }
+      got.push(i); m.set(h, got);
+    }
+    return true;
+  }
+  function sameBytes(all, x, y, l) { for (var j = 0; j < l; j++) if (all[x + j] !== all[y + j]) return false; return true; }
   // text given as bytes (bcCompact): words found on the bytes as they are (no strings, no encoding step)
   function analyzeWasmB(F) {
     var W = tw(); if (!W) return null;
@@ -391,7 +442,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (s = 0; s < nn; s += PAGE) {
       var e = Math.min(nn, s + PAGE), lens = new Float64Array(e - s), first = T.off[idx[s]], last = T.off[idx[e - 1]] + T.len[idx[e - 1]];
       for (i = s; i < e; i++) lens[i - s] = T.len[idx[i]];
-      ps.push(zpiece(varints(lens, e - s)), zpiece(T.all.slice(first, last)));
+      var tb = T.all.subarray(first, last), tz = zpiece(tb); if (tz.b === tb) tz.b = tb.slice();   // 1.8.6: no copy before zstd; a piece kept as is gets its own copy
+      ps.push(zpiece(varints(lens, e - s)), tz);
     }
     return { kind: KIND_TEXT, enc: E_TEXT, ps: ps, params: [nm ? 1 : 0, nn], A: A };
   }
@@ -681,12 +733,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { at: first, exc: exc };
   }
   // colB: the values, or for text given as bytes { codes, str(row) }: its word codes (equal codes = equal text) and one value as a string
-  function tryLink(gA, kA, colB, n, isNum, curSize) {
-    var lim = Math.floor(n * EXC), i, g, eqf = isNum ? function (a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
+  function tryLink(gA, kA, colB, n, isNum, curSize, frac, hiCap) {   // frac: the share of rows that may break the link; hiCap: the size a link with more than 1% exception rows must get under to be kept (it stops early otherwise)
+    var lim = Math.floor(n * (frac === undefined ? EXC : frac)), i, g, eqf = isNum ? function (a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
     var bw = !isNum && colB && colB.str ? colB : null;
     if (bw) { colB = bw.codes; eqf = function (a, b) { return a === b; }; }
     var rep = ArrayBuffer.isView(colB) ? linkRepT(gA, kA, colB, n, lim) : linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
     var first = rep.at, exc = rep.exc;
+    if (hiCap !== undefined && exc.length > n * EXC && hiCap < curSize) curSize = hiCap;   // 1.8.4: the caller would drop it anyway; skip encoding its exceptions (cricket idle repack)
     var tab = isNum ? new Float64Array(kA) : new Array(kA);
     for (g = 0; g < kA; g++) tab[g] = bw ? bw.str(first[g]) : colB[first[g]];
     var t = isNum ? encNum(tab, kA) : encText(tab, kA), sz = sizeOf(t.ps) + 16;
@@ -1095,7 +1148,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // zstd level of a save: 3, and REPACK_LEVEL for an idle repack (pairs: true). Level 9 since 1.2.4 (owner card 12.3): files
   // 3 to 9% smaller on 6 tables for a repack 1.2 to 1.8 times longer; level 19 was 4.5 to 15% smaller but 5 to 16 times longer.
-  var REPACK_LEVEL = 9;
+  var REPACK_LEVEL = 15;
   function levelOf(opts) { return opts.pairs === true ? REPACK_LEVEL : 3; }
   function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
   // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
@@ -1297,7 +1350,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (T) T.base = now() - T.t0;
     // 2) links: candidates from a sample, then a full check of the best few per column.
     // A linked column can be a source for a later link (chains); a source never becomes linked, so there are no loops.
-    var link = new Array(nc), isSrc = new Uint8Array(nc);
+    var link = new Array(nc), isSrc = new Uint8Array(nc), hiX = new Uint8Array(nc), hiS = new Uint8Array(nc);
     // a text column given as bytes is compared by its word codes and decoded only where a link keeps a value; since 1.5.3
     // text given as strings is compared by its word codes too (the helpers made them): e-commerce Description link check
     // 8-9 -> 3-4 ms in WebKitGTK, same files
@@ -1309,11 +1362,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     };
     // remembered links (opts.plan from an earlier save of the same table): check those only, skip the search
     var plan = opts.plan && opts.plan.links && opts.plan.names === names.join('\u0000') ? opts.plan.links : null;
+    // 1.8.4: idle repack and remembered plans allow 5% exception rows, but a link with more than 1% is never a source and is never made onto a
+    // linked source (no stacked links), and it must save a byte per 16 rows; first Save keeps 1% (same bytes)
+    var xb = (opts.pairs === true || plan) ? EXC_REPACK : EXC;
     if (plan && opts.links !== false) {
       var gOf = function (c) { if (!groups[c]) groups[c] = numGroups(enc[c].ticks || toF64(cols[names[c]], n), n); return groups[c]; };
       for (i = 0; i < plan.length; i++) {
         var pb2 = plan[i][0], ps1 = plan[i][1], ps2 = plan[i][2], G2 = ps2 === undefined ? gOf(ps1) : pairGroups(gOf(ps1), gOf(ps2), n);
-        var rr = tryLink(G2.codes, G2.groups, isNum[pb2] ? toF64(cols[names[pb2]], n) : txtVals(pb2), n, isNum[pb2], enc[pb2].size);
+        var rr = tryLink(G2.codes, G2.groups, isNum[pb2] ? toF64(cols[names[pb2]], n) : txtVals(pb2), n, isNum[pb2], enc[pb2].size, xb);
         if (rr) { rr.src = ps1; if (ps2 !== undefined) rr.src2 = ps2; link[pb2] = rr; }
       }
     } else if (opts.links !== false && n >= 64 && nc > 1) {
@@ -1336,7 +1392,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
       // roots: columns with fewer distinct values than half the rows (numbers judged on the sample)
       var roots = []; for (i = 0; i < nc; i++) if ((isNum[i] && !groups[i]) || enc[i].ticks ? sk[i] < ns * 0.5 : groupsOf(i).groups < n * 0.5) roots.push(i);
-      var t = new Int32Array(ns + 1), slim = Math.floor(ns * EXC * 2) + 1;
+      // 1.8.4: a link with more than 1% exception rows must save a byte per 16 rows, so a column of n / 16 + 2 KB or less can never keep one:
+      // it is searched exactly as at 1% (cricket idle repack spent 20-26% more time on such columns for no link)
+      var xbOf = function (c) { return xb > EXC && enc[c].size > n / 16 + 2048 ? xb : EXC; };
+      var t = new Int32Array(ns + 1), slim = Math.floor(ns * xb * 2) + 1, slim1 = Math.floor(ns * EXC * 2) + 1;
       var breaks = function (aa, b, cap) {
         var ga = sg[aa], gb = sg[b], ex = 0, r, q;
         if (cap < ns && ns >= 1024) {   // quick look at every 4th sample row first
@@ -1378,15 +1437,18 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var plans = [];
       for (var b = 0; b < nc; b++) {
         if (enc[b].size < 2048) continue;
-        var cands = [], ci;
+        var cands = [], ci, slimB = Math.floor(ns * xbOf(b) * 2) + 1;
         for (var ri = 0; ri < roots.length; ri++) {
           var aa = roots[ri]; if (aa === b) continue;
-          var bk = breaks(aa, b, slim); if (bk <= slim) cands.push([bk, sk[aa] * (n / ns), aa]);
+          var bk = breaks(aa, b, slimB); if (bk <= slimB) cands.push([bk, sk[aa] * (n / ns), aa]);
         }
         if (!cands.length) continue;
         // price each candidate from distinct counts and the sample's rule-breaks; check only the best one on every row
         // (fullPricing: trial-encode the best 3, as the size ceiling)
         for (ci = 0; ci < cands.length; ci++) cands[ci].push(estLink(b, cands[ci][1], cands[ci][0] / ns));
+        // 1.8.4: a candidate let in only by the 5% cap must also be priced to save a byte per 16 rows (the rule it must meet to be kept)
+        if (slimB > slim1) cands = cands.filter(function (c) { return c[0] <= slim1 || enc[b].size * slack - c[3] >= n / 16; });
+        if (!cands.length) continue;
         cands.sort(function (x, y) { return x[3] - y[3]; });
         if (!opts.fullPricing && cands[0][3] >= enc[b].size * slack) continue;
         plans.push([enc[b].size - cands[0][3], b, cands]);
@@ -1398,13 +1460,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (!cands.length || (!opts.fullPricing && cands[0][3] >= enc[b].size * slack)) continue;
         var best = null, tries = opts.fullPricing ? 3 : 1;
         for (ci = 0; ci < cands.length && ci < tries; ci++) {
-          var A = cands[ci][2], GA = groupsOf(A);
-          var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size);
+          var A = cands[ci][2]; if (hiX[A]) continue; var GA = groupsOf(A);
+          var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[A] || hiS[b]) ? EXC : xbOf(b), opts.fullPricing ? undefined : enc[b].size - Math.max(2048, enc[b].size * 0.1, n / 16));
           if (r) { r.src = A; best = r; }
         }
         // a link must pay for the reads it costs: at least 10% of the column and 2 KB smaller (design 1.10: costs at most
         // 1.2% of the file and drops the links that cost the most read time per byte saved)
-        if (best && enc[b].size - best.sz >= Math.max(2048, enc[b].size * 0.1)) setLinked(b, best);
+        if (best && enc[b].size - best.sz >= Math.max(2048, enc[b].size * 0.1, best.ne > n * EXC ? n / 16 : 0)) { setLinked(b, best); if (best.ne > n * EXC) { hiX[b] = 1; hiS[best.src] = 1; } }
       }
       if (T) T.single = now() - T.t0;
       // two-column links for what is still unlinked: rank sources by rule-breaking rows on the sample, try pairs of the best 6
@@ -1416,17 +1478,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           // cost 1.8% to 4.8% on SBA, so the search stays wide and is priced on the sample instead)
           if (link[b] || enc[b].size < 2048) continue;
           if (T) T.tb = now();
-          var rk = [];
-          for (ri = 0; ri < roots.length; ri++) { aa = roots[ri]; if (aa === b || reaches(aa, b)) continue; rk.push([breaks(aa, b, ns), aa]); }
+          var rk = [], slimP = slim1;   // 1.8.4: pair links keep 1% (wider pairs cost cricket idle repack time and won no bytes on the test files)
+          for (ri = 0; ri < roots.length; ri++) { aa = roots[ri]; if (aa === b || hiX[aa] || reaches(aa, b)) continue; rk.push([breaks(aa, b, ns), aa]); }
           rk.sort(function (x, y) { return x[0] - y[0]; }); rk = rk.slice(0, 6);
           // price every pair of the best 6 on the sample first; check only the best 2 pairs on every row
           var pc = [];
           for (var x1 = 0; x1 < rk.length; x1++) for (var x2 = x1 + 1; x2 < rk.length; x2++) {
-            var pb = pairBreaks(sg[rk[x1][1]], sg[rk[x2][1]], sk[rk[x2][1]], sg[b], ns, slim);
+            var pb = pairBreaks(sg[rk[x1][1]], sg[rk[x2][1]], sk[rk[x2][1]], sg[b], ns, slimP);
             // skip pairs that are nearly unique on the sample, and pairs whose estimated link is not smaller
             // and pairs whose estimated saving cannot reach the pair rule below (10% of the column, a byte per 16 rows)
-            if (pb <= slim && pairBreaks.groups < ns * 0.5 &&
-                (opts.fullPricing || enc[b].size * 1.25 - estLink(b, Math.min(pairBreaks.groups * (n / ns), gcount(rk[x1][1]) * gcount(rk[x2][1])), pb / ns) > 0)) {
+            if (pb <= slimP && pairBreaks.groups < ns * 0.5 &&
+                (opts.fullPricing || enc[b].size * 1.25 - estLink(b, Math.min(pairBreaks.groups * (n / ns), gcount(rk[x1][1]) * gcount(rk[x2][1])), pb / ns) > (pb > slim1 ? n / 16 : 0))) {   // 1.8.4: pairs let in only by the 5% cap are priced against the byte per 16 rows they must save
               pc.push([pb, rk[x1][1], rk[x2][1]]);
             }
           }
@@ -1436,13 +1498,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           for (var pi2 = 0; pi2 < pc.length && pi2 < 2; pi2++) {
             var a1 = pc[pi2][1], a2 = pc[pi2][2], P = pairGroups(groupsOf(a1), groupsOf(a2), n);
             if (P.groups >= n * 0.5) continue;
-            r = tryLink(P.codes, P.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size);
+            r = tryLink(P.codes, P.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, EXC, enc[b].size - Math.max(2048, n / 16, enc[b].size * 0.1));
             if (T) { T.pairTries = (T.pairTries || 0) + 1; if (r) T.pairWins = (T.pairWins || 0) + 1; }
             if (r) { r.src = a1; r.src2 = a2; best = r; }
           }
           if (T) T.pairFull = (T.pairFull || 0) + (now() - tq);
           // a pair link reads two sources: it must save at least 10% of the column and a byte per 16 rows
-          if (best && enc[b].size - best.sz >= Math.max(2048, n / 16, enc[b].size * 0.1)) setLinked(b, best);
+          if (best && enc[b].size - best.sz >= Math.max(2048, n / 16, enc[b].size * 0.1)) { setLinked(b, best); if (best.ne > n * EXC) { hiX[b] = 1; hiS[best.src] = 1; hiS[best.src2] = 1; } }
         }
       }
     }
@@ -1488,7 +1550,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < partsIn.length; i++) { var pt = partsIn[i], pz = pt.kind === PART_DOC ? zpiece(pt.bytes) : { b: pt.bytes, raw: 0 }, po = put(pz); dir.push({ name: pt.name, kind: pt.kind, off: po, len: pz.b.length, raw: pz.raw }); }
     if (dir.length) { var hr = new Rd(hb); hr.vu(); hr.vu(); hr.vu(); var pre = hr.p, hb2 = new Buf(hb.length + dirEst); hb2.bytes(hb.subarray(0, pre)); writeParts(hb2, dir); hb2.bytes(hb.subarray(pre + 1)); hb = hb2.out(); }
     out[0] = startHead(hb, area, 0);
-    var raw = idx.out(), zi = Z.compress(raw, LEVEL), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
+    var raw = idx.out(), zi = Z.compress(raw, zlv(raw.length)), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
     var head = new Uint8Array(24), dv = new DataView(head.buffer);
     var pad = (8 - (off & 7)) & 7; if (pad) { out.push(new Uint8Array(pad)); off += pad; }
     out.push(ib); off += ib.length;
@@ -1684,80 +1746,153 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { keys: codes, k: k };
   }
   // readRows(file, name, start, end): rows start..end-1 of one column, unpacking only the pages that hold them (the
-  // first screen of a big table needs one page per column). Columns read through links, and pages that cannot be cut
-  // (delta numbers, columns with a null map) fall back to the whole column.
+  // first screen of a big table needs one page per column). Pages that cannot be cut (delta numbers, columns with a null
+  // map) fall back to the whole column.
+  // 1.8.5 reader cache: each open file keeps what readRows unpacked and built (text offsets lists, number pages, word
+  // lists, link group ids, whole columns that cannot be cut), so reading one value after another no longer unpacks the
+  // same page again (200 random values were 8-100x quicker in the design measurements). Up to RC_LIMIT bytes per file and
+  // RC_FILES files; the least recently used go first. A caller that passes no handle gets one kept for those file bytes
+  // (checked against the file's last 24 bytes on every call). The files and the values read are unchanged.
+  var RC_LIMIT = 64 * 1048576, RC_FILES = 4, RC_LIST = [], RC_BY = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function rcOpen(file) {
+    if (!RC_BY || !file || typeof file !== 'object' || !(file.length >= 24)) return open(file);
+    var h = RC_BY.get(file), n = file.length, i;
+    if (h && h.tail && h.file === file && h.file.length === n) { for (i = 0; i < 24; i++) if (h.tail[i] !== file[n - 24 + i]) break; if (i === 24) return h; }
+    h = open(file); h.tail = file.slice(n - 24); RC_BY.set(file, h); return h;
+  }
+  function rcOf(h) {
+    var R = h.rc; if (R) return R;
+    R = h.rc = { m: new Map(), bytes: 0 }; RC_LIST.push(h);
+    if (RC_LIST.length > RC_FILES) RC_LIST.shift().rc = null;
+    return R;
+  }
+  function rcGet(h, key) { var R = rcOf(h), e = R.m.get(key); if (e === undefined) return undefined; R.m.delete(key); R.m.set(key, e); return e.v; }
+  function rcPut(h, key, v, size) {
+    var R = rcOf(h), old = R.m.get(key), k0; if (old) { R.bytes -= old.s; R.m.delete(key); }
+    if (size > RC_LIMIT / 2) return v;
+    R.m.set(key, { v: v, s: size }); R.bytes += size;
+    while (R.bytes > RC_LIMIT && R.m.size > 1) { k0 = R.m.keys().next().value; R.bytes -= R.m.get(k0).s; R.m.delete(k0); }
+    return v;
+  }
+  function clearReadCache() { RC_LIST.forEach(function (h) { h.rc = null; }); RC_LIST = []; }
+  // the end of the page that holds row end-1: links and templates are built page by page, so random reads grow them less often
+  function pageEnd(end, n) { return end <= 0 ? 0 : Math.min(n, (Math.floor((end - 1) / PAGE) + 1) * PAGE); }
   function readRows(file, name, start, end, h) {
-    h = h || open(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, i, out;
+    h = h || rcOpen(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, i, out;
     if (ci === undefined) throw new Error('LFCP: no column ' + name);
     start = Math.max(0, start | 0); end = Math.min(n, end === undefined ? n : end | 0); if (end < start) end = start;
     var e = c.e, piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
-    var p0 = Math.floor(start / PAGE), p1 = Math.floor(Math.max(start, end - 1) / PAGE), m = end - start, pg, s, a, b2;
+    var p0 = Math.floor(start / PAGE), p1 = Math.floor(Math.max(start, end - 1) / PAGE), m = end - start, pg, s, a, b2, cnt, key, got;
     if (!c.link && e.enc === E_MC) {
       out = new Float64Array(m);
-      for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; var cnt = Math.min(n, s + PAGE) - s, tmp = new Float64Array(cnt); M.unpack(piece(pg), { into: tmp }); a = Math.max(start, s); b2 = Math.min(end, s + cnt); out.set(tmp.subarray(a - s, b2 - s), a - start); }
+      for (pg = p0; pg <= p1 && m; pg++) {
+        s = pg * PAGE; cnt = Math.min(n, s + PAGE) - s; key = 'm' + ci + ':' + pg; got = rcGet(h, key);
+        if (!got) { got = new Float64Array(cnt); M.unpack(piece(pg), { into: got }); rcPut(h, key, got, cnt * 8); }
+        a = Math.max(start, s); b2 = Math.min(end, s + cnt); out.set(got.subarray(a - s, b2 - s), a - start);
+      }
     } else if (!c.link && e.enc === E_DICT) {
-      var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words;
-      if (srt && k > FRONT_BLOCK * 4) words = someWords(piece(0), piece(1), piece(2), k, codesIn(piece, first, w, n, start, end));
-      else words = srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0);
-      words[k] = null; out = denseArray(m);
-      for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; var cnt2 = Math.min(n, s + PAGE) - s, arr = codeView(piece(first + pg), w, cnt2); a = Math.max(start, s); b2 = Math.min(end, s + cnt2); for (i = a; i < b2; i++) out[i - start] = words[arr[i - s]]; }
+      var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, W = rcGet(h, 'w' + ci), words;
+      var codes = function (pg) { var cn = Math.min(n, pg * PAGE + PAGE) - pg * PAGE, kk = 'c' + ci + ':' + pg, v = rcGet(h, kk); return v || rcPut(h, kk, codeView(piece(first + pg), w, cn), cn * w); };
+      if (!W) {
+        if (srt && k > FRONT_BLOCK * 4) { var bb0 = piece(2); W = { part: 1, pre: unvarints(piece(0), k, new Float64Array(k)), sl: unvarints(piece(1), k, new Float64Array(k)), bb: bb0, at: null, done: new Uint8Array(Math.ceil(k / FRONT_BLOCK)), words: new Array(k + 1) }; rcPut(h, 'w' + ci, W, k * 56 + bb0.length * 3); }
+        else { W = { part: 0, words: srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0) }; rcPut(h, 'w' + ci, W, k * 40 + e.refs.reduce(function (t, rf) { return t + (rf[2] || rf[1]); }, 0) * 2); }
+        W.words[k] = null;
+      }
+      words = W.words;
+      if (W.part) for (pg = p0; pg <= p1 && m; pg++) {
+        s = pg * PAGE; cnt = Math.min(n, s + PAGE) - s; var arr0 = codes(pg); a = Math.max(start, s); b2 = Math.min(end, s + cnt);
+        for (i = a; i < b2; i++) { var blk = Math.floor(arr0[i - s] / FRONT_BLOCK); if (blk * FRONT_BLOCK < k && !W.done[blk]) wordBlock(W, k, blk); }
+      }
+      out = denseArray(m);
+      for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; cnt = Math.min(n, s + PAGE) - s; var arr = codes(pg); a = Math.max(start, s); b2 = Math.min(end, s + cnt); for (i = a; i < b2; i++) out[i - start] = words[arr[i - s]]; }
     } else if (!c.link && e.enc === E_F64 && !e.params[0]) {
       out = new Float64Array(m);
-      for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; var pb = piece(pg), cnt3 = Math.min(n, s + PAGE) - s, f8 = new Float64Array(pb.buffer.slice(pb.byteOffset, pb.byteOffset + cnt3 * 8)); a = Math.max(start, s); b2 = Math.min(end, s + cnt3); out.set(f8.subarray(a - s, b2 - s), a - start); }
+      for (pg = p0; pg <= p1 && m; pg++) {
+        s = pg * PAGE; cnt = Math.min(n, s + PAGE) - s; key = 'f' + ci + ':' + pg; got = rcGet(h, key);
+        if (!got) { var pb = piece(pg); got = rcPut(h, key, new Float64Array(pb.buffer.slice(pb.byteOffset, pb.byteOffset + cnt * 8)), cnt * 8); }
+        a = Math.max(start, s); b2 = Math.min(end, s + cnt); out.set(got.subarray(a - s, b2 - s), a - start);
+      }
     } else if (!c.link && e.enc === E_TEXT && !e.params[0]) {
       out = denseArray(m);
       for (pg = p0; pg <= p1 && m; pg++) {
-        // only the wanted strings: their byte range from the lengths, then one decode
-        s = pg * PAGE; var cnt4 = Math.min(n, s + PAGE) - s, lens = unvarints(piece(2 * pg), cnt4, new Float64Array(cnt4)), bb = piece(2 * pg + 1);
-        a = Math.max(start, s); b2 = Math.min(end, s + cnt4); var from = 0; for (i = s; i < a; i++) from += lens[i - s];
-        var to = from; for (i = a; i < b2; i++) to += lens[i - s];
-        strsFrom(bb.subarray(from, to), lens.subarray(a - s, b2 - s), b2 - a, out, a - start);
+        // only the wanted strings: their byte range from the page's offsets list, then one decode
+        s = pg * PAGE; cnt = Math.min(n, s + PAGE) - s; key = 'o' + ci + ':' + pg; got = rcGet(h, key);
+        if (!got) {
+          var lens = unvarints(piece(2 * pg), cnt, new Float64Array(cnt)), off = new Float64Array(cnt + 1);
+          for (i = 0; i < cnt; i++) off[i + 1] = off[i] + lens[i];
+          got = { off: off, b: piece(2 * pg + 1) }; rcPut(h, key, got, cnt * 8 + got.b.length);
+        }
+        a = Math.max(start, s); b2 = Math.min(end, s + cnt); var o = got.off;
+        if (b2 - a === 1) out[a - start] = td.decode(got.b.subarray(o[a - s], o[a - s + 1]));
+        else { var l2 = new Float64Array(b2 - a); for (i = a; i < b2; i++) l2[i - a] = o[i - s + 1] - o[i - s]; strsFrom(got.b.subarray(o[a - s], o[b2 - s]), l2, b2 - a, out, a - start); }
       }
     } else if (c.link === 3) {
-      var tv = readTemplate(h, c, c.srcs.map(function (x) { return readRowsBase(h, x, end); }), end); out = tv.slice(start, end);
+      var tv = rcGet(h, 'T' + ci);
+      if (!tv || tv.length < end) { var te3 = pageEnd(end, n); tv = readTemplate(h, c, c.srcs.map(function (x) { return readRowsBase(h, x, te3); }), te3); rcPut(h, 'T' + ci, tv, te3 * 32); }
+      out = tv.slice(start, end);
+    } else if (c.link && n * 8 <= RC_LIMIT / 2) {
+      // a link decodes as a whole column almost as fast as one page (its values come from a small table), so it is read
+      // whole once and kept: one array slot per row, the values shared with the table
+      key = 'F' + ci + ':' + (c.np ? 1 : 0); var fl = rcGet(h, key);
+      if (!fl) { fl = read(file, name, h); rcPut(h, key, fl, n * 8 + (c.ne || 0) * 32); }
+      return fl.slice(start, end);
     } else if (c.link) {
-      // first-seen group ids of rows before `end` depend only on those rows, so a link needs its sources' first `end`
-      // rows (through readRows again, unpatched), not whole columns
-      var key = function (v) { return v === null || v === undefined || v !== v ? NUL_KEY : v === 0 ? 0 : v; };
-      var sa = readRowsBase(h, c.src, end), sb = c.link === 2 ? readRowsBase(h, c.src2, end) : null, ga = new Map(), gb = new Map(), pm = new Map(), ids = new Uint32Array(end), id, x, y;
-      for (i = 0; i < end; i++) {
-        x = ga.get(key(sa[i])); if (x === undefined) { x = ga.size; ga.set(key(sa[i]), x); }
-        if (sb) { y = gb.get(key(sb[i])); if (y === undefined) { y = gb.size; gb.set(key(sb[i]), y); } var pk = x * 4294967296 + y; id = pm.get(pk); if (id === undefined) { id = pm.size; pm.set(pk, id); } ids[i] = id; }
-        else ids[i] = x;
-      }
-      var tab = decEnc(h, c.t, c.kA, null); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m);
+      var L = linkState(h, ci, c, end);
+      out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m); var tab = L.tab, ids = L.ids;
       for (i = start; i < end; i++) out[i - start] = tab[ids[i]];
-      if (c.ne) {
-        var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = null, q = 0;
-        for (i = 0; i < c.ne; i++) { q += d[i]; if (q >= end) break; if (q >= start) { ev = ev || decEnc(h, c.ev, c.ne, null); out[q - start] = ev[i]; } }
+      if (c.ne && m) {
+        var ep = L.ep || (L.ep = exceptionRows(h, c)), lo = 0, hi = c.ne;
+        while (lo < hi) { var mid = (lo + hi) >> 1; if (ep[mid] < start) lo = mid + 1; else hi = mid; }
+        for (i = lo; i < c.ne && ep[i] < end; i++) { L.ev = L.ev || decEnc(h, c.ev, c.ne, null); out[ep[i] - start] = L.ev[i]; }
       }
     } else {
-      var full = read(file, name, h); return full.slice(start, end);
+      key = 'F' + ci + ':' + (c.np ? 1 : 0); var full = rcGet(h, key);
+      if (!full) { full = read(file, name, h); rcPut(h, key, full, n * (c.kind === KIND_NUM ? 8 : 32)); }
+      return full.slice(start, end);
     }
-    if (c.np) { var P = patchesOf(h, ci); for (i = 0; i < P.pos.length; i++) if (P.pos[i] >= start && P.pos[i] < end) out[P.pos[i] - start] = P.vals[i]; }
+    if (c.np) { var P = rcGet(h, 'P' + ci) || rcPut(h, 'P' + ci, patchesOf(h, ci), c.np * 40); for (i = 0; i < P.pos.length; i++) if (P.pos[i] >= start && P.pos[i] < end) out[P.pos[i] - start] = P.vals[i]; }
     return out;
   }
-  // which word blocks the codes of rows start..end-1 use (one flag per FRONT_BLOCK words)
-  function codesIn(piece, first, w, n, start, end) {
-    var need = {}, pg, s, i, a, b;
-    for (pg = Math.floor(start / PAGE); pg * PAGE < end; pg++) {
-      s = pg * PAGE; var cnt = Math.min(n, s + PAGE) - s, arr = codeView(piece(first + pg), w, cnt); a = Math.max(start, s); b = Math.min(end, s + cnt);
-      for (i = a; i < b; i++) need[Math.floor(arr[i - s] / FRONT_BLOCK)] = 1;
+  // a link column's first-seen group ids, grown page by page as later rows are asked for. First-seen group ids of rows
+  // before `end` depend only on those rows, so a link needs its sources' rows up to `end` (unpatched), not whole columns.
+  function linkState(h, ci, c, end) {
+    var L = rcGet(h, 'L' + ci), n = h.rows;
+    if (!L) L = { ids: new Uint32Array(0), upto: 0, ga: new Map(), gb: c.link === 2 ? new Map() : null, pm: c.link === 2 ? new Map() : null, tab: decEnc(h, c.t, c.kA, null), ep: null, ev: null };
+    else if (L.upto >= end) return L;
+    var to = pageEnd(end, n), from = L.upto;
+    if (to > from) {
+      var key = function (v) { return v === null || v === undefined || v !== v ? NUL_KEY : v === 0 ? 0 : v; };
+      var sa = rowsBase(h, c.src, from, to), sb = L.gb ? rowsBase(h, c.src2, from, to) : null, ga = L.ga, gb = L.gb, pm = L.pm, ids = new Uint32Array(to), i, x, y, id;
+      ids.set(L.ids);
+      for (i = from; i < to; i++) {
+        x = ga.get(key(sa[i - from])); if (x === undefined) { x = ga.size; ga.set(key(sa[i - from]), x); }
+        if (sb) { y = gb.get(key(sb[i - from])); if (y === undefined) { y = gb.size; gb.set(key(sb[i - from]), y); } var pk = x * 4294967296 + y; id = pm.get(pk); if (id === undefined) { id = pm.size; pm.set(pk, id); } ids[i] = id; }
+        else ids[i] = x;
+      }
+      L.ids = ids; L.upto = to;
     }
-    return need;
+    return rcPut(h, 'L' + ci, L, L.upto * 4 + (L.ga.size + (L.pm ? L.pm.size + L.gb.size : 0)) * 64 + L.tab.length * 24 + (c.ne || 0) * 32);
   }
-  // rebuilds only the needed blocks of a sorted, front-coded word list (other entries stay empty)
-  function someWords(pb, lb, bb, k, need) {
-    var pre = unvarints(pb, k, new Float64Array(k)), sl = unvarints(lb, k, new Float64Array(k)), out = new Array(k + 1), q = 0, i, blk, j;
-    for (blk = 0; blk * FRONT_BLOCK < k; blk++) {
-      var s = blk * FRONT_BLOCK, e = Math.min(k, s + FRONT_BLOCK);
-      if (!need[blk]) { for (i = s; i < e; i++) q += sl[i]; continue; }
-      var tot = 0, lens = new Float64Array(e - s); for (i = s; i < e; i++) { lens[i - s] = pre[i] + sl[i]; tot += lens[i - s]; }
-      var all = new Uint8Array(tot), p = 0, last = 0;
-      for (i = s; i < e; i++) { if (pre[i]) all.copyWithin(p, last, last + pre[i]); for (j = 0; j < sl[i]; j++) all[p + pre[i] + j] = bb[q + j]; q += sl[i]; last = p; p += lens[i - s]; }
-      strsFrom(all, lens, e - s, out, s);
-    }
-    return out;
+  // rows a..b-1 of a link source as the writer saw them (patches left out)
+  function rowsBase(h, ci, a, b) {
+    var c = h.cols[ci], np = c.np;
+    c.np = 0; try { return readRows(h.file, c.name, a, b, h); } finally { c.np = np; }
+  }
+  // the rows of a link column that break its rule, ascending
+  function exceptionRows(h, c) {
+    var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), q = 0, i;
+    for (i = 0; i < c.ne; i++) { q += d[i]; d[i] = q; }
+    return d;
+  }
+  // fills one block of a big sorted, front-coded word list (the other entries stay empty until a code needs them)
+  function wordBlock(W, k, blk) {
+    var nb = W.done.length, i, j;
+    if (!W.at) { W.at = new Float64Array(nb + 1); var q = 0; for (i = 0; i < k; i++) { if (i % FRONT_BLOCK === 0) W.at[i / FRONT_BLOCK] = q; q += W.sl[i]; } W.at[nb] = q; }
+    var s = blk * FRONT_BLOCK, e = Math.min(k, s + FRONT_BLOCK), pre = W.pre, sl = W.sl, bb = W.bb, tot = 0, lens = new Float64Array(e - s), p = 0, last = 0, q2 = W.at[blk];
+    for (i = s; i < e; i++) { lens[i - s] = pre[i] + sl[i]; tot += lens[i - s]; }
+    var all = new Uint8Array(tot);
+    for (i = s; i < e; i++) { if (pre[i]) all.copyWithin(p, last, last + pre[i]); for (j = 0; j < sl[i]; j++) all[p + pre[i] + j] = bb[q2 + j]; q2 += sl[i]; last = p; p += lens[i - s]; }
+    strsFrom(all, lens, e - s, W.words, s); W.done[blk] = 1;
   }
   // a link source's first rows as the writer saw them (patches left out)
   function readRowsBase(h, ci, end) {
@@ -1834,5 +1969,5 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, clearReadCache: clearReadCache, graphTable: graphTable, PAGE: PAGE };
 }

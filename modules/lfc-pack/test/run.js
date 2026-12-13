@@ -57,6 +57,8 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('block-size guess for timestamp and small number columns (1.6.1)', 'node', ['sizeguess.cjs']);
   step('hold hook between blocks (1.6.4)', 'node', ['hold.cjs']);
   step('whole-second date columns stored as seconds (date form bit 8)', 'node', ['datesec.cjs']);
+  step('quick Save tier (packBlock tier quick) reads back like tier save', 'node', ['quickmode.cjs']);
+  step('small blocks with no tier take the quick layouts (1.8.4)', 'node', ['smallquick.cjs']);
   step('date refusal sample and UTF-8 labels check (bytes columns)', 'node', ['bytecol-b72.cjs']);
   step('wide text columns: same bytes with the kernels on and off', 'node', ['bytecol-wide.cjs']);
   step('date count boundary (typed table)', 'node', ['datemany.cjs']);
@@ -90,6 +92,7 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('format 2 tables: streams', 'node', ['v2/stream.test.js']);
   step('format 2 tables: text as bytes, warm() (1.5.0)', 'node', ['v2/textbytes.test.js']);
   step('format 2 tables: date-time columns (1.6.0, format 2.2)', 'node', ['v2/dates.test.js']);
+  step('format 2 tables: reader cache, values one at a time (1.8.5)', 'node', ['v2/readcache.test.js']);
   step('packColumnsParallel (B34)', 'node', ['b34.cjs']);
   step('numberTrial: false (1.4.0)', 'node', ['numbertrial.cjs']);
   step("tier: 'save' (1.8.0)", 'node', ['tier-save.cjs']);

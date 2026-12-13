@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // Wide text columns (average value 16 bytes or more) take the 16-byte scan, 8-byte hash and memory.copy join; the packed bytes must equal the byte-loop path (globalThis.__BK = 0 turns the kernels off) for every case.
 const crypto = require('crypto'), { execFileSync } = require('child_process');
 const mode = process.argv[2];

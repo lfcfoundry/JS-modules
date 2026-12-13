@@ -647,3 +647,91 @@ EXPORT("imm") void imm(const int*v,u32 n,int*res){ int lo=0x7fffffff,hi=(int)0x8
 EXPORT("u8ok") u32 u8ok(const u8*u,u32 n){ return dc_utf8(u,n); }
 /* 1.8.2 nansplit: a number column with empty cells (NaN) split as nanSplit in flat.js does: the numbers in order into o, a bit per empty cell into np (zeroed by the caller); -> how many numbers */
 EXPORT("nansplit") u32 nansplit(const double*v,u32 n,double*o,u8*np){ u32 m=0; for(u32 i=0;i<n;i++){ double x=v[i]; if(x!=x) np[i>>3]|=(u8)(1u<<(i&7)); else o[m++]=x; } return m; }
+
+/* ---- quick Save tier (lfc-pack 1.8.3, tier: 'quick'): the per-value loops of the quick column writers, so a fresh helper runs no cold JavaScript over the rows */
+typedef unsigned short u16; typedef int i32;
+/* qdict: renumber a dictionary column's label ids in first-seen order. ids: idw = 1, 2 or 4 bytes each (4: Int32Array, read unsigned so a negative id is out of range);
+   map: NL ints (filled here); order: the label of each new number; codes: cw = 1 or 2 bytes each. -> k (labels used), -1 an id at or past NL, -2 more labels than cw holds */
+#define QD_LOOP(IT,CT) { const IT*I=(const IT*)ids; CT*C=(CT*)codes; for(u32 i=0;i<n;i++){ u32 c=I[i]; if(c>=NL) return -1; i32 r=map[c]; if(r<0){ if(k>=lim) return -2; r=map[c]=(i32)k; order[k++]=c; } C[i]=(CT)r; } }
+EXPORT("qdict") i32 qdict(const void*ids,u32 idw,u32 n,u32 NL,i32*map,u32*order,void*codes,u32 cw){
+  u32 k=0, lim=cw==1?256u:65536u; for(u32 i=0;i<NL;i++) map[i]=-1;
+  if(cw==1){ if(idw==1) QD_LOOP(u8,u8) else if(idw==2) QD_LOOP(u16,u8) else QD_LOOP(u32,u8) }
+  else { if(idw==1) QD_LOOP(u8,u16) else if(idw==2) QD_LOOP(u16,u16) else QD_LOOP(u32,u16) }
+  return (i32)k; }
+EXPORT("qnarrow") void qnarrow(const u16*a,u32 n,u8*o){ for(u32 i=0;i<n;i++) o[i]=(u8)a[i]; }
+/* qnumf: min (out[0]) and max (out[1]) of n doubles; -> flags: 1 every value whole, 2 a -0, 4 an infinity, 16 a NaN (then nothing else is checked), 8 every value v has jsround(v*100)/100 == v
+   (checked only when not all whole) */
+EXPORT("qnumf") u32 qnumf(const double*v,u32 n,double*out,double*r100){   /* r100 (when not 0): jsround(v*100) of each value, written during the scale check */
+  double mn=__builtin_inf(), mx=-__builtin_inf(); u32 ai=1, nz=0, nn=0;
+  for(u32 i=0;i<n;i++){ double x=v[i]; mn=x<mn?x:mn; mx=x>mx?x:mx; ai&=(x==__builtin_floor(x)); nz|=(x==0.0)&__builtin_signbit(x)!=0; nn|=(x!=x); }
+  out[0]=mn; out[1]=mx; u32 f=(ai?1:0)|(nz?2:0)|((mn==-__builtin_inf()||mx==__builtin_inf())?4:0)|(nn?16:0); if(nn) return f;
+  if(!ai && !(f&4)){ u32 ok=1; if(r100) for(u32 i=0;i<n;i++){ double x=v[i], r=jsround(x*100.0); r100[i]=r; ok&=(r/100.0==x); } else for(u32 i=0;i<n;i++){ double x=v[i]; ok&=(jsround(x*100.0)/100.0==x); } if(ok) f|=8; }
+  return f; }
+EXPORT("qnumi") void qnumi(const i32*v,u32 n,double*out){ i32 mn=0x7fffffff, mx=-0x7fffffff-1; for(u32 i=0;i<n;i++){ i32 x=v[i]; mn=x<mn?x:mn; mx=x>mx?x:mx; } out[0]=mn; out[1]=mx; }
+/* qbits: bit-pack (value * sc - mn) at width w (LAYOUT-SPEC 1.2: least significant bit first); kind 0 doubles (sc 1 or 100, jsround), 1 int32. out: ceil(n*w/8) bytes */
+EXPORT("qbits") void qbits(const void*src,u32 kind,u32 n,double mn,u32 w,double sc,u8*out){
+  u64 acc=0; u32 nb=0, o=0; const double*D=(const double*)src; const i32*I=(const i32*)src; i64 m=(i64)mn;
+  if(!kind && sc==1.0 && w>=8 && (w&7)==0){   /* doubles already whole (the common Save case): offset as a double, one 32-bit conversion, byte stores */
+    if(w==8) for(u32 i=0;i<n;i++) out[i]=(u8)(u32)(D[i]-mn);
+    else if(w==16) for(u32 i=0;i<n;i++){ u32 x=(u32)(D[i]-mn); out[2*i]=(u8)x; out[2*i+1]=(u8)(x>>8); }
+    else for(u32 i=0;i<n;i++){ u32 x=(u32)(D[i]-mn); out[3*i]=(u8)x; out[3*i+1]=(u8)(x>>8); out[3*i+2]=(u8)(x>>16); }
+    return; }
+  if(w==8){ if(kind) for(u32 i=0;i<n;i++) out[i]=(u8)((i64)I[i]-m); else for(u32 i=0;i<n;i++) out[i]=(u8)((i64)(sc==1.0?D[i]:jsround(D[i]*sc))-m); return; }
+  if(w==16){ if(kind) for(u32 i=0;i<n;i++){ u32 x=(u32)((i64)I[i]-m); out[2*i]=(u8)x; out[2*i+1]=(u8)(x>>8); } else for(u32 i=0;i<n;i++){ u32 x=(u32)((i64)(sc==1.0?D[i]:jsround(D[i]*sc))-m); out[2*i]=(u8)x; out[2*i+1]=(u8)(x>>8); } return; }
+  if(w==24){ for(u32 i=0;i<n;i++){ u32 x=(u32)((kind?(i64)I[i]:(i64)(sc==1.0?D[i]:jsround(D[i]*sc)))-m); out[3*i]=(u8)x; out[3*i+1]=(u8)(x>>8); out[3*i+2]=(u8)(x>>16); } return; }
+  for(u32 i=0;i<n;i++){ u64 x=(u64)((kind?(i64)I[i]:(i64)(sc==1.0?D[i]:jsround(D[i]*sc)))-m); acc|=x<<nb; nb+=w; while(nb>=8){ out[o++]=(u8)acc; acc>>=8; nb-=8; } }
+  if(nb) out[o]=(u8)acc; }
+/* qtsd: distinct doubles in first-seen order (NaN is one value, -0 is 0): ids[i] its number, u[k] the values; tab: cap u32 (power of two, >= 2n), filled here -> k */
+EXPORT("qtsd") u32 qtsd(const double*v,u32 n,u32*tab,u32 cap,i32*ids,double*u){
+  u32 k=0, M=cap-1; i32 nan=-1, lc=-1; double last=__builtin_nan("");
+  for(u32 i=0;i<cap;i++) tab[i]=0;
+  for(u32 i=0;i<n;i++){ double t=v[i];
+    if(t!=t){ if(nan<0){ nan=(i32)k; u[k++]=t; } ids[i]=nan; continue; }
+    if(t==last){ ids[i]=lc; continue; }
+    if(t==0.0) t=0.0; u64 b; __builtin_memcpy(&b,&t,8); u32 h=(u32)((b*0x9E3779B97F4A7C15ULL)>>40)&M;
+    while(tab[h] && u[tab[h]-1]!=t) h=(h+1)&M;
+    if(!tab[h]){ u[k]=t; tab[h]=++k; } ids[i]=lc=(i32)tab[h]-1; last=t; }
+  return k; }
+/* qjoin: the used labels (ord, k of them) joined with 0 bytes -> length, or -1 when a label holds a 0 byte or the text is not valid UTF-8 */
+EXPORT("qjoin") i32 qjoin(const u8*B,const i32*S,const i32*E,const u32*ord,u32 k,u8*out){
+  u32 p=0; for(u32 j=0;j<k;j++){ u32 r=ord?ord[j]:j; if(j) out[p++]=0; u32 x=(u32)S[r], y=(u32)E[r]; while(x<y){ u8 c=B[x++]; if(!c) return -1; out[p++]=c; } }
+  return dc_utf8(out,p)?(i32)p:-1; }
+/* qtsfmt: the text of k times in a date layout (tsLayoutBytes in src/flat.js, same bytes). prog: per token op (1 Y, 2 month, 3 day, 4 H, 5 h, 6 minute, 7 second,
+   8 fraction, 9 AM/PM, 10 literal) and arg (width 1 or 2; fraction 3 or 6; AM/PM 1 upper 0 lower; literal: length then its bytes). NaN is an empty value.
+   -> bytes written, or -1 at the first value out of range or finer than step (the JavaScript path then reports it) */
+static inline u8* q2d(u8*o,u32 q,u32 w){ if(w==2||q>=10) *o++=(u8)(48+q/10); *o++=(u8)(48+q%10); return o; }
+EXPORT("qtsfmt") i32 qtsfmt(const double*u,u32 k,double toUs,double step,const u8*prog,u32 plen,u8*out,i32*S,i32*E,u32 sep){   /* sep: a 0 byte between values (a D label list; S and E may then be 0) */
+  u8*o=out; i64 st=(i64)step; i32 s0=0;
+  for(u32 i=0;i<k;i++){ if(sep&&i) *o++=0; s0=(i32)(o-out); if(S) S[i]=s0; double t=u[i]; if(t!=t){ if(E) E[i]=s0; continue; } double ud=t*toUs;
+    if(!(ud>=0 && ud<=253402300799999999.0 && ud==__builtin_floor(ud))) return -1; i64 us=(i64)ud; if(us%st) return -1;
+    i64 day=us/86400000000LL, sod=us-day*86400000000LL, z=day+719468, era=z/146097, doe=z-era*146097, yoe=(doe-doe/1460+doe/36524-doe/146096)/365;
+    i64 y=yoe+era*400, doy=doe-(365*yoe+yoe/4-yoe/100), mp=(5*doy+2)/153, d=doy-(153*mp+2)/5+1, mo=mp<10?mp+3:mp-9; if(mo<=2) y++;
+    u32 H=(u32)(sod/3600000000LL);
+    for(u32 p=0;p<plen;){ u8 op=prog[p++], a=prog[p++];
+      switch(op){
+        case 1: *o++=(u8)(48+y/1000); *o++=(u8)(48+(y/100)%10); *o++=(u8)(48+(y/10)%10); *o++=(u8)(48+y%10); break;
+        case 2: o=q2d(o,(u32)mo,a); break; case 3: o=q2d(o,(u32)d,a); break; case 4: o=q2d(o,H,a); break; case 5: o=q2d(o,H%12==0?12:H%12,a); break;
+        case 6: o=q2d(o,(u32)((sod/60000000LL)%60),a); break; case 7: o=q2d(o,(u32)((sod/1000000LL)%60),2); break;
+        case 8: { *o++=46; u32 q=(u32)(sod%1000000LL); if(a==3) q/=1000; for(u32 pw=a==3?100:100000;pw>=1;pw/=10) *o++=(u8)(48+(q/pw)%10); break; }
+        case 9: *o++=H<12?(a?65:97):(a?80:112); *o++=a?77:109; break;
+        default: for(u32 j=0;j<a;j++) *o++=prog[p+j]; p+=a; } }
+    if(E) E[i]=(i32)(o-out); }
+  return (i32)(o-out); }
+/* qtssec: the whole seconds of n times, as tsCol's seconds road checks them (src/flat.js): mode 0 seconds, 1 milliseconds, 2 seconds in a six-digit form,
+   3 milliseconds in a six-digit form. -> 1 when every value passes (s filled), 0 otherwise (NaN included) */
+EXPORT("qtssec") u32 qtssec(const double*v,u32 n,u32 mode,double*s){
+  for(u32 i=0;i<n;i++){ double t=v[i], q;
+    if(mode==0){ if(!(t>=0 && t<=253402300799.0 && t==__builtin_floor(t))) return 0; q=t; }
+    else if(mode==1){ q=t/1000.0; if(!(t>=0 && t<=253402300799999.0 && t==__builtin_floor(t) && q==__builtin_floor(q))) return 0; }
+    else if(mode==2){ q=t; if(!(t>=0 && t*1e6<=9007199254740991.0 && t==__builtin_floor(t))) return 0; }
+    else { q=t/1000.0; if(!(t>=0 && t*1000.0<=9007199254740991.0 && t==__builtin_floor(t) && q==__builtin_floor(q))) return 0; }
+    s[i]=q; }
+  return 1; }
+/* qnansplit: the values that are not NaN moved to the front in order; pl (ceil(n/8) bytes, cleared here) gets bit i set for a NaN -> how many are left */
+EXPORT("qnansplit") u32 qnansplit(double*v,u32 n,u8*pl){ u32 m=0; for(u32 i=0;i<(n+7)/8;i++) pl[i]=0; for(u32 i=0;i<n;i++){ double x=v[i]; if(x!=x) pl[i>>3]|=(u8)(1u<<(i&7)); else v[m++]=x; } return m; }
+/* qvar: n whole doubles (already scaled) as varints: mode 0 zigzag of each value, 1 zigzag of the difference to the previous value (V delta). out needs 10n + 8 bytes -> bytes written */
+EXPORT("qvar") u32 qvar(const double*v,u32 n,u32 mode,u8*out){ u8*o=out; i64 prev=0;
+  if(mode) for(u32 i=0;i<n;i++){ i64 x=(i64)v[i]; o=putv(o,zz64(x-prev)); prev=x; } else for(u32 i=0;i<n;i++) o=putv(o,zz64((i64)v[i]));
+  return (u32)(o-out); }
+EXPORT("qi2u16") void qi2u16(const i32*a,u32 n,u16*o){ for(u32 i=0;i<n;i++) o[i]=(u16)a[i]; }
+EXPORT("qi2u8") void qi2u8(const i32*a,u32 n,u8*o){ for(u32 i=0;i<n;i++) o[i]=(u8)a[i]; }

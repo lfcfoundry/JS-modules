@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // B74p6: a Float64Array column with NaN (an empty cell) packs to the same bytes as a plain array with nulls; a column without NaN is unchanged. Pass/fail only.
 const JF = require('../lfc-pack.js'), assert = require('assert');
 (async () => {

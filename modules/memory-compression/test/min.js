@@ -32,4 +32,10 @@ t('the read-only file says clearly that it cannot pack', function () {
   var msg = ''; try { mods.read.pack([1, 2, 3]); } catch (e) { msg = String(e && e.message); }
   if (!/only in the full file/.test(msg)) throw new Error('got: ' + (msg || 'no error'));
 });
+t('fastRead (4.1.0): the minified file packs the same bytes; the read-only file opens it with unpack and eachPage, with and without wasm', function () {
+  var f = new Float64Array(150000); for (var i = 0; i < f.length; i++) f[i] = i % 97 ? Math.round(Math.sin(i / 40) * 1e5) / 100 : i * 1000;
+  var pk = full.pack(f, { mode: 'balanced', fastRead: true }); if (!bytesEq(pk, mods.min.pack(f, { mode: 'balanced', fastRead: true }))) throw new Error('min packs other bytes');
+  [{}, { wasm: false }].forEach(function (o) { if (!bytesEq(mods.read.unpack(pk, o), f)) throw new Error('unpack differs ' + JSON.stringify(o));
+    var z = new Float64Array(f.length), calls = 0; mods.read.eachPage(pk, function (v, at) { z.set(v, at); calls++; }, o); if (!bytesEq(z, f) || calls < 3) throw new Error('eachPage differs ' + JSON.stringify(o)); });
+});
 console.log(failed ? failed + ' FAILED' : passed + ' checks passed'); process.exit(failed ? 1 : 0);
