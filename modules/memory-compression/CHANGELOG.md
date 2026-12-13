@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.3 · API 4 · 2026-12-13
+- Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
+
 ## 4.2.2 · API 4 · 2026-12-12
 - Gzip now joins all members and rejects bad header checksums (4 focused cases).
 

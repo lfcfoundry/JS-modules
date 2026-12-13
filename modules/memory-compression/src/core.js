@@ -1034,13 +1034,15 @@
   }
   function gunzip(data, opts) {
     var d = asBytes(data).bytes, maxSize = opts && opts.maxSize !== undefined ? opts.maxSize : DEFAULT_MAX;
-    var p = 0, start, f, xlen, end, want, r, hint, c, sz, total = 0, parts = [], count = 0, i, out, op;
+    var p = 0, start, f, xlen, want, r, hint, c, sz, total = 0, count = 0, out, need, cap, grown;
     while (p < d.length) {
       start = p;
-      if (p + 10 > d.length || d[p] !== 0x1F || d[p + 1] !== 0x8B || d[p + 2] !== 8) {
-        if (count) break; // Keep accepting the trailing bytes that the old one-member reader ignored.
+      if (p + 1 >= d.length || d[p] !== 0x1F || d[p + 1] !== 0x8B) {
+        if (count) break; // Keep accepting trailing bytes that the old one-member reader ignored.
         fail('not a gzip stream');
       }
+      if (p + 10 > d.length) fail('gzip data is cut off');
+      if (d[p + 2] !== 8) fail('gzip compression method is not supported');
       f = d[p + 3];
       if (f & 0xE0) fail('gzip reserved flags are set');
       p += 10;
@@ -1073,13 +1075,25 @@
       sz = (d[r.ip + 4] | d[r.ip + 5] << 8 | d[r.ip + 6] << 16 | d[r.ip + 7] << 24) >>> 0;
       if (crc32(r.out) !== c || (r.out.length >>> 0) !== sz) fail('gzip checksum does not match');
       if (r.out.length > maxSize - total) fail('inflate: result would be bigger than maxSize (' + maxSize + ')');
-      parts.push(r.out); total += r.out.length; p = r.ip + 8; count++;
+      need = total + r.out.length;
+      if (!count) out = r.out;
+      else {
+        if (need > out.length) {
+          cap = out.length ? out.length * 2 : need;
+          if (cap < need) cap = need;
+          if (cap > maxSize) cap = need;
+          grown = new Uint8Array(cap);
+          grown.set(out.subarray(0, total));
+          out = grown;
+        }
+        out.set(r.out, total);
+      }
+      total = need; p = r.ip + 8; count++;
       if (p < d.length && !(d[p] === 0x1F && p + 1 < d.length && d[p + 1] === 0x8B)) break;
     }
     if (!count) fail('not a gzip stream');
     if (opts && opts.size !== undefined && total !== opts.size) fail('gzip result is ' + total + ' bytes, expected ' + opts.size);
-    out = new Uint8Array(total); op = 0;
-    for (i = 0; i < parts.length; i++) { out.set(parts[i], op); op += parts[i].length; }
+    if (out.length !== total) out = out.slice(0, total);
     return out;
   }
 

@@ -1,9 +1,10 @@
 /* Copyright (c) 2026 LFC Foundry. MIT License. Checks for memory-compression, including hostile and damaged input and a seeded fuzz.
  * Run: node modules/memory-compression/test/core.js [path/to/memory-compression.js] [--js-only]      (add FULL=1 for the long fuzz, about 10 times more cases) */
 'use strict';
-var assert = require('assert'), zlib = require('zlib'), path = require('path');
+var assert = require('assert'), fs = require('fs'), vm = require('vm'), zlib = require('zlib'), path = require('path');
 var args = process.argv.slice(2).filter(function (a) { return a.indexOf('--') !== 0; });
-var FP = require(path.resolve(args[0] || path.join(__dirname, '..', 'memory-compression.js'))).core;   // the packing core alone, as memory-compression 1.x was tested
+var modulePath = path.resolve(args[0] || path.join(__dirname, '..', 'memory-compression.js'));
+var FP = require(modulePath).core;   // the packing core alone, as memory-compression 1.x was tested
 if (typeof FP.ready === 'function') FP.ready();      // 2.0.3 starts the helper on first use; start it now so the helper checks below run
 var FULL = !!process.env.FULL, JS_ONLY = !!process.env.JS_ONLY || process.argv.indexOf('--js-only') > 0, n = 0, failed = 0;
 if (JS_ONLY) { // run every check on the plain-JavaScript code only
@@ -136,6 +137,31 @@ t('gzip: concatenated members are joined and share the maxSize limit', function 
   same(FP.gunzip(gz), joined, 'both members');
   same(FP.gunzip(gz, { size: joined.length }), joined, 'exact total size');
   throwsFP(function () { FP.gunzip(gz, { maxSize: joined.length - 1 }); }, 'combined maxSize');
+  var one = FP.gunzip(zlib.gzipSync(a));
+  same(one, a, 'one member');
+  assert.strictEqual(one.byteOffset, 0, 'one-member output starts at its buffer');
+  assert.strictEqual(one.buffer.byteLength, one.length, 'one-member output has no unused backing buffer');
+});
+t('gzip: one member does not allocate a second output buffer', function () {
+  var Native = Uint8Array, sizes = [];
+  function Counted(n) { if (typeof n === 'number') sizes.push(n); return new Native(n); }
+  Counted.prototype = Native.prototype; Object.setPrototypeOf(Counted, Native);
+  var context = vm.createContext({ Uint8Array: Counted });
+  vm.runInContext(fs.readFileSync(modulePath, 'utf8'), context);
+  var gz = zlib.gzipSync(Buffer.alloc(100, 7)); sizes.length = 0;
+  var out = context.MemoryCompression.core.gunzip(gz, { wasm: false });
+  assert.strictEqual(out.length, 100);
+  same(out, Buffer.alloc(100, 7), 'decoded output');
+  assert.strictEqual(sizes.filter(function (size) { return size === 100; }).length, 1, 'only inflateRaw should allocate the 100-byte output');
+});
+t('gzip: rejects a truncated or unsupported subsequent member', function () {
+  var first = Buffer.from(zlib.gzipSync(Buffer.from('first member')));
+  var truncated = Buffer.concat([first, Buffer.from([0x1F, 0x8B, 8, 0])]);
+  var unsupported = Buffer.from(zlib.gzipSync(Buffer.from('second member')));
+  unsupported[2] = 12;
+  throwsFP(function () { FP.gunzip(truncated); }, 'truncated second header');
+  throwsFP(function () { FP.gunzip(Buffer.concat([first, unsupported])); }, 'unsupported second method');
+  same(FP.gunzip(Buffer.concat([first, Buffer.from([1, 2, 3])])), Buffer.from('first member'), 'non-member trailing bytes stay ignored');
 });
 t('gzip: validates a present header CRC', function () {
   var plain = Buffer.from('header checksum fixture'), gz = Buffer.from(zlib.gzipSync(plain)), crc, withCrc, bad;

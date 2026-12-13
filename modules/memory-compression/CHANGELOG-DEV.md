@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.3 · API 4 · 2026-12-13
+
+### Quick
+Reject malformed later gzip members and avoid an extra output allocation for a single member; API unchanged.
+
+### Details
+Concatenated output is assembled incrementally within maxSize; no packed-format change.
+
+### Deep
+A gzip member with 1F 8B magic but a truncated fixed header or unsupported compression method after a valid member previously caused gunzip to return partial output; it now throws a MemoryCompression error. A one-member gunzip previously allocated and copied a second output buffer; it now returns the inflater's output directly. For concatenated members, output grows incrementally instead of retaining every decoded member until a final join. Node v26.15.0 checks passed: core 29/29 with WebAssembly and 29/29 with WebAssembly disabled, minified-bundle parity 6/6, and read-only held-out checks 3,389/3,389 each with generated evaluation allowed and forbidden. Browser and performance checks were not run; peak-memory reduction was not benchmarked.
+
 ## 4.2.2 · API 4 · 2026-12-12
 
 ### Quick
