@@ -3,7 +3,7 @@
  * each other's saved data. Uses the Web Locks API. No storage and no polling; the only timer is one short retry at start-up.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.1.1 (API 1)
+ * Version 2.0.0 (API 2)
  *
  *   var g = TabGuard.start({
  *     name: 'my-game-open',                       // same name = same guard; use one per saved game
@@ -44,9 +44,10 @@
 
   function start(o) {
     o = o || {};
-    var name = o.name || 'tab-guard', retryMs = o.retryMs == null ? 700 : o.retryMs, returnMs = o.returnMs == null ? 1000 : o.returnMs;
+    var name = typeof o.name === 'string' && o.name.trim() ? o.name : '', retryMs = o.retryMs == null ? 700 : o.retryMs, returnMs = o.returnMs == null ? 1000 : o.returnMs;
     var nav = typeof navigator !== 'undefined' ? navigator : null;
     var guard = { supported: false, holding: false, twin: false, free: false, reason: '', takeOver: function () {}, stop: function () {} };
+    if (!name) { guard.reason = 'name-required'; return guard; }
     if (!nav || !nav.locks || !nav.locks.request) {
       guard.reason = typeof isSecureContext !== 'undefined' && !isSecureContext ? 'insecure-context' : 'no-web-locks';
       return guard;
