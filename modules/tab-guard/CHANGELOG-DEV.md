@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.0 · API 2 · 2026-12-13
+
+### Quick
+Requires a stable lock name; missing or blank names return unsupported with reason name-required.
+
+### Details
+Breaking change: pass the same non-empty app-specific name in every tab for one saved game. No lock or callbacks run when the name is missing. Node 31/31; Chromium 156, 14 checks; targeted WebKitGTK 2.52.6 check.
+
+### Deep
+TabGuard now requires a non-empty lock name. Before, callers that omitted name shared the default tab-guard lock, allowing unrelated same-origin apps to block one another. The guard now returns unsupported with reason name-required before requesting a lock or calling callbacks. The Node suite passed 31/31, including proof that valid names are passed to the browser unchanged. Chromium 156 passed 14 browser checks including the missing-name case. A targeted WebKitGTK 2.52.6 check confirmed a blank name is rejected while a named guard claims its lock. Firefox 158.0 was not run because no matching installed binary was available. Timing was not measured; this correctness fix does not target performance.
+
 ## 1.1.1 · API 1 · 2026-10-24
 
 ### Quick

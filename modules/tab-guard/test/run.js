@@ -13,29 +13,32 @@ const assert = require('assert'), path = require('path'), cp = require('child_pr
 const TG = require('../tab-guard.js');
 
 const OLD_REF = process.env.OLD_REF || '4271ecb28a068f29d6e0dec43ee92f3b87ced050';
-let OLD = null;
-if (OLD_REF !== 'none') {
+function loadOld(ref) {
+  if (!ref || ref === 'none') return null;
   try {
     const repo = path.resolve(__dirname, '..', '..', '..');
-    const src = cp.execFileSync('git', ['-C', repo, 'show', OLD_REF + ':modules/tab-guard/tab-guard.js'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const src = cp.execFileSync('git', ['-C', repo, 'show', ref + ':modules/tab-guard/tab-guard.js'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     const m = { exports: {} };
     new Function('module', src)(m);
-    OLD = m.exports;
-    if (typeof OLD.start !== 'function') OLD = null;
-  } catch (e) { OLD = null; }
+    return typeof m.exports.start === 'function' ? m.exports : null;
+  } catch (e) { return null; }
 }
+const OLD = loadOld(OLD_REF);
+// This is the exact main-branch file from before the required-name fix. It is separate from OLD_REF,
+// which targets the older behavior used by the historical regression checks below.
+const NAME_BASELINE = loadOld(process.env.NAME_BASELINE_REF || '2b8cf710');
 
 let pass = 0, fail = 0, caught = 0, oldTried = 0;
 async function test(name, fn) {
   try { await fn(TG); pass++; console.log('  ok   ' + name); }
   catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + String(e && e.stack || e).split('\n').slice(0, 3).join('\n       ')); }
 }
-async function regress(name, fn) {
+async function regress(name, fn, baseline=OLD) {
   try { await fn(TG); } catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + String(e && e.stack || e).split('\n').slice(0, 3).join('\n       ')); return; }
-  if (!OLD) { pass++; console.log('  ok   ' + name + '   (old file not available, so not compared)'); return; }
+  if (!baseline) { pass++; console.log('  ok   ' + name + '   (old file not available, so not compared)'); return; }
   oldTried++;
   let oldFailed = false;
-  try { await fn(OLD); } catch (e) { oldFailed = true; }
+  try { await fn(baseline); } catch (e) { oldFailed = true; }
   if (oldFailed) { pass++; caught++; console.log('  ok   ' + name + '   (fails on the old file, as it should)'); }
   else { fail++; console.log('  FAIL ' + name + '\n       the check also passes on the old file, so it does not catch the defect'); }
 }
@@ -45,7 +48,7 @@ const err = (name, msg) => { const e = new Error(msg || name); e.name = name; re
 // ---- a fake navigator.locks -------------------------------------------------------------------------------------------------
 function makeLocks() {
   const held = new Map(), queues = new Map();
-  const w = { steals: 0, requests: 0, rejectAll: null, throwAll: null,
+  const w = { steals: 0, requests: 0, requestedNames: [], rejectAll: null, throwAll: null,
     isHeld: (n) => held.has(n || 'g'), waiting: (n) => (queues.get(n || 'g') || []).length,
     forceEnd(n) { const h = held.get(n || 'g'); if (h) { h.state = 'done'; held.delete(h.name); h.resolve(); pump(h.name); } },   // lock ends without its holder asking
     request };
@@ -62,6 +65,7 @@ function makeLocks() {
   }
   function request(name, a, b) {
     w.requests++;
+    w.requestedNames.push(name);
     if (w.throwAll) throw w.throwAll;
     const opts = typeof a === 'function' ? {} : (a || {}), cb = typeof a === 'function' ? a : b;
     return new Promise((resolve, reject) => {
@@ -121,6 +125,21 @@ const count = (c, what) => c.log.filter((x) => x === what).length;
     const a = copy(K, { name: 'one' }), b = copy(K, { name: 'two' }); await settle(40);
     assert.deepStrictEqual(a.log, ['claimed']); assert.deepStrictEqual(b.log, ['claimed']);
   });
+  await test('a valid lock name is passed through exactly as given', async (K) => {
+    const w = makeLocks(); setNav({ locks: w });
+    const a = copy(K, { name: '  game  ' }); await settle(10);
+    assert.ok(a.g.holding); assert.deepStrictEqual(w.requestedNames, ['  game  ']);
+  });
+  await regress('missing, blank, and non-string names are rejected without requesting a shared lock', async (K) => {
+    for (const name of [undefined, '', '   ', 0]) {
+      const w = makeLocks(); setNav({ locks: w });
+      const a = copy(K, { name }); await settle(10);
+      assert.strictEqual(a.g.supported, false, String(name) + ': guard must be unavailable');
+      assert.strictEqual(a.g.reason, 'name-required', String(name) + ': reason');
+      assert.strictEqual(w.requests, 0, String(name) + ': must not take a shared lock');
+      assert.deepStrictEqual(a.log, [], String(name) + ': no lock callbacks');
+    }
+  }, NAME_BASELINE);
   await test('takeOver steals: the new copy hears onTakeOver, the old one hears onTwin once', async (K) => {
     setNav({ locks: makeLocks() });
     const a = copy(K); await settle(10); const b = copy(K); await settle(40);
