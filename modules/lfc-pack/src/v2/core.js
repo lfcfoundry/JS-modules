@@ -2089,6 +2089,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps[i] = rf[2] ? inflate(b, rf[2]) : b; }
     return { kind: e.kind, enc: e.enc, params: e.params, ps: ps };
   }
+  // (2.0) a date-time column's numbers for some rows only, when they are stored page by page (memory-compression pages): only the
+  // pages holding them are unsqueezed (a first page of 60 rows read the whole column before: taxi 4.8 ms a column in Chromium).
+  // at: sorted row numbers, or null for rows start..end-1. null back when the column is not stored that way.
+  function datePart(h, e, at, start, end) {
+    var n = h.rows, m = at ? at.length : end - start, out = new Float64Array(m), i = 0, pg, s0, c0, rf, b, src;
+    if (e.params[1] !== E_MC) return null;
+    if (!AT_TMP) AT_TMP = new Float64Array(PAGE);
+    while (i < m) {
+      var r = at ? at[i] : start + i; pg = Math.floor(r / PAGE); s0 = pg * PAGE; c0 = Math.min(n, s0 + PAGE) - s0; rf = e.refs[pg]; b = h.file.subarray(rf[0], rf[0] + rf[1]);
+      src = AT_TMP.subarray(0, c0); M.unpack(rf[2] ? Z.decompress(b, rf[2]) : b, { into: src });
+      if (at) { for (; i < m && at[i] < s0 + c0; i++) out[i] = src[at[i] - s0]; }
+      else { var z = Math.min(end, s0 + c0); out.set(src.subarray(r - s0, z - s0), i); i += z - r; }
+    }
+    return out;
+  }
   // small loops in their own functions: engines optimize them on their own (inside readCol they ran 3-10x slower in WebKitGTK)
   function byFirstSeen(codes, n, K, tab, byCode) {
     var seen = new Uint8Array(K), m = 0, i, cd;
@@ -2247,9 +2262,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
     } else if (!c.link && e.enc === E_DATE) {
       // (2.0) only the wanted rows made into text: the date numbers decoded (kept for the rest of a box read), then the texts of start..end-1
-      var ld = load(h, e), DP = ld.params, mk = h._full ? '#' + name : null, nums = mk && h._full[mk] || decNum({ enc: DP[1], ps: ld.ps, params: DP.slice(2) }, n);
-      if (mk) h._full[mk] = nums;
-      var sub = nums.slice(start, end), kk = 0; for (i = 0; i < m; i++) if (sub[i] === sub[i]) kk++;
+      var DP = e.params, mk = h._full ? '#' + name : null, sub = !(mk && h._full[mk]) && end - start < n ? datePart(h, e, null, start, end) : null;
+      if (!sub) { var ld = load(h, e), nums = mk && h._full[mk] || decNum({ enc: DP[1], ps: ld.ps, params: DP.slice(2) }, n); if (mk) h._full[mk] = nums; sub = nums.slice(start, end); }
+      var kk = 0; for (i = 0; i < m; i++) if (sub[i] === sub[i]) kk++;
       if (kk === m) out = dateCol(sub, m, DP[0]);
       else { var vv = new Float64Array(kk), tt; for (i = 0, kk = 0; i < m; i++) if (sub[i] === sub[i]) vv[kk++] = sub[i]; tt = dateCol(vv, kk, DP[0]); out = denseArray(m); for (i = 0, kk = 0; i < m; i++) out[i] = sub[i] === sub[i] ? tt[kk++] : null; }
     } else if (c.link === 3) {
@@ -2302,9 +2317,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (c.missing) throw cantRead(c);
     if (h.rmap) { var mc2 = mappedCol(h, ci); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m); for (i = 0; i < m; i++) out[i] = mc2[at[i]]; return out; }
     if (!c.link && !c.np && c.e.enc === E_DATE) {
-      var ld = load(h, c.e), DP = ld.params, mk = '#' + name, nums = h._full && h._full[mk] || decNum({ enc: DP[1], ps: ld.ps, params: DP.slice(2) }, h.rows);
-      if (h._full) h._full[mk] = nums;
-      var v = new Float64Array(m), k = 0; for (i = 0; i < m; i++) { v[i] = nums[at[i]]; if (v[i] === v[i]) k++; }
+      var DP = c.e.params, mk = '#' + name, v = !(h._full && h._full[mk]) ? datePart(h, c.e, at) : null, k = 0;
+      if (!v) { var ld = load(h, c.e), nums = h._full && h._full[mk] || decNum({ enc: DP[1], ps: ld.ps, params: DP.slice(2) }, h.rows); if (h._full) h._full[mk] = nums; v = new Float64Array(m); for (i = 0; i < m; i++) v[i] = nums[at[i]]; }
+      for (i = 0; i < m; i++) if (v[i] === v[i]) k++;
       if (k === m) return dateCol(v, m, DP[0]);
       var vv = new Float64Array(k), tt; for (i = 0, k = 0; i < m; i++) if (v[i] === v[i]) vv[k++] = v[i]; tt = dateCol(vv, k, DP[0]);
       out = denseArray(m); for (i = 0, k = 0; i < m; i++) out[i] = v[i] === v[i] ? tt[k++] : null; return out;
@@ -2327,6 +2342,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return out;
     }
     if (c.link && c.link !== 3 && !c.np && linkAt(h, c, at, out)) return out;   // a plain-word-list link: no span of text made
+    if (c.link === 1 && !c.np && linkOneAt(file, h, c, at, out)) return out;   // one source: its rows scanned only until the groups asked are numbered
     if (c.link) { var span = readRows(file, name, at[0], at[m - 1] + 1, h); for (i = 0; i < m; i++) out[i] = span[at[i] - at[0]]; return out; }   // a link needs its sources' rows up to the last one anyway
     if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { idAt(load(h, e), at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
     if (!(e.enc === E_MC || (e.enc === E_F64 || e.enc === E_TEXT) && !e.params[0])) {   // no page reader for this layout: the column once
@@ -2381,6 +2397,25 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // (2.0) a plain-word-list link's values at rising rows `at`: the source codes of those rows, then first-seen group numbers
   // counted only until every code asked for has been seen (most first appear early), so the rest of the source is not scanned
+  // (2.0) a one-source link read at rows `at` (rising): group numbers are given in first-seen order, so the source is read page by
+  // page from the top only until every value the rows asked hold has been seen (taxi, 60 scattered rows: the whole column before)
+  function linkOneAt(file, h, c, at, out) {
+    var A = h.cols[c.src]; if (A.link || A.np || A.missing) return false;
+    var m = at.length, n = h.rows, i, j, kk, left = 0, need = new Map(), ga = new Map(), sv = readRowsAt(file, A.name, at, h);
+    var key = function (v) { return v === null || v === undefined || v !== v ? NUL_KEY : v === 0 ? 0 : v; };
+    for (i = 0; i < m; i++) { kk = key(sv[i]); if (!need.has(kk)) { need.set(kk, -1); left++; } }
+    for (var s0 = 0; left && s0 < n; s0 += PAGE) {
+      var src = readRows(file, A.name, s0, Math.min(n, s0 + PAGE), h);
+      for (j = 0; j < src.length && left; j++) { kk = key(src[j]); if (ga.has(kk)) continue; var g = ga.size; ga.set(kk, g); if (need.get(kk) === -1) { need.set(kk, g); left--; } }
+    }
+    if (left) return false;
+    var tab = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tab[need.get(key(sv[i]))];
+    if (c.ne) {
+      var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = null, q = 0, k = 0;
+      for (i = 0; i < c.ne && k < m; i++) { q += d[i]; while (k < m && at[k] < q) k++; while (k < m && at[k] === q) { ev = ev || decEnc(h, c.ev, c.ne, null); out[k++] = ev[i]; } }
+    }
+    return true;
+  }
   function linkAt(h, c, at, out) {
     var A = h.cols[c.src], B = c.link === 2 ? h.cols[c.src2] : null, m = at.length, n = h.rows, i, j;
     var ok = function (x) { return !x.link && !x.np && x.e.enc === E_DICT; }; if (!ok(A) || B && !ok(B)) return false;
@@ -2405,7 +2440,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < m; i++) out[i] = tab[gi[i]];
     if (c.ne) {
       var end = at[m - 1] + 1, d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = null, q = 0, x = 0;
-      for (var t = 0; t < c.ne; t++) { q += d[t]; if (q >= end) break; while (x < m && at[x] < q) x++; if (x < m && at[x] === q) { ev = ev || decEnc(h, c.ev, c.ne, null); out[x] = ev[t]; } }
+      for (var t = 0; t < c.ne; t++) { q += d[t]; if (q >= end) break; while (x < m && at[x] < q) x++; while (x < m && at[x] === q) { ev = ev || decEnc(h, c.ev, c.ne, null); out[x++] = ev[t]; } }   // a row asked twice gets its exception both times
     }
     return true;
   }

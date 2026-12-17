@@ -613,7 +613,7 @@
       var Q = v3Query(b, opts), pos = Q.pos, h = Q.h, m = pos.length, C = v2s(), out, i, j;
       if (opts.positions) return pos;
       if (Q.rows) out = Array.prototype.map.call(pos, function (p) { return Q.rows[p]; });
-      else if (rowsFile(h)) { var cols = {}; for (i = 0; i < h.cols.length; i++) cols[h.cols[i].name] = m ? C.readRowsAt(b, h.cols[i].name, pos, h) : []; out = buildRows(cols, m); }
+      else if (rowsFile(h)) { var cols = {}; for (i = 0; i < h.cols.length; i++) setKey(cols, h.cols[i].name, m ? C.readRowsAt(b, h.cols[i].name, pos, h) : []); out = buildRows(cols, m); }
       else { var ks = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return atomKey(c.name); }), cv = {}; ks.forEach(function (k) { cv[k] = m ? C.readRowsAt(b, k, pos, h) : []; }); out = new Array(m);
         var ca = ks.map(function (k) { return cv[k]; }), nk = ks.length;
         out = tableRows(ks, ca, m); }
@@ -632,7 +632,7 @@
       var C = v2s(), n = h.rows, from = Math.max(0, Math.min(n, opts.from | 0)), cnt = opts.count == null ? n - from : Math.max(0, Math.min(n - from, opts.count | 0)), cols = {}, i, c, rows;
       for (i = 0; i < h.cols.length; i++) { c = h.cols[i]; if (c.kind === -1) throw new Error('LfcPack: this file has JSON rows that need a newer reader (column ' + c.name + ')'); }
       if (from === 0 && cnt === n) cols = C.readAll(b, h);   // one pass: link and template sources are decoded once
-      else for (i = 0; i < h.cols.length; i++) cols[h.cols[i].name] = C.readRows(b, h.cols[i].name, from, from + cnt, h);
+      else for (i = 0; i < h.cols.length; i++) setKey(cols, h.cols[i].name, C.readRows(b, h.cols[i].name, from, from + cnt, h));
       rows = buildRows(cols, cnt);
       if (opts.keys) { var ks = opts.keys; rows = rows.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o = {}; ks.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o[k] = r[k]; }); return o; }); }
       return rows;
