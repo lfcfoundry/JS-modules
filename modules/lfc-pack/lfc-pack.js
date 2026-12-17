@@ -13018,9 +13018,86 @@ function v2Stream(C) {
   }
   // how rows are rebuilt (open of a JSON rows file, cloud 3-browser timing 12.12): leaf values read straight from their column,
   // and in Firefox objects made as one literal with computed keys (Procedure rebuild 8 vs 21 ms); that literal was 2-3x slower in Chromium
-  var RB_MODE = typeof navigator === 'object' && navigator !== null && /Firefox\//.test(navigator.userAgent) ? 3 : 1;
+  // 2.0: Firefox rebuilds a column at a time (mode 4; same-page 12.17: Observations 44 vs 47 ms, Encounters 15 vs 18, MedicationRequests 15 vs 20);
+  // Chromium and WebKitGTK keep mode 1 (mode 4 was up to 12% slower in Chromium and 20% in WebKitGTK on Observations)
+  var RB_MODE = typeof navigator === 'object' && navigator !== null && /Firefox\//.test(navigator.userAgent) ? 4 : 1;
+  // rows rebuilt a column at a time (2.0): per shape, the shape is read once into a small tree; then for each object every row's
+  // object is made first and each key is filled down all those rows (one key, one column, one tight loop), the way plain rows
+  // are rebuilt. A row's rest values are taken by their place in the shape (the k-th rest mark is the row's k-th rest value).
+  function shapeTree(shape, colOf) {
+    var p = 0, nr = 0;
+    function val(path) {
+      var ch = shape.charCodeAt(p), e, k;
+      if (ch === 123) {
+        var keys = [], kids = [], proto = false; p++;
+        if (shape.charCodeAt(p) === 125) { p++; return { t: 1 }; }   // {} made new for each row
+        for (;;) { e = keyEnd(shape, p); k = atomKey(JSON.parse(shape.slice(p, e))); p = e + 1; if (k === '__proto__') proto = true;
+          keys.push(k); kids.push(val(path === null ? pathKey(k) : path + '.' + pathKey(k))); if (shape.charCodeAt(p++) !== 44) break; }
+        return { t: 3, keys: keys, kids: kids, proto: proto };
+      }
+      if (ch === 91) {
+        var its = [], i = 0; p++;
+        if (shape.charCodeAt(p) === 93) { p++; return { t: 2 }; }   // [] made new for each row
+        for (;;) { its.push(val((path === null ? '' : path) + '[' + (i++) + ']')); if (shape.charCodeAt(p++) !== 44) break; }
+        return { t: 4, kids: its };
+      }
+      p++;
+      if (ch === 116) return { t: 0, v: true };
+      if (ch === 102) return { t: 0, v: false };
+      if (ch === 110) return { t: 0, v: null };
+      if (ch === 114) return { t: 5, k: nr++ };
+      var col = colOf(path === null ? '[]' : path, shape[p - 1]);
+      return { t: ch === 106 ? 7 : 6, c: col };
+    }
+    return val(null);
+  }
+  // values of node x for the rows ix (null: rows 0..m-1)
+  function fillNode(x, ix, m, ctx) {
+    var out, q, i, r;
+    switch (x.t) {
+      case 6: if (ix === null) return x.c; out = new Array(m); for (q = 0; q < m; q++) out[q] = x.c[ix[q]]; return out;
+      case 7: out = new Array(m); for (q = 0; q < m; q++) out[q] = JSON.parse(x.c[ix === null ? q : ix[q]]); return out;
+      case 0: out = new Array(m); for (q = 0; q < m; q++) out[q] = x.v; return out;
+      case 1: out = new Array(m); for (q = 0; q < m; q++) out[q] = {}; return out;
+      case 2: out = new Array(m); for (q = 0; q < m; q++) out[q] = []; return out;
+      case 5: out = new Array(m); for (q = 0; q < m; q++) { r = ix === null ? q : ix[q]; out[q] = ctx.all[ctx.at[r]][x.k]; } return out;
+      case 4: {
+        var V = x.kids.map(function (y) { return fillNode(y, ix, m, ctx); }), ni = V.length, a0 = V[0], a1 = V[1], a2 = V[2];
+        out = new Array(m);
+        if (ni === 1) for (q = 0; q < m; q++) out[q] = [a0[q]];
+        else if (ni === 2) for (q = 0; q < m; q++) out[q] = [a0[q], a1[q]];
+        else if (ni === 3) for (q = 0; q < m; q++) out[q] = [a0[q], a1[q], a2[q]];
+        else for (q = 0; q < m; q++) { var a = []; for (i = 0; i < ni; i++) a.push(V[i][q]); out[q] = a; }
+        return out;
+      }
+      default: {
+        var K = x.keys, nk = K.length, k, c, v;
+        out = new Array(m); for (q = 0; q < m; q++) out[q] = {};
+        for (i = 0; i < nk; i++) {
+          k = K[i]; c = x.kids[i];
+          if (x.proto) { v = fillNode(c, ix, m, ctx); for (q = 0; q < m; q++) Object.defineProperty(out[q], k, { value: v[q], enumerable: true, writable: true, configurable: true }); continue; }
+          if (c.t === 6) { var col = c.c; if (ix === null) for (q = 0; q < m; q++) out[q][k] = col[q]; else for (q = 0; q < m; q++) out[q][k] = col[ix[q]]; continue; }
+          v = fillNode(c, ix, m, ctx); for (q = 0; q < m; q++) out[q][k] = v[q];
+        }
+        return out;
+      }
+    }
+  }
+  function buildRowsCols(cols, n) {
+    var shapes = cols[SHAPE_COL], out = new Array(n), r, q, s, g = new Map(), list;
+    function colOf(path, type) { var nm = colName(path, type, function (z) { return OP.hasOwnProperty.call(cols, z) && ArrayBuffer.isView(cols[z]); }); var c = cols[nm]; if (!c) throw new Error('LFCP: JSON rows column ' + nm + ' is missing (damaged file)'); return c; }
+    var ctx = { all: null, at: null }, rc = cols[REST_COL];
+    if (rc) { var lst = [], at = new Int32Array(n); for (r = 0; r < n; r++) { if (rc[r] !== null && rc[r] !== undefined) { at[r] = lst.length; lst.push(rc[r]); } } ctx.all = lst.length ? JSON.parse('[' + lst.join(',') + ']') : []; ctx.at = at; }
+    for (r = 0; r < n; r++) { s = shapes[r]; list = g.get(s); if (list === undefined) g.set(s, list = []); list.push(r); }
+    g.forEach(function (ix, sh) {
+      var vals = fillNode(shapeTree(sh, colOf), g.size === 1 ? null : ix, ix.length, ctx);
+      if (g.size === 1) for (q = 0; q < n; q++) out[q] = vals[q]; else for (q = 0; q < ix.length; q++) out[ix[q]] = vals[q];
+    });
+    return out;
+  }
   // buildRows(cols, n): cols holds '$shape' and the leaf columns (any rows from..from+n-1, given from 0) -> the row objects
   function buildRows(cols, n) {
+    if (RB_MODE === 4) return buildRowsCols(cols, n);
     var shapes = cols[SHAPE_COL], fns = new Map(), out = new Array(n), r, f, s;
     function colOf(path, type) { var nm = colName(path, type, function (q) { return OP.hasOwnProperty.call(cols, q) && ArrayBuffer.isView(cols[q]); }); var c = cols[nm]; if (!c) throw new Error('LFCP: JSON rows column ' + nm + ' is missing (damaged file)'); return c; }
     // every row's rest list parsed in one JSON.parse (one call per row cost Firefox about a third of the open on Observations)
