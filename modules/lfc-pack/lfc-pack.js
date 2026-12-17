@@ -11185,6 +11185,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!a) return null;
     if (Array.isArray(a) || ArrayBuffer.isView(a)) return a.length === n ? a.slice(0, HEADN) : null;
     if (a.bytes && a.start && a.end) return a.start.length === n ? { bytes: a.bytes, start: a.start.slice(0, HEADN), end: a.end.slice(0, HEADN) } : null;
+    if (a.dtCol && a.n === n) return a.head ? a.head(HEADN) : a.strs().slice(0, HEADN);   // a date-time holder: the text it stands for (the same part as that text given as strings)
     if (a.kind === 'ts' && a.values && a.values.length === n) { var o = {}, k; for (k in a) o[k] = a[k]; o.values = a.values.slice(0, HEADN); return o; }
     return null;
   }
@@ -11403,9 +11404,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // so a first page reads a few KB instead of unsqueezing a 65,536-row page of every column. Switch: globalThis.__NOHEAD.
     // (2.0) format 3, HEAD_MIN rows or more: the first HEADN rows are also saved as a small format 3 table (one part), so a
     // first page reads a few KB instead of unsqueezing a 65,536-row page of every column. Made on a helper during a helper
-    // Save (opts._headBytes; on this thread it cost SEC 6-11 ms), here at the idle squeeze. Switch: globalThis.__NOHEAD.
+    // Save (opts._headBytes), here at the idle squeeze and at a one-thread Save (2.0, part 5: no measurable Save cost in 3 browsers,
+    // first page 15-62 -> 0.2-1.7 ms). Switch: globalThis.__NOHEAD.
     var hbytes = opts._headBytes;
-    if (hbytes === undefined && opts.pairs && !opts._inHead) { var hj = headJob(cols, names, n, opts); if (hj) { var q0 = QUICK, f0 = ENC3; try { hbytes = packAt(hj.hd, hj.ho); } finally { QUICK = q0; ENC3 = f0; } } }
+    if (hbytes === undefined && !opts._inHead) { var hj = headJob(cols, names, n, opts); if (hj) { var q0 = QUICK, f0 = ENC3; try { hbytes = packAt(hj.hd, hj.ho); } finally { QUICK = q0; ENC3 = f0; } } }
     if (hbytes) partsIn = partsIn.concat([{ name: '$head', kind: PART_HEAD, bytes: hbytes }]);
     if (opts.pairs && !opts._inHead) { var sj = sortJob(cols, names, n, opts); if (sj) { var hj2 = headJob(cols, names, n, opts), q1 = QUICK, f1 = ENC3, tb;
       try { tb = packAt(sj.hd, hj2 ? hj2.ho : { facts: false, _inHead: true }); } finally { QUICK = q1; ENC3 = f1; }
@@ -13537,7 +13539,7 @@ function v2Stream(C) {
     if (n < 64) return text();
     for (i = 0; i < m; i++) seen.add(v[i]);
     if (seen.size <= m * 0.4) return text();
-    var s = null; return { dtCol: true, v: v, unit: x.unit, f: f, n: n, strs: function () { return s || (s = text()); } };   // the numbers are scaled and checked where the column is packed (a helper)
+    var s = null; return { dtCol: true, v: v, unit: x.unit, f: f, n: n, strs: function () { return s || (s = text()); }, head: function (k) { return s ? s.slice(0, k) : tsText(x, 0, Math.min(n, k), f); } };   // head (2.0): the text of the first k rows only, for the first-rows part   // the numbers are scaled and checked where the column is packed (a helper)
   }
   function v2Refuse(name) { return function () { throw new Error('LfcPack: ' + name + '() reads format 1 files; this is a format 2 table file. Use LfcPack.tables (open, read, readAll, head).'); }; }
   (function () {

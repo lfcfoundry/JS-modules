@@ -500,7 +500,7 @@
     if (n < 64) return text();
     for (i = 0; i < m; i++) seen.add(v[i]);
     if (seen.size <= m * 0.4) return text();
-    var s = null; return { dtCol: true, v: v, unit: x.unit, f: f, n: n, strs: function () { return s || (s = text()); } };   // the numbers are scaled and checked where the column is packed (a helper)
+    var s = null; return { dtCol: true, v: v, unit: x.unit, f: f, n: n, strs: function () { return s || (s = text()); }, head: function (k) { return s ? s.slice(0, k) : tsText(x, 0, Math.min(n, k), f); } };   // head (2.0): the text of the first k rows only, for the first-rows part   // the numbers are scaled and checked where the column is packed (a helper)
   }
   function v2Refuse(name) { return function () { throw new Error('LfcPack: ' + name + '() reads format 1 files; this is a format 2 table file. Use LfcPack.tables (open, read, readAll, head).'); }; }
   (function () {
