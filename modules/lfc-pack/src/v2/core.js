@@ -1449,6 +1449,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return Promise.all(waits);
   }
   function jobEncode(j) {
+    if (j.hd) return { hb: packAt(j.hd, j.ho) };   // the first-rows part of a helper Save
     if (j.zd) return { zd: Z.decompressInto ? Z.decompressInto(j.zd, j.n, new Uint8Array(j.n)) : Z.decompress(j.zd, j.n) };   // one frame of a split piece, unsqueezed at open
     if (j.zc) return { zc: atLevel(j.level, function () { return Z.compress(j.zc, j.level); }) };   // one frame of a split piece
     var q0 = QUICK, f0 = ENC3; QUICK = !!j.quick; ENC3 = !!j.f3;
@@ -1470,6 +1471,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var lv = levelOf(opts);
     var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], here = [], i, low = !!opts._low, dropped = false;
     if (!low) WARM_STOP = true;
+    var fo = opts;   // the first-rows part goes to a helper first, so it is done while the column jobs are handed out
+    if (!low && !opts.pairs) { var hj = headJob(cols, P.names, P.n, opts); if (hj) { fo = {}; for (var k6 in opts) fo[k6] = opts[k6]; fo._headBytes = null; jobs.push(pl.run(hj, false, 1).then(function (r) { fo._headBytes = r && r.hb || null; })); } }
     // 1.5.4: jobs that are quick to hand over go first, so helpers start while this thread prepares the rest: mostly distinct
     // text (sent joined, the biggest helper jobs) and text given as bytes, then numbers, then repeating text (word codes made
     // here first), biggest first. cost = a rough helper time per row (a number column = 1), used to share jobs out
@@ -1524,7 +1527,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         return next();
       }));
     }
-    return Promise.all(jobs).then(function () { if (dropped) return null; return atLevel(lv, function () { return finish(cols, P, enc, groups, opts, T); }); });
+    return Promise.all(jobs).then(function () { if (dropped) return null; return atLevel(lv, function () { return finish(cols, P, enc, groups, fo, T); }); });
   }
 
   // ---------- helper threads ----------
@@ -1534,6 +1537,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }
     if (r.zc) { add(r.zc); return t; }
     if (r.zd) { add(r.zd); return t; }
+    if (r.hb) { add(r.hb); return t; }
     r.e.ps.forEach(function (p) { add(p.b); }); if (r.g) add(r.g.codes); if (r.e.ticks) add(r.e.ticks);
     return t;
   }
@@ -1660,6 +1664,15 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (a.bytes && a.start && a.end) return a.start.length === n ? { bytes: a.bytes, start: a.start.slice(0, HEADN), end: a.end.slice(0, HEADN) } : null;
     if (a.kind === 'ts' && a.values && a.values.length === n) { var o = {}, k; for (k in a) o[k] = a[k]; o.values = a.values.slice(0, HEADN); return o; }
     return null;
+  }
+  // (2.0) the job that packs the first-rows part: { hd: first HEADN values of every column, ho: pack options }, or null
+  function headJob(cols, names, n, opts) {
+    if (fileMajor(opts) !== MAJOR3 || n < HEAD_MIN || opts._inHead || root.__NOHEAD) return null;
+    var hd = {}, ho = {}, i, k;
+    for (i = 0; i < names.length; i++) { var hs = headSlice(cols[names[i]], n); if (!hs) return null; hd[names[i]] = hs; }
+    for (k in opts) if (typeof opts[k] !== 'function' && k !== 'parts' && k !== 'pairs' && k !== 'timing' && k !== 'workers' && k !== '_headBytes' && k !== '_low') ho[k] = opts[k];
+    ho.facts = false; ho._inHead = true;
+    return { hd: hd, ho: ho };
   }
   function finish(cols, P, enc, groups, opts, T) {
     var names = P.names, nc = P.nc, n = P.n, isNum = P.isNum, i, j;
@@ -1839,13 +1852,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var partsIn = opts.parts || [], dirEst = 1;
     // (2.0) format 3 at the idle squeeze, HEAD_MIN rows or more: the first HEADN rows are also saved as a small format 3 table (one part),
     // so a first page reads a few KB instead of unsqueezing a 65,536-row page of every column. Switch: globalThis.__NOHEAD.
-    var plainCols = true, hc = {}; for (i = 0; i < nc && plainCols; i++) { var hs = headSlice(cols[names[i]], n); if (hs) hc[names[i]] = hs; else plainCols = false; }
-    if (fmaj === MAJOR3 && opts.pairs && n >= HEAD_MIN && plainCols && !opts._inHead && !root.__NOHEAD) {   // at the idle squeeze only (pairs): at a first Save it cost SEC 6-11 ms (+6-10%)
-      var ho = {}, k9, q0 = QUICK, f0 = ENC3;
-      for (k9 in opts) ho[k9] = opts[k9];
-      ho.parts = null; ho.facts = false; ho.pairs = false; ho.timing = false; ho._inHead = true;
-      try { partsIn = partsIn.concat([{ name: '$head', kind: PART_HEAD, bytes: packAt(hc, ho) }]); } finally { QUICK = q0; ENC3 = f0; }
-    } for (i = 0; i < partsIn.length; i++) dirEst += te.encode(partsIn[i].name).length + 24;
+    // (2.0) format 3, HEAD_MIN rows or more: the first HEADN rows are also saved as a small format 3 table (one part), so a
+    // first page reads a few KB instead of unsqueezing a 65,536-row page of every column. Made on a helper during a helper
+    // Save (opts._headBytes; on this thread it cost SEC 6-11 ms), here at the idle squeeze. Switch: globalThis.__NOHEAD.
+    var hbytes = opts._headBytes;
+    if (hbytes === undefined && opts.pairs && !opts._inHead) { var hj = headJob(cols, names, n, opts); if (hj) { var q0 = QUICK, f0 = ENC3; try { hbytes = packAt(hj.hd, hj.ho); } finally { QUICK = q0; ENC3 = f0; } } }
+    if (hbytes) partsIn = partsIn.concat([{ name: '$head', kind: PART_HEAD, bytes: hbytes }]);
+    for (i = 0; i < partsIn.length; i++) dirEst += te.encode(partsIn[i].name).length + 24;
     var area = (hb.length + dirEst + headRoom(hb.length) + 7) & ~7;
     out.push(null); off = HEAD_FIXED + area;   // the start head goes here once the parts directory is known
     function put(p) { var pad = (8 - (off & 7)) & 7; if (pad) { out.push(new Uint8Array(pad)); off += pad; } out.push(p.b); var o = off; off += p.b.length; return o; }
