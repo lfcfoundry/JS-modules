@@ -707,4 +707,49 @@ t('a block of letters only that says it has no back-references (zlib 1.2.1.1 cas
   var rb = await U.read(z, L.entries[1]); assert.ok(!rb.bytes && /damaged/.test(rb.skip), 'the back-reference is refused');
   var e = await U.expand(z, 'n.zip'); assert.equal(e.files.length, 1); assert.equal(e.files[0].text, 'ab');
 });
+t('gzip files (since 1.22.0): members joined end to end, header checksum, reserved flags, damage, limits, .gz inside a zip and a zip inside .gz', async function () {
+  var zl = require('zlib'), csv = 'a,b\n' + Array.from({ length: 5000 }, function (_, i) { return i + ',' + (i * 7 % 13); }).join('\n'), one = zl.gzipSync(csv);
+  var g = await U.gunzip(one); assert.equal(Buffer.from(g.bytes).toString(), csv);
+  g = await U.gunzip(Buffer.concat([zl.gzipSync('first '), zl.gzipSync(''), zl.gzipSync('second')])); assert.equal(Buffer.from(g.bytes).toString(), 'first second', 'every member, an empty one too');
+  g = await U.gunzip(Buffer.concat([one, Buffer.alloc(300)])); assert.equal(g.bytes.length, csv.length, 'trailing zeros ignored, as gzip does');
+  var hdr = Buffer.from(one.subarray(0, 10)); hdr[3] |= 2; var hc = U.crc32(hdr) & 0xffff, fh = Buffer.concat([hdr, Buffer.from([hc & 255, hc >> 8]), one.subarray(10)]);
+  assert.equal((await U.gunzip(fh)).bytes.length, csv.length, 'a right header checksum is accepted');
+  fh[10] ^= 1; await assert.rejects(U.gunzip(fh), /header checksum/);
+  var rs = Buffer.from(one); rs[3] |= 0x20; await assert.rejects(U.gunzip(rs), /not a gzip file/);
+  var bc = Buffer.from(one); bc[bc.length - 6] ^= 1; await assert.rejects(U.gunzip(bc), /checksum does not match/);
+  await assert.rejects(U.gunzip(one.subarray(0, one.length - 5)), /cut off/);
+  await assert.rejects(U.gunzip(zl.gzipSync(Buffer.alloc(3000000)), { maxSize: 1000000 }), /more than 1 MB/);
+  var named = Buffer.from(zl.gzipSync('x,y\n1,2')); named[3] |= 8; named = Buffer.concat([named.subarray(0, 10), Buffer.from('inner.csv\0', 'latin1'), named.subarray(10)]);
+  assert.equal((await U.gunzip(named)).name, 'inner.csv', 'the stored file name');
+  var r = await U.expand(u8(one), 'data.csv.gz'); assert.deepEqual(r.files.map(function (f) { return f.path; }), ['data.csv']); assert.equal(r.files[0].text, csv);
+  r = await U.expand(u8(named), 'download.gz'); assert.equal(r.files[0].path, 'inner.csv', 'no telling name: the stored one');
+  r = await U.expand(u8(Z.makeZip([{ name: 'in/x.csv.gz', data: one, method: 0 }, { name: 'b.txt', data: 'hi' }])), 'p.zip'); assert.deepEqual(r.files.map(function (f) { return f.path; }).sort(), ['b.txt', 'in/x.csv']);
+  r = await U.expand(u8(zl.gzipSync(Z.makeZip([{ name: 'q.csv', data: csv }]))), 'pack.zip.gz'); assert.deepEqual(r.files.map(function (f) { return f.path; }), ['pack.zip!/q.csv']);
+  r = await U.expandBlob(new Blob([one]), 'data.csv.gz'); assert.equal(r.files[0].text, csv, 'from a File or Blob too');
+  await assert.rejects(U.expand(u8(bc), 'bad.csv.gz'), /checksum does not match/);
+  r = await U.expand(u8(Z.makeZip([{ name: 'bad.csv.gz', data: bc, method: 0 }, { name: 'ok.txt', data: 'ok' }])), 'p.zip'); assert.equal(r.files.length, 1); assert.ok(/bad\.csv\.gz.*checksum/.test(r.notes.join(' ')), r.notes.join(' '));
+  assert.ok(U.looksLikeArchive(u8(one), 'x') && U.isGz(u8(one)) && !U.isGz(u8(Buffer.from('ab'))));
+  // seeded: two members, every other one with a bit flipped; zlib and zip-open agree, except that bytes after the first member that no longer start a member are ignored (as the gzip tool does), so zip-open then gives the first member alone
+  var zfz = 0, sd = 11, rb = function (n) { var o = Buffer.alloc(n); for (var q = 0; q < n; q++) { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; o[q] = sd >>> 24; } return o; };
+  for (var nat = 0; nat < 2; nat++) { U._gzNative(nat === 0);
+    for (var t = 0; t < 300; t++) { var m1 = zl.gzipSync(rb(300 + t).toString('hex'), { level: t % 10 }), b = Buffer.concat([m1, zl.gzipSync(String(t))]); if (t % 2) b[10 + (t * 7) % (b.length - 10)] ^= 1 << (t % 8);
+      var a = null, c = null; try { a = zl.gunzipSync(b); } catch (e) { } try { c = Buffer.from((await U.gunzip(b)).bytes); } catch (e) { }
+      if (a && (!c || Buffer.compare(a, c))) zfz++;
+      if (c && !a && Buffer.compare(c, zl.gunzipSync(m1))) zfz++; } }
+  U._gzNative(false);
+  assert.equal(zfz, 0, 'every file zlib opens, zip-open opens to the same bytes, with and without the browser\'s own reader');
+});
+t('entryStream and big entries from a File (since 1.22.0): the browser checks the checksum and size; same bytes and same reasons as before', async function () {
+  var sd = 5, d = Buffer.alloc(6000000); for (var i = 0; i < d.length; i++) { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; d[i] = sd >>> 24; }
+  var all = async function (s) { var r = s.getReader(), c = []; for (;;) { var x = await r.read(); if (x.done) break; c.push(x.value); } return Buffer.concat(c); };
+  var raw = require('zlib').deflateRawSync(d), cut = raw.subarray(0, raw.length - 1000), flip = Buffer.from(raw); flip[3000000] ^= 8;
+  var cases = [['deflate', {}], ['stored', { method: 0 }], ['bad checksum', { crc: 12345 }], ['stored, bad checksum', { method: 0, crc: 12345 }], ['size too small', { usize: d.length - 1 }], ['size too big', { usize: d.length + 5 }], ['cut off', { raw: cut }], ['bit flipped', { raw: flip }], ['stray bytes after the data', { raw: Buffer.concat([raw, Buffer.from([1, 2, 3])]) }]];
+  for (var k = 0; k < cases.length; k++) {
+    var b = new Blob([Z.makeZip([Object.assign({ name: 'a.csv', data: d }, cases[k][1])])]), L = await U.listBlob(b), got = [];
+    for (var g = 0; g < 2; g++) { U._gzWrap(g === 0); var r = await U.readBlob(b, L.entries[0]); got.push(r.bytes ? 'ok ' + (Buffer.compare(Buffer.from(r.bytes), d) === 0) : r.skip); }
+    U._gzWrap(true); assert.equal(got[0], got[1], cases[k][0] + ': same answer with the browser checking');
+    var st = null; try { st = await all(await U.entryStream(b, L.entries[0])); } catch (e) { st = null; }
+    if (k < 2) assert.ok(st && Buffer.compare(st, d) === 0, cases[k][0] + ': entryStream gives the bytes'); else if (k < 8) assert.equal(st, null, cases[k][0] + ': entryStream fails');
+  }
+});
 chain.then(function () { console.log(process.exitCode ? 'zip-open: FAILED' : 'zip-open: all ' + n + ' checks passed'); process.exit(process.exitCode || 0); });
