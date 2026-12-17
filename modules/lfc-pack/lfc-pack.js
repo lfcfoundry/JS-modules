@@ -9592,7 +9592,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function zlv(n) { return LEVEL === 15 && n > 4194304 ? 9 : LEVEL; }
   // (2.0) a long text piece over 4 MiB at the idle repack on helpers: kept back here and squeezed as 4 frames back to back on the
   // helpers (splitFrames), instead of one frame on the calling thread (Wikipedia: about 1.3 s on the page's own thread before)
-  var SPLIT_MIN = 4194304, DEFER = false;
+  var SPLIT_MIN = 4194304, DEFER = false, FIRST_FRAME = 524288;
   function zpiece(bytes) {
     if (bytes.length < 32) return { b: bytes, raw: 0 };
     if (DEFER && bytes.length > SPLIT_MIN) return { b: bytes, raw: 0, defer: zlv(bytes.length) };
@@ -10954,9 +10954,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var waits = [];
     enc.forEach(function (e) { if (e && e.ps) e.ps.forEach(function (p, pi) {
       if (!p.defer) return;
-      var b = p.b, n = b.length, k = Math.max(2, Math.min(8, pl.size || 4)), step = Math.ceil(n / k), parts = new Array(k), lvl = p.defer, q;
+      // (2.0) frame 0 is the first FIRST_FRAME bytes only, so a first screen of rows unsqueezes about half a MiB, not a quarter of the text
+      var b = p.b, n = b.length, k0 = Math.max(2, Math.min(8, pl.size || 4)), ff = root.__NOFF ? 0 : FIRST_FRAME, step = Math.ceil((n - ff) / k0), k = k0 + (ff ? 1 : 0), parts = new Array(k), lvl = p.defer, q;
+      var cut = function (q) { return q === 0 ? 0 : Math.min(n, ff + (q - (ff ? 1 : 0)) * step); };
       for (q = 0; q < k; q++) (function (q) {
-        var job = { zc: b.slice(q * step, Math.min(n, (q + 1) * step)), level: lvl };
+        var job = { zc: b.slice(cut(q), cut(q + 1) || n), level: lvl };
         waits.push(pl.run(job, low, 5).then(function (r) { parts[q] = r ? r.zc : Z.compress(job.zc, lvl); }));
       })(q);
       waits.push(null); var at = waits.length - 1;
@@ -11627,6 +11629,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return out;
   }
+  // (2.0) bytes [from, to) of a piece squeezed as several frames, unsqueezing only the frames that hold them: { b, at } where b
+  // starts at byte at of the piece; null for a one-frame piece (read it whole as before). Frame lists are kept per opened file.
+  function framesFor(h, rf, from, to) {
+    if (!rf[2] || rf[2] <= SPLIT_MIN) return null;
+    var fl = h._fr || (h._fr = {}), fr = fl[rf[0]];
+    if (fr === undefined) { var b0 = h.file.subarray(rf[0], rf[0] + rf[1]), z = zframes(b0), t = 0, j; if (z && z.length > 1) { for (j = 0; j < z.length; j++) { z[j].push(t); t += z[j][2]; } if (t !== rf[2]) z = null; } else z = null; fr = fl[rf[0]] = z; }
+    if (!fr) return null;
+    var i0 = 0, i1, k, at, tot = 0, o;
+    while (i0 < fr.length - 1 && fr[i0][3] + fr[i0][2] <= from) i0++;
+    for (i1 = i0; i1 < fr.length - 1 && fr[i1][3] + fr[i1][2] < to; i1++);
+    at = fr[i0][3]; for (k = i0; k <= i1; k++) tot += fr[k][2];
+    var out = new Uint8Array(tot); o = 0;
+    for (k = i0; k <= i1; k++) { var f = fr[k], src = h.file.subarray(rf[0] + f[0], rf[0] + f[0] + f[1]); if (Z.decompressInto) Z.decompressInto(src, f[2], out.subarray(o, o + f[2])); else out.set(Z.decompress(src, f[2]), o); o += f[2]; }
+    return { b: out, at: at };
+  }
   // (2.0) at open, with helpers already running (after a Save or warm()): pieces squeezed as several frames (long text at the
   // idle repack) are unsqueezed on the helpers, all of it after open() has returned, and kept for the first read that comes
   // after they answered (repacked Wikipedia read 60 ms after open: 78-125 -> 19-56 ms in 3 browsers; a read right after open
@@ -11819,10 +11836,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       out = denseArray(m);
       for (pg = p0; pg <= p1 && m; pg++) {
         // only the wanted strings: their byte range from the lengths, then one decode
-        s = pg * PAGE; var cnt4 = Math.min(n, s + PAGE) - s, lens = unvarints(piece(2 * pg), cnt4, new Float64Array(cnt4)), bb = piece(2 * pg + 1);
+        s = pg * PAGE; var cnt4 = Math.min(n, s + PAGE) - s, lens = unvarints(piece(2 * pg), cnt4, new Float64Array(cnt4));
         a = Math.max(start, s); b2 = Math.min(end, s + cnt4); var from = 0; for (i = s; i < a; i++) from += lens[i - s];
         var to = from; for (i = a; i < b2; i++) to += lens[i - s];
-        strsFrom(bb.subarray(from, to), lens.subarray(a - s, b2 - s), b2 - a, out, a - start);
+        var fb = framesFor(h, e.refs[2 * pg + 1], from, to), bb = fb ? fb.b : piece(2 * pg + 1), o4 = fb ? fb.at : 0;   // (2.0) a piece squeezed as several frames: only the frames that hold the wanted bytes
+        strsFrom(bb.subarray(from - o4, to - o4), lens.subarray(a - s, b2 - s), b2 - a, out, a - start);
       }
     } else if (!c.link && e.enc === E_DATE) {
       // (2.0) only the wanted rows made into text: the date numbers decoded (kept for the rest of a box read), then the texts of start..end-1
