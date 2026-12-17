@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.10 · API 3 · 2026-12-17
+
+### Quick
+The plain-JavaScript select walks (_sel1, _sel0, _sel0b, _zeroPos and the partitioned chunk walks) throw RangeError 'damaged list' when they pass the end of the high bits instead of looping. No API change, same blobs.
+
+### Details
+New test/damaged.js: 2,880 damaged lists (classic, repeats, runs, list sets, partitioned, blocks) in both backends, each in a child process with a 10 s limit; hangs on 3.1.9, passes in under 1 s on 3.1.10. Plain-JS reader A/B, 200k get + 200k nextGEQ: Chromium 156 dates 34.4 vs 33.9 ms, zips 22.4/22.3, 1M random 91.3/90.6; Firefox 158 67/67, 39/38, 132/133; WebKitGTK 2.54.5 with 1M queries 198/198, 99/97, 368/371 (same-versus-same 1.015/1.043/0.984).
+
+### Deep
+Audit 2026-12-17 against lfc-pack 1.8.x, memory-compression 4.2.x and zstd-kit 1.1.x: no warm-up or shared-helper change applies (the module compiles its wasm on first use and builds in microseconds). Damaged-body fuzz found the hang: H[++w] past the end gives undefined, pop32(undefined) is 0, the walk never ends. WebAssembly backend already stopped (out-of-bounds trap). WebKitGTK short runs showed 2-7% slower, a same-versus-same run swung up to 8%, and 5x longer runs were level (1.000/0.980/1.008). Race (middle of 5), 1M nextGEQ on 150,000 held-out NYC crash dates: 44.6/50/33 ms vs plain sorted array binary search 159.6/126/113 (Chromium/Firefox/WebKitGTK); 104,596 zip codes 8.4/12/6 vs 73.1/43/38. Size: dates 28,760 bytes vs 600,000; zips 24,688 vs 418,384.
+
 ## 3.1.9 · API 3 · 2026-12-17
 
 ### Quick

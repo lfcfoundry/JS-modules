@@ -697,4 +697,14 @@ t('onFile (since 1.21.0): each file is handed over as it is unpacked, the result
   await assert.rejects(U.expand(z, 'p.zip', { onFile: function () { throw new Error('stop here'); } }), /stop here/);
   await assert.rejects(U.expand(z, 'p.zip', { onFile: 5 }), /onFile must be a function/);
 });
+t('a block of letters only that says it has no back-references (zlib 1.2.1.1 case) opens; using one anyway is refused (since 1.21.1)', async function () {
+  var ok = Buffer.from('05c0010400000080200000000000000000000000000d00000000000000000000000000000000000000a601', 'hex');   // 'ab', distance code lengths all zero
+  var bad = Buffer.from('0dc0010400000080200000000000000000000000000100000000000000000000000000000000000000cf01', 'hex');  // same, but a back-reference follows
+  assert.equal(require('zlib').inflateRawSync(ok).toString(), 'ab', 'zlib opens it');
+  var z = u8(Z.makeZip([{ name: 'a.txt', raw: ok, data: 'ab' }, { name: 'b.txt', raw: bad, data: 'aaaa' }]));
+  var L = U.list(z), r = await U.read(z, L.entries[0]);
+  assert.ok(r.bytes, 'opens: ' + r.skip); assert.equal(Buffer.from(r.bytes).toString(), 'ab');
+  var rb = await U.read(z, L.entries[1]); assert.ok(!rb.bytes && /damaged/.test(rb.skip), 'the back-reference is refused');
+  var e = await U.expand(z, 'n.zip'); assert.equal(e.files.length, 1); assert.equal(e.files[0].text, 'ab');
+});
 chain.then(function () { console.log(process.exitCode ? 'zip-open: FAILED' : 'zip-open: all ' + n + ' checks passed'); process.exit(process.exitCode || 0); });

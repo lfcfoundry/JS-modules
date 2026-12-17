@@ -54,6 +54,7 @@ var steps = [
   ['clip-writer', 'node', ['modules/clip-writer/test/run.js']],
   ['elias-fano', 'node', ['modules/elias-fano/test/run.js']],
   ['elias-fano random lists', 'node', ['modules/elias-fano/test/fuzz.js']],
+  ['elias-fano damaged lists', 'node', ['modules/elias-fano/test/damaged.js']],
   ['elias-fano partitioned', 'node', ['modules/elias-fano/test/partitioned.js']],
   ['elias-fano partitioned random lists', 'node', ['modules/elias-fano/test/pef-random.js']],
   ['elias-fano blocks', 'node', ['modules/elias-fano/test/blocks.js']],

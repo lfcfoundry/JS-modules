@@ -1,6 +1,6 @@
 # elias-fano
 
-**Version 3.1.9 · API 3**
+**Version 3.1.10 · API 3**
 
 **Tested in:** Firefox 158.0 (build reports 158.0b5), ungoogled Chromium 156.0.8078.79, WebKitGTK 2.54.5 (run with DMA-BUF: no)
 
