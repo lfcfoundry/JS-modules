@@ -2251,8 +2251,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (e.params[1] !== E_MC) return null;
     if (!AT_TMP) AT_TMP = new Float64Array(PAGE);
     while (i < m) {
-      var r = at ? at[i] : start + i; pg = Math.floor(r / PAGE); s0 = pg * PAGE; c0 = Math.min(n, s0 + PAGE) - s0; rf = e.refs[pg]; b = h.file.subarray(rf[0], rf[0] + rf[1]);
-      src = AT_TMP.subarray(0, c0); M.unpack(rf[2] ? Z.decompress(b, rf[2]) : b, { into: src });
+      var r = at ? at[i] : start + i; pg = Math.floor(r / PAGE); s0 = pg * PAGE; c0 = Math.min(n, s0 + PAGE) - s0; rf = e.refs[pg]; b = pieceAt(h.file, rf);
+      src = AT_TMP.subarray(0, c0); M.unpack(b, { into: src });
       if (at) { for (; i < m && at[i] < s0 + c0; i++) out[i] = src[at[i] - s0]; }
       else { var z = Math.min(end, s0 + c0); out.set(src.subarray(r - s0, z - s0), i); i += z - r; }
     }
