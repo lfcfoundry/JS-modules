@@ -1,8 +1,8 @@
 # memory-compression
 
-**Version 4.2.3 · API 4**
+**Version 4.2.4 · API 4**
 
-**Tested in:** Node v26.15.0: core 29/29 with WebAssembly and JS-only; held-out min build 3389/3389 each mode; min parity 6/6; browsers not run
+**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.54.5 (run with DMA-BUF: no)
 
 ## What it is and how it works
 
