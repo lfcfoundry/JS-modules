@@ -20,7 +20,13 @@ try:
     def _decompress(b): return _z.decompress(b)
 except ImportError:
     import zstandard as _zs
-    def _decompress(b): return _zs.ZstdDecompressor().decompressobj().decompress(b)
+    def _decompress(b):
+        # format 3: a piece may be several frames back to back (long text split at the idle repack); decompressobj stops at
+        # the end of one frame, so go on with what it leaves over
+        out, d = b'', bytes(b)
+        while d:
+            o = _zs.ZstdDecompressor().decompressobj(); out += o.decompress(d); d = o.unused_data
+        return out
 
 def _dz(b, n):
     # a frame must decode to exactly the length the block layout declares (LAYOUT-SPEC.md 1.1)
