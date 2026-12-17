@@ -3,7 +3,7 @@
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
 ## 1.22.0 · API 1 · 2026-12-17
-- Opens gzip (.gz) files the way memory-compression reads them (joined parts, header checksum, damage and size limits), 1.7 to 4.7 times faster than memory-compression and fflate; big zip entries from a File are 3 to 20% faster, and entryStream() streams one huge entry. Same results for zip files.
+- Opens gzip (.gz) files like memory-compression (joined parts, header checksum, size limits), 1.7 to 4.7 times faster than memory-compression and fflate; big zip entries from a File are 3 to 20% faster; new entryStream().
 
 ## 1.21.1 · API 1 · 2026-12-17
 - Fixed: a zip whose packed data holds a block of letters only (allowed by the zip standard, and written by some zip tools) was called damaged. It now opens. Same results and speed for every other file.
