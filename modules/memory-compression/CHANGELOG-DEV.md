@@ -2,6 +2,28 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.3 · API 4 · 2026-12-13
+
+### Quick
+Reject malformed later gzip members and avoid an extra output allocation for a single member; API unchanged.
+
+### Details
+Concatenated output is assembled incrementally within maxSize; no packed-format change.
+
+### Deep
+A gzip member with 1F 8B magic but a truncated fixed header or unsupported compression method after a valid member previously caused gunzip to return partial output; it now throws a MemoryCompression error. A one-member gunzip previously allocated and copied a second output buffer; it now returns the inflater's output directly. For concatenated members, output grows incrementally instead of retaining every decoded member until a final join. Node v26.15.0 checks passed: core 29/29 with WebAssembly and 29/29 with WebAssembly disabled, minified-bundle parity 6/6, and read-only held-out checks 3,389/3,389 each with generated evaluation allowed and forbidden. Browser and performance checks were not run; peak-memory reduction was not benchmarked.
+
+## 4.2.2 · API 4 · 2026-12-12
+
+### Quick
+gunzip reads concatenated members and rejects bad optional header checksums; the one-shot API stays the same.
+
+### Details
+gunzip joins all concatenated members, validates optional FHCRC, and applies maxSize to the combined output. No packed-format change.
+
+### Deep
+The one-shot gzip reader previously returned only the first member of a concatenated gzip file and accepted an incorrect optional header checksum. It now joins valid members, enforces maxSize across the combined output, and rejects an incorrect FHCRC. Four focused Node cases cover concatenated members, combined maxSize, valid FHCRC, and corrupted FHCRC. The core test passed 27 checks and the minified-bundle parity test passed 6 checks. The minified build held-out checks passed 3,389 cases with generated evaluation and 3,389 without it. Node v26.13.1. Browser and performance checks were not run; no speed claim is made.
+
 ## 4.2.1 · API 4 · 2026-12-11
 
 ### Quick
