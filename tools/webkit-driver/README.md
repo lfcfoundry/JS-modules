@@ -2,7 +2,7 @@
 
 **Version 1.4.2 · API 1**
 
-**Tested in:** WebKitGTK 2.54.5 GTK4, Node v26.15.0, CachyOS; focused input 7/7 passed (script pointer/wheel, WebDriver keyboard); broader API test still has viewport/screenshot limits
+**Tested in:** WebKitGTK 2.54.5 GTK4, Node v26.15.0, CachyOS; focused input 7/7 passed (script pointer/wheel, WebDriver keyboard). On the pinned Ubuntu 24.04 bundle, the broader suite passed 17/18 before this host-specific pointer fallback; `reducedMotion` was the one failure.
 
 ## What it is and how it works
 
@@ -69,11 +69,12 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 
 - **Linux only**, and WebKitGTK is not Safari: it catches many but not all iPhone-only problems. WebGPU is not available in it.
 - Errors thrown **while the page is loading** are not seen on a plain `file://` page (the hook goes in right after the load event); with the `serve` option they are. Errors after the load are always seen.
-- The pinned WebKitGTK 2.54.5 build has **no WebDriver BiDi** or touch interactions. Its GTK4 WebDriver `/actions` pointer-move request blocks; `inputMode: 'auto'` uses script-dispatched pointer/wheel events and keeps keyboard input native so the focused interaction suite completes. Pointer and wheel events from the script fallback are untrusted.
+- The pinned WebKitGTK 2.54.5 build has **no WebDriver BiDi** or touch interactions. On this CachyOS GTK4 package, WebDriver `/actions` pointer-move blocks; `inputMode: 'auto'` uses script-dispatched pointer/wheel events and keeps keyboard input native so interaction checks complete. Pointer and wheel events from the script fallback are untrusted. A separate run on the pinned Ubuntu 24.04 bundle passed the broader suite 17/18 with native pointer actions; `reducedMotion` was the failure.
+- The `reducedMotion` launch option has no effect on the pinned 2.54.5 bundle (`prefers-reduced-motion` stays false; 2.52.6 honors it).
 - Only **console errors** are reported, not other console output.
 - A WebGL canvas that has been shown on screen is **empty if read back in a later task** (WebKit clears it); draw and read in the same task, as the Netflow Map browser test does.
 - Never run it at the same time as another browser: timings go flaky.
-- The focused interaction test passed 7/7 on CachyOS Linux with the system WebKitGTK 2.54.5 GTK4 package and Node v26.15.0. Click, drag, pointer capture, keyboard ordering and wheel delivery passed. The broader API test reaches viewport sizing but this host reports 1024x674 for an 800x500 request and then stalls on screenshot; that limitation is separate from pointer input. Not run on a phone, Safari or macOS.
+- The focused interaction test passed 7/7 on CachyOS Linux with the system WebKitGTK 2.54.5 GTK4 package and Node v26.15.0. Click, drag, pointer capture, keyboard ordering and wheel delivery passed. The broader API test on this host reaches viewport sizing but reports 1024x674 for an 800x500 request and then stalls on screenshot; that limitation is separate from pointer input. On the pinned Ubuntu 24.04 bundle, the broader suite passed 17/18 with native pointer actions, with `reducedMotion` as the one failure. Not run on a phone, Safari or macOS.
 
 ## Prior art and credits
 - Playwright and Puppeteer: the call names (`goto`, `evaluate`, `waitForFunction`, `mouse`, `keyboard`, `screenshot`, `on('pageerror')`) are copied so an existing test needs only a new launch line. Names only, no code from them.
