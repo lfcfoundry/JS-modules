@@ -12186,8 +12186,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (c.link && c.link !== 3 && !c.np && linkAt(h, c, at, out)) return out;   // a plain-word-list link: no span of text made
     if (c.link === 1 && !c.np && linkOneAt(file, h, c, at, out)) return out;   // one source: its rows scanned only until the groups asked are numbered
     if (c.link && c.link !== 3 && !c.np && !root.__NOCHAIN) {   // (2.0) a link on links: group numbers from the sources' value numbers (no text made for the span)
-      var LG = linkGroupIds(h, c, at[m - 1] + 1);
-      if (LG) { var tb = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tb[LG[at[i]]]; linkExc(h, c, at, out); return out; }
+      if (root.__CHAINFULL) { var LF = linkGroupIds(h, c, at[m - 1] + 1); if (LF) { var tf = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tf[LF[at[i]]]; linkExc(h, c, at, out); return out; } }
+      else { var LG = linkGroupsAt(h, c, at);
+      if (LG) { var tb = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tb[LG[i]]; linkExc(h, c, at, out); return out; } }
     }
     if (c.link) { var span = readRows(file, name, at[0], at[m - 1] + 1, h); for (i = 0; i < m; i++) out[i] = span[at[i] - at[0]]; return out; }   // a link needs its sources' rows up to the last one anyway
     if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { idAt(load(h, e), at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
@@ -12288,6 +12289,25 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!B) { var mp = new Int32Array(A.k).fill(-1); for (i = 0; i < end; i++) { x = mp[a[i]]; if (x < 0) x = mp[a[i]] = g++; ids[i] = x; } return ids; }
     var pm = new Map(), b = B.ids, kb = B.k; for (i = 0; i < end; i++) { var key = a[i] * kb + b[i]; x = pm.get(key); if (x === undefined) { x = g++; pm.set(key, x); } ids[i] = x; }
     return ids;
+  }
+  // group numbers of a link at rising rows `at` only: the sources' value numbers, then first-seen numbering scanned from the
+  // top only until every key the asked rows hold has been numbered (most appear early)
+  function linkGroupsAt(h, c, at) {
+    var m = at.length, end = at[m - 1] + 1, A = valIds(h, c.src, end); if (!A) return null;
+    var B = c.link === 2 ? valIds(h, c.src2, end) : null; if (c.link === 2 && !B) return null;
+    var a = A.ids, b = B ? B.ids : null, kb = B ? B.k : 1, i, r, g = 0, left = 0, key, x, out = new Uint32Array(m);
+    if (!B) {
+      var want = new Int32Array(A.k).fill(-2), seen = new Uint8Array(A.k);
+      for (i = 0; i < m; i++) { key = a[at[i]]; if (want[key] === -2) { want[key] = -1; left++; } }
+      for (r = 0; left && r < end; r++) { key = a[r]; if (seen[key]) continue; seen[key] = 1; if (want[key] === -1) { want[key] = g; left--; } g++; }
+      for (i = 0; i < m; i++) out[i] = want[a[at[i]]];
+      return out;
+    }
+    var wm = new Map(), sm = new Set();
+    for (i = 0; i < m; i++) { key = a[at[i]] * kb + b[at[i]]; if (!wm.has(key)) { wm.set(key, -1); left++; } }
+    for (r = 0; left && r < end; r++) { key = a[r] * kb + b[r]; if (sm.has(key)) continue; sm.add(key); x = wm.get(key); if (x === -1) { wm.set(key, g); left--; } g++; }
+    for (i = 0; i < m; i++) out[i] = wm.get(a[at[i]] * kb + b[at[i]]);
+    return out;
   }
   // value numbers (equal values, equal numbers) of a column's rows 0..end-1, with k = one more than the largest
   function valIds(h, ci, end) {
