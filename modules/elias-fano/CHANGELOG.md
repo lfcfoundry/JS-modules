@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.8 · API 3 · 2026-12-17
+- Lookups on lists with many repeated values (dates, zip codes, counts) are 3 to 8 times faster, and those lists are about 40% smaller and decode almost twice as fast. Same answers; older lists still open.
+
 ## 3.1.7 · API 3 · 2026-11-29
 - readPacked of interpolative-coded lists is 5-18% faster.
 

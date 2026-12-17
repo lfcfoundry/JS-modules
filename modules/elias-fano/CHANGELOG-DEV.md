@@ -2,6 +2,18 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.8 · API 3 · 2026-12-17
+
+### Quick
+Fixes a 2.1.3 slowdown: lookups next to runs of repeated values no longer jump value by value. Lists with about 2 or more values per number keep the smallest layout (no extra low bit). Old blobs open unchanged; no API change.
+
+### Details
+nextGEQ / nextGEQMany just past a run of repeats, 3.1.8 vs 3.1.7, held-out NYC collisions lists (dates, zip codes, injury counts, day timestamps): Chromium 156 0.15-0.31x, Firefox 158 0.12-0.29x, WebKitGTK 2.54.5 0.12-0.27x. One value repeated 100,000 times: 0.32-0.35x. Lists with many repeats: 40% smaller (dates 42,792 to 24,376 bytes), toArray 0.54-0.59x, intersect 0.84-0.90x. Ordinary lists: 0.96-1.04x (same-vs-same check).
+Upgrade: drop in. Blobs built by 3.1.8 for lists with many repeats use l = 0 instead of 1; every 3.x reader opens them.
+
+### Deep
+Cause: 2.1.3 made the zero search give up after 4 words and the bucket scan after 8 values, then gallop over values with getOne (one select per probe). 3.0.0 added 1 extra low bit to all long lists, so lists with more values than numbers (u < 2n) put pairs of numbers in each bucket and had long stretches of ones: ordinary lookups there hit the gallop (2.1.3-3.1.7 were 1.4-17x slower than 2.1.2 on these lists; the 2.1.3 gate used random lists only). Fix: (1) zeroPos finds a zero from the one-samples (binary search over s1, then a walk of at most 2^s ones) instead of galloping; (2) bucketTail finds the bucket end word by word (8 words, then zeroPos) and binary searches the low bits; (3) pickLayout keeps bias 0 when lo = 0 and the list has repeats. gallop removed. Race: 5 held-out NYC collisions lists, a list with one value repeated 100,000 times and a random list; 3.1.8 vs 3.1.7 vs 2.1.2 vs a plain sorted array; 4 runs of 3.1.7/3.1.8, 2 of 2.1.2, plus a 3.1.7 copy as a same-vs-same check (largest drift 1.08). Results checked against a plain binary search; intersect lengths equal. Still behind: 2.1.2 on crash dates (49 vs 73 ns Chromium), a plain array in about half the cases.
+
 ## 3.1.7 · API 3 · 2026-11-29
 
 ### Quick

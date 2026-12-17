@@ -57,14 +57,32 @@ static inline u32 getOne(const u8 *b, u32 i) {
 }
 // Long runs of equal values (since 2.1.3): a bucket can hold a long run of ones, so the zero search and the scan inside the bucket could walk it bit by bit. Both now stop after a few
 // steps and find the place by galloping over values (getOne), which costs a few dozen reads however long the run is. Ordinary lists never reach the limits, so they take the same steps as before.
+// Since 3.1.8: when the zero search passes SEL_WORDS words (a long stretch of ones: many repeats), zeroPos finds the zero from the one-samples instead (a binary search over
+// them, then a short walk), and once the bucket scan passes SCAN_STEPS values it finds the bucket's end (word by word for TAIL_WORDS words, then by zeroPos) and binary searches
+// the low bits inside it. No select calls per step, so lists with many runs of repeats (real dates, zip codes, counts) are no longer 1.4-17x slower than in 2.1.2.
 #define SEL_WORDS 4
 #define SCAN_STEPS 8
-__attribute__((noinline)) static u32 gallop(const u8 *b, u32 lo, u32 n, u32 x) {   // the first position t >= lo whose value is >= x (values never go down), or n
-  u32 hi = lo, step = 1;
-  while (hi < n && getOne(b, hi) < x) { lo = hi + 1; hi = lo + step; step <<= 1; }
-  if (hi > n) hi = n;
-  while (lo < hi) { u32 mid = lo + ((hi - lo) >> 1); if (getOne(b, mid) < x) lo = mid + 1; else hi = mid; }
-  return lo;
+#define TAIL_WORDS 8
+// position of zero number j (from 0) of the high bits, found from the one-samples: zeros before sample one k are s1[k] - (k << s); binary search the last sample with at most j
+// zeros before it, then walk the few words from it (between two samples lie at most 2^s ones). For stretches of ones the zero samples are too far apart to walk.
+__attribute__((noinline)) static u32 zeroPos(const u8 *b, u32 j) {
+  OPEN(b)
+  u32 lo = 0, hi = (n + (1u << s) - 1) >> s, pos = 0, rem = j, w, c;
+  while (lo < hi) { u32 mid = lo + ((hi - lo) >> 1); if (s1[mid] - (mid << s) <= j) lo = mid + 1; else hi = mid; }
+  if (lo) { pos = s1[lo - 1]; rem = j - (pos - ((lo - 1) << s)); }
+  w = pos >> 6; u64 cur = ~H[w] & (~0ULL << (pos & 63));
+  while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; }
+  return w * 64 + sel64(cur, rem);
+}
+// the first position >= i whose value is >= x, when values i.. sit in bucket h from bit sp on: find where the bucket's run of ones ends, then binary search the low bits (all
+// values in one bucket share their high bits)
+__attribute__((noinline)) static u32 bucketTail(const u8 *b, u32 i, u32 sp, u64 xl, u32 h) {
+  OPEN(b)
+  u32 w = sp >> 6, nw = (nbits + 63) >> 6, k = 0, hi; u64 cur = ~H[w] & (~0ULL << (sp & 63));
+  while (!cur) { if (++k > TAIL_WORDS || w + 1 >= nw) break; cur = ~H[++w]; }
+  hi = cur ? i + (w * 64 + CTZ(cur) - sp) : zeroPos(b, h) - h; if (hi > n) hi = n;
+  while (i < hi) { u32 mid = i + ((hi - i) >> 1); if (lowAt(low, l, mid) < xl) i = mid + 1; else hi = mid; }
+  return i;
 }
 // where the values of bucket h start: *i = how many values lie in lower buckets, *sp = their bit position; the zero search gives up after SEL_WORDS words (a long run of ones)
 static void bucketStart(const u8 *b, u32 h, u32 *iout, u32 *spout) {
@@ -72,7 +90,7 @@ static void bucketStart(const u8 *b, u32 h, u32 *iout, u32 *spout) {
   if (h == 0) { *iout = 0; *spout = 0; return; }
   u32 j = h - 1, k = j >> s0s, pos = s0[k], rem = j - (k << s0s), w = pos >> 6, c, steps = 0;
   u64 cur = ~H[w] & (~0ULL << (pos & 63));
-  while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { u32 i = gallop(b, pos - (k << s0s), n, (u32)((u64)h << l)); *iout = i; *spout = i + h; return; } }
+  while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { u32 pz = zeroPos(b, j); *iout = pz - j; *spout = pz + 1; return; } }
   u32 pz = w * 64 + sel64(cur, rem); *iout = pz - j; *spout = pz + 1;
 }
 // dense lists: the index of the first value >= x is how many values lie below it, read from the rank sample and the words after it
@@ -103,7 +121,7 @@ static inline u32 nextOne(const u8 *b, u32 x) {
   while (i < n) {
     if (!((H[sp >> 6] >> (sp & 63)) & 1)) return i;   // the bucket of h ended: this value is bigger than x
     if (lowAt(low, l, i) >= xl) return i;
-    if (++steps >= SCAN_STEPS) return gallop(b, i + 1, n, x);
+    if (++steps >= SCAN_STEPS) return bucketTail(b, i + 1, sp + 1, xl, h);
     i++; sp++;
   }
   return n;
@@ -121,7 +139,7 @@ static inline u32 nextOneV(const u8 *b, u32 x, u32 *val) {
     if (!((H[sp >> 6] >> (sp & 63)) & 1)) { *val = getOne(b, i); return i; }   // the bucket of h ended: this value is bigger than x
     u64 lo = lowAt(low, l, i);
     if (lo >= xl) { *val = (u32)(((u64)(sp - i) << l) | lo); return i; }
-    if (++steps >= SCAN_STEPS) { i = gallop(b, i + 1, n, x); if (i < n) *val = getOne(b, i); return i; }
+    if (++steps >= SCAN_STEPS) { i = bucketTail(b, i + 1, sp + 1, xl, h); if (i < n) *val = getOne(b, i); return i; }
     i++; sp++;
   }
   return n;
@@ -160,10 +178,10 @@ void ef_next_many(const u8 *b, const u32 *xs, u32 *out, u32 k) {
       if (h == 0) { i = 0; sp = 0; }
       else { u32 jj = h - 1, p = P[q], rem = jj - ((jj >> s0s) << s0s), w = p >> 6, c; u64 cur = C[q] & (~0ULL << (p & 63));
         while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { far = 1; break; } }
-        if (far) { i = gallop(b, p - ((jj >> s0s) << s0s), n, (u32)((u64)h << l)); sp = i + h; }
+        if (far) { u32 pz = zeroPos(b, jj); i = pz - jj; sp = pz + 1; }
         else { u32 pz = w * 64 + sel64(cur, rem); i = pz - (h - 1); sp = pz + 1; } }
       steps = 0;
-      while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS) { i = gallop(b, i + 1, n, x); break; } i++; sp++; }
+      while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS) { i = bucketTail(b, i + 1, sp + 1, xl, h); break; } i++; sp++; }
       out[j + q] = i;
     }
   }
@@ -179,7 +197,7 @@ void ef_next_many(const u8 *b, const u32 *xs, u32 *out, u32 k) {
       if (h == 0) { i = 0; sp = 0; }
       else { u32 jj = h - 1, p = P[q], rem = jj - ((jj >> s0s) << s0s), w = p >> 6, c; u64 cur = C[q] & (~0ULL << (p & 63));
         while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { far = 1; break; } }
-        if (far) { i = gallop(b, p - ((jj >> s0s) << s0s), n, (u32)((u64)h << l)); sp = i + h; }
+        if (far) { u32 pz = zeroPos(b, jj); i = pz - jj; sp = pz + 1; }
         else { u32 pz = w * 64 + sel64(cur, rem); i = pz - (h - 1); sp = pz + 1; } }
       I[q] = i; S[q] = sp; XL[q] = xl;   // biased layouts (about 1 value per bucket): the bucket scans run below, after all 8 first low reads are issued
     }
@@ -189,7 +207,7 @@ void ef_next_many(const u8 *b, const u32 *xs, u32 *out, u32 k) {
       u32 i = I[q], sp = S[q], steps = 0; u64 xl = XL[q];
       if (i < n && ((H[sp >> 6] >> (sp & 63)) & 1) && F[q] < xl) {
         i++; sp++;
-        while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS - 1) { i = gallop(b, i + 1, n, X[q]); break; } i++; sp++; }
+        while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS - 1) { i = bucketTail(b, i + 1, sp + 1, xl, (u32)((u64)X[q] >> l)); break; } i++; sp++; }
       }
       out[j + q] = i;
     }
