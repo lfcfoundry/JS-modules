@@ -1,8 +1,8 @@
 # webkit-driver
 
-**Version 1.4.1 · API 1**
+**Version 1.4.2 · API 1**
 
-**Tested in:** Docs only, code unchanged.
+**Tested in:** WebKitGTK 2.54.5 GTK4, Node v26.15.0, CachyOS; focused input 7/7 passed (script pointer/wheel, WebDriver keyboard); broader API test still has viewport/screenshot limits
 
 ## What it is and how it works
 
@@ -25,7 +25,7 @@ Playwright and Puppeteer cannot drive WebKitGTK, and Playwright's own WebKit bui
 **Not for:** real graphics speed or iPhone-only problems; WebKitGTK is not Safari.
 
 ## Try it and test it
-**Test it:** `node tools/webkit-driver/test/run.js` (no browser, 7 checks) and `node tools/webkit-driver/test/webkit.js` (17 checks against a real browser; run with the pinned WebKitGTK version from the `browsers` branch).
+**Test it:** `node tools/webkit-driver/test/run.js` (no browser, 7 checks), `node tools/webkit-driver/test/gtk4-input.js` (7 mouse, keyboard and wheel checks on the pinned GTK4 WebKitGTK 2.54.5), and `node tools/webkit-driver/test/webkit.js` (the broader browser API checks).
 
 ## Quick start
 
@@ -47,14 +47,15 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 
 ## API
 
-- `launch(opts)` resolves to `{ page, version, close() }`. Options: `browser` (`'webkitgtk'`), `width`, `height` (default 1280 x 800), `timeout` (how long one page script may run, default 600000 ms), `driver` and `binary` (paths), `xvfb` (default: only when there is no `DISPLAY`), `port`, and four that are off by default:
+- `launch(opts)` resolves to `{ page, version, inputMode, close() }`. Options: `browser` (`'webkitgtk'`), `width`, `height` (default 1280 x 800), `timeout` (how long one page script may run, default 600000 ms), `driver` and `binary` (paths), `xvfb` (default: only when there is no `DISPLAY`), `port`, `inputMode` (`'auto'` by default, or force `'webdriver'` / `'script'`), and four that are off by default:
   - `deviceScaleFactor` (whole numbers only): the page sees `devicePixelRatio` 2 with the same page area.
   - `colorScheme: 'dark'`: `prefers-color-scheme: dark` becomes true.
   - `reducedMotion: true`: `prefers-reduced-motion: reduce` becomes true.
   - `serve` (`true` serves the current folder, or give a folder path): `goto('file:///...')` for a file under that folder is loaded over `http://127.0.0.1` through a small local web server, so errors thrown while the page loads are reported with their real text. Two things change: the page's origin is `http://127.0.0.1:...`, so `localStorage` is not shared with `file://`; and a page whose security policy only allows hashed or nonce scripts would block the hook that reports errors. `close()` ends the driver and the whole process group; exiting Node does too.
+- With `inputMode: 'auto'`, WebKitGTK 2.54.5 uses script-dispatched pointer and wheel DOM events because its GTK4 WebDriver pointer-move command can block the session. Keyboard actions still use WebDriver. Script-dispatched events have `isTrusted === false`; force `inputMode: 'webdriver'` only when qualifying native pointer input in a build where those actions are known to respond. Other versions keep WebDriver input by default.
 - `page.goto(url)`: loads and waits for the load event.
 - `page.evaluate(fn, arg)`: runs `fn(arg)` in the page. The argument and the answer must be JSON-able; a returned promise is awaited; an error thrown in the page is thrown here with its message. Answers travel as one JSON string, so a large array (a million numbers) works.
-- `page.waitForFunction(fn, arg, { timeout })`: checks inside the page, once per frame, until `fn(arg)` is truthy; rejects after the timeout (default 20000 ms), and rejects at once if `fn` throws.
+- `page.waitForFunction(fn, arg, { timeout })`: checks inside the page about every 16 ms until `fn(arg)` is truthy; rejects after the timeout (default 20000 ms), and rejects at once if `fn` throws. The timer works when headless GTK4 WebKit suspends animation frames.
 - `page.mouse.move(x, y, { steps })`, `.down()`, `.up()`, `.click(x, y)`, `.wheel(dx, dy)`; `page.keyboard.press('Escape' | 'ArrowRight' | 'a' | 'Control+a')`.
 - `page.setViewport({ width, height })`: sizes the window so the page area is exactly that.
 - `page.screenshot({ path })`: PNG of the page area; resolves to a Buffer.
@@ -68,11 +69,11 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 
 - **Linux only**, and WebKitGTK is not Safari: it catches many but not all iPhone-only problems. WebGPU is not available in it.
 - Errors thrown **while the page is loading** are not seen on a plain `file://` page (the hook goes in right after the load event); with the `serve` option they are. Errors after the load are always seen.
-- The pinned WebKitGTK 2.54.5 build has **no WebDriver BiDi** or touch interactions. Its WebDriver element-click smoke test passes; full mouse and keyboard qualification is still pending.
+- The pinned WebKitGTK 2.54.5 build has **no WebDriver BiDi** or touch interactions. Its GTK4 WebDriver `/actions` pointer-move request blocks; `inputMode: 'auto'` uses script-dispatched pointer/wheel events and keeps keyboard input native so the focused interaction suite completes. Pointer and wheel events from the script fallback are untrusted.
 - Only **console errors** are reported, not other console output.
 - A WebGL canvas that has been shown on screen is **empty if read back in a later task** (WebKit clears it); draw and read in the same task, as the Netflow Map browser test does.
 - Never run it at the same time as another browser: timings go flaky.
-- Smoke tested with WebKitGTK 2.54.5 on CachyOS Linux (MiniBrowser startup and a WebDriver element click) and Node v26.15.0. The full browser interaction suite has not passed on this GTK4 build; it stalled at pointer actions. Not run on a phone, Safari or macOS.
+- The focused interaction test passed 7/7 on CachyOS Linux with the system WebKitGTK 2.54.5 GTK4 package and Node v26.15.0. Click, drag, pointer capture, keyboard ordering and wheel delivery passed. The broader API test reaches viewport sizing but this host reports 1024x674 for an 800x500 request and then stalls on screenshot; that limitation is separate from pointer input. Not run on a phone, Safari or macOS.
 
 ## Prior art and credits
 - Playwright and Puppeteer: the call names (`goto`, `evaluate`, `waitForFunction`, `mouse`, `keyboard`, `screenshot`, `on('pageerror')`) are copied so an existing test needs only a new launch line. Names only, no code from them.

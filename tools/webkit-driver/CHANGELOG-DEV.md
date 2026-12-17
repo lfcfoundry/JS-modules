@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.2 · API 1 · 2026-12-17
+
+### Quick
+The pinned GTK4 WebKitGTK 2.54.5 driver's /actions pointerMove hangs indefinitely in this host package and wedges later commands.
+
+### Deep
+The pinned GTK4 WebKitGTK 2.54.5 driver's /actions pointerMove hangs indefinitely in this host package and wedges later commands. In auto input mode, pointer and wheel events now use the existing script-dispatched DOM fallback for 2.54.5 while keyboard stays on native WebDriver Actions; other versions keep native actions. These pointer/wheel events are untrusted (isTrusted=false). Headless GTK4 also suspends requestAnimationFrame, so waitForFunction now polls from a timer about every 16 ms. The focused GTK4 input check passed 7/7 on CachyOS with Node v26.15.0, covering click, drag, pointer capture, key order and wheel. The broader WebKit API suite proceeds through these checks but this host still reports 1024x674 for an 800x500 viewport request and stalls on screenshot.
+
 ## 1.4.1 · API 1 · 2026-10-24
 
 ### Quick

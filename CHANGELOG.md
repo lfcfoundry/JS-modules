@@ -58,7 +58,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [canvas-probe](tools/canvas-probe/README.md) | 1.1.1 · API 1 | [changelog](tools/canvas-probe/CHANGELOG.md) |
 | [storage-probe](tools/storage-probe/README.md) | 1.1.0 · API 1 | [changelog](tools/storage-probe/CHANGELOG.md) |
 | [firefox-stand-in](tools/firefox-stand-in/README.md) | 1.1.0 · API 1 | [changelog](tools/firefox-stand-in/CHANGELOG.md) |
-| [webkit-driver](tools/webkit-driver/README.md) | 1.4.1 · API 1 | [changelog](tools/webkit-driver/CHANGELOG.md) |
+| [webkit-driver](tools/webkit-driver/README.md) | 1.4.2 · API 1 | [changelog](tools/webkit-driver/CHANGELOG.md) |
 | [test-isolation](tools/test-isolation/README.md) | 1.1.0 · API 1 | [changelog](tools/test-isolation/CHANGELOG.md) |
 | [speed-lab](tools/speed-lab/README.md) | 1.1.1 · API 1 | [changelog](tools/speed-lab/CHANGELOG.md) |
 | [test-runner](tools/test-runner/README.md) | 1.4.0 · API 1 | [changelog](tools/test-runner/CHANGELOG.md) |
@@ -67,6 +67,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-17 · **webkit-driver** 1.4.2 · API 1: GTK4 WebKitGTK 2.54.5 mouse and wheel actions no longer hang; keyboard input stays on WebDriver.
 - 2026-12-13 · **io-bench** 1.0.1 · API 1: Six workload fixes now separate measured writes from setup, allocate global targets correctly, and correct timing, sizing and timer cleanup.
 - 2026-12-13 · **io-bench** 1.0.0 · API 1: Runs browser storage workloads across four backends with integrity checks and honest API timings.
 - 2026-12-12 · **lfc-pack** 1.8.6 · API 1: Saving tables with long text that never repeats (like Wikipedia articles) is 1.7 to 2.6 times quicker; health records Save 14 to 19% quicker. Files are byte-identical to 1.8.5.

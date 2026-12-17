@@ -10,6 +10,7 @@ var PAGE = 'data:text/html,<title>t</title><body style="margin:0"><button id=b s
   try {
     var p = b.page, errs = []; p.on('pageerror', function (e) { errs.push('pageerror ' + e.message); }); p.on('console', function (m) { errs.push('console ' + m.type() + ' ' + m.text()); });
     ok(/2\.\d+|\d+\.\d+/.test(b.version), 'browser: ' + b.version);
+    ok(b.inputMode === (b.version.indexOf('2.54.5') >= 0 ? 'script-pointer' : 'webdriver'), 'input mode: ' + b.inputMode);
     await p.goto(PAGE);
     ok((await p.evaluate(function (x) { return x + 1; }, 41)) === 42, 'evaluate passes an argument and returns the answer');
     var o = await p.evaluate(async function () { await new Promise(function (r) { setTimeout(r, 50); }); return { a: [1, 2, 3], s: 'é' }; });
