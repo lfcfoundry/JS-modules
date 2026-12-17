@@ -20,7 +20,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [sprite-baker](modules/sprite-baker/README.md) | 1.11.0 · API 1 | [changelog](modules/sprite-baker/CHANGELOG.md) |
 | [pad-nav](modules/pad-nav/README.md) | 1.1.1 · API 1 | [changelog](modules/pad-nav/CHANGELOG.md) |
 | [image-decode](modules/image-decode/README.md) | 1.2.3 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
-| [tab-guard](modules/tab-guard/README.md) | 1.1.1 · API 1 | [changelog](modules/tab-guard/CHANGELOG.md) |
+| [tab-guard](modules/tab-guard/README.md) | 2.0.0 · API 2 | [changelog](modules/tab-guard/CHANGELOG.md) |
 | [core-plan](modules/core-plan/README.md) | 1.1.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
 | [back-close](modules/back-close/README.md) | 1.2.0 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
@@ -29,11 +29,11 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.2.3 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
-| [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [elias-fano](modules/elias-fano/README.md) | 3.1.9 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 1.8.7 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
-| [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
+| [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
@@ -68,7 +68,12 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-17 · **webkit-driver** 1.4.2 · API 1: GTK4 WebKitGTK 2.54.5 pointer and wheel actions no longer hang; keyboard stays on WebDriver.
+- 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.
+- 2026-12-17 · **memory-compression** 4.2.4 · API 4: Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
 - 2026-12-17 · **lfc-pack** 1.8.7 · API 1: Saving on helper threads is 34 to 38% quicker for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
+- 2026-12-17 · **elias-fano** 3.1.9 · API 3: Lookups on lists with about 31 or more entries per value (like zip codes) are 4 to 8 times faster, now faster than a plain sorted array, for about 35% more size on those lists. Same answers; 3.1.8 opens these lists too.
+- 2026-12-17 · **elias-fano** 3.1.8 · API 3: Lookups on lists with many repeated values (dates, zip codes, counts) are 3 to 8 times faster, and those lists are about 40% smaller and decode almost twice as fast. Same answers; older lists still open. Lookups on dates and other lists with many repeats are about 2 times faster again (now faster than 2.1.2 too), for about 7% more size on those lists. Lists like these built now need 3.1.8 or newer to open.
+- 2026-12-13 · **tab-guard** 2.0.0 · API 2: Apps must name the saved game to coordinate tabs safely.
 - 2026-12-13 · **memory-compression** 4.2.3 · API 4: Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
 - 2026-12-13 · **io-bench** 1.0.1 · API 1: Six workload fixes now separate measured writes from setup, allocate global targets correctly, and correct timing, sizing and timer cleanup.
 - 2026-12-13 · **io-bench** 1.0.0 · API 1: Runs browser storage workloads across four backends with integrity checks and honest API timings.

@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.4 · API 4 · 2026-12-17
+
+### Quick
+core.pack writes big packs into one worst-case-sized buffer: 13-57% faster, up to 63 MB less peak memory, same bytes, no API change.
+
+### Deep
+memory-compression 4.2.4 (thread 'Ship lfc-pack 1.8.7 Save fix', from an outside code review lead). core.pack: when the worst case (header + input + 6 bytes per chunk + checksum) is over 8 MB, it writes into one array of that size instead of the kept buffer that doubles and copies, and cuts the end off with ArrayBuffer.prototype.transfer (slice where missing). Packed bytes unchanged: 450 cases (sizes 1 B to 33 MB; random, repeated, mixed, text, Float64, Int32; fast, small, check, chunk 4 KB and 1 MB, no wasm, no shuffle) byte-identical to 4.2.3, every result owns an exact-size buffer, 101/101 module checks, lfc-pack build check 14/14. Browser race 12.17 6:12-6:15 AM Eastern (4-core cloud machine, two copies of each build, rounds 2-8 of 8, order switched each round): 64 MB random bytes Chromium 156 138 -> 93 ms (-32%), Firefox 158 116 -> 50 (-57%), WebKitGTK 2.54.5 (no DMA-BUF) 90 -> 75 (-17%; rerun -13%); 16 MB Float64 -18/-21/-8%; 64 MB text -6/-9/-3%; 1 MB random (old path) -0/-6/+9% (rerun -2%; same build twice differs up to 10%). Peak page memory (VmHWM, fresh page, middle of 3): 64 MB random 373 -> 313 MB Chromium, 366 -> 351 Firefox, 502 -> 439 WebKitGTK; 64 MB text 262 -> 241, 351 -> 350, 391 -> 366. Chart /mnt/project-files/charts/memory-compression-one-buffer-pack-2026.12.17.png; files lfc-pack-2.0-rebuild/stage1-2026.12.11/mc-onealloc-2026.12.17/.
+
 ## 4.2.3 · API 4 · 2026-12-13
 
 ### Quick
