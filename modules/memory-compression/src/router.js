@@ -35,6 +35,20 @@
   var unified = {}, key;
   for (key in MC) unified[key] = MC[key];                                                     // lz4Compress, deflate, inflate, zlib, gzip, shuffle, crc32 ... as in memory-compression 1.x
   unified.pack = autoPack; unified.unpack = autoUnpack; unified.view = autoView;
+  unified.eachPage = function (bytes, fn, opts) {                                           // 4.1.0: a packed number array one page at a time to fn(values, start); values are good only until fn returns
+    if (typeof fn !== 'function') throw new Error('MemoryCompression: eachPage needs a function');
+    if (layerOf(bytes) === 'objects') return jso.eachPage(bytes, fn, opts);
+    fn(MC.unpack(bytes, opts), 0);
+  };
+  // swapFast(bytes, opts) (4.2.0): the same value packed again with fast-read pages where a page grows at most 1.5 times over its compact form.
+  // Meant for idle time after a Save: pages that stay compact are copied from bytes (each one checked value by value), so it costs about one Save.
+  // Pass the options the bytes were saved with. Readers of 4.1.0 and later read the result; the values come back exactly.
+  unified.swapFast = function (bytes, opts) {
+    var o = {}, k, v; for (k in opts || {}) o[k] = opts[k]; o.fastRead = false;
+    if (layerOf(bytes) !== 'objects') return bytes;      // plain byte containers have no number pages
+    SWAPV3 = { take: true, list: [] };
+    try { v = jso.unpack(bytes, opts); SWAPV3.take = false; return jso.pack(v, o); } finally { SWAPV3 = null; }
+  };
   unified.packAsync = function (value, opts) {                                               // the same bytes as pack(); the number picker runs on workers (opts.workers: a pool from MemoryCompression.pool())
     opts = opts || {}; var layer = opts.layer === undefined ? 'auto' : opts.layer;
     if (layer === 'core' || (layer === 'auto' && isBytesLike(value) && !(isNumberArray(value) && (opts.mode === 'balanced' || opts.picker === true)))) return Promise.resolve(autoPack(value, opts));

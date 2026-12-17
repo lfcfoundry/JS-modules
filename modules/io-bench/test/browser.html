@@ -1,0 +1,105 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : IOBench browser qualification
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and
+    associated project identities are reserved. If you fork, significantly modify,
+    or commercially redistribute this software, you must change the external public
+    product name and branding.
+    ===================================================================================
+    -->
+<html lang="en"><head><meta charset="utf-8"><title>IOBench browser qualification</title></head><body>
+<pre id="result">qualification running</pre><script src="../io-bench.js"></script><script>
+(async function(){
+  'use strict';
+  var output=document.getElementById('result');
+  var report={version:IOBench.version,browser:navigator.userAgent,capabilities:IOBench.supports(window),results:[],manual:'File System Access requires a user gesture and is qualified manually in the demo.'};
+  function check(condition,message){if(!condition)throw new Error(message);}
+  async function qualify(kind,queueDepth,workers){
+    if(kind.indexOf('opfs')===0&&!report.capabilities.opfs){report.results.push({backend:kind,status:'skipped',reason:'OPFS API unavailable'});return;}
+    if(kind==='indexeddb'&&!report.capabilities.indexedDB){report.results.push({backend:kind,status:'skipped',reason:'IndexedDB unavailable'});return;}
+    var workload={name:'automated browser qualification',mode:'mixed',readPercent:50,access:'random',fileBytes:65536,blockBytes:4096,
+      durationMs:300,minDurationMs:100,targetOperations:30,adaptiveSize:true,warmupMs:0,repetitions:1,sampleIntervalMs:100,queueDepth:queueDepth,workers:workers,seed:9182};
+    var result=await IOBench.run(workload,{backend:kind});
+    if(result.status==='failed'&&kind==='opfs-sync'){
+      var reason=result.workers&&result.workers[0]&&result.workers[0].samples[0].error||'';
+      if(/FileSystemSyncAccessHandle|OPFS is not available|opfs-sync is available only/i.test(reason)){
+        report.results.push({backend:kind,status:'skipped',reason:reason});return;
+      }
+    }
+    var failureReason=result.workers&&result.workers.map(function(w){return w.samples&&w.samples[0]&&w.samples[0].error;}).filter(Boolean).join('; ');
+    check(result.status==='completed',kind+' result status: '+result.status+(failureReason?'; '+failureReason:''));
+    check(result.integrity.passed,kind+' integrity failed');
+    check(result.integrity.readOperationsChecked===result.totals.read.operations,kind+' read count mismatch');
+    check(result.integrity.writeBlocksChecked>0,kind+' did not verify written blocks');
+    check(result.cleanup.created===result.cleanup.removed&&result.cleanup.failed===0,kind+' cleanup failed');
+    check(result.execution.workerCount===workers,kind+' worker count mismatch');
+    check(result.execution.executionContext==='dedicated workers',kind+' execution context was misreported');
+    check(result.samples[0].durationPlanning.mode==='pilot-target',kind+' did not report adaptive duration planning');
+    check(result.workload.sizePlanning.mode!=='fixed',kind+' did not report adaptive size planning');
+    if(kind==='indexeddb')check(result.execution.maxInFlightOperationsObserved>1,'IndexedDB concurrent queue was not exercised');
+    var leftovers=await IOBench.listArtifacts(kind,{});
+    check(leftovers.length===0,kind+' left recoverable test artifacts');
+    report.results.push({backend:kind,status:'passed',workers:workers,queueDepth:queueDepth,readOps:result.totals.read.operations,
+      writeOps:result.totals.write.operations,integrity:result.integrity,cleanup:result.cleanup,observedMaxInFlight:result.execution.maxInFlightOperationsObserved,
+      sizePlanning:result.workload.sizePlanning,durationPlanning:result.samples[0].durationPlanning,
+      operationLatencyMeaning:result.methodology.operationLatency});
+  }
+  async function qualifyCancellation(){
+    if(!report.capabilities.indexedDB){report.results.push({backend:'indexeddb-cancellation',status:'skipped',reason:'IndexedDB unavailable'});return;}
+    var controller=new AbortController(),signalled=false;
+    var result=await IOBench.run({name:'cancel and recover',mode:'mixed',readPercent:50,access:'random',fileBytes:65536,blockBytes:4096,
+      durationMs:1000,warmupMs:0,repetitions:1,sampleIntervalMs:100,queueDepth:3,workers:1,seed:9193},
+      {backend:'indexeddb',signal:controller.signal,onProgress:function(event){if(event.phase==='measure'&&!signalled){signalled=true;controller.abort();}}});
+    check(signalled,'cancellation was not requested during measured I/O');
+    check(result.status==='stopped','cancelled workload status: '+result.status);
+    check(result.cleanup.created===result.cleanup.removed&&result.cleanup.failed===0,'cancelled workload cleanup failed');
+    check(result.integrity.passed,'cancelled workload integrity failed');
+    var leftovers=await IOBench.listArtifacts('indexeddb',{});
+    check(leftovers.length===0,'cancelled workload left IndexedDB records');
+    report.results.push({backend:'indexeddb-cancellation',status:'passed',cleanup:result.cleanup,integrity:result.integrity,
+      stoppedAfterOperations:result.totals.read.operations+result.totals.write.operations});
+  }
+  async function qualifyGlobalTarget(requestedWorkers,targetOperations){
+    if(!report.capabilities.opfs){report.results.push({backend:'opfs-sync-target-'+requestedWorkers,status:'skipped',reason:'OPFS API unavailable'});return;}
+    var result=await IOBench.run({name:'global target allocation',mode:'read',access:'sequential',fileBytes:65536,blockBytes:4096,
+      durationMs:100,minDurationMs:10,targetOperations:targetOperations,adaptiveSize:true,warmupMs:0,repetitions:1,
+      sampleIntervalMs:100,queueDepth:1,workers:requestedWorkers,seed:7193},{backend:'opfs-sync'});
+    var expectedWorkers=Math.min(requestedWorkers,targetOperations);
+    check(result.status==='completed','global target run status: '+result.status);
+    check(result.execution.requestedWorkerCount===requestedWorkers,'requested worker count was lost');
+    check(result.execution.workerCount===expectedWorkers,'target below worker count must not create idle workers');
+    var assigned=result.workers.reduce(function(sum,worker){return sum+worker.samples[0].durationPlanning.targetOperations;},0);
+    check(assigned===targetOperations,'per-worker target quotas must sum to the requested global total');
+    report.results.push({backend:'opfs-sync-target-'+requestedWorkers,status:'passed',requestedWorkers:requestedWorkers,
+      actualWorkers:result.execution.workerCount,targetOperations:targetOperations,allocatedTargetOperations:assigned});
+  }
+  try{
+    await qualify('opfs-sync',1,2);
+    await qualify('opfs-async',1,1);
+    await qualify('indexeddb',3,1);
+    await qualifyCancellation();
+    await qualifyGlobalTarget(1,7);
+    await qualifyGlobalTarget(2,7);
+    await qualifyGlobalTarget(4,7);
+    await qualifyGlobalTarget(4,2);
+    report.status=report.results.some(function(r){return r.status==='passed';})?'passed':'no-backend-qualified';
+  }catch(e){report.status='failed';report.error=e&&e.stack||String(e);}
+  output.textContent=JSON.stringify(report,null,2);window.__IOBENCH_QUALIFICATION__=report;
+})();
+</script></body></html>

@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // Timestamp columns: the row previews of a packBlock call format 256 values at a time; the packed bytes equal the bytes of the same times given as text, for lengths around 256 and 1,024, and an out-of-range value still reports its own index. Run: node modules/lfc-pack/test/tspreview.cjs
 'use strict';
 const JF = require('../lfc-pack.js'), crypto = require('crypto');

@@ -211,3 +211,16 @@ New V3 page kind 9: 16 tANS tables, the table for value i picked by the size gro
 - One copy out (`V3.all`, used by `unpackRun` for new results of 131,072+ values): every page is decoded into one wasm region and the result is a copy-made Float64Array. Only where engine errors carry `line` (JavaScriptCore) or `lineNumber` (SpiderMonkey): Chromium makes fresh arrays lazily and lost 2 to 4%. Firefox under 1 MB makes fresh arrays faster than copies (retail quantity +23% without the 1 MB rule).
 - Lead: a fresh 1 MB result array costs about half the read time in Chromium and Firefox. Callers that pass `into` skip it.
 - Test tip: Node is V8, so the one-copy path only runs in Node if `TypeError.prototype.line` is set before loading the module.
+
+## 4.1.0 (2026-12-05): fastRead and eachPage()
+- `pack(f64, { fastRead: true })` writes kind 10 pages (src/v3.js packedPage / wasm/v3/bt3e.c v3_pk10, byte-identical; reader bt3.c kind 10 SIMD128 loop and src/v3.js unpackedPage). Layout: kind 10, scale byte (e | dv<<7, or up | 64 for trailing zeros), varint exception count, then per exception varint gap + raw f64, then blocks of 256 values: mode (0 base, 1 steps), width w (<= 53), i64 base, [i64 min step], 4-lane interleaved 32-bit words (w > 32: low 32 bits first, then w - 32).
+- `eachPage(bytes, fn, opts)` (picker.js, jso-layer.js, router.js): column copied into wasm memory once; fn gets a view of wasm memory valid only during the call.
+- Checks: test/run.js, test/min.js (fastRead + eachPage in the read-only build), min/verify.js, wasm vs JS same bytes on 23 columns.
+- Measured (one 4-core cloud machine): see CHANGELOG-DEV.md 4.1.0 and /mnt/project-files/memory-compression/read-gap-2026.12.05/.
+
+### 4.1.0 reader work (2026-12-10, not merged; draft PR 1033, head d7a4e12)
+- be9004e: kind 10 reader has one unpack loop per block type (blk10() in wasm/v3/bt3.c: mode, over-32-bit and scale are constants in each copy). Same bytes. 15 columns read+use: Chromium -10%, Firefox -5%, WebKitGTK -2%.
+- d58d657: eachPage copies one page at a time into WebAssembly memory (src/v3.js each()). Same bytes. SEC -9..10% in all 3 browsers.
+- SEC limit: unpack is ~1 ns per value in all 3 browsers (Chromium 0.42 ms, Firefox 0.38, WebKitGTK 0.35 of ~0.5 ms); copy 0.08-0.10 ms. Mostly the 8-byte writes.
+- Dropped (measured): width-specialized unpacker (Firefox +12%, wasm 22 -> 82 KB), branch-free unpack (level), loop unroll on/off (level), 8,192-value pages (slower), 16,384-value pages (level).
+- Size: packed numbers are 95% of a fastRead file; byte-sized-value and per-value-width layouts are bigger (5.27-5.71 vs 4.97 MB on 11 columns); best tweaks about -10%.

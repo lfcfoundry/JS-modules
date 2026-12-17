@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // Date forms with a space and six fraction digits (column type W forms 2, 3, 4, 6; format minor 3): they round trip byte for byte in rows, columns and bytes columns, and files that use them are minor 3. Pass/fail only.
 const JF = require('../lfc-pack.js'), assert = require('assert');
 const hasM = (b) => JF.stats(b).some((x) => (x.keys || []).some((k) => k.type === 'M' || k.inner === 'M'));   // 0.27.0: a number column in memory-compression's format makes the file minor 5

@@ -1,4 +1,5 @@
 'use strict';
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // typed timestamp columns for packBlock ({ kind: 'ts', unit, values, fmt }, 0.13.4): the same bytes as the text they stand for
 const assert = require('assert');
 const JF = require('../lfc-pack.js');

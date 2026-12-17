@@ -2,6 +2,54 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.6 · API 1 · 2026-12-12
+
+### Quick
+lfc-pack 1.8.6 (stage 1 step 1.2, thread 'Build LFCP stage 1 wins').
+
+### Deep
+lfc-pack 1.8.6 (stage 1 step 1.2, thread 'Build LFCP stage 1 wins'). Long all-different text columns are packed in one pass: one encodeInto into a reused buffer, an all-different check (hash of length plus first/last 32 bytes, exact compare inside a collision group, normal path on any repeat), then the plain-text page path reuses those bytes; columns whose word list has one word per row skip the flat-text copy. Files byte-identical to 1.8.5 on all 7 race tables (incl. held-out SEC, grants) and 80 random text tables (Node pass/fail). First Save, 1 thread, middle of 5, ms, 1.8.5 -> 1.8.6 (Arrow JS 21.2.0, Parquet via DuckDB-Wasm 1.33.1-dev129.0): Wikipedia Chromium 471 -> 192 (89, 324), Firefox 433 -> 168 (53, 300), WebKitGTK 480 -> 277 (81, 346); health records Chromium 121 -> 98 (162, 406), Firefox 98 -> 85 (140, 365), WebKitGTK 163 -> 140 (123, 450). Other tables unchanged: two copies of each build, 10 rounds, gaps within copy spread. Open losses: Wikipedia Save vs Arrow (Arrow file 2.8x bigger), WebKitGTK health records vs Arrow, e-com vs Arrow, SEC vs Arrow. Built with memory-compression src da14fb6~1 (4.1.0) like 1.8.5. Raw stage1-2026.12.11/raw7-raw10; charts /mnt/project-files/charts/lfc-pack-1.8.6-long-text-save-*-2026.12.12.png.
+
+## 1.8.5 · API 1 · 2026-12-11
+
+### Quick
+lfc-pack 1.8.5 (stage 1 step 1.1 of the next major LFCP version, thread 'Build LFCP stage 1 wins').
+
+### Deep
+lfc-pack 1.8.5 (stage 1 step 1.1 of the next major LFCP version, thread 'Build LFCP stage 1 wins'). Reader cache in format 2 readRows: per open file (handle passed, or one kept per file bytes in a WeakMap, checked against the last 24 bytes), the unpacked number pages, plain-text pages as bytes plus an offsets list, word lists (big sorted lists fill 1,024-word blocks on demand), code pages, whole columns that cannot be cut, link columns read whole once (n*8 bytes) or grown page by page above 2M rows, templates grown to page ends, patches. LRU by bytes, 64 MB per file, 4 files. Saved files byte-identical to 1.8.4. Race (200 random values one at a time, opening inside the clock, 5 rounds, answers checked): Chromium 156 e-com 767 -> 4.9 ms, health records 1,406 -> 11.7, cricket 103 -> 3.3, Wikipedia 24 -> 4.7, taxi 11,114 -> 88; Firefox 158 e-com 1,075 -> 6.7, health 1,447 -> 13.8, cricket 99 -> 3.0, wiki 20 -> 4.8, taxi 20,036 -> 102; WebKitGTK 2.52.6 e-com 819 -> 6.8, health 1,648 -> 11.5, cricket 106 -> 3.6, wiki 30 -> 5.1. Fastest rival everywhere Arrow JS 21.2.0 (IPC file, 1 thread); Parquet via hyparquet 1.35.1 and DuckDB-Wasm 1.33.1-dev129.0 much slower. Miss: 10 ranges of 1,000 rows on taxi linked columns, hyparquet level or quicker (11.9 vs 14.0 ms, 19.8 vs 20.3 ms, Chromium). Whole-column reads unchanged (same code; same-vs-same check in 3 browsers). Built with memory-compression/src from da14fb6~1 (4.1.0, what 1.8.4 embeds) because 4.2.0's src breaks the lfc-pack build (fixed by memory-compression 4.2.1, separate thread). Harness: /mnt/project-files/lfc-pack-2.0-rebuild/stage1-2026.12.11/harness/.
+
+## 1.8.4 · API 1 · 2026-12-11
+
+### Quick
+Adds, on top of the 5% cap and ID check: packBlock(columns) with no tier and at most 4,096 rows uses the quick layouts (same cells, other bytes; test switch globalThis.__QSMALL = 0); idle repack zstd level 15 (level 9 for pieces over 4 MiB); faster block(i, { rows }); ID columns given as bytes go straight to 16-byte form (same bytes). No new option; old readers read every file. Built on memory-compression 4.1.0.
+
+### Details
+Loans (SBA, held out) after repack 1,019,329 vs 1,064,640 bytes; whole read -10/-11/-19% (Chromium 156/Firefox 158/WebKitGTK 2.52.6); repack time not slower. Cricket repack level (+2.8/+3.5/-4.9%, same file). Workbench full flow: same files, whole job level with 1.8.3, 1.5 to 2.8x sooner than the fastest rival.
+Part 2 (Fri Dec 11), Workbench rebuild 7810b8c full flow, 1.8.4 vs 1.8.3 (two copies each, 8-12 runs), Chromium 156 / Firefox 158 / WebKitGTK 2.52.6: taxi Save -20/-26/-29%, SEC Save -13/-5/-7%, e-commerce Save -3/-7/+6% (WebKitGTK 158 vs 149 ms, level with Arrow 156). Whole job -6..-10% or level; 1.5 to 4.9x sooner than the fastest rival. Squeezed files: cricket -12.9%, loans -6.1%, SEC -4.2%, land registry -4.0%, wiki 0%; loans opens -21/-19/-17% (fast gate, worst other cell +4.2%). Checks 109 of 109.
+
+### Deep
+lfc-pack 1.8.4, built by the thread 'Build lfc-pack 1.8.4' on 1.8.3 (5db2e36). Fixed 5% exception cap (owner tap Dec 5 'Yes, hand it to lfc-pack'; patch core-fixed-5pct-CLEAN-v2) plus a fix found here: the first draft made the cricket idle repack 20-26% slower in all 3 browsers with an identical file, because the 5% search widened sample candidates and pair tries; now the 5% search runs only on columns over n/16 + 2 KB (smaller ones can never keep a >1% link), pair links keep 1%, and 5%-only candidates are priced against n/16. Loans after repack 1,019,329 (first draft 1,016,447; 1.8.3 1,064,640). Cap race (lfc-pack alone, 14 runs, 3 builds per page, page order rotated): loans read -12.5/-9.9/-18.5% (noise 0/-5.7/-4.5), edits -16/-33/-16%, repack -14/-7/-8%; cricket repack +2.8% Chromium, +3.5% Firefox (24 runs, noise +4.5%), -4.9% WebKitGTK. ID check (b25c6d3): bcUniqueFixed also samples 256 values over blocks of 2,048+ rows; same bytes. Full flow in Workbench rebuild 879d485 (5 rounds, rotated, fresh browser per run): whole job SEC 0.82/0.86 s Chromium, 0.62/0.67 Firefox, 0.85/0.89 WebKitGTK (1.8.4/1.8.3), e-commerce and taxi level (taxi 10-round recheck within 2%); saved files byte-identical (3,059,855 / 977,794 / 2,292,192). Rivals: whole job 1.5-2.8x sooner than the fastest; Save step still loses to threaded DuckDB on SEC (Chromium 488 vs 335 ms, Firefox 334 vs 271) and Chromium e-commerce (203 vs 188). Checks 108/108. Charts and raw runs: /mnt/project-files/lfc-pack-2.0-rebuild/build-1.8.4-draft/.
+
+## 1.8.3 · API 1 · 2026-12-05
+
+### Quick
+lfc-pack 1.8.3, built by the thread 'Build a quick Save mode in lfc-pack' (draft 5, library sha256 03dbf715 before the version bump), name picked by the owner on a card (tier: 'quick', 1:17 PM Detroit).
+
+### Deep
+lfc-pack 1.8.3, built by the thread 'Build a quick Save mode in lfc-pack' (draft 5, library sha256 03dbf715 before the version bump), name picked by the owner on a card (tier: 'quick', 1:17 PM Detroit). Direct packBlock(columns) path with fixed layouts (D w0, s, B byte widths, F, N, W seconds), zstd level 1, per-value loops in flatscan.wasm; same format, older readers (1.0.0, 1.4.0, Go) read it. Default-tier date layouts go through WebAssembly (qtsfmt hash and formatter) with the same bytes (63 layout cases match 1.8.2; e-commerce default hash ad82eb1e). Full-app race (Save thread, rebuild, medians): WebKitGTK e-commerce 180 ms (123 with per-helper warm-up) vs Arrow 177, DuckDB 402; taxi 145 vs Arrow 353, DuckDB 779; Chromium e-commerce 166 vs 161 for 1.8.2 tier save (+3%, miss) and DuckDB threaded 157; taxi 129 vs 203; Firefox e-commerce 96 vs 149-191, taxi 140 vs 234. Files: e-commerce 1.107 MB vs Parquet (DuckDB) 1.503; taxi 2.284 vs 4.506; SBA 5.08 MB vs 5.55 with tier save. Step-alone first pack WK/Chr/FF: e-commerce 74/45/37 vs 130/97/88 ms; taxi 85/74/69 vs 182/167/134; SBA 189/162/176 vs 567/502/451. Also built on memory-compression 4.0.2 (picker.js idle spare array): lfc-pack format 2 whole-table read fast gate v2 vs 1.8.2, 3 rounds, with a 400 ms pause before each read: taxi -0.8/+4.5/+3.0%, SBA -0.3/+2.9/-0.5% (Chromium/Firefox/WebKitGTK): level, no gain. test/quickmode.cjs added. Requested by the owner.
+
+## 1.8.3 · API 1 · 2026-12-05
+
+### Quick
+New packBlock option tier: 'quick' (fixed layouts, zstd level 1, no layout tries). Nothing breaks; output without it is byte-identical to 1.8.2.
+
+### Details
+- Full app Save (rebuilt Workbench): WebKitGTK e-commerce 180 ms (123 with helper warm-up) vs Arrow 177; taxi 145 vs 353. Firefox e-commerce 96, taxi 140. Chromium e-commerce 166 (1.8.2 tier save 161), taxi 129.
+- Files: e-commerce 1.11 MB and taxi 2.28 MB, against Parquet's 1.50 and 4.51.
+
+### Deep
+- quickPiece writes D (word list + codes), s, B, F, N and W (seconds) layouts straight from typed columns; per-value loops are in flatscan.wasm. Values a fixed layout cannot hold (-0, a bad label id) go through the general path. test/quickmode.cjs checks that tier quick reads back like tier save.
+
 ## 1.8.2 · API 1 · 2026-12-05
 
 ### Quick

@@ -1,4 +1,5 @@
 // Copyright (c) 2026 LFC Foundry. MIT License.
+globalThis.__QSMALL = 0;   // 1.8.4: this check pins the full-trial layouts of the default road, so small blocks keep it here (by default they take the quick layouts: same rows, other bytes; smallquick.cjs checks those)
 // packBlock(columns) (0.10.27): a block given as columns packs to a piece pushPacked appends, rows read back as { key: value } in key order; text given as { bytes, start, end }
 // packs to the same bytes as the same text given as JS strings (plain, dictionary, wide dictionary, non-ASCII, hex / UUID / IPv4 and 0-byte fallbacks, templates), bad input is refused.
 // packColumnsParallel takes the same text columns. Pass/fail only. Run: node modules/lfc-pack/test/packblockcols.cjs

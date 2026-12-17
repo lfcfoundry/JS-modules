@@ -29,13 +29,14 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.0.1 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.2.3 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.8.2 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.8.6 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
 | [netflow-sankey](modules/netflow-sankey/README.md) | 2.16.0 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
 | [netflow-engine](modules/netflow-engine/README.md) | 2.7.0 · API 2 | [changelog](modules/netflow-engine/CHANGELOG.md) |
@@ -66,8 +67,20 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-13 · **io-bench** 1.0.1 · API 1: Six workload fixes now separate measured writes from setup, allocate global targets correctly, and correct timing, sizing and timer cleanup.
+- 2026-12-13 · **io-bench** 1.0.0 · API 1: Runs browser storage workloads across four backends with integrity checks and honest API timings.
+- 2026-12-13 · **memory-compression** 4.2.3 · API 4: Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
+- 2026-12-12 · **memory-compression** 4.2.2 · API 4: Gzip now joins all members and rejects bad header checksums (4 focused cases).
+- 2026-12-12 · **lfc-pack** 1.8.6 · API 1: Saving tables with long text that never repeats (like Wikipedia articles) is 1.7 to 2.6 times quicker; health records Save 14 to 19% quicker. Files are byte-identical to 1.8.5.
+- 2026-12-11 · **memory-compression** 4.2.1 · API 4: Fixes lfc-pack builds made from this version: they could not read their own number pages. Files and speed are unchanged.
+- 2026-12-11 · **memory-compression** 4.2.0 · API 4: New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
+- 2026-12-11 · **lfc-pack** 1.8.5 · API 1: Reading values one at a time with readRows() is 4 to 267 times quicker: each open file keeps what it already unpacked (up to 64 MB per file, the last 4 files; LfcPack.clearCache() frees it). Files are unchanged. Built on the same memory-compression code as 1.8.4 (4.1.0); 4.2.0 is not included yet.
+- 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files. The idle repack squeezes harder: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster. The idle repack may keep links with up to 5% odd rows where that pays. Old readers read the files. Reading a page of rows from a wide file is 13 to 22% faster. ID columns are checked on 256 values spread over a block, not the first 8, and ID columns given as bytes are packed directly. Files are unchanged. One loss: WebKitGTK e-commerce Save is about 6% slower (158 vs 149 ms). Built on memory-compression 4.1.0. Files are unchanged.
 - 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
+- 2026-12-05 · **memory-compression** 4.1.0 · API 4: New fastRead option: number arrays read 2 to 3 times faster (files about 1.5 times bigger than the default). Files made with it need 4.1.0 or newer. New eachPage(): reads a packed number array one page at a time, without making one big array.
+- 2026-12-05 · **memory-compression** 4.0.2 · API 4: Big reads (1 to 8 MB) with pauses between them are 10 to 40% faster: after a big read, a ready array of the same size is made while the page is idle and kept up to 4 seconds. Files and values are unchanged.
 - 2026-12-05 · **memory-compression** 4.0.1 · API 4: Reading running counts (like COVID data) is faster: up to 24% in WebKitGTK and 8 to 10% in Chromium and Firefox. Files and values are unchanged.
+- 2026-12-05 · **lfc-pack** 1.8.3 · API 1: New option tier: 'quick' for the quickest Save: in the full app it beats Arrow on taxi in all 3 test browsers and on e-commerce in Chromium and Firefox. Files stay smaller than Parquet. Dates in other layouts (like 'M/D/YYYY H:MM') are written in WebAssembly. Files are unchanged. Built on memory-compression 4.0.2. Files are unchanged.
 - 2026-12-05 · **lfc-pack** 1.8.2 · API 1: New LfcPack.warmShared(): call it once at page load and every helper's first Save starts warm in Chromium and WebKitGTK. E-commerce Save now beats DuckDB in all 3 test browsers. Same files. Text columns, id checks and number columns with empty cells now run in WebAssembly, so a fresh helper's first Save is faster. Same files. Fixed: LfcPack.version said 1.8.0 in 1.8.1. Built on memory-compression 4.0.1: number columns read faster, by up to 24% in WebKitGTK. Same files.
 - 2026-12-05 · **lfc-pack** 1.8.1 · API 1: Saving text columns is faster on a fresh page: first Save 5 to 9% faster in Chromium and Firefox, about the same in WebKitGTK. Files are unchanged. New option evenBlocks: true for column tables saved as format 1: equal blocks instead of full ones plus a small last one. Files change only when you set it.
 - 2026-12-05 · **lfc-pack** 1.8.0 · API 1: New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged. Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged. New LfcPack.modules(): build the WebAssembly once and hand it to your workers with init({ modules }). 16 workers in WebKitGTK pack 3 times faster. The library's own helpers do this by themselves. Files are unchanged. Timestamp columns can now use other layouts, such as fmt 'M/D/YYYY H:MM' or 'DD.MM.YYYY hh:MM:SS A'. The file is the same as packing that text, without making the text first. Saving date columns written with six zero fraction digits (like 00:57:55.000000) is faster: taxi Save 1 to 5% faster in the 3 test browsers. Files are unchanged.

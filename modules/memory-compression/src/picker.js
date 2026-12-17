@@ -4,6 +4,9 @@
   // a common factor, or a byte-coded bucket table), decimals (ALP: 12.34 as the whole number 1234; float noise such as 1.8630000000000002 is kept as a tiny distance from the decimal
   // guess), and other doubles (their front bits, a dictionary of doubles, or byte planes: each of the 8 bytes of every double coded on its own). Anything that fits none is stored
   // as plain doubles, so every input comes back bit for bit (NaN, infinities, -0 and 5e-324 included). Plain JavaScript; used for number columns in the balanced and small modes.
+  // swapFast() state lives here, next to the picker that reads it, so every build that carries the picker also carries it (lfc-pack's format 2 copy has the picker but wraps v3.js in a closure of its own)
+  var SWAP_BUDGET = 0.5;      // swapFast(): a fast page is kept when at most 1.5 times its compact page (measured: files +11%, reads 21-39% faster on the 11 test and held-out columns)
+  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var PK = (function () {
     var LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;        // the bit tricks below assume the usual little-endian memory layout
     function pfail(m) { throw new Error('MemoryCompressionJSO: ' + m); }
@@ -1120,8 +1123,8 @@
       if (v3For(opts)) {
         a = values instanceof Float64Array ? values : Float64Array.from(values); nd = a.length >= 64 ? notDecimals(a) : 0;
         if (nd === 2) return pack2(a, opts, opts && opts.labels);
-        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3);
-        if (nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
+        l3 = opts && opts.labels ? [] : null; v3 = V3.pack(a, opts ? opts.wasm : undefined, l3, SWAPV3 && !SWAPV3.take ? SWAP_BUDGET : !!(opts && opts.fastRead), SWAPV3 && !SWAPV3.take ? SWAPV3.list : null);      // swapFast(): fast pages within the size budget
+        if (!(opts && opts.fastRead) && nd === 1 || (v3.length > a.length * 6 && a.length >= 64)) { l2 = l3 ? [] : null; v2 = pack2(a, opts, l2); if (v2.length < v3.length) { v3 = v2; l3 = l2; } }
         if (l3) for (k = 0; k < l3.length; k++) opts.labels.push(l3[k]);
         return v3;
       }
@@ -1168,17 +1171,38 @@
     }
     // unpack(bytes, count): the Float64Array, exactly as it was packed. count is checked against the data. Damaged or cut data throws an Error whose message starts with MemoryCompressionJSO:.
     function unpack(bytes, count, wasm, into) {      // into: a Float64Array of the right length that a V3 column is read straight into (no fresh memory); otherwise a new array
+      var r;
       KWC = wasm === false ? null : kwGet();
-      try { return unpackRun(bytes, count, into); } finally { KWC = null; }
+      try { r = unpackRun(bytes, count, into); } finally { KWC = null; }
+      if (SWAPV3 && SWAPV3.take && SWAPV3.list.length < 4096) SWAPV3.list.push({ b: bytes, out: r });      // swapFast(): the earlier columns and the arrays read from them, for pages that stay as they are
+      return r;
+    }
+    // eachPage(bytes, count, fn, wasm) (4.1.0): a V3 column page by page to fn(values, start) (values good only until fn returns); any other column whole, once
+    function eachPage(bytes, count, fn, wasm) {
+      var r = new Rd(bytes), n = r.vi(), c = r.vi(), P;
+      if (c === V3.MARK) { P = v3Open(r, n, count); try { V3.each(bytes, P, fn, wasm); } catch (e) { if (e && (e.pageFn || /^MemoryCompression/.test(e.message))) throw e; pfail('damaged V3 page (' + e.message + ')'); } return; }
+      fn(unpack(bytes, count, wasm), 0);
     }
     function v3Open(r, n, count) {        // the pages of a V3 column (its mark already read)
       if (n !== count) pfail('the data does not match the column');
       try { return V3.open(r.b, r.p, n); } catch (e) { pfail('damaged V3 column (' + e.message + ')'); }
     }
     function v3Page(bytes, P, k, out, wasm) { try { V3.page(bytes, P, k, out, wasm); } catch (e) { pfail('damaged V3 page (' + e.message + ')'); } }
+    // Spare (as pcodec-js 1.6.2): the first write to a freshly made big array costs about 0.7 ms per MB (the system hands over untouched memory).
+    // After a big V3 read the page, when idle, makes and touches one array of the same length; the next read of that length fills it instead
+    // of a new one (columns of one table share their length). Dropped after 4 s unused.
+    var SPARE = null, SPT = null;
+    function spareTake(n) { var a = SPARE; if (!a || a.length !== n) return null; SPARE = null; if (SPT && SPT !== -1) { clearTimeout(SPT); SPT = null; } return a; }
+    function spareLater(n) {
+      if (SPARE || SPT || typeof setTimeout !== 'function') return;
+      var go = function () { var a = new Float64Array(n), i; SPT = null; for (i = 0; i < n; i += 512) a[i] = 0; SPARE = a; SPT = setTimeout(function () { SPT = null; SPARE = null; }, 4000); if (SPT && typeof SPT.unref === 'function') SPT.unref(); };
+      if (typeof requestIdleCallback === 'function') { SPT = -1; requestIdleCallback(function () { SPT = null; go(); }, { timeout: 1000 }); }
+      else { SPT = setTimeout(go, 0); if (SPT && typeof SPT.unref === 'function') SPT.unref(); }
+    }
     function unpackRun(bytes, count, into) {
       var r = new Rd(bytes), n = r.vi(), c = r.vi(), out, i, len, c2, t2 = c > TBL_MARK, P;
       if (c === V3.MARK) { P = v3Open(r, n, count); out = into instanceof Float64Array && into.length === n && into.buffer !== bytes.buffer ? into : null;
+        if (!out && n >= 131072 && n <= 1048576) { out = spareTake(n); spareLater(n); }      // a big new result (1 to 8 MB): a ready array of this length when there is one; never more than 8 MB kept
         if (!out && KWC && V3.one && n >= 131072 && (out = V3.all(bytes, P))) return out;      // a new result of 1 MB or more: the pages are read in one place and copied out once (no zeroed array to fill: WebKitGTK reads 4 to 11% faster; under 1 MB Firefox makes a fresh array faster than a copy)
         if (!out) out = new Float64Array(n);      // since 3.0.7 into is written page by page: 30-54% faster repeated reads in Chromium and Firefox, 10-17% in WebKitGTK (a new array pays for touching fresh memory)
       for (i = 0; i < P.ms.length; i++) v3Page(bytes, P, i, out, KWC ? undefined : false); return out; }
@@ -1247,6 +1271,6 @@
       return { n: n, c: V3.PAGE, out: out, block: function (b) { for (var k = pg[b], e = (b + 1) * V3.PAGE; k < P.ms.length && P.at[k] < e; k++) one(k); }, all: function () { for (var k = 0; k < P.ms.length; k++) one(k); return out; } };
     }
     function v3For(opts) { return LE && !(opts && (opts.noEntropy || opts.format === 2)); }      // pack() writes V3 (unless the look at the values sends it to the 2.x blocks)
-    return { pack: pack, unpack: unpack, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
+    return { pack: pack, unpack: unpack, eachPage: eachPage, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
   })();
 
