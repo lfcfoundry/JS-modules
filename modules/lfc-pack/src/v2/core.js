@@ -1837,10 +1837,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var est = 0; for (i = 0; i < nc; i++) { est += link[i] ? link[i].sz : tmpl[i] ? tmpl[i].sz : enc[i].size; if (enc[i].meta && !enc[i].meta.distinct && groups[i] && !enc[i].ticks) enc[i].meta.distinct = groups[i].groups; }
     var hb = writeHead(names, enc, link, n, opts.facts === false || fmaj === MAJOR3 ? 0 : Math.floor(est * 0.01), opts.app);   // format 3: word counts live in the facts part (all of them, within the same 1%)
     var partsIn = opts.parts || [], dirEst = 1;
-    // (2.0) format 3 with HEAD_MIN rows or more (plain arrays): the first HEADN rows are also saved as a small format 3 table (one part),
+    // (2.0) format 3 at the idle squeeze, HEAD_MIN rows or more: the first HEADN rows are also saved as a small format 3 table (one part),
     // so a first page reads a few KB instead of unsqueezing a 65,536-row page of every column. Switch: globalThis.__NOHEAD.
     var plainCols = true, hc = {}; for (i = 0; i < nc && plainCols; i++) { var hs = headSlice(cols[names[i]], n); if (hs) hc[names[i]] = hs; else plainCols = false; }
-    if (fmaj === MAJOR3 && n >= HEAD_MIN && plainCols && !opts._inHead && !root.__NOHEAD) {
+    if (fmaj === MAJOR3 && opts.pairs && n >= HEAD_MIN && plainCols && !opts._inHead && !root.__NOHEAD) {   // at the idle squeeze only (pairs): at a first Save it cost SEC 6-11 ms (+6-10%)
       var ho = {}, k9, q0 = QUICK, f0 = ENC3;
       for (k9 in opts) ho[k9] = opts[k9];
       ho.parts = null; ho.facts = false; ho.pairs = false; ho.timing = false; ho._inHead = true;

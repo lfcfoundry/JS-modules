@@ -49,11 +49,7 @@ function col(n, form, nul) {
   for (const [unit, fmt, mk] of [['s', undefined, (i) => 1709164800 + i * 61], ['ms', 'YYYY-MM-DD HH:MM:SS.fff', (i) => 1709164800000 + i * 61001], ['us', 'YYYY-MM-DDTHH:MM:SS.ffffff', (i) => 1709164800000000 + i * 61000123], ['s', undefined, (i) => 1709164800 + (i % 50) * 61]]) {
     const v = Float64Array.from({ length: n }, (_, i) => i % 97 === 3 ? NaN : mk(i)), ts = { kind: 'ts', unit, values: v }; if (fmt) ts.fmt = fmt;
     const k = Float64Array.from({ length: n }, (_, i) => i % 13), a = T.pack({ d: ts, k }), txt = T.read(a, 'd');
-    // (2.0) the first-rows part is packed from each input's own first 64 values (numbers here, text there), so the table is
-    // compared without it; its first rows read the same either way
-    globalThis.__NOHEAD = true; const a0 = T.pack({ d: ts, k }), b0 = T.pack({ d: txt, k }); globalThis.__NOHEAD = false;
-    assert.deepStrictEqual(Buffer.from(b0), Buffer.from(a0), unit + ': same file as the text');
-    assert.deepStrictEqual(T.readRows(T.pack({ d: txt, k }), 'd', 0, 60), T.readRows(a, 'd', 0, 60), unit + ': same first rows');
+    assert.deepStrictEqual(Buffer.from(T.pack({ d: txt, k })), Buffer.from(a), unit + ': same file as the text');
     assert.deepStrictEqual(Buffer.from(await T.packParallel({ d: ts, k })), Buffer.from(a), unit + ': packParallel the same');
   }
   T.closePool();

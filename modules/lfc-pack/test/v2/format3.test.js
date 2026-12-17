@@ -27,11 +27,11 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   assert.strictEqual(T.pack(cols, { oldestReader: '2.0' }).length, f3.length);
   assert.throws(() => T.pack(cols, { oldestReader: 'new' }), /oldestReader/);
   // format 3 costs a few bytes per column only
-  globalThis.__NOHEAD = true; const f3n = T.pack(cols); globalThis.__NOHEAD = false;
-  assert.ok(f3n.length - f2.length < f2.length * 0.015, 'format 3 overhead (feature lists and facts part) ' + (f3n.length - f2.length) + ' bytes');
-  // (2.0) the first 64 rows again as a small part: a first page reads only it, with the same values
-  assert.ok(f3.length - f3n.length < 4096, 'first-rows part ' + (f3.length - f3n.length) + ' bytes');
-  for (const name of Object.keys(cols)) { const a = T.readRows(f3, name, 0, 60), b = T.readRows(f3n, name, 0, 60); assert.deepStrictEqual(Array.from(a), Array.from(b), 'first rows of ' + name); }
+  assert.ok(f3.length - f2.length < f2.length * 0.015, 'format 3 overhead (feature lists and facts part) ' + (f3.length - f2.length) + ' bytes');
+  // (2.0) at the idle squeeze (pairs) the first 64 rows are saved again as a small part: a first page reads only it, same values
+  const hp1 = T.pack(cols, { pairs: true }); globalThis.__NOHEAD = true; const hq1 = T.pack(cols, { pairs: true }); globalThis.__NOHEAD = false;
+  assert.ok(hp1.length > hq1.length && hp1.length - hq1.length < 4096, 'first-rows part ' + (hp1.length - hq1.length) + ' bytes');
+  for (const name of Object.keys(cols)) for (const [s, e] of [[0, 60], [5, 64], [63, 64], [60, 70]]) assert.deepStrictEqual(Array.from(T.readRows(hp1, name, s, e)), Array.from(T.readRows(hq1, name, s, e)), 'rows ' + s + '-' + e + ' of ' + name);
   if (OLD) {
     assert.deepStrictEqual(Buffer.from(f2), Buffer.from(OLD.tables.pack(cols)), 'oldestReader 1.8 file = lfc-pack 1.8.4 file');
     same(OLD.tables.readAll(f2), cols, '1.8.4 reads the oldestReader 1.8 file');
