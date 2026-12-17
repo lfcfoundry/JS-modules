@@ -856,7 +856,7 @@
       ob.set(coded.subarray(0, pl), total); total += pl;
     }
     if (opts.check) { var ck = checksum(src); if (!big && total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
-    if (big) return total === ob.length ? ob : typeof ob.buffer.transfer === 'function' ? new Uint8Array(ob.buffer.transfer(total)) : ob.slice(0, total);
+    if (big) { PACKBUF = null; return total === ob.length ? ob : typeof ob.buffer.transfer === 'function' ? new Uint8Array(ob.buffer.transfer(total)) : ob.slice(0, total); }
     var out = ob.slice(0, total);
     if (ob.length > PACK_KEEP) PACKBUF = null;                    // a very big one is not kept
     else if (ob.length >= 1048576 && typeof idleHook === 'function') idleHook();   // a big kept one is let go after a quiet spell (the object layer's idle timer, 2 s), or at once by freeBuffers()
