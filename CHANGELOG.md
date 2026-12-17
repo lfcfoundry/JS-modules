@@ -21,7 +21,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [pad-nav](modules/pad-nav/README.md) | 1.1.1 · API 1 | [changelog](modules/pad-nav/CHANGELOG.md) |
 | [image-decode](modules/image-decode/README.md) | 1.2.3 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
 | [tab-guard](modules/tab-guard/README.md) | 1.1.1 · API 1 | [changelog](modules/tab-guard/CHANGELOG.md) |
-| [core-plan](modules/core-plan/README.md) | 1.0.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
+| [core-plan](modules/core-plan/README.md) | 1.1.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
 | [back-close](modules/back-close/README.md) | 1.2.0 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.0 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
@@ -71,6 +71,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-13 · **io-bench** 1.0.0 · API 1: Runs browser storage workloads across four backends with integrity checks and honest API timings.
 - 2026-12-13 · **memory-compression** 4.2.3 · API 4: Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
 - 2026-12-12 · **memory-compression** 4.2.2 · API 4: Gzip now joins all members and rejects bad header checksums (4 focused cases).
+- 2026-12-13 · **core-plan** 1.1.0 · API 1: Optionally plan zero helpers when no safe worker fits, for callers with a main-thread fallback.
 - 2026-12-12 · **lfc-pack** 1.8.6 · API 1: Saving tables with long text that never repeats (like Wikipedia articles) is 1.7 to 2.6 times quicker; health records Save 14 to 19% quicker. Files are byte-identical to 1.8.5.
 - 2026-12-11 · **memory-compression** 4.2.1 · API 4: Fixes lfc-pack builds made from this version: they could not read their own number pages. Files and speed are unchanged.
 - 2026-12-11 · **memory-compression** 4.2.0 · API 4: New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.

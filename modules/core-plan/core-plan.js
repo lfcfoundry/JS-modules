@@ -3,9 +3,10 @@
  * helpers than the machine can carry, and keeps a "last run" line so a page that crashed can say which step it was on.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.0.0 (API 1)
+ * Version 1.1.0 (API 1)
  *
  *   var p = LfcCorePlan.plan({ workerMB: 256 });   // { logical, cores, memGB, workers, duckThreads, sweep, why, label }
+ *   var p = LfcCorePlan.plan({ allowZero: true }); // opt in when the caller can run on the main thread instead
  *   for (var i = 0; i < p.workers; i++) startHelper();
  *   show(p.label);                                // "This device reports 8 threads (about 4 real cores assumed) and 8 GB. Plan: 3 helpers, ..."
  *   LfcCorePlan.lastRun.step('big file');         // before a risky step; after a crash and reload, lastRun.previous() names it
@@ -24,22 +25,23 @@
     return { logical: logical, cores: cores, memGB: mem || null, memKnown: !!mem };
   }
   // opts: workerMB (memory one helper needs, default 256), maxWorkers (default 8), keepFree (cores left for the page, default 1),
-  //       maxDuck (DuckDB threads cap, default 4), env (detect() result, for tests)
+  //       maxDuck (DuckDB threads cap, default 4), allowZero (opt in when the caller has a main-thread fallback), env (detect() result, for tests)
   function plan(opts) {
     opts = opts || {};
-    var d = opts.env || detect(), workerMB = num(opts.workerMB, 256), maxW = Math.floor(num(opts.maxWorkers, 8)), keep = opts.keepFree === 0 ? 0 : Math.floor(num(opts.keepFree, 1));
+    var d = opts.env || detect(), workerMB = num(opts.workerMB, 256), maxW = Math.floor(num(opts.maxWorkers, 8)), keep = opts.keepFree === 0 ? 0 : Math.floor(num(opts.keepFree, 1)), allowZero = opts.allowZero === true;
     var memGB = d.memGB || 4;                                  // unknown memory: assume 4 GB (safe on phones)
-    var byMem = Math.max(1, Math.floor(memGB * 1024 * 0.5 / workerMB)); // use at most half of the reported memory
-    var byCores = Math.max(1, d.cores - keep);
-    var workers = Math.max(1, Math.min(byCores, byMem, maxW));
-    var duck = Math.max(1, Math.min(workers, Math.floor(num(opts.maxDuck, 4))));
-    var why = workers === byMem && byMem < byCores ? 'limited by memory' : workers === maxW && maxW < byCores ? 'capped at ' + maxW : 'cores minus ' + keep;
+    var memCap = Math.floor(memGB * 1024 * 0.5 / workerMB), coreCap = d.cores - keep;
+    var byMem = allowZero ? memCap : Math.max(1, memCap);       // the default minimum may exceed the half-memory budget
+    var byCores = allowZero ? coreCap : Math.max(1, coreCap);
+    var workers = Math.max(allowZero ? 0 : 1, Math.min(byCores, byMem, maxW));
+    var duck = workers ? Math.max(1, Math.min(workers, Math.floor(num(opts.maxDuck, 4)))) : 0;
+    var why = workers === 0 ? (byMem < byCores ? 'limited by memory' : 'cores minus ' + keep) : workers === byMem && byMem < byCores ? 'limited by memory' : workers === maxW && maxW < byCores ? 'capped at ' + maxW : 'cores minus ' + keep;
     return {
       logical: d.logical, cores: d.cores, memGB: d.memGB, memKnown: d.memKnown,
       workers: workers, duckThreads: duck, why: why,
-      // sizes to sweep in a "how many helpers" test: 1, 2, 4, ... never above the plan
-      sweep: (function () { var s = [], k = 1; while (k < workers) { s.push(k); k *= 2; } s.push(workers); return s; })(),
-      label: 'This device reports ' + d.logical + ' thread' + (d.logical > 1 ? 's' : '') + ' (about ' + d.cores + ' real core' + (d.cores > 1 ? 's' : '') + ' assumed)' + (d.memGB ? ' and ' + d.memGB + ' GB' : ', memory not reported') + '. Plan: ' + workers + ' helper' + (workers > 1 ? 's' : '') + (opts.maxDuck ? ', ' + duck + ' DuckDB thread' + (duck > 1 ? 's' : '') : '') + ' (' + why + ').'
+      // sizes to sweep in a "how many helpers" test: 1, 2, 4, ... never above the plan; [0] when none fit
+      sweep: (function () { if (!workers) return [0]; var s = [], k = 1; while (k < workers) { s.push(k); k *= 2; } s.push(workers); return s; })(),
+      label: 'This device reports ' + d.logical + ' thread' + (d.logical > 1 ? 's' : '') + ' (about ' + d.cores + ' real core' + (d.cores > 1 ? 's' : '') + ' assumed)' + (d.memGB ? ' and ' + d.memGB + ' GB' : ', memory not reported') + '. Plan: ' + workers + ' helper' + (workers === 1 ? '' : 's') + (workers === 0 ? ' (main-thread fallback required; ' + why + ').' : (opts.maxDuck ? ', ' + duck + ' DuckDB thread' + (duck > 1 ? 's' : '') : '') + ' (' + why + ').')
     };
   }
   // Last-run line: call step('name') BEFORE each risky step and done() after the run. After a crash and reload,
@@ -52,6 +54,6 @@
     done: function () { store(JSON.stringify({ step: 'finished', at: new Date().toLocaleTimeString(), done: true })); },
     clear: function () { store(null); }
   };
-  var api = { detect: detect, plan: plan, lastRun: lastRun, version: '1.0.0', apiVersion: 1 };
+  var api = { detect: detect, plan: plan, lastRun: lastRun, version: '1.1.0', apiVersion: 1 };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.LfcCorePlan = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -7,6 +7,9 @@ function eq(n, a, b) { var g = JSON.stringify(a) === JSON.stringify(b); if (!g) 
 var d = P.detect(), p = P.plan();
 eq('detect reads this browser', d.logical === Math.floor(navigator.hardwareConcurrency || 4), true);
 eq('plan within bounds', p.workers >= 1 && p.workers <= 8 && p.workers <= Math.max(1, p.cores - 1), true);
+var low = { logical: 1, cores: 1, memGB: null, memKnown: false }, z = P.plan({ env: low, allowZero: true });
+eq('allowZero returns a main-thread fallback plan', [z.workers, z.duckThreads, z.sweep, z.why], [0, 0, [0], 'cores minus 1']);
+eq('default still has a worker on the same low-capacity device', P.plan({ env: low }).workers, 1);
 P.lastRun.clear(); eq('previous() empty at first', P.lastRun.previous(), '');
 P.lastRun.step('step two'); eq('previous() names the step', /step two/.test(P.lastRun.previous()), true);
 P.lastRun.done(); eq('done() clears it', P.lastRun.previous(), '');

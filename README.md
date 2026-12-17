@@ -111,7 +111,7 @@ Make a game behave on slow phones, privacy-focused browsers and power-saving scr
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
-| [core-plan](modules/core-plan/README.md) | 1.0.0 | 4.7 | 2.1 | Picks a safe helper-worker count from the device's threads and memory. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/core-plan/demo.html) |
+| [core-plan](modules/core-plan/README.md) | 1.1.0 | 5.2 | 2.3 | Plans safe helper counts, with opt-in zero when callers support a main-thread fallback. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/core-plan/demo.html) |
 | [env-probes](modules/env-probes/README.md) | 1.1.0 | 16.2 | 5.4 | Detects privacy modes that blur timers, scramble canvas reads or block storage. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/env-probes/demo.html) |
 | [field-report](modules/field-report/README.md) | 1.1.1 | 22.7 | 8.0 | Hidden buttons that save a speed report and an error log from a real device. No network. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/field-report/demo.html) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 | 38.9 | 12.2 | Frame pacing for canvas games: smooth frame time, effect governor, job pump, frame meter. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/frame-kit/demo.html) |
