@@ -10970,6 +10970,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return Promise.all(waits);
   }
   function jobEncode(j) {
+    if (j.zd) return { zd: Z.decompressInto ? Z.decompressInto(j.zd, j.n, new Uint8Array(j.n)) : Z.decompress(j.zd, j.n) };   // one frame of a split piece, unsqueezed at open
     if (j.zc) return { zc: atLevel(j.level, function () { return Z.compress(j.zc, j.level); }) };   // one frame of a split piece
     var q0 = QUICK, f0 = ENC3; QUICK = !!j.quick; ENC3 = !!j.f3;
     try { return atLevel(j.level || 3, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); } finally { QUICK = q0; ENC3 = f0; }
@@ -11053,6 +11054,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var t = [], seen = new Set();
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }
     if (r.zc) { add(r.zc); return t; }
+    if (r.zd) { add(r.zd); return t; }
     r.e.ps.forEach(function (p) { add(p.b); }); if (r.g) add(r.g.codes); if (r.e.ticks) add(r.e.ticks);
     return t;
   }
@@ -11607,9 +11609,45 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (AR.buf && AR.at + raw <= AR.buf.byteLength) { var o = new Uint8Array(AR.buf, AR.at, raw); AR.at = (AR.at + raw + 7) & ~7; return Z.decompressInto(b, raw, o); }
     return Z.decompress(b, raw);
   }
+  // (2.0) the frames of a squeezed piece: [start, length, size] each, or null when a frame does not give its size
+  function zframes(b) {
+    var out = [], o = 0, n = b.length;
+    while (o < n) {
+      if (o + 6 > n || b[o] !== 0x28 || b[o + 1] !== 0xB5 || b[o + 2] !== 0x2F || b[o + 3] !== 0xFD) return null;
+      var d = b[o + 4], fcs = d >> 6, ss = (d >> 5) & 1, ck = (d >> 2) & 1, did = [0, 1, 2, 4][d & 3], fl = [ss, 2, 4, 8][fcs], q = o + 5 + (ss ? 0 : 1) + did, sz = 0, k;
+      if (!fl) return null;
+      for (k = fl - 1; k >= 0; k--) sz = sz * 256 + b[q + k];
+      if (fl === 2) sz += 256;
+      q += fl;
+      for (;;) { if (q + 3 > n) return null; var bh = b[q] | (b[q + 1] << 8) | (b[q + 2] << 16), last = bh & 1, ty = (bh >> 1) & 3; q += 3 + (ty === 1 ? 1 : bh >>> 3); if (last) break; }
+      if (ck) q += 4;
+      if (q > n) return null;
+      out.push([o, q - o, sz]); o = q;
+    }
+    return out;
+  }
+  // (2.0) at open, with helpers already running (after a Save or warm()): pieces squeezed as several frames (long text at the
+  // idle repack) are unsqueezed on the helpers, all of it after open() has returned, and kept for the first read that comes
+  // after they answered (repacked Wikipedia read 60 ms after open: 78-125 -> 19-56 ms in 3 browsers; a read right after open
+  // unsqueezes on its own as before). open() itself does not wait: waiting cut open + read all by only 9-23% and made a
+  // facts-only open 39-47 ms slower. globalThis.__NOPRE turns it off (timing pages).
+  function preSplit(h) {
+    var pl = POOL;
+    if (!pl || !pl.ready() || root.__NOPRE) return;
+    later().then(function () { h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
+      if (!rf[2] || rf[2] <= SPLIT_MIN) return;
+      var b = h.file.subarray(rf[0], rf[0] + rf[1]), fr = zframes(b), t = 0, j, at = [], ps = [], out;
+      if (!fr || fr.length < 2) return;
+      for (j = 0; j < fr.length; j++) { at.push(t); t += fr[j][2]; }
+      if (t !== rf[2]) return;
+      out = new Uint8Array(t);
+      for (j = 0; j < fr.length; j++) (function (f, o) { ps.push(pl.run({ zd: b.slice(f[0], f[0] + f[1]), n: f[2] }, false, 5).then(function (r) { if (!r || r.zd.length !== f[2]) throw 0; out.set(r.zd, o); })); })(fr[j], at[j]);
+      Promise.all(ps).then(function () { (h.pre || (h.pre = {}))[rf[0]] = out; }, function () {});
+    }); }); });
+  }
   function load(h, e) {
     var ps = new Array(e.refs.length), i, rf;
-    for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps[i] = rf[2] ? inflate(b, rf[2]) : b; }
+    for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps[i] = rf[2] ? (h.pre && h.pre[rf[0]]) || inflate(b, rf[2]) : b; }
     return { kind: e.kind, enc: e.enc, params: e.params, ps: ps };
   }
   // (2.0) a date-time column's numbers for some rows only, when they are stored page by page (memory-compression pages): only the
@@ -12167,7 +12205,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
 
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
@@ -13535,7 +13573,11 @@ function v2Stream(C) {
       var b = v2Bytes(src);
       function asTable(bytes) {
         return v2a().then(function () {
-          var C = v2s(), h = C.open(bytes), maj = h.major;
+          var C = v2s(), h = C.open(bytes), maj = h.major, pre = C.preSplit && C.preSplit(h);   // starts unsqueezing split long text on running helpers; does not wait
+          return tableOf(C, h, maj, bytes);
+        });
+      }
+      function tableOf(C, h, maj, bytes) {
           return {
             format: maj, rows: h.rows, size: bytes.length, skipped: h.skipped || [], oldestReader: h.oldestReader,
             columns: function () { return h.cols.map(function (c) { return c.name; }); },
@@ -13548,7 +13590,6 @@ function v2Stream(C) {
             graph: function (o) { return v3Graph(bytes, o); }, geo: function () { var hd = v3GeoHd(bytes); return hd ? geoInfo(hd) : null; },
             bbox: function (x0, y0, x1, y1, bo) { var hd = v3GeoHd(bytes); if (!hd) return Promise.reject(new Error('LfcPack: bbox needs a file saved with geo')); try { return Promise.resolve(v3Bbox(bytes, h, hd, x0, y0, x1, y1, bo)); } catch (e) { return Promise.reject(e); } }
           };
-        });
       }
       if (b) return isV2(b) && !v2IsStream(b) ? asTable(b) : open1.apply(this, arguments);
       var size = src && typeof src.size === 'number' ? src.size : -1;

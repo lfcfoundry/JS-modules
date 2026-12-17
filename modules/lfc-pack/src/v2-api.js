@@ -646,7 +646,11 @@
       var b = v2Bytes(src);
       function asTable(bytes) {
         return v2a().then(function () {
-          var C = v2s(), h = C.open(bytes), maj = h.major;
+          var C = v2s(), h = C.open(bytes), maj = h.major, pre = C.preSplit && C.preSplit(h);   // starts unsqueezing split long text on running helpers; does not wait
+          return tableOf(C, h, maj, bytes);
+        });
+      }
+      function tableOf(C, h, maj, bytes) {
           return {
             format: maj, rows: h.rows, size: bytes.length, skipped: h.skipped || [], oldestReader: h.oldestReader,
             columns: function () { return h.cols.map(function (c) { return c.name; }); },
@@ -659,7 +663,6 @@
             graph: function (o) { return v3Graph(bytes, o); }, geo: function () { var hd = v3GeoHd(bytes); return hd ? geoInfo(hd) : null; },
             bbox: function (x0, y0, x1, y1, bo) { var hd = v3GeoHd(bytes); if (!hd) return Promise.reject(new Error('LfcPack: bbox needs a file saved with geo')); try { return Promise.resolve(v3Bbox(bytes, h, hd, x0, y0, x1, y1, bo)); } catch (e) { return Promise.reject(e); } }
           };
-        });
       }
       if (b) return isV2(b) && !v2IsStream(b) ? asTable(b) : open1.apply(this, arguments);
       var size = src && typeof src.size === 'number' ? src.size : -1;
