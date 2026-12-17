@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.2.3 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 1.8.7 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -67,6 +67,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-17 · **memory-compression** 4.2.4 · API 4: Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
 - 2026-12-17 · **lfc-pack** 1.8.7 · API 1: Saving on helper threads is 34 to 38% quicker for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
 - 2026-12-13 · **memory-compression** 4.2.3 · API 4: Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
 - 2026-12-13 · **tab-guard** 2.0.0 · API 2: Apps must name the saved game to coordinate tabs safely.

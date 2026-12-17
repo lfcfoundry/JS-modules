@@ -2,7 +2,7 @@
  * memory-compression.js: keep big data packed in memory (bytes, typed arrays, big lists of plain JavaScript objects) and bring it back exactly, fast. One file.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 4.2.3 (API 4)
+ * Version 4.2.4 (API 4)
  *
  * What it gives you (plain JavaScript, no dependencies, works offline, one file; sets MemoryCompression, and MemoryCompressionJSO as the object layer alone)
  *  - pack(value) / unpack(bytes) / view(bytes) on MemoryCompression choose the layer by themselves: bytes and typed arrays go through the packing core (as memory-compression 1.x did),
@@ -854,7 +854,9 @@
     var nChunks = Math.ceil(n / chunk), head = [0x4D, 0x43, 1, engine, inp.type, (w ? 1 : 0) | (opts.check ? 2 : 0)];
     putVar(head, n); putVar(head, chunk);
     if (w) { head.push(w); var mb = (w + 7) >> 3, q; for (q = 0; q < mb; q++) head.push(mask ? mask[q] : 0); }
-    var ob = packRoom(head.length + 64), total = 0, i;   // finished pieces are written one after the other into one kept buffer (grown when it is full), then copied out once: two arrays are made per call, not two for every chunk
+    // A big pack (worst case over 8 MB) writes into one array sized for the worst case (every chunk stored as is), so it never grows and copies; the end is cut off with transfer() where the browser has it.
+    var bound = head.length + n + nChunks * 6 + 4, big = bound > PACK_KEEP;
+    var ob = big ? new Uint8Array(bound) : packRoom(head.length + 64), total = 0, i;   // finished pieces are written one after the other into one kept buffer (grown when it is full), then copied out once: two arrays are made per call, not two for every chunk
     ob.set(head, 0); total = head.length;
     var cmax = Math.min(chunk, n), scratch = w ? new Uint8Array(cmax) : null, ht = null, tmp = null, hb = hashBits(cmax, opts.hashBits);
     var useW = engine === 1 && wasmOn(opts) && wasmRoom(cmax);
@@ -879,11 +881,12 @@
       hdr.length = 0;
       if (pl < clen) { hdr.push(1); putVar(hdr, pl); }
       else { hdr.push(0); putVar(hdr, clen); coded = src.subarray(off, off + clen); pl = clen; }
-      if (total + hdr.length + pl + 16 > ob.length) ob = packRoom(total + hdr.length + pl + 16, total);
+      if (!big && total + hdr.length + pl + 16 > ob.length) ob = packRoom(total + hdr.length + pl + 16, total);
       for (i = 0; i < hdr.length; i++) ob[total++] = hdr[i];
       ob.set(coded.subarray(0, pl), total); total += pl;
     }
-    if (opts.check) { var ck = checksum(src); if (total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
+    if (opts.check) { var ck = checksum(src); if (!big && total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
+    if (big) { PACKBUF = null; return total === ob.length ? ob : typeof ob.buffer.transfer === 'function' ? new Uint8Array(ob.buffer.transfer(total)) : ob.slice(0, total); }
     var out = ob.slice(0, total);
     if (ob.length > PACK_KEEP) PACKBUF = null;                    // a very big one is not kept
     else if (ob.length >= 1048576 && typeof idleHook === 'function') idleHook();   // a big kept one is let go after a quiet spell (the object layer's idle timer, 2 s), or at once by freeBuffers()
