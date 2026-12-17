@@ -12162,6 +12162,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     if (c.link && c.link !== 3 && !c.np && linkAt(h, c, at, out)) return out;   // a plain-word-list link: no span of text made
     if (c.link === 1 && !c.np && linkOneAt(file, h, c, at, out)) return out;   // one source: its rows scanned only until the groups asked are numbered
+    if (c.link && c.link !== 3 && !c.np && !root.__NOCHAIN) {   // (2.0) a link on links: group numbers from the sources' value numbers (no text made for the span)
+      var LG = linkGroupIds(h, c, at[m - 1] + 1);
+      if (LG) { var tb = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tb[LG[at[i]]]; linkExc(h, c, at, out); return out; }
+    }
     if (c.link) { var span = readRows(file, name, at[0], at[m - 1] + 1, h); for (i = 0; i < m; i++) out[i] = span[at[i] - at[0]]; return out; }   // a link needs its sources' rows up to the last one anyway
     if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { idAt(load(h, e), at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
     if (!(e.enc === E_MC || (e.enc === E_F64 || e.enc === E_TEXT) && !e.params[0])) {   // no page reader for this layout: the column once
@@ -12240,6 +12244,39 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < c.ne && k < m; i++) { q += d[i]; while (k < m && at[k] < q) k++; while (k < m && at[k] === q) { ev = ev || decEnc(h, c.ev, c.ne, null); out[k++] = ev[i]; } }
     }
     return true;
+  }
+  // (2.0) a link column's group numbers for rows 0..end-1, from value numbers of its sources (word codes, or a source link's
+  // table entries merged by value plus its own exceptions); null when a source is neither (numbers, templates, patched)
+  function linkGroupIds(h, c, end) {
+    var A = valIds(h, c.src, end); if (!A) return null;
+    var B = c.link === 2 ? valIds(h, c.src2, end) : null; if (c.link === 2 && !B) return null;
+    var ids = new Uint32Array(end), i, g = 0, x, a = A.ids;
+    if (!B) { var mp = new Int32Array(A.k).fill(-1); for (i = 0; i < end; i++) { x = mp[a[i]]; if (x < 0) x = mp[a[i]] = g++; ids[i] = x; } return ids; }
+    var pm = new Map(), b = B.ids, kb = B.k; for (i = 0; i < end; i++) { var key = a[i] * kb + b[i]; x = pm.get(key); if (x === undefined) { x = g++; pm.set(key, x); } ids[i] = x; }
+    return ids;
+  }
+  // value numbers (equal values, equal numbers) of a column's rows 0..end-1, with k = one more than the largest
+  function valIds(h, ci, end) {
+    var c = h.cols[ci], memo = h._vi || (h._vi = {}), got = memo[ci]; if (got && got.ids.length >= end) return got;
+    if (c.missing || c.np) return null;
+    var r = null;
+    if (!c.link) { var D = dictCodes(h, ci, end); if (D) r = { ids: D.codes, k: D.k + 1 }; }
+    else if (c.link < 3) {
+      var G = linkGroupIds(h, c, end); if (!G) return null;
+      var tab = decEnc(h, c.t, c.kA, null), mp = new Map(), tid = new Uint32Array(c.kA), next = 0, i, key, id;
+      var kf = c.kind === KIND_NUM ? function (v) { return v !== v ? 'nan' : v === 0 ? 0 : v; } : function (v) { return v === null || v === undefined ? NUL_KEY : v; };
+      for (i = 0; i < c.kA; i++) { key = kf(tab[i]); id = mp.get(key); if (id === undefined) { id = next++; mp.set(key, id); } tid[i] = id; }
+      var ids = new Uint32Array(end); for (i = 0; i < end; i++) ids[i] = tid[G[i]];
+      if (c.ne) { var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = decEnc(h, c.ev, c.ne, null), q = 0;
+        for (i = 0; i < c.ne; i++) { q += d[i]; if (q >= end) break; key = kf(ev[i]); id = mp.get(key); if (id === undefined) { id = next++; mp.set(key, id); } ids[q] = id; } }
+      r = { ids: ids, k: next };
+    }
+    if (r) memo[ci] = r; return r;
+  }
+  // a link's own exceptions at rising rows `at` (a row asked twice gets its exception both times)
+  function linkExc(h, c, at, out) {
+    if (!c.ne) return; var m = at.length, end = at[m - 1] + 1, d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), ev = null, q = 0, x = 0;
+    for (var t = 0; t < c.ne; t++) { q += d[t]; if (q >= end) break; while (x < m && at[x] < q) x++; while (x < m && at[x] === q) { ev = ev || decEnc(h, c.ev, c.ne, null); out[x++] = ev[t]; } }
   }
   function linkAt(h, c, at, out) {
     var A = h.cols[c.src], B = c.link === 2 ? h.cols[c.src2] : null, m = at.length, n = h.rows, i, j;
