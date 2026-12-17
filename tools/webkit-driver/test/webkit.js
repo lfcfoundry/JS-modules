@@ -48,7 +48,9 @@ var PAGE = 'data:text/html,<title>t</title><body style="margin:0"><button id=b s
       await p2.goto('file://' + dir + '/e.html'); await p2.evaluate(function () { return 1; });
       ok(errs2.some(function (e) { return /load-time console error/.test(e); }) && errs2.some(function (e) { return /load-time boom/.test(e); }), 'serve: errors thrown while the page loads are reported with their real text');
       var em = await p2.evaluate(function () { return [devicePixelRatio, matchMedia('(prefers-color-scheme: dark)').matches, matchMedia('(prefers-reduced-motion: reduce)').matches, innerWidth, innerHeight]; });
-      ok(em[0] === 2 && em[1] === true && em[2] === true, 'deviceScaleFactor 2, colorScheme dark and reducedMotion are seen by the page');
+      ok(em[0] === 2, 'deviceScaleFactor 2 is seen by the page');
+      ok(em[1] === true, 'colorScheme dark is seen by the page');
+      ok(em[2] === true, 'reducedMotion is seen by the page');
       ok(em[3] === 600 && em[4] === 400, 'the page area is still 600x400 at scale 2');
       await p2.mouse.click(30, 30); await p2.mouse.click(30, 30); await sleep(100);
       ok(await p2.evaluate(function () { return document.title; }) === '2', 'two clicks at the same spot are both delivered');

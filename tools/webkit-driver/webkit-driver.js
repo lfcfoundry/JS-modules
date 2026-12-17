@@ -226,7 +226,14 @@ async function launch(opts) {
   var env = Object.assign({}, process.env, { GTK_A11Y: 'none', WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1' });
   if (opts.deviceScaleFactor) env.GDK_SCALE = String(Math.round(opts.deviceScaleFactor));          // whole numbers only: 1, 2, 3
   if (opts.colorScheme === 'dark') env.GTK_THEME = 'Adwaita:dark';
-  if (opts.reducedMotion) { var cfg = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wkd-')); fs.mkdirSync(cfg + '/gtk-3.0'); fs.writeFileSync(cfg + '/gtk-3.0/settings.ini', '[Settings]\ngtk-enable-animations=false\n'); env.XDG_CONFIG_HOME = cfg; }
+  if (opts.reducedMotion) {
+    var cfg = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wkd-'));
+    fs.mkdirSync(cfg + '/gtk-3.0');
+    fs.writeFileSync(cfg + '/gtk-3.0/settings.ini', '[Settings]\ngtk-enable-animations=false\n');
+    fs.mkdirSync(cfg + '/gtk-4.0');
+    fs.writeFileSync(cfg + '/gtk-4.0/settings.ini', '[Settings]\ngtk-enable-animations=false\ngtk-interface-reduced-motion=reduce\n');
+    env.XDG_CONFIG_HOME = cfg;
+  }
   var proc = cp.spawn(cmd, argv, { env: env, detached: true, stdio: 'ignore' }), closed = false, exited = false;
   proc.on('exit', function () { exited = true; });
   var killAll = function () { if (!closed) { closed = true; try { process.kill(-proc.pid, 'SIGKILL'); } catch (e) { /* gone */ } } };
