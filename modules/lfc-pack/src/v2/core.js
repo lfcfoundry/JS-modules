@@ -1691,7 +1691,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   // (2.0) the sorted-first-page part: { ix (JSON bytes: union rows r, per column [up positions, down positions]), hd (the union rows as columns) } or null
   function sortJob(cols, names, n, opts) {
-    if (fileMajor(opts) !== MAJOR3 || n < HEAD_MIN || opts._inHead || !root.__SORT) return null;   // off until the owner's size card (switch globalThis.__SORT)
+    if (fileMajor(opts) !== MAJOR3 || n < HEAD_MIN || opts._inHead || root.__SORT === false) return null;   // on for every table (owner card 12.17); globalThis.__SORT = false turns it off for timing
     var tops = {}, seen = new Uint8Array(n), rows = [], i, k, a, t, q;
     for (i = 0; i < names.length; i++) { a = cols[names[i]]; var up = sortTop(a, n, 0), dn = up && sortTop(a, n, 1); if (!dn) return null; tops[names[i]] = [up, dn];
       for (k = 0; k < 2; k++) { t = tops[names[i]][k]; for (q = 0; q < t.length; q++) if (!seen[t[q]]) { seen[t[q]] = 1; rows.push(t[q]); } } }
