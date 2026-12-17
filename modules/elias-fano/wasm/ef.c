@@ -57,17 +57,18 @@ static inline u32 getOne(const u8 *b, u32 i) {
 }
 // Long runs of equal values (since 2.1.3): a bucket can hold a long run of ones, so the zero search and the scan inside the bucket could walk it bit by bit. Both now stop after a few
 // steps and find the place by galloping over values (getOne), which costs a few dozen reads however long the run is. Ordinary lists never reach the limits, so they take the same steps as before.
-// Since 3.1.8: when the zero search passes SEL_WORDS words (a long stretch of ones: many repeats), zeroPos finds the zero from the one-samples instead (a binary search over
+// Since 3.1.8: when the zero search passes SEL_WORDS = 16 words (a long stretch of ones: many repeats), zeroPos finds the zero from the one-samples between the two nearest zero samples instead (a binary search over
 // them, then a short walk), and once the bucket scan passes SCAN_STEPS values it finds the bucket's end (word by word for TAIL_WORDS words, then by zeroPos) and binary searches
 // the low bits inside it. No select calls per step, so lists with many runs of repeats (real dates, zip codes, counts) are no longer 1.4-17x slower than in 2.1.2.
-#define SEL_WORDS 4
+#define SEL_WORDS 16
 #define SCAN_STEPS 8
 #define TAIL_WORDS 8
 // position of zero number j (from 0) of the high bits, found from the one-samples: zeros before sample one k are s1[k] - (k << s); binary search the last sample with at most j
 // zeros before it, then walk the few words from it (between two samples lie at most 2^s ones). For stretches of ones the zero samples are too far apart to walk.
 __attribute__((noinline)) static u32 zeroPos(const u8 *b, u32 j) {
   OPEN(b)
-  u32 lo = 0, hi = (n + (1u << s) - 1) >> s, pos = 0, rem = j, w, c;
+  u32 ns = (n + (1u << s) - 1) >> s, k = j >> s0s, nz = (nbits - n + (1u << s0s) - 1) >> s0s, lo = (s0[k] - (k << s0s)) >> s, hi = ns, pos = 0, rem = j, w, c;
+  if (k + 1 < nz) { u32 h2 = ((s0[k + 1] - ((k + 1) << s0s)) >> s) + 1; if (h2 < hi) hi = h2; }   // the zero samples on both sides bound which one-samples can hold it
   while (lo < hi) { u32 mid = lo + ((hi - lo) >> 1); if (s1[mid] - (mid << s) <= j) lo = mid + 1; else hi = mid; }
   if (lo) { pos = s1[lo - 1]; rem = j - (pos - ((lo - 1) << s)); }
   w = pos >> 6; u64 cur = ~H[w] & (~0ULL << (pos & 63));
