@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.2 · API 1 · 2026-12-17
+- GTK4 WebKitGTK 2.54.5 pointer and wheel actions no longer hang; keyboard stays on WebDriver.
+
 ## 1.4.1 · API 1 · 2026-10-24
 - README says GNOME Web is no longer a test browser; the option still works. No code change.
 
