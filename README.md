@@ -199,7 +199,7 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 | 809.1 | 256.3 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
 | [single-file-tools](tools/single-file-tools/README.md) *(tool)* | 1.3.0 | 28.7 | 10.8 | Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer. | — |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 | 71.5 | 24.3 | Reads CSV and TSV into number and text columns, 2 to 6 times faster than Papa Parse on real files. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/text-columns/demo.html) |
-| [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 | 500.4 | 155.1 | Zstandard compress and decompress, XXH64 and CRC-32, in WebAssembly. | — |
+| [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 | 500.6 | 154.6 | Zstandard compress and decompress, XXH64 and CRC-32, in WebAssembly. | — |
 
 #### Graphs and simulation
 
