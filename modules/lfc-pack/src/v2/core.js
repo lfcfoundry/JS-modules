@@ -2244,7 +2244,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; var cnt = Math.min(n, s + PAGE) - s, tmp = new Float64Array(cnt); M.unpack(piece(pg), { into: tmp }); a = Math.max(start, s); b2 = Math.min(end, s + cnt); out.set(tmp.subarray(a - s, b2 - s), a - start); }
     } else if (!c.link && e.enc === E_DICT) {
       var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words;
-      if (srt && k > FRONT_BLOCK * 4) words = someWords(piece(0), piece(1), piece(2), k, codesIn(piece, first, w, n, start, end));
+      if (srt && m * 2 < k) words = frontSome(piece(0), piece(1), piece(2), k, codesIn(piece, first, w, n, start, end, k));   // (2.0) only the words the rows use
+      else if (srt && k > FRONT_BLOCK * 4) words = someWords(piece(0), piece(1), piece(2), k, codesIn(piece, first, w, n, start, end));
       else words = srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0);
       words[k] = null; out = denseArray(m);
       for (pg = p0; pg <= p1 && m; pg++) { s = pg * PAGE; var cnt2 = Math.min(n, s + PAGE) - s, arr = codeView(piece(first + pg), w, cnt2); a = Math.max(start, s); b2 = Math.min(end, s + cnt2); for (i = a; i < b2; i++) out[i - start] = words[arr[i - s]]; }
@@ -2329,10 +2330,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!c.link && !c.np && e.enc === E_DICT) {   // the word list once, then each page's codes for the rows asked
       var piece = function (j) { return dictPiece(h, ci, j); };
       var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words, n = h.rows, pg = -1, arr = null, q;
-      if (!srt && m * 2 < k) {   // far fewer rows than words: the codes asked, then only those words made into text (as 1.8.4 does)
+      if (m * 2 < k) {   // far fewer rows than words: the codes asked, then only those words made into text (as 1.8.4 does; sorted lists too, 2.0)
         var cd = new Uint32Array(m), need = new Uint8Array(k + 1);
         for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } cd[i] = arr[at[i] - pg * PAGE]; need[cd[i]] = 1; }
-        words = someStr(piece(0), piece(1), k, need); words[k] = null;
+        words = srt ? frontSome(piece(0), piece(1), piece(2), k, need) : someStr(piece(0), piece(1), k, need); words[k] = null;
         for (i = 0; i < m; i++) out[i] = words[cd[i]];
         return out;
       }
@@ -2471,15 +2472,35 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return ids;
   }
   // which word blocks the codes of rows start..end-1 use (one flag per FRONT_BLOCK words)
-  function codesIn(piece, first, w, n, start, end) {
-    var need = {}, pg, s, i, a, b;
+  function codesIn(piece, first, w, n, start, end, k) {   // k given: one flag per word (Uint8Array) instead of per block
+    var need = k ? new Uint8Array(k + 1) : {}, pg, s, i, a, b;
     for (pg = Math.floor(start / PAGE); pg * PAGE < end; pg++) {
       s = pg * PAGE; var cnt = Math.min(n, s + PAGE) - s, arr = codeView(piece(first + pg), w, cnt); a = Math.max(start, s); b = Math.min(end, s + cnt);
-      for (i = a; i < b; i++) need[Math.floor(arr[i - s] / FRONT_BLOCK)] = 1;
+      if (k) for (i = a; i < b; i++) need[arr[i - s]] = 1; else for (i = a; i < b; i++) need[Math.floor(arr[i - s] / FRONT_BLOCK)] = 1;
     }
     return need;
   }
   // rebuilds only the needed blocks of a sorted, front-coded word list (other entries stay empty)
+  // (2.0) a sorted, front-coded word list: only the words flagged in need (one flag per word) made into text. Each word is
+  // rebuilt in one small scratch buffer from its block's start up to the block's last needed word (SEC plabel, 60 rows: whole
+  // 1,024-word blocks for nearly every block before)
+  function frontSome(pb, lb, bb, k, need) {
+    var pre = unvarints(pb, k, new Float64Array(k)), sl = unvarints(lb, k, new Float64Array(k)), out = new Array(k + 1), q = 0, i, blk, buf = new Uint8Array(256), L;
+    for (blk = 0; blk * FRONT_BLOCK < k; blk++) {
+      var s = blk * FRONT_BLOCK, e = Math.min(k, s + FRONT_BLOCK), last = -1;
+      for (i = e - 1; i >= s; i--) if (need[i]) { last = i; break; }
+      if (last < 0) { for (i = s; i < e; i++) q += sl[i]; continue; }
+      for (i = s; i < e; i++) {
+        if (i <= last) {
+          L = pre[i] + sl[i]; if (L > buf.length) { var nb = new Uint8Array(Math.max(L, buf.length * 2)); nb.set(buf); buf = nb; }
+          buf.set(bb.subarray(q, q + sl[i]), pre[i]);
+          if (need[i]) { var x = buf.subarray(0, L), a = L < 64, j; if (a) for (j = 0; j < L; j++) if (x[j] > 127) { a = false; break; } out[i] = a ? String.fromCharCode.apply(null, x) : td.decode(x); }
+        }
+        q += sl[i];
+      }
+    }
+    return out;
+  }
   function someWords(pb, lb, bb, k, need) {
     var pre = unvarints(pb, k, new Float64Array(k)), sl = unvarints(lb, k, new Float64Array(k)), out = new Array(k + 1), q = 0, i, blk, j;
     for (blk = 0; blk * FRONT_BLOCK < k; blk++) {
