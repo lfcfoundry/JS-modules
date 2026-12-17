@@ -9559,7 +9559,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // sorted word lists restart their shared-start chain every FRONT_BLOCK words, so a reader can rebuild only the words
   // it needs (first screens, readRows) without rebuilding the whole list
   var FRONT_BLOCK = 1024;
-  var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3, PART_HEAD = 4, HEADN = 64, HEAD_MIN = 16384;   // PART_HEAD (2.0): the first HEADN rows again as a small table, for a first page; older readers skip it
+  var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3, PART_HEAD = 4, HEADN = 64, HEAD_MIN = 16384, PART_SORT = 5, SORTN = 64;   // PART_SORT (2.0): the first SORTN rows of each column sorted up and down, for a sorted first page   // PART_HEAD (2.0): the first HEADN rows again as a small table, for a first page; older readers skip it
   // encoding ids (design draft 1 registry)
   var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12, E_TMPL = 13, E_DATE = 14, E_UUID = 16, MINOR = 2;
   var te = new TextEncoder(), td = new TextDecoder();
@@ -11197,6 +11197,32 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     ho.facts = false; ho._inHead = true;
     return { hd: hd, ho: ho };
   }
+  // (2.0) the row numbers of the first SORTN rows of column a sorted up (dir 0) or down (dir 1): empty rows last, equal values
+  // in row order (a stable sort). a: an array or typed array of n values; null for other forms
+  function sortTop(a, n, dir) {
+    if (!(Array.isArray(a) || ArrayBuffer.isView(a)) || a.length !== n) return null;
+    var best = new Int32Array(SORTN), m = 0, i, v, j, y, p;
+    for (i = 0; i < n; i++) {
+      v = a[i]; if (v === null || v === undefined || v !== v) continue;
+      if (m === SORTN) { p = a[best[SORTN - 1]]; if (v === p || (dir ? v < p : v > p)) continue; j = SORTN - 1; } else j = m++;
+      while (j > 0) { y = best[j - 1]; p = a[y]; if (v === p || (dir ? v < p : v > p)) break; best[j] = y; j--; }
+      best[j] = i;
+    }
+    for (i = 0; i < n && m < SORTN; i++) { v = a[i]; if (v === null || v === undefined || v !== v) best[m++] = i; }
+    return best.subarray(0, m);
+  }
+  // (2.0) the sorted-first-page part: { ix (JSON bytes: union rows r, per column [up positions, down positions]), hd (the union rows as columns) } or null
+  function sortJob(cols, names, n, opts) {
+    if (fileMajor(opts) !== MAJOR3 || n < HEAD_MIN || opts._inHead || !root.__SORT) return null;   // off until the owner's size card (switch globalThis.__SORT)
+    var tops = {}, seen = new Uint8Array(n), rows = [], i, k, a, t, q;
+    for (i = 0; i < names.length; i++) { a = cols[names[i]]; var up = sortTop(a, n, 0), dn = up && sortTop(a, n, 1); if (!dn) return null; tops[names[i]] = [up, dn];
+      for (k = 0; k < 2; k++) { t = tops[names[i]][k]; for (q = 0; q < t.length; q++) if (!seen[t[q]]) { seen[t[q]] = 1; rows.push(t[q]); } } }
+    rows.sort(function (x, y) { return x - y; }); var at = new Map(), hd = {}, ix = { r: rows, c: {} };
+    for (i = 0; i < rows.length; i++) at.set(rows[i], i);
+    for (i = 0; i < names.length; i++) { a = cols[names[i]]; var g = ArrayBuffer.isView(a) ? new a.constructor(rows.length) : new Array(rows.length); for (q = 0; q < rows.length; q++) g[q] = a[rows[q]]; hd[names[i]] = g;
+      ix.c[names[i]] = tops[names[i]].map(function (tt) { return Array.prototype.map.call(tt, function (r) { return at.get(r); }); }); }
+    return { ix: te.encode(JSON.stringify(ix)), hd: hd };
+  }
   function finish(cols, P, enc, groups, opts, T) {
     var names = P.names, nc = P.nc, n = P.n, isNum = P.isNum, i, j;
     if (T) T.base = now() - T.t0;
@@ -11381,6 +11407,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var hbytes = opts._headBytes;
     if (hbytes === undefined && opts.pairs && !opts._inHead) { var hj = headJob(cols, names, n, opts); if (hj) { var q0 = QUICK, f0 = ENC3; try { hbytes = packAt(hj.hd, hj.ho); } finally { QUICK = q0; ENC3 = f0; } } }
     if (hbytes) partsIn = partsIn.concat([{ name: '$head', kind: PART_HEAD, bytes: hbytes }]);
+    if (opts.pairs && !opts._inHead) { var sj = sortJob(cols, names, n, opts); if (sj) { var hj2 = headJob(cols, names, n, opts), q1 = QUICK, f1 = ENC3, tb;
+      try { tb = packAt(sj.hd, hj2 ? hj2.ho : { facts: false, _inHead: true }); } finally { QUICK = q1; ENC3 = f1; }
+      var sb = new Uint8Array(4 + sj.ix.length + tb.length); new DataView(sb.buffer).setUint32(0, sj.ix.length, true); sb.set(sj.ix, 4); sb.set(tb, 4 + sj.ix.length);
+      partsIn = partsIn.concat([{ name: '$sort', kind: PART_SORT, bytes: sb }]); } }
     for (i = 0; i < partsIn.length; i++) dirEst += te.encode(partsIn[i].name).length + 24;
     var area = (hb.length + dirEst + headRoom(hb.length) + 7) & ~7;
     out.push(null); off = HEAD_FIXED + area;   // the start head goes here once the parts directory is known
@@ -11416,7 +11446,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // parts: more named tables (each a whole format 2 file inside this one, with its own head), documents (canonical
     // JSON in one zstd piece) and raw files (stored as they are). Their directory is in the start head.
     var dir = [], tflag = 0;
-    for (i = 0; i < partsIn.length; i++) { var pt = partsIn[i], pz = pt.kind === PART_DOC || pt.kind === PART_HEAD ? zpiece(pt.bytes) : { b: pt.bytes, raw: 0 }, po = put(pz); dir.push({ name: pt.name, kind: pt.kind, off: po, len: pz.b.length, raw: pz.raw }); }
+    for (i = 0; i < partsIn.length; i++) { var pt = partsIn[i], pz = pt.kind === PART_DOC || pt.kind === PART_HEAD || pt.kind === PART_SORT ? zpiece(pt.bytes) : { b: pt.bytes, raw: 0 }, po = put(pz); dir.push({ name: pt.name, kind: pt.kind, off: po, len: pz.b.length, raw: pz.raw }); }
     if (dir.length) { var hr = new Rd(hb); hr.vu(); hr.vu(); hr.vu(); var pre = hr.p, hb2 = new Buf(hb.length + dirEst); hb2.bytes(hb.subarray(0, pre)); writeParts(hb2, dir); hb2.bytes(hb.subarray(pre + 1)); hb = hb2.out(); }
     out[0] = startHead(hb, area, 0, fmaj);
     var raw = idx.out(), zi = Z.compress(raw, zlv(raw.length)), useZ = zi.length < raw.length, ib = useZ ? zi : raw;
@@ -11848,6 +11878,27 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_HEAD) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) b = Z.decompress(b, p.raw); var hh = open(b); if (hh.rows === HEADN) h._hd = { b: b, h: hh }; break; } }
     return h._hd;
   }
+  // (2.0) the sorted-first-page part of an opened file: { ix, b, h } or null (cached on the opened file)
+  function sortPart(h) {
+    if (h._sp !== undefined) return h._sp;
+    h._sp = null; if (!h.parts) return null;
+    for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_SORT) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) b = Z.decompress(b, p.raw);
+      var L = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true), ix = JSON.parse(td.decode(b.subarray(4, 4 + L))), tb = b.slice(4 + L); h._sp = { ix: ix, b: tb, h: open(tb) }; break; } }
+    return h._sp;
+  }
+  // (2.0) sortedRows(file, name, down, start, end, names): rows start..end-1 of the table sorted by column name (up, or down when
+  // down is true; empty values last, equal values in row order), as { rows: row numbers, cols: { name: values } } for the columns in
+  // names (all when not given). Read from the sorted-first-page part when end <= SORTN; null when the file has no such part.
+  function sortedRows(file, name, down, start, end, names, h) {
+    h = h || open(file); var sp = sortPart(h); start = Math.max(0, start | 0); end = end === undefined ? SORTN : end | 0;
+    if (!sp || end > SORTN || !sp.ix.c[name]) return null;
+    var pos = sp.ix.c[name][down ? 1 : 0].slice(start, end), m = pos.length, ord = pos.map(function (p, i) { return i; }), i, k;
+    ord.sort(function (x, y) { return pos[x] - pos[y]; }); var at = new Int32Array(m); for (i = 0; i < m; i++) at[i] = pos[ord[i]];
+    var out = { rows: new Int32Array(m), cols: {} }; for (i = 0; i < m; i++) out.rows[i] = sp.ix.r[pos[i]];
+    names = names || h.cols.map(function (c) { return c.name; });
+    for (k = 0; k < names.length; k++) { var v = m ? readRowsAt(sp.b, names[k], at, sp.h) : [], o = ArrayBuffer.isView(v) ? new v.constructor(m) : new Array(m); for (i = 0; i < m; i++) o[ord[i]] = v[i]; out.cols[names[k]] = o; }
+    return out;
+  }
   function readRows(file, name, start, end, h) {
     h = h || open(file); var ci = h.byName[name], c = h.cols[ci], n = h.rows, i, out;
     if (c && c.missing) throw cantRead(c);
@@ -12264,7 +12315,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
 
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
@@ -12393,7 +12444,7 @@ function v2Edit(C) {
       var nc = h.cols.length, n = h.rows, i;
       if (opts.compact) {
         var all = {}; for (i = 0; i < nc; i++) all[h.cols[i].name] = column(h.cols[i].name);
-        var Zc = I.Z(), keepParts = h.parts.filter(function (pt) { return pt.kind !== 4; }).map(function (pt) { var pb = f.subarray(pt.off, pt.off + pt.len); return { name: pt.name, kind: pt.kind, bytes: pt.raw ? Zc.decompress(pb, pt.raw) : pb }; });
+        var Zc = I.Z(), keepParts = h.parts.filter(function (pt) { return pt.kind < 4; }).map(function (pt) { var pb = f.subarray(pt.off, pt.off + pt.len); return { name: pt.name, kind: pt.kind, bytes: pt.raw ? Zc.decompress(pb, pt.raw) : pb }; });
         var out = C.pack(all, { pairs: true, app: opts.app !== undefined ? opts.app : appState(), parts: keepParts });
         rebase(out); return out;
       }
@@ -12451,7 +12502,7 @@ function v2Edit(C) {
       var colsApp = cb.out();
       function headWith(shift) {
         var hb = new I.Buf(colsApp.length + 64); hb.vu(2); hb.vu(n); hb.vu(nc);
-        I.writeParts(hb, h.parts.filter(function (pt) { return pt.kind !== 4; }).map(function (pt) { return { name: pt.name, kind: pt.kind, off: pt.off + shift, len: pt.len, raw: pt.raw }; }));
+        I.writeParts(hb, h.parts.filter(function (pt) { return pt.kind < 4; }).map(function (pt) { return { name: pt.name, kind: pt.kind, off: pt.off + shift, len: pt.len, raw: pt.raw }; }));
         hb.bytes(colsApp); return hb.out();
       }
       // the head is rewritten at the start, in place. If it outgrew its room, the file is rewritten with a bigger room

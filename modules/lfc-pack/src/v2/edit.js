@@ -124,7 +124,7 @@ function v2Edit(C) {
       var nc = h.cols.length, n = h.rows, i;
       if (opts.compact) {
         var all = {}; for (i = 0; i < nc; i++) all[h.cols[i].name] = column(h.cols[i].name);
-        var Zc = I.Z(), keepParts = h.parts.filter(function (pt) { return pt.kind !== 4; }).map(function (pt) { var pb = f.subarray(pt.off, pt.off + pt.len); return { name: pt.name, kind: pt.kind, bytes: pt.raw ? Zc.decompress(pb, pt.raw) : pb }; });
+        var Zc = I.Z(), keepParts = h.parts.filter(function (pt) { return pt.kind < 4; }).map(function (pt) { var pb = f.subarray(pt.off, pt.off + pt.len); return { name: pt.name, kind: pt.kind, bytes: pt.raw ? Zc.decompress(pb, pt.raw) : pb }; });
         var out = C.pack(all, { pairs: true, app: opts.app !== undefined ? opts.app : appState(), parts: keepParts });
         rebase(out); return out;
       }
@@ -182,7 +182,7 @@ function v2Edit(C) {
       var colsApp = cb.out();
       function headWith(shift) {
         var hb = new I.Buf(colsApp.length + 64); hb.vu(2); hb.vu(n); hb.vu(nc);
-        I.writeParts(hb, h.parts.filter(function (pt) { return pt.kind !== 4; }).map(function (pt) { return { name: pt.name, kind: pt.kind, off: pt.off + shift, len: pt.len, raw: pt.raw }; }));
+        I.writeParts(hb, h.parts.filter(function (pt) { return pt.kind < 4; }).map(function (pt) { return { name: pt.name, kind: pt.kind, off: pt.off + shift, len: pt.len, raw: pt.raw }; }));
         hb.bytes(colsApp); return hb.out();
       }
       // the head is rewritten at the start, in place. If it outgrew its room, the file is rewritten with a bigger room
