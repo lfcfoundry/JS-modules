@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.22.0 · API 1 · 2026-12-17
+
+### Quick
+New gunzip(bytes, opts), isGz(), entryStream(blob, entry, opts); expand/expandBlob open .gz files and .gz entries. readBlob/expandBlob entries over 4 MB are checked by the browser's gzip decoder (zip entry wrapped as a gzip member). Additive; no change to existing results.
+
+### Details
+Gzip: every member (RFC 1952 2.2), FHCRC checked, reserved flags refused, CRC and ISIZE per member, maxSize counted on real output; bytes after the last member that do not start a member are ignored as gzip does. WebAssembly decoder gained inflateUsed() (input bytes used) so members can be walked; the whole file is copied in once and members unpack into one output area. The browser's own gzip reader was measured as the first try and not used: WebKitGTK 713 vs 357 ms, and on joined members 517-624 vs 377-450 ms. 123 MB out, 28 MB .gz, ms Chromium/Firefox/WebKitGTK: one member zip-open 408/422/357, memory-compression 4.2.4 898/735/607, fflate 0.8.4 911/804/1663; 8 joined members zip-open 441/450/377, memory-compression 1194/1246/1088, fflate returns the first member only (15 MB). Big entry from a File (123 MB CSV entry): 424 to 364, 399 to 320, 564 to 549 ms.
+
+### Deep
+Requested by the owner 2026-12-17 ('make the zip do the gzip stuff memory compression has'; 'update the zip one with the latest improvements we have in the apps'). Sources: memory-compression PR 1039 gzip rules; LFCP Workbench app/worker.js zipEntryStream (zip entry as a gzip member so DecompressionStream checks CRC and size). On a gzip check failure readBlob reads the entry again the plain way so the reason and the result stay exactly as in 1.21.1 (an entry with stray bytes after its deflate data still opens). Tests: test/run.js 53 checks (2 new); 1,500 random and damaged gzip files against zlib: same bytes for every file zlib opens; the differences are bytes after the first member that no longer start a member, which zip-open ignores (as gzip and memory-compression do). Browser runs middle of 5, taking turns; harness /mnt/project-files/js-modules-research/zip-ef-update-2026.12.17/harness/gz3.js.
+
 ## 1.21.1 · API 1 · 2026-12-17
 
 ### Quick
