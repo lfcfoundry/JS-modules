@@ -1,8 +1,8 @@
 # tab-guard
 
-**Version 1.1.1 · API 1**
+**Version 2.0.0 · API 2**
 
-**Tested in:** Docs only, code unchanged; the phone result is from the owner's Android phone (Chrome 155) running the storage-probe page, 2026-10-24.
+**Tested in:** Firefox 158.0 not run; ungoogled Chromium 156.0.8078.79-1; WebKitGTK 2.52.6
 
 ## What it is and how it works
 
@@ -39,6 +39,8 @@ g.stop();                                                  // optional: give the
 ```
 Other options: `retryMs` (default 700, the one retry at start-up) and `backForwardCache` (below).
 `g` has `supported`, `holding`, `twin`, `free` and `reason` fields, plus `takeOver()` and `stop()`.
+
+`name` is required: use the same stable, app-specific name in every copy of one saved game. A missing, blank or non-string name returns `{ supported: false, reason: 'name-required' }` without requesting a lock or calling callbacks. There is no shared default name, because unrelated pages on the same origin share one lock manager.
 
 ## How it works
 The first copy takes a Web Lock and holds it as long as the page lives; the Web Locks spec has the browser release it when the document unloads. A second copy finds the lock taken and calls `onTwin`. `takeOver()` steals the lock: the old copy hears about it through its own `onTwin`, the new one through `onTakeOver`. Right after a reload the old page can still hold the lock for a moment, so a refused start is tried once more after `retryMs` (default 700) before `onTwin`. That one `setTimeout` is the only timer; there is no polling and nothing is stored.
@@ -115,7 +117,7 @@ Used right now in [Fancy, the Banana](https://lfcfoundry.github.io/fancy-banana/
 No code from others; the ideas above are theirs.
 
 ## For AI agents
-Call `TabGuard.start` once, early, with a name that is unique to the saved game. Put your save switch-off in `onTwin`, and give the player a visible button that calls `takeOver()`. Do not call `takeOver()` automatically. Do not stop saving because `supported` is `false` or `onUnavailable` was called: that means there is no guard, not that another copy exists. Use `onFree` to change the notice to "the other copy closed, use this one?" (keep the same button). Tests: `node modules/tab-guard/test/run.js` (plain Node, fake locks); `python3 modules/tab-guard/test/run.py [firefox]` for real browsers (needs Playwright). Set `OLD_REF=none` to skip the comparison with an older file.
+Call `TabGuard.start` once, early, with a required name that is unique to the saved game. If `supported` is false, check `reason`; `name-required` means no lock was requested and no callbacks ran. Put your save switch-off in `onTwin`, and give the player a visible button that calls `takeOver()`. Do not call `takeOver()` automatically. Do not stop saving because the browser has no Web Locks or `onUnavailable` was called: that means there is no guard, not that another copy exists. Use `onFree` to change the notice to "the other copy closed, use this one?" (keep the same button). Tests: `node modules/tab-guard/test/run.js` (plain Node, fake locks); `python3 modules/tab-guard/test/run.py [firefox]` for real browsers (needs Playwright). Set `OLD_REF=none` to skip the comparison with an older file.
 
 ---
 Part of [JS-modules](../../README.md) · MIT License · Copyright (c) 2026 LFC Foundry
