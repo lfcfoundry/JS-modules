@@ -11976,6 +11976,28 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return out;
   }
+  // (2.0) a template column's values at rising rows `at`: the sources read at those rows, the codes scanned up to the last
+  // row asked (to count the exceptions before each row), the same building rules as readTemplate
+  function templateAt(file, h, c, at, out) {
+    var m = at.length, P = c.P, pats = patternsOf(load(h, c.pat).ps, P), cd = load(h, c.cd), w = cd.params[0], ev = null, q = 0, i = 0, pg, j, r;
+    var S = c.srcs.map(function (x) { return readRowsAt(file, h.cols[x].name, at, h); }), last = at[m - 1];
+    for (pg = 0; i < m && pg * PAGE <= last; pg++) {
+      var s = pg * PAGE, cnt = Math.min(h.rows, s + PAGE) - s, arr = codeView(cd.ps[pg], w, cnt), e = Math.min(cnt, last - s + 1);
+      for (r = 0; r < e; r++) {
+        var x = arr[r];
+        while (i < m && at[i] === s + r) {
+          if (x < P) { var pp = pats[x];
+            if (pp.length === 3 && pp[0] === '' && pp[2] === '') out[i] = S[pp[1]][i];
+            else { var str = pp[0]; for (j = 1; j < pp.length; j += 2) str += S[pp[j]][i] + pp[j + 1]; out[i] = str; } }
+          else if (x === P) { ev = ev || decEnc(h, c.ev, c.ne, null); out[i] = ev[q]; }
+          else out[i] = null;
+          i++;
+        }
+        if (x === P) q++;
+      }
+    }
+    return out;
+  }
   function readTemplate(h, c, S, m) {
     var P = c.P, pats = patternsOf(load(h, c.pat).ps, P), cd = load(h, c.cd), w = cd.params[0], ev = c.ne ? decEnc(h, c.ev, c.ne, null) : null;
     var out = denseArray(m), q = 0, s, i, pg = 0;
@@ -12160,6 +12182,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } out[i] = words[arr[at[i] - pg * PAGE]]; }
       return out;
     }
+    if (c.link === 3 && !c.np && !root.__NOTPLAT && c.srcs.every(function (x) { return !h.cols[x].np && !h.cols[x].missing; })) { templateAt(file, h, c, at, out); return out; }   // (2.0) a template: its sources at the asked rows only
     if (c.link && c.link !== 3 && !c.np && linkAt(h, c, at, out)) return out;   // a plain-word-list link: no span of text made
     if (c.link === 1 && !c.np && linkOneAt(file, h, c, at, out)) return out;   // one source: its rows scanned only until the groups asked are numbered
     if (c.link && c.link !== 3 && !c.np && !root.__NOCHAIN) {   // (2.0) a link on links: group numbers from the sources' value numbers (no text made for the span)
@@ -12185,6 +12208,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (e.enc === E_MC) { src = AT_TMP.subarray(0, cnt2); M.unpack(pc(pg2), { into: src }); }
         else { var pb2 = pc(pg2); src = (pb2.byteOffset & 7) === 0 ? new Float64Array(pb2.buffer, pb2.byteOffset, cnt2) : new Float64Array(pb2.buffer.slice(pb2.byteOffset, pb2.byteOffset + cnt2 * 8)); }
         for (; i < m && at[i] < s2 + cnt2; i++) out[i] = src[at[i] - s2];
+      }
+      return out;
+    }
+    if (!c.link && !c.np && e.enc === E_TEXT && !e.params[0] && !root.__NOTXTAT) {   // (2.0) plain text: each asked row's bytes found from the lengths, only those rows made into text
+      var pt = function (j) { return pieceAt(h.file, e.refs[j]); }, n3 = h.rows;
+      for (i = 0; i < m;) {
+        var pg3 = Math.floor(at[i] / PAGE), s3 = pg3 * PAGE, cnt3 = Math.min(n3, s3 + PAGE) - s3, i3 = i; while (i3 < m && at[i3] < s3 + cnt3) i3++;
+        var hi3 = at[i3 - 1] - s3 + 1, ln3 = unvarints(pt(2 * pg3), hi3, new Float64Array(hi3)), of3 = new Float64Array(hi3 + 1), z3;
+        for (z3 = 0; z3 < hi3; z3++) of3[z3 + 1] = of3[z3] + ln3[z3];
+        var fb3 = framesFor(h, e.refs[2 * pg3 + 1], of3[at[i] - s3], of3[hi3]), bb3 = fb3 ? fb3.b : pt(2 * pg3 + 1), o3 = fb3 ? fb3.at : 0;
+        for (; i < i3; i++) { z3 = at[i] - s3; out[i] = td.decode(bb3.subarray(of3[z3] - o3, of3[z3 + 1] - o3)); }
       }
       return out;
     }
