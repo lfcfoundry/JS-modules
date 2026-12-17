@@ -9,6 +9,7 @@ import (
 	"compress/flate"
 	"encoding/binary"
 	"encoding/json"
+	"hash/adler32"
 	"hash/crc32"
 	"io"
 	"math"
@@ -464,7 +465,7 @@ func tableHead(b []byte) *V2Head {
 type v2Enc struct {
 	kind, enc int
 	params    []int
-	refs      [][3]int
+	refs      [][4]int // offset, stored length, raw length, (format 3) CRC-32 + 1 of the stored bytes (0: none)
 	ps        [][]byte // (2.0) stream pages: pieces already cut out
 }
 
@@ -494,7 +495,7 @@ type v2File struct {
 // v2RowMap: the rows as read (runs of stored row numbers) and the added rows (a small table of their own), tail flag 8.
 type v2RowMap struct {
 	base, n int
-	ord, xt [3]int
+	ord, xt [4]int
 }
 
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
@@ -535,7 +536,10 @@ func v2Open(b []byte) *v2File {
 		}
 		nr := r.vu()
 		for i := 0; i < nr; i++ {
-			rf := [3]int{r.vu(), r.vu(), r.vu()}
+			rf := [4]int{r.vu(), r.vu(), r.vu(), 0}
+			if major == 3 {
+				rf[3] = r.vu()
+			}
 			if rf[0]+rf[1] > n {
 				fail("LFCP: damaged file (piece out of range)")
 			}
@@ -610,7 +614,8 @@ func v2Open(b []byte) *v2File {
 		f.cols = append(f.cols, c)
 	}
 	if major == 3 {
-		r.vu() // the facts part: offset, length, raw length
+		r.vu() // the facts part: offset, length, raw length, check
+		r.vu()
 		r.vu()
 		r.vu()
 		for i, ns := 0, r.vu(); i < ns; i++ { // stale facts
@@ -621,7 +626,7 @@ func v2Open(b []byte) *v2File {
 		r.vu()
 	}
 	if tfl&8 != 0 {
-		f.rmap = &v2RowMap{base: f.rows, n: r.vu(), ord: [3]int{r.vu(), r.vu(), r.vu()}, xt: [3]int{r.vu(), r.vu(), r.vu()}}
+		f.rmap = &v2RowMap{base: f.rows, n: r.vu(), ord: [4]int{r.vu(), r.vu(), r.vu(), r.vu()}, xt: [4]int{r.vu(), r.vu(), r.vu(), 0}}
 	}
 	for changed := len(f.skipped) > 0; changed; { // a column built on a skipped column is skipped too
 		changed = false
@@ -670,13 +675,22 @@ func v2Open(b []byte) *v2File {
 	return f
 }
 
+// checked (2.0): a piece's stored bytes; a format 3 piece carries CRC-32 + 1 of them (0: not checked)
+func checked(b []byte, rf [4]int) []byte {
+	p := b[rf[0] : rf[0]+rf[1]]
+	if rf[3] != 0 && int(adler32.Checksum(p))+1 != rf[3] {
+		fail("LFCP: piece check failed (damaged file)")
+	}
+	return p
+}
+
 func (f *v2File) pieces(e *v2Enc) [][]byte {
 	if e.ps != nil {
 		return e.ps
 	}
 	out := make([][]byte, len(e.refs))
 	for i, rf := range e.refs {
-		p := f.b[rf[0] : rf[0]+rf[1]]
+		p := checked(f.b, rf)
 		if rf[2] > 0 {
 			p = unzstd(p)
 			if len(p) != rf[2] {
@@ -1461,11 +1475,11 @@ func readTable(b []byte) []*V2Col {
 // mapped (2.0): stored rows and added rows put in read order, for a file with rows inserted or deleted while packed.
 func (f *v2File) mapped(cols []*V2Col) []*V2Col {
 	R := f.rmap
-	piece := func(rf [3]int) []byte {
+	piece := func(rf [4]int) []byte {
 		if rf[0] < 0 || rf[1] < 0 || rf[0]+rf[1] > len(f.b) {
 			fail("LFCP: damaged file (row order out of range)")
 		}
-		p := f.b[rf[0] : rf[0]+rf[1]]
+		p := checked(f.b, rf)
 		if rf[2] > 0 {
 			p = unzstd(p)
 			if len(p) != rf[2] {

@@ -59,6 +59,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   Buf.prototype.out = function () { return this.b.slice(0, this.n); };
   function Rd(b) { this.b = b; this.p = 0; }
   Rd.prototype.vu = function () { var v = 0, m = 1, x; do { x = this.b[this.p++]; v += (x & 127) * m; m *= 128; } while (x & 128); return v; };
+  // a piece's check value (up to 2^32, so not a small whole number): read by its own copy of vu so the busy vu above keeps returning small whole numbers (WebKit slows every caller of vu otherwise); callers keep it as a signed 32-bit number (| 0) so the ref arrays stay whole-number arrays
+  Rd.prototype.vck = function () { var v = 0, m = 1, x; do { x = this.b[this.p++]; v += (x & 127) * m; m *= 128; } while (x & 128); return v; };
   Rd.prototype.str = function () { var n = this.vu(), s = td.decode(this.b.subarray(this.p, this.p + n)); this.p += n; return s; };
 
   function varints(a, n) { var o = new Buf(n * 2 + 16), i; for (i = 0; i < n; i++) o.vu(a[i]); return o.out(); }
@@ -77,6 +79,33 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return c.length < bytes.length ? { b: c, raw: bytes.length } : { b: bytes, raw: 0 };
   }
   function plainPiece(bytes) { return { b: bytes, raw: 0 }; }
+  // (2.0) format 3: each piece carries its stored bytes' Adler-32 plus 1, checked when it is read, so a damaged file stops with
+  // an error instead of reading wrong values (owner card 12.12). 0 = no check: long text kept as it is at a Save (checking
+  // 21 MB of Wikipedia text made its Save 24-39% slower); the idle repack squeezes that text and checks it
+  // the Adler-32 of a squeezed piece is worked out inside the Zstandard module as the piece is made, and checked on the copy the
+  // unsqueeze makes anyway: only pieces stored as they are pay a copy for their check
+  // zlib Adler-32 of a piece's stored bytes (the damage check), in plain JavaScript: 3,800-byte runs keep both sums under 2^31, so they stay small whole numbers (faster in WebKit)
+  function adler32(b) {
+    var a = 1, c = 0, n = b.length, i = 0, e, e16;
+    while (i < n) {
+      e = Math.min(n, i + 3800); e16 = e - 15;
+      for (; i < e16; i += 16) {
+        a += b[i]; c += a; a += b[i + 1]; c += a; a += b[i + 2]; c += a; a += b[i + 3]; c += a;
+        a += b[i + 4]; c += a; a += b[i + 5]; c += a; a += b[i + 6]; c += a; a += b[i + 7]; c += a;
+        a += b[i + 8]; c += a; a += b[i + 9]; c += a; a += b[i + 10]; c += a; a += b[i + 11]; c += a;
+        a += b[i + 12]; c += a; a += b[i + 13]; c += a; a += b[i + 14]; c += a; a += b[i + 15]; c += a;
+      }
+      for (; i < e; i++) { a += b[i]; c += a; }
+      a = (a % 65521) | 0; c = (c % 65521) | 0;
+    }
+    return ((c << 16) | a) >>> 0;
+  }
+  function pieceCheck(p) { return p.nock ? 0 : adler32(p.b) + 1; }
+  function pieceAt(file, rf, inf) {
+    var b = file.subarray(rf[0], rf[0] + rf[1]);
+    if (rf[3] && ((adler32(b) + 1) | 0) !== rf[3]) throw new Error('LFCP: piece check failed (damaged file)');
+    return rf[2] ? (inf ? inf(b, rf[2]) : Z.decompress(b, rf[2])) : b;
+  }
   function sizeOf(ps) { var s = 0; for (var i = 0; i < ps.length; i++) s += ps[i].b.length + 6; return s; }
 
   function isNull(v) { return v === null || v === undefined || (typeof v === 'number' && v !== v); }
@@ -531,7 +560,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (s = 0; s < nn; s += PAGE) {
       var e = Math.min(nn, s + PAGE), lens = new Float64Array(e - s), first = T.off[idx[s]], last = T.off[idx[e - 1]] + T.len[idx[e - 1]];
       for (i = s; i < e; i++) lens[i - s] = T.len[idx[i]];
-      ps.push(zpiece(varints(lens, e - s)), rawLong ? { b: T.all.subarray(first, last), raw: 0 } : zpiece(T.all.slice(first, last)));
+      ps.push(zpiece(varints(lens, e - s)), rawLong ? { b: T.all.subarray(first, last), raw: 0, nock: 1 } : zpiece(T.all.slice(first, last)));
     }
     return { kind: KIND_TEXT, enc: E_TEXT, ps: ps, params: [nm ? 1 : 0, nn], A: A };
   }
@@ -1900,7 +1929,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (e.enc === E_DATE) hasDt = 1;
       if (feat && e.enc) feat[e.enc] = 1;
       ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) for (var q = 0; q < e.params.length; q++) ix.vu(e.params[q]);
-      ix.vu(e.ps.length); for (var q2 = 0; q2 < e.ps.length; q2++) { var o = put(e.ps[q2]); ix.vu(o); ix.vu(e.ps[q2].b.length); ix.vu(e.ps[q2].raw); }
+      ix.vu(e.ps.length); for (var q2 = 0; q2 < e.ps.length; q2++) { var o = put(e.ps[q2]); ix.vu(o); ix.vu(e.ps[q2].b.length); ix.vu(e.ps[q2].raw); if (fmaj === MAJOR3) ix.vu(pieceCheck(e.ps[q2])); }
     }
     idx.vu(n); idx.vu(nc);
     if (fmaj === MAJOR3) { idx.vu(2); idx.vu(0); }   // format 3: the oldest reader the file was written for (2.0)
@@ -1921,7 +1950,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       } else { ix.vu(0); writeEnc(enc[i]); }
       if (feat) { if (opts._feature && Object.prototype.hasOwnProperty.call(opts._feature, names[i]) && opts._feature[names[i]]) feat[opts._feature[names[i]]] = 1; putEntry(idx, feat, ix.out()); ix = idx; feat = null; }
     }
-    if (fmaj === MAJOR3) { var fp = zpiece(factsBytes(names, enc, n, opts)); idx.vu(put(fp)); idx.vu(fp.b.length); idx.vu(fp.raw); idx.vu(0); }   // the facts part, then no stale columns
+    if (fmaj === MAJOR3) { var fp = zpiece(factsBytes(names, enc, n, opts)); idx.vu(put(fp)); idx.vu(fp.b.length); idx.vu(fp.raw); idx.vu(pieceCheck(fp)); idx.vu(0); }   // the facts part, then no stale columns
     // parts: more named tables (each a whole format 2 file inside this one, with its own head), documents (canonical
     // JSON in one zstd piece) and raw files (stored as they are). Their directory is in the start head.
     var dir = [], tflag = 0;
@@ -1998,7 +2027,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // sum is the whole column's sum: exact (a decimal string, BigInt arithmetic) when every page sum is exact, else a double.
   function facts(file, h) {
     h = h || open(file); if (!h.factsRef) return null;
-    var fr = h.factsRef, pb = h.file.subarray(fr[0], fr[0] + fr[1]), r = new Rd(fr[2] ? Z.decompress(pb, fr[2]) : pb), dv, out = {}, i, p;
+    var fr = h.factsRef, r = new Rd(pieceAt(h.file, fr)), dv, out = {}, i, p;
     if (r.vu() !== 1) throw new Error('LFCP: facts part version not known');
     var nc = r.vu(), cols = [];
     for (i = 0; i < nc; i++) {
@@ -2053,7 +2082,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (c.link || c.e.enc !== E_DICT) return null;
     var F = facts(file, h), fc = F && F.columns[name]; if (!fc || !fc.counts || fc.stale) return null;
     var e = c.e, k = e.params[0], srt = e.params[3], nr = srt ? 3 : 2, ps = [], i, rf;
-    for (i = 0; i < nr; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); ps.push(rf[2] ? Z.decompress(b, rf[2]) : b); }
+    for (i = 0; i < nr; i++) { rf = e.refs[i]; ps.push(pieceAt(h.file, rf)); }
     var words = srt ? unFront(ps[0], ps[1], ps[2], k, new Array(k)) : unStr(ps[0], ps[1], k, new Array(k), 0), ranks = fc.ranks;
     if (srt) { ranks = new Uint32Array(k); for (i = 0; i < k; i++) ranks[i] = i; }
     return { words: words, counts: fc.counts.subarray(0, k), empty: fc.empty, ranks: ranks || null };
@@ -2086,7 +2115,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     function readEnc() {
       var e = { kind: r.vu(), enc: r.vu(), params: [], refs: [] }, np = r.vu(), q;
       for (q = 0; q < np; q++) e.params.push(r.vu());
-      var nps = r.vu(); for (q = 0; q < nps; q++) e.refs.push([r.vu(), r.vu(), r.vu()]);
+      var nps = r.vu(); for (q = 0; q < nps; q++) e.refs.push(major === MAJOR3 ? [r.vu(), r.vu(), r.vu(), r.vck() | 0] : [r.vu(), r.vu(), r.vu()]);
       return e;
     }
     var rows = r.vu(), nc = r.vu(), cols = [], byName = Object.create(null), i, tflags = dv.getUint32(n - 12, true), oldest = major === MAJOR3 ? [r.vu(), r.vu()] : [1, 0], skipped = [];
@@ -2114,14 +2143,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       cols.push(c); byName[name] = i;
     }
     var factsRef = null, stale = null;
-    if (major === MAJOR3) { factsRef = [r.vu(), r.vu(), r.vu()]; var ns = r.vu(); if (ns) { stale = {}; for (var q6 = 0; q6 < ns; q6++) stale[r.vu()] = 1; } if (!factsRef[1]) factsRef = null; }
+    if (major === MAJOR3) { factsRef = [r.vu(), r.vu(), r.vu(), r.vck() | 0]; var ns = r.vu(); if (ns) { stale = {}; for (var q6 = 0; q6 < ns; q6++) stale[r.vu()] = 1; } if (!factsRef[1]) factsRef = null; }
     // end section (tail flag 2, written by edit saves): dead bytes, then the newest head body
     // tail flag 2 (edit saves): bytes left dead by re-packed columns
     var dead = (tflags & 2) ? r.vu() : 0;
     // (2.0) tail flag 8 (edit saves with inserted or deleted rows): the rows as read (order of stored rows, as runs) and
     // the added rows (a small table of their own, after the stored rows); index rows = stored rows, the file's rows = order's length
     var rmap = null;
-    if (tflags & 8) { rmap = { base: rows, n: r.vu(), ord: [r.vu(), r.vu(), r.vu()], xt: [r.vu(), r.vu(), r.vu()] }; rows = rmap.n; }
+    if (tflags & 8) { rmap = { base: rows, n: r.vu(), ord: [r.vu(), r.vu(), r.vu(), r.vck() | 0], xt: [r.vu(), r.vu(), r.vu()] }; rows = rmap.n; }
     // the start head: its area (data starts after it) and the parts directory, which sits before the column facts
     var parts = [], headArea = 0;
     if (n >= HEAD_FIXED && dv.getUint32(0, true) === HEAD_MAGIC) {
@@ -2204,8 +2233,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function load(h, e) {
     var ps = new Array(e.refs.length), i, rf;
-    for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var b = h.file.subarray(rf[0], rf[0] + rf[1]); var pr = h.pre && h.pre[rf[0]]; if (pr) delete h.pre[rf[0]];   // helper bytes serve one read, then are let go
-      ps[i] = rf[2] ? pr || inflate(b, rf[2]) : b; }
+    for (i = 0; i < e.refs.length; i++) { rf = e.refs[i]; var pr = h.pre && h.pre[rf[0]]; if (pr) delete h.pre[rf[0]];   // helper bytes serve one read, then are let go
+      ps[i] = rf[2] && pr ? pr : pieceAt(h.file, rf, inflate); }
     return { kind: e.kind, enc: e.enc, params: e.params, ps: ps };
   }
   // (2.0) a date-time column's numbers for some rows only, when they are stored page by page (memory-compression pages): only the
@@ -2386,7 +2415,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (ci === undefined) throw new Error('LFCP: no column ' + name);
     start = Math.max(0, start | 0); end = Math.min(n, end === undefined ? n : end | 0); if (end < start) end = start;
     if (h._full && c.link) { var fl = h._full[name] || (h._full[name] = read(file, name, h)); return fl.slice(start, end); }   // a box read: a link or template column is made once, not once per page group
-    var e = c.e, piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
+    var e = c.e, piece = function (j) { return pieceAt(h.file, e.refs[j]); };
     var p0 = Math.floor(start / PAGE), p1 = Math.floor(Math.max(start, end - 1) / PAGE), m = end - start, pg, s, a, b2;
     if (!c.link && e.enc === E_MC) {
       out = new Float64Array(m);
@@ -2500,7 +2529,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var full = h._full ? h._full[name] || (h._full[name] = read(file, name, h)) : read(file, name, h); for (i = 0; i < m; i++) out[i] = full[at[i]]; return out;
     }
     if (!c.link && !c.np && (e.enc === E_MC || e.enc === E_F64 && !e.params[0])) {   // numbers: each page once into one scratch list, then only the rows asked
-      var pc = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; }, n2 = h.rows;
+      var pc = function (j) { return pieceAt(h.file, e.refs[j]); }, n2 = h.rows;
       if (!AT_TMP) AT_TMP = new Float64Array(PAGE);
       for (i = 0; i < m;) {
         var pg2 = Math.floor(at[i] / PAGE), s2 = pg2 * PAGE, cnt2 = Math.min(n2, s2 + PAGE) - s2, src;
@@ -2529,7 +2558,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     var D = h.rmap ? null : dictCodes(h, ci, n);
     if (D) {
-      var e = c.e, piece = function (j) { var rf = e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return rf[2] ? Z.decompress(b, rf[2]) : b; };
+      var e = c.e, piece = function (j) { return pieceAt(h.file, e.refs[j]); };
       var k = e.params[0], words = e.params[3] ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0), ok = new Uint8Array(k + 1), any = 0, cd = D.codes;
       for (i = 0; i < k; i++) if (test(words[i])) { ok[i] = 1; any = 1; }
       if (any) for (i = 0; i < n; i++) hit[i] = ok[cd[i]];
@@ -2544,7 +2573,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // a word-list column's decompressed parts, kept for the life of one opened file (a lookup's test, its rows and its links share them)
   function dictPiece(h, ci, j) {
     var pm = h._pc || (h._pc = {}), a = pm[ci] || (pm[ci] = []), got = a[j]; if (got) return got;
-    var rf = h.cols[ci].e.refs[j], b = h.file.subarray(rf[0], rf[0] + rf[1]); return (a[j] = rf[2] ? Z.decompress(b, rf[2]) : b);
+    return (a[j] = pieceAt(h.file, h.cols[ci].e.refs[j]));
   }
   // (2.0) a plain-word-list link's values at rising rows `at`: the source codes of those rows, then first-seen group numbers
   // counted only until every code asked for has been seen (most first appear early), so the rest of the source is not scanned
@@ -2687,14 +2716,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // (2.0) the stored row numbers in read order (rows inserted by an edit come after the index's rows)
   function rowOrder(h) {
     if (h._ord) return h._ord;
-    var R = h.rmap, rf = R.ord, pb = h.file.subarray(rf[0], rf[0] + rf[1]), rd = new Rd(rf[2] ? Z.decompress(pb, rf[2]) : pb), nr = rd.vu(), o = new Uint32Array(R.n), k = 0, q, j, a, l;
+    var R = h.rmap, rf = R.ord, rd = new Rd(pieceAt(h.file, rf)), nr = rd.vu(), o = new Uint32Array(R.n), k = 0, q, j, a, l;
     for (q = 0; q < nr; q++) { a = rd.vu(); l = rd.vu(); for (j = 0; j < l; j++) o[k++] = a + j; }
     if (k !== R.n) throw new Error('LFCP: row order does not match the row count (damaged file)');
     return (h._ord = o);
   }
   function orderRuns(h) {   // the row order as [start, count, start, count, ...]
     if (h._runs) return h._runs;
-    var R = h.rmap, rf = R.ord, pb = h.file.subarray(rf[0], rf[0] + rf[1]), rd = new Rd(rf[2] ? Z.decompress(pb, rf[2]) : pb), nr = rd.vu(), o = [], k = 0, q;
+    var R = h.rmap, rf = R.ord, rd = new Rd(pieceAt(h.file, rf)), nr = rd.vu(), o = [], k = 0, q;
     for (q = 0; q < nr; q++) { o.push(rd.vu()); o.push(rd.vu()); k += o[o.length - 1]; }
     if (k !== R.n) throw new Error('LFCP: row order does not match the row count (damaged file)');
     return (h._runs = o);
@@ -2793,6 +2822,6 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time', 16: 'uuid' })[e.enc], bytes: sz };
     });
   }
-  var internals = { storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
+  var internals = { pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }

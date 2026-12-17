@@ -1378,8 +1378,8 @@ def _v2_open(b):
 
     def enc():
         e = {'kind': r.vu(), 'enc': r.vu()}; e['params'] = [r.vu() for _ in range(r.vu())]
-        e['refs'] = [(r.vu(), r.vu(), r.vu()) for _ in range(r.vu())]
-        for off, ln, _ in e['refs']:
+        e['refs'] = [(r.vu(), r.vu(), r.vu(), r.vu()) if major == 3 else (r.vu(), r.vu(), r.vu()) for _ in range(r.vu())]   # format 3: CRC-32 + 1 of the stored bytes (0: none)
+        for off, ln, *_ in e['refs']:
             if off + ln > n: raise ValueError('LFCP: damaged file (piece out of range)')
         return e
     rows = r.vu(); nc = r.vu(); cols = []; skipped = []
@@ -1410,11 +1410,11 @@ def _v2_open(b):
         cols.append(c)
     facts_ref = None
     if major == 3:
-        facts_ref = (r.vu(), r.vu(), r.vu()); stale = [r.vu() for _ in range(r.vu())]
+        facts_ref = (r.vu(), r.vu(), r.vu(), r.vu()); stale = [r.vu() for _ in range(r.vu())]
     if tfl & 2: r.vu()   # edit saves: bytes left dead by re-packed columns
     rmap = None
     if tfl & 8:   # (2.0) rows inserted or deleted while packed: the rows as read (runs of stored row numbers) and the added rows (a small table)
-        rmap = {'base': rows, 'n': r.vu(), 'ord': (r.vu(), r.vu(), r.vu()), 'xt': (r.vu(), r.vu(), r.vu())}
+        rmap = {'base': rows, 'n': r.vu(), 'ord': (r.vu(), r.vu(), r.vu(), r.vu()), 'xt': (r.vu(), r.vu(), r.vu())}
     changed = True
     while changed:   # a column built on a skipped column is skipped too
         changed = False
@@ -1436,11 +1436,17 @@ def _v2_open(b):
     return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts, 'major': major, 'skipped': skipped, 'rmap': rmap}
 
 
+def _v2_checked(b, rf):
+    """(2.0) a piece's stored bytes; format 3 pieces carry CRC-32 + 1 of them (0: not checked)"""
+    p = b[rf[0]:rf[0] + rf[1]]
+    if len(rf) > 3 and rf[3] and zlib.adler32(p) + 1 != rf[3]: raise ValueError('LFCP: piece check failed (damaged file)')
+    return p
+
 def _v2_pieces(h, e):
     if 'ps' in e: return e['ps']   # (2.0) stream pages: pieces already cut out
     out = []
-    for off, ln, raw in e['refs']:
-        p = h['file'][off:off + ln]; out.append(_dz(p, raw) if raw else p)
+    for rf in e['refs']:
+        p = _v2_checked(h['file'], rf); raw = rf[2]; out.append(_dz(p, raw) if raw else p)
     return out
 
 
@@ -1764,9 +1770,9 @@ def _v2_mapped(h, out):
     """(2.0) a file with rows inserted or deleted while packed: stored rows and added rows put in read order"""
     R = h['rmap']; b = h['file']; nb = R['base']
     def piece(ref):
-        off, ln, raw = ref
+        off, ln, raw = ref[:3]
         if off + ln > len(b): raise ValueError('LFCP: damaged file (row order out of range)')
-        x = b[off:off + ln]; return _dz(x, raw) if raw else x
+        x = _v2_checked(b, ref); return _dz(x, raw) if raw else x
     rd = _R2(piece(R['ord'])); runs = []; k = 0
     for _ in range(rd.vu()):
         a = rd.vu(); l = rd.vu(); runs.append((a, l)); k += l

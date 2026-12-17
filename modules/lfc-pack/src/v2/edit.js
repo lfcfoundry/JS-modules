@@ -196,8 +196,8 @@ function v2Edit(C) {
       function put(p) { var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; } parts.push(p.b); var o = off; off += p.b.length; return o; }
       var hasDt = 0;
       var f3 = h.major === 3, idx3 = ix, feat = null;   // format 3: each column's entry goes in with its feature list and length (I.putEntry)
-      function oldEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0] + shift); ix.vu(rf[1]); ix.vu(rf[2]); }); }
-      function newEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.ps.length); e.ps.forEach(function (p) { var o = put(p); ix.vu(o); ix.vu(p.b.length); ix.vu(p.raw); }); }
+      function oldEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0] + shift); ix.vu(rf[1]); ix.vu(rf[2]); if (f3) ix.vu((rf[3] || 0) >>> 0); }); }
+      function newEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.ps.length); e.ps.forEach(function (p) { var o = put(p); ix.vu(o); ix.vu(p.b.length); ix.vu(p.raw); if (f3) ix.vu(I.pieceCheck(p)); }); }
       if (rowMode && !f3) throw new Error('LFCP: inserting or deleting rows needs a format 3 file (repack with oldestReader 2.0)');
       ix.vu(rowMode ? nBase : n); ix.vu(nc); if (f3) { ix.vu(2); ix.vu(0); }
       function endCol() { if (f3) { I.putEntry(idx3, feat, ix.out()); ix = idx3; feat = null; } }
@@ -222,7 +222,7 @@ function v2Edit(C) {
       }
       if (f3) {   // the facts part stays where it is; columns changed by this save are marked stale (a repack makes them fresh)
         var fr = h.factsRef, st = {}, sk; for (sk in h.stale || {}) st[sk] = 1; for (i = 0; i < nc; i++) if (redo[i] || patch[i] || rowMode) st[i] = 1;
-        var sl = Object.keys(st); if (fr) { ix.vu(fr[0] + shift); ix.vu(fr[1]); ix.vu(fr[2]); } else { ix.vu(0); ix.vu(0); ix.vu(0); }
+        var sl = Object.keys(st); if (fr) { ix.vu(fr[0] + shift); ix.vu(fr[1]); ix.vu(fr[2]); ix.vu((fr[3] || 0) >>> 0); } else { ix.vu(0); ix.vu(0); ix.vu(0); ix.vu(0); }
         ix.vu(sl.length); sl.forEach(function (x) { ix.vu(+x); });
       }
       if (rowMode) {   // row order as runs of stored rows, then the added rows as a small table of their own
@@ -233,7 +233,7 @@ function v2Edit(C) {
         var op = I.zpiece(rb.out()), oo = put(op), xr = [0, 0, 0];
         if (nPhys > nBase) { var xt = {}; h.cols.forEach(function (c) { var a = xcols[c.name]; xt[c.name] = c.kind === KIND_NUM ? Float64Array.from(a, function (v) { return v === null ? NaN : v; }) : a.slice(); });
           var xp = { b: C.pack(xt), raw: 0 }; xr = [put(xp), xp.b.length, 0]; }
-        ix.vu(dead); ix.vu(n); ix.vu(oo); ix.vu(op.b.length); ix.vu(op.raw); ix.vu(xr[0]); ix.vu(xr[1]); ix.vu(xr[2]);
+        ix.vu(dead); ix.vu(n); ix.vu(oo); ix.vu(op.b.length); ix.vu(op.raw); ix.vu(I.pieceCheck(op)); ix.vu(xr[0]); ix.vu(xr[1]); ix.vu(xr[2]);
       } else ix.vu(dead);
       tailFlags = 2 | 4 | (rowMode ? 8 : 0);   // other tables, documents and files stay where they are; their directory is in the start head
       var Z = I.Z(), raw = ix.out(), zi = Z.compress(raw, 3), useZ = zi.length < raw.length, ib = useZ ? zi : raw;

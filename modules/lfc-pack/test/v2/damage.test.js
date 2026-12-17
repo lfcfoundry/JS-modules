@@ -16,8 +16,10 @@ let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) 
   const w = T.writer({ columns: [{ name: 'num', kind: 'num' }, { name: 'word', kind: 'text' }, { name: 'text', kind: 'text' }] }), sp = [];
   for (let s = 0; s < n; s += 30000) sp.push(...w.push({ num: num.slice(s, s + 30000), word: word.slice(s, s + 30000), text: text.slice(s, s + 30000) }));
   sp.push(...w.finish()); let L = 0; sp.forEach((p) => { L += p.length; }); const stream = new Uint8Array(L); L = 0; sp.forEach((p) => { stream.set(p, L); L += p.length; });
+  const good0 = T.readAll(plain);
   const kinds = [
-    ['table', plain, (f) => { const h = T.open(f); const a = T.readAll(f); return [h.rows, a.num.length]; }, n],
+    // (2.0) every piece carries a check: a damaged table reads the same values or stops with an error, never wrong values
+    ['table', plain, (f) => { const h = T.open(f); const a = T.readAll(f); for (const c of ['num', 'word', 'text', 'id']) for (let i = 0; i < n; i += 1) { const x = a[c][i], y = good0[c][i]; if (x !== y && !(x !== x && y !== y)) throw new Error('table: wrong values without an error (column ' + c + ', row ' + i + ')'); } return [h.rows, a.num.length]; }, n],
     ['row order', edited, (f) => { const h = T.open(f); const a = T.readAll(f); return [h.rows, a.word.length]; }, n - 38],
     ['JSON rows', jrows, (f) => { const r = LP.unpackRows(f); return [r.length, r.length]; }, 3000],
     ['stream', stream, (f) => { const a = T.readStream(f); return [a.num.length, a.word.length]; }, n]
@@ -32,7 +34,7 @@ let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) 
       const g = how === 2 ? f.subarray(0, Math.floor(rnd() * f.length)) : f;
       const t0 = Date.now();
       try { const r = read(g); if (r[0] !== r[1] && name !== 'JSON rows') throw new Error(name + ' case ' + k + ': row counts disagree without an error (' + r + ')'); t.read++; }
-      catch (e) { if (!(e instanceof Error)) throw new Error(name + ' case ' + k + ': threw a non-Error: ' + String(e)); if (/disagree without an error/.test(e.message)) throw e; t.refused++; }
+      catch (e) { if (!(e instanceof Error)) throw new Error(name + ' case ' + k + ': threw a non-Error: ' + String(e)); if (/without an error/.test(e.message)) throw e; t.refused++; }
       if (Date.now() - t0 > 5000) throw new Error(name + ' case ' + k + ' took over 5 s');
     }
   }
