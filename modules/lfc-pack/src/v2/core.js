@@ -76,7 +76,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (bytes.length < 32) return { b: bytes, raw: 0 };
     if (DEFER && bytes.length > SPLIT_MIN) return { b: bytes, raw: 0, defer: zlv(bytes.length) };
     var c = Z.compress(bytes, zlv(bytes.length));
-    return c.length < bytes.length ? { b: c, raw: bytes.length } : { b: bytes, raw: 0 };
+    return c.length < bytes.length ? { b: c, raw: bytes.length, ck: Z.adler32 ? Z.adler32(c) : -1 } : { b: bytes, raw: 0, ck: -1 };   // ck: the damage check, summed here (helpers too); -1: sum it when written
   }
   function plainPiece(bytes) { return { b: bytes, raw: 0 }; }
   // (2.0) format 3: each piece carries its stored bytes' Adler-32 plus 1, checked when it is read, so a damaged file stops with
@@ -100,11 +100,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return ((c << 16) | a) >>> 0;
   }
-  function pieceCheck(p) { return p.nock ? 0 : adler32(p.b) + 1; }
+  function pieceCheck(p) { return p.nock ? 0 : (p.ck >= 0 ? p.ck : adler32(p.b)) + 1; }
   function pieceAt(file, rf, inf) {
     var b = file.subarray(rf[0], rf[0] + rf[1]);
+    if (rf[3] && rf[2]) return infChecked(b, rf[2], rf[3] - 1, inf);   // squeezed: summed inside zstd-kit on the copy it makes anyway
     if (rf[3] && ((adler32(b) + 1) | 0) !== rf[3]) throw new Error('LFCP: piece check failed (damaged file)');
     return rf[2] ? (inf ? inf(b, rf[2]) : Z.decompress(b, rf[2])) : b;
+  }
+  // a checked squeezed piece: into the read arena when inf is the arena reader and there is room, else a new array
+  function infChecked(b, raw, a, inf) {
+    var o = null; if (inf === inflate && AR.buf && AR.at + raw <= AR.buf.byteLength) { o = new Uint8Array(AR.buf, AR.at, raw); AR.at = (AR.at + raw + 7) & ~7; }
+    try { return Z.decompressChecked(b, raw, a, o); } catch (e) { throw new Error('LFCP: piece check failed (damaged file)'); }
   }
   function sizeOf(ps) { var s = 0; for (var i = 0; i < ps.length; i++) s += ps[i].b.length + 6; return s; }
 

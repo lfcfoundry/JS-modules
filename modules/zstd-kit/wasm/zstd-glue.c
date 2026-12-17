@@ -49,6 +49,32 @@ EXPORT("crc32") u32 zs_crc32(const u8* p, u32 n, u32 c) {
   while (n--) c = CRCT[0][(c ^ *p++) & 255] ^ (c >> 8);
   return ~c;
 }
+/* adler32: the zlib Adler-32, continues from `a` (pass 1 to start). 16 bytes at a time with wasm SIMD (this function only):
+ * per 16-byte step, v1 adds the bytes, v3 keeps the running v1 (each earlier step's total counts 16 more times), v2 adds
+ * each byte times its weight 16..1; 2,048-byte runs keep every sum under 2^32 before the mod 65521. */
+#include <wasm_simd128.h>
+__attribute__((target("simd128"))) EXPORT("adler32") u32 zs_adler32(const u8* p, u32 n, u32 a) {
+  u32 s1 = a & 0xffff, s2 = a >> 16;
+  const v128_t wHi = wasm_i16x8_make(16, 15, 14, 13, 12, 11, 10, 9), wLo = wasm_i16x8_make(8, 7, 6, 5, 4, 3, 2, 1);
+  while (n >= 16) {
+    u32 k = n < 2048 ? n & ~15u : 2048, c = k >> 4; n -= k;
+    v128_t v1 = wasm_i32x4_splat(0), v2 = v1, v3 = v1;
+    for (u32 q = 0; q < c; q++, p += 16) {
+      v128_t b = wasm_v128_load(p), h = wasm_u16x8_extend_low_u8x16(b), l = wasm_u16x8_extend_high_u8x16(b);
+      v3 = wasm_i32x4_add(v3, v1);
+      v1 = wasm_i32x4_add(v1, wasm_u32x4_extadd_pairwise_u16x8(wasm_i16x8_add(h, l)));
+      v2 = wasm_i32x4_add(v2, wasm_i32x4_add(wasm_i32x4_dot_i16x8(h, wHi), wasm_i32x4_dot_i16x8(l, wLo)));
+    }
+    u32 t1 = wasm_u32x4_extract_lane(v1, 0) + wasm_u32x4_extract_lane(v1, 1) + wasm_u32x4_extract_lane(v1, 2) + wasm_u32x4_extract_lane(v1, 3);
+    u32 t2 = wasm_u32x4_extract_lane(v2, 0) + wasm_u32x4_extract_lane(v2, 1) + wasm_u32x4_extract_lane(v2, 2) + wasm_u32x4_extract_lane(v2, 3);
+    u32 t3 = wasm_u32x4_extract_lane(v3, 0) + wasm_u32x4_extract_lane(v3, 1) + wasm_u32x4_extract_lane(v3, 2) + wasm_u32x4_extract_lane(v3, 3);
+    s2 += k * s1 + 16 * t3 + t2; s1 += t1;
+    s1 %= 65521; s2 %= 65521;
+  }
+  while (n--) { s1 += *p++; s2 += s1; }
+  s1 %= 65521; s2 %= 65521;
+  return s2 << 16 | s1;
+}
 EXPORT("xxh64") u32 zs_xxh64(const void* p, u32 n) { u64 h = ZSTD_XXH64(p, n, 0); xxHi = (u32)(h >> 32); return (u32)h; }
 EXPORT("xxh64_hi") u32 zs_xxh64_hi(void) { return xxHi; }
 #ifndef ZS_DECODE_ONLY

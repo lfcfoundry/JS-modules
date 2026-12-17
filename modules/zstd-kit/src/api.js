@@ -42,6 +42,10 @@
     xxh64: function (data) { return hex64(need().xxh64(bytes(data))); },
     // crc32(data): the zip / gzip / PNG CRC-32 as an unsigned number
     crc32: function (data) { return need().crc32(bytes(data)); },
+    // decompressChecked(frame, size, adler, dst?): decompress with an Adler-32 check of the frame (see zstd-core); missing in builds without it
+    // adler32(data): zlib Adler-32 (unsigned), summed inside the module
+    adler32: function (data) { return need().adler32(bytes(data)); },
+    decompressChecked: function (frame, size, a, dst) { return need().decompressChecked(bytes(frame), size, a, dst); },
     // release(): frees the compressor's working memory (WebAssembly memory itself never shrinks)
     release: function () { if (Z && Z.release) Z.release(); }
   };
