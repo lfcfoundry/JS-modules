@@ -119,7 +119,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (col instanceof Float64Array) return col;
     var f = new Float64Array(n), i; for (i = 0; i < n; i++) f[i] = isNull(col[i]) ? NaN : +col[i]; return f;
   }
-  function encNum(col, n) {
+  function encNum(col, n, whole) {   // whole: price on the whole column (link lookup tables)
     var f = toF64(col, n), i, x, intOk = true;
     for (i = 0; i < n; i++) { x = f[i]; if (x === x && (x !== Math.floor(x) || Math.abs(x) >= 1125899906842624 || (x === 0 && 1 / x < 0))) { intOk = false; break; } }
     var hows = [E_MC, E_F64]; if (intOk) hows.push(E_IDELTA);
@@ -127,7 +127,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // memory-compression must beat the plain choices by more than 5% (design 1.10: costs nothing; they decode faster)
     // (2.0) a column sampled for its layout (over 2 pages) is priced on its first 16,384 rows, not a whole page (a page of
     // each of 3 layouts cost more than the column's own encoding; files the same size within 2 bytes on 6 tables)
-    var pre = numPre(f, n), m0 = typeof globalThis !== 'undefined' && globalThis.__NUMSAMP !== undefined ? globalThis.__NUMSAMP | 0 : 16384;
+    var pre = numPre(f, n), m0 = whole ? 0 : typeof globalThis !== 'undefined' && globalThis.__NUMSAMP !== undefined ? globalThis.__NUMSAMP | 0 : 16384;
     // (2.0) also columns of 32,769 rows to 2 pages (priced on their whole length 3 times before)
     var b0 = 0, out;
     if (m0 && (sp || n > m0 * 2)) {
@@ -894,14 +894,16 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (hiCap !== undefined && exc.length > n * EXC && hiCap < curSize) curSize = hiCap;   // 1.8.4: the caller would drop it anyway; skip encoding its exceptions (cricket idle repack)
     var tab = isNum ? new Float64Array(kA) : new Array(kA);
     for (g = 0; g < kA; g++) tab[g] = bw ? bw.str(first[g]) : colB[first[g]];
-    var t = isNum ? encNum(tab, kA) : encText(tab, kA), sz = sizeOf(t.ps) + 16;
+    // (2.0) lookup tables are priced on their whole length, as in 1.8.6: their first 16,384 values often promise a size the
+    // whole table misses, so the sample was thrown away and the table priced again (grants Save +12-23% in WebKitGTK)
+    var t = isNum ? encNum(tab, kA, 1) : encText(tab, kA), sz = sizeOf(t.ps) + 16;
     if (sz >= curSize) return null;
     var ei = null, ev = null;
     if (exc.length) {
       var d = new Float64Array(exc.length); for (i = 0; i < exc.length; i++) d[i] = exc[i] - (i ? exc[i - 1] : 0);
       ei = zpiece(varints(d, exc.length));
       var vals = isNum ? new Float64Array(exc.length) : new Array(exc.length); for (i = 0; i < exc.length; i++) vals[i] = bw ? bw.str(exc[i]) : colB[exc[i]];
-      ev = isNum ? encNum(vals, exc.length) : encText(vals, exc.length);
+      ev = isNum ? encNum(vals, exc.length, 1) : encText(vals, exc.length);
       sz += ei.b.length + 6 + sizeOf(ev.ps);
     }
     if (sz >= curSize) return null;
