@@ -76,7 +76,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.8.7 (API 1)
+ * Version 1.8.8 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -1082,13 +1082,13 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
         return view(outP, r).slice();
       };
       // text-like frames at the default level: level 3 against two finer settings (fast strategy, 2^17 hash, shortest match 6 or 7; 2^18 until 1.1.0).
-      // A frame over 256 KB is judged on its middle 32 KB (128 KB until 1.1.0: since then 4% to 33% quicker, output 0.1% to 0.4% bigger on logs and CSV) and compressed once with the winner; a smaller one is compressed all three ways and the smallest kept.
+      // A frame over 256 KB is judged on its middle 32 KB, or 64 KB from 2 MB up (128 KB until 1.1.0: since then 4% to 33% quicker, output 0.1% to 0.4% bigger on logs and CSV; 64 KB from 2 MB since 1.1.1, where 32 KB picked a slower setting on cricket 4 MB) and compressed once with the winner; a smaller one is compressed all three ways and the smallest kept.
       // Logs 3.6% smaller, FHIR 1.0%, events 0.4%, pack time unchanged; the reader needs nothing new (plain zstd frames).
-      var TUNES = [[0, 0, 0, 0], [1, 17, 0, 6], [1, 17, 0, 7]], SAMPLE = 32768, MIN_SAMPLED = 262144;
+      var TUNES = [[0, 0, 0, 0], [1, 17, 0, 6], [1, 17, 0, 7]], SAMPLE = 32768, BIG_SAMPLE = 65536, BIG_FROM = 2097152, MIN_SAMPLED = 262144;
       var tuned = function (src, cap, lim, dcap) {
         var i, r, best = -1, size = Infinity, out = null;
         if (src.length >= MIN_SAMPLED) {
-          var sl = Math.min(SAMPLE, src.length >> 3), so = (src.length >> 1) - (sl >> 1);
+          var sl = Math.min(src.length >= BIG_FROM ? BIG_SAMPLE : SAMPLE, src.length >> 3), so = (src.length >> 1) - (sl >> 1);
           for (i = 0; i < TUNES.length; i++) { X.tune(TUNES[i][0], TUNES[i][1], TUNES[i][2], TUNES[i][3]); r = X.compress(outP, cap, inP + so, sl, 3, 0); if (!X.is_error(r) && r < size) { size = r; best = i; } else if (i) break; }   // the next setting is tried only when the one before it won
           X.tune(TUNES[best][0], TUNES[best][1], TUNES[best][2], TUNES[best][3]); r = X.compress(outP, lim ? dcap : cap, inP, src.length, 3, 0); X.tune(0, 0, 0, 0);
           if (lim && (X.is_error(r) || r > lim)) return null;
@@ -6340,7 +6340,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.8.7', apiVersion: 1 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.8.8', apiVersion: 1 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -7132,7 +7132,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
   }
   function hex64(h) { return (h[1] + 4294967296).toString(16).slice(1) + (h[0] + 4294967296).toString(16).slice(1); }
   return {
-    version: '1.1.0',
+    version: '1.1.1',
     decodeOnly: DEC_ONLY,
     init: init, initSync: initSync,
     ready: function () { return !!Z; },
@@ -7960,7 +7960,9 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
     var nChunks = Math.ceil(n / chunk), head = [0x4D, 0x43, 1, engine, inp.type, (w ? 1 : 0) | (opts.check ? 2 : 0)];
     putVar(head, n); putVar(head, chunk);
     if (w) { head.push(w); var mb = (w + 7) >> 3, q; for (q = 0; q < mb; q++) head.push(mask ? mask[q] : 0); }
-    var ob = packRoom(head.length + 64), total = 0, i;   // finished pieces are written one after the other into one kept buffer (grown when it is full), then copied out once: two arrays are made per call, not two for every chunk
+    // A big pack (worst case over 8 MB) writes into one array sized for the worst case (every chunk stored as is), so it never grows and copies; the end is cut off with transfer() where the browser has it.
+    var bound = head.length + n + nChunks * 6 + 4, big = bound > PACK_KEEP;
+    var ob = big ? new Uint8Array(bound) : packRoom(head.length + 64), total = 0, i;   // finished pieces are written one after the other into one kept buffer (grown when it is full), then copied out once: two arrays are made per call, not two for every chunk
     ob.set(head, 0); total = head.length;
     var cmax = Math.min(chunk, n), scratch = w ? new Uint8Array(cmax) : null, ht = null, tmp = null, hb = hashBits(cmax, opts.hashBits);
     var useW = engine === 1 && wasmOn(opts) && wasmRoom(cmax);
@@ -7985,11 +7987,12 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
       hdr.length = 0;
       if (pl < clen) { hdr.push(1); putVar(hdr, pl); }
       else { hdr.push(0); putVar(hdr, clen); coded = src.subarray(off, off + clen); pl = clen; }
-      if (total + hdr.length + pl + 16 > ob.length) ob = packRoom(total + hdr.length + pl + 16, total);
+      if (!big && total + hdr.length + pl + 16 > ob.length) ob = packRoom(total + hdr.length + pl + 16, total);
       for (i = 0; i < hdr.length; i++) ob[total++] = hdr[i];
       ob.set(coded.subarray(0, pl), total); total += pl;
     }
-    if (opts.check) { var ck = checksum(src); if (total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
+    if (opts.check) { var ck = checksum(src); if (!big && total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
+    if (big) { PACKBUF = null; return total === ob.length ? ob : typeof ob.buffer.transfer === 'function' ? new Uint8Array(ob.buffer.transfer(total)) : ob.slice(0, total); }
     var out = ob.slice(0, total);
     if (ob.length > PACK_KEEP) PACKBUF = null;                    // a very big one is not kept
     else if (ob.length >= 1048576 && typeof idleHook === 'function') idleHook();   // a big kept one is let go after a quiet spell (the object layer's idle timer, 2 s), or at once by freeBuffers()

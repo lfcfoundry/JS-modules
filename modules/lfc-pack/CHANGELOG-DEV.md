@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.8 · API 1 · 2026-12-17
+
+### Quick
+Rebuild with mc 4.2.4 and zstd-kit 1.1.1 inside; byte-identical files, Save level in 3 browsers.
+
+### Deep
+Requested by the owner. Rebuild only: build.py picks up memory-compression 4.2.4 (PR 1079) and zstd-kit 1.1.1 (PR 1080). Save race 12.17 (first Save, 3 helpers, two copies of each build, rounds 2-10 of 10, 5 tables, 3 browsers, raw29 8:39-8:48 AM with mc only, raw30 8:53-9:02 AM with both): files byte-identical in all 30 cells. raw30 vs 1.8.7: Chromium 156 wiki +0.2, ecom -8.1, ipl +3.6, fhir -3.1, taxi +3.1%; Firefox 158 +0.3/-9.5/+5.8/-4.7/-1.6%; WebKitGTK 2.54.5 (no DMA-BUF) -0.7/-4.9/-9.3/+2.7/+8.1%. raw29 same cells: Firefox ipl +2.2%, WebKitGTK taxi -1.2%. Same build copy vs copy up to 18.3%; placebo (1.8.7 in both slots) WebKitGTK wiki -0.8%, ecom +2.4%. vs rivals (raw30, ms): beats Parquet via DuckDB-Wasm on all 15, Arrow JS 21.2.0 on 12 of 15; Wikipedia loses to Arrow (207 vs 98 Chromium, 184 vs 53 Firefox, 248 vs 75 WebKitGTK), handed to format 3. Chart charts/lfc-pack-1.8.8-save-2026.12.17.png.
+
 ## 1.8.7 · API 1 · 2026-12-17
 
 ### Quick

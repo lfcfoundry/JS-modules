@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.9 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.8.7 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.8.8 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -69,6 +69,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 - 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.
 - 2026-12-17 · **memory-compression** 4.2.4 · API 4: Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
+- 2026-12-17 · **lfc-pack** 1.8.8 · API 1: Rebuilt with memory-compression 4.2.4 and zstd-kit 1.1.1 inside; same files.
 - 2026-12-17 · **lfc-pack** 1.8.7 · API 1: Saving on helper threads is 34 to 38% quicker for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
 - 2026-12-17 · **elias-fano** 3.1.9 · API 3: Lookups on lists with about 31 or more entries per value (like zip codes) are 4 to 8 times faster, now faster than a plain sorted array, for about 35% more size on those lists. Same answers; 3.1.8 opens these lists too.
 - 2026-12-17 · **elias-fano** 3.1.8 · API 3: Lookups on lists with many repeated values (dates, zip codes, counts) are 3 to 8 times faster, and those lists are about 40% smaller and decode almost twice as fast. Same answers; older lists still open. Lookups on dates and other lists with many repeats are about 2 times faster again (now faster than 2.1.2 too), for about 7% more size on those lists. Lists like these built now need 3.1.8 or newer to open.
