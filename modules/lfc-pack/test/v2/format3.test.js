@@ -27,7 +27,11 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
   assert.strictEqual(T.pack(cols, { oldestReader: '2.0' }).length, f3.length);
   assert.throws(() => T.pack(cols, { oldestReader: 'new' }), /oldestReader/);
   // format 3 costs a few bytes per column only
-  assert.ok(f3.length - f2.length < f2.length * 0.015, 'format 3 overhead (feature lists and facts part) ' + (f3.length - f2.length) + ' bytes');
+  globalThis.__NOHEAD = true; const f3n = T.pack(cols); globalThis.__NOHEAD = false;
+  assert.ok(f3n.length - f2.length < f2.length * 0.015, 'format 3 overhead (feature lists and facts part) ' + (f3n.length - f2.length) + ' bytes');
+  // (2.0) the first 64 rows again as a small part: a first page reads only it, with the same values
+  assert.ok(f3.length - f3n.length < 4096, 'first-rows part ' + (f3.length - f3n.length) + ' bytes');
+  for (const name of Object.keys(cols)) { const a = T.readRows(f3, name, 0, 60), b = T.readRows(f3n, name, 0, 60); assert.deepStrictEqual(Array.from(a), Array.from(b), 'first rows of ' + name); }
   if (OLD) {
     assert.deepStrictEqual(Buffer.from(f2), Buffer.from(OLD.tables.pack(cols)), 'oldestReader 1.8 file = lfc-pack 1.8.4 file');
     same(OLD.tables.readAll(f2), cols, '1.8.4 reads the oldestReader 1.8 file');
