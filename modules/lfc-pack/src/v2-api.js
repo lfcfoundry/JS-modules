@@ -144,7 +144,7 @@
       if (rs !== null) restCol[r] = rs + ']';
     }
     var out = {}; out[SHAPE_COL] = shapes; if (restCol) out[REST_COL] = restCol;
-    cols.forEach(function (c) { out[colName(c.path, c.type, function (q) { return cols.has(q + '\u0000#'); })] = c.v; });
+    cols.forEach(function (c) { setKey(out, colName(c.path, c.type, function (q) { return cols.has(q + '\u0000#'); }), c.v); });   // setKey: a top-level key named __proto__ stays a column
     return out;
   }
   function colName(path, type, hasNum) { return type === '#' ? path : type === 'j' ? path + '!' : hasNum(path) ? path + '$' : path; }
@@ -469,7 +469,7 @@
     if (v2IsStream(b)) { var ks = v2s().head(b).cols.map(function (c) { return c.name; }); return keys ? keys.filter(function (k) { return ks.indexOf(k) >= 0; }) : ks; }
     var h = v2s().open(b); return keys ? keys.filter(function (k) { return h.cols.some(function (c) { return c.name === k; }); }) : h.cols.map(function (c) { return c.name; }); }
   function v2Cols(b, keys) {
-    if (v2IsStream(b)) { var all = (v2s(), V2S).readAll(b), sel = {}, k0 = Object.keys(all); (keys || k0).forEach(function (k) { sel[k] = all[k]; }); return { n: k0.length ? all[k0[0]].length : 0, cols: sel }; }
+    if (v2IsStream(b)) { var all = (v2s(), V2S).readAll(b), sel = {}, k0 = Object.keys(all); (keys || k0).forEach(function (k) { setKey(sel, k, all[k]); }); return { n: k0.length ? all[k0[0]].length : 0, cols: sel }; }
     var h = v2s().open(b);
     if (!keys) return { n: h.rows, cols: v2s().readAll(b, h) };
     var cols = {}; for (var i = 0; i < keys.length; i++) cols[keys[i]] = v2s().read(b, keys[i], h);
@@ -491,7 +491,7 @@
   // same file, since that text given as strings meets the same rule
   function v2Ts(cols) {
     var o = null, k; if (!cols || typeof cols !== 'object') return cols;
-    for (k in cols) if (isTsCol(cols[k])) { o = o || Object.assign({}, cols); o[k] = v2TsCol(cols[k]); }
+    for (k in cols) if (isTsCol(cols[k])) { if (!o) { o = {}; for (var k2 in cols) setKey(o, k2, cols[k2]); } setKey(o, k, v2TsCol(cols[k])); }
     return o || cols;
   }
   function v2TsCol(x) {

@@ -171,6 +171,14 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     const t = await LP.open(src); assert.strictEqual(t.rows, n); assert.deepStrictEqual(t.columns(), Object.keys(cols));
     same({ amt: t.read('amt') }, { amt }, 'open().read'); assert.deepStrictEqual(t.readRows('city', 5, 9), city.slice(5, 9));
   }
+  { // a key named __proto__: kept as a key (JSON.parse makes it an own key), in JSON rows at the top and nested, and as a table column
+    const rp = JSON.parse('[{"__proto__":5,"a":1},{"__proto__":"x","a":2,"b":{"__proto__":7}},{"__proto__":null,"a":3}]');
+    const bk = LP.unpackRows(LP.packRows(rp, { _rows3: true })); assert.strictEqual(JSON.stringify(bk), JSON.stringify(rp), 'JSON rows __proto__ key');
+    assert.ok(bk.every((r) => Object.getPrototypeOf(r) === Object.prototype), 'JSON rows __proto__ key leaves the prototype alone');
+    assert.strictEqual(JSON.stringify(LP.unpackRows(await LP.packRowsParallel(rp, { _rows3: true }))), JSON.stringify(rp), 'JSON rows __proto__ key on helpers');
+    const tp = JSON.parse('{"__proto__":[1,2,3],"a":["x","y","z"]}'), ta = T.readAll(T.pack(tp));
+    assert.deepStrictEqual(Object.keys(ta), ['__proto__', 'a'], 'table column __proto__'); assert.deepStrictEqual(Array.from(ta.__proto__), [1, 2, 3]); assert.ok(Object.getPrototypeOf(ta) === Object.prototype);
+  }
   assert.strictEqual((await LP.open(f3)).format, 3); assert.ok((await LP.open(f3)).facts().columns.amt);
   const old1 = LP.pack(Array.from({ length: 50 }, (_, i) => JSON.stringify({ a: i })).join('\n')), o1 = await LP.open(old1); assert.ok(o1.blocks && !o1.format, 'format 1 opens as before');
   console.log('format 3 ok: file', f3.length, 'bytes (format 2:', f2.length + ')', OLD ? 'checked against 1.8.4' : '');

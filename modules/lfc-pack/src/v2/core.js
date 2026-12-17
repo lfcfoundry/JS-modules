@@ -9,6 +9,9 @@
 // exact type and facts of every column, the app state and the directory of extra parts; edit saves rewrite it in
 // place, so the first head() bytes are always current. Then the pieces (8-byte aligned), the index and a 24-byte tail.
 function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read when the file loaded (1.2.1: format 2 is made on first use, when document.currentScript is gone); selfSrc (1.5.0): this file's code, for helpers started where there is no address
+  // a column named __proto__ stays an own entry (o[k] = v and Object.assign would set the object's prototype instead)
+  function ownSet(o, k, v) { if (k === '__proto__') Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }); else o[k] = v; return o; }
+  function ownCopy(c) { var o = {}, k; for (k in c) if (Object.prototype.hasOwnProperty.call(c, k)) ownSet(o, k, c[k]); return o; }
   'use strict';
   var PAGE = 65536, LEVEL = 3, MAJOR = 2, MAGIC = 0x3143464c, HEAD_MAGIC = 0x5043464c /* "LFCP" */, EXC = 0.01, EXC_REPACK = 0.05;   // share of rows a link may keep as exceptions: first Save 1%; idle repack and remembered plans 5% (1.8.4, owner card 12.5)
   var KIND_NUM = 0, KIND_TEXT = 1;
@@ -1375,7 +1378,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
   function bcTpl(cols, opts) {
     if (!useTemplates(opts)) return cols;
-    var o = null, k; for (k in cols) if (isBC(cols[k]) || isDT(cols[k])) { o = o || Object.assign({}, cols); o[k] = isDT(cols[k]) ? cols[k].strs() : bcStrings(cols[k]); }
+    var o = null, k; for (k in cols) if (isBC(cols[k]) || isDT(cols[k])) { o = o || ownCopy(cols); ownSet(o, k, isDT(cols[k]) ? cols[k].strs() : bcStrings(cols[k])); }
     return o || cols;
   }
   // ---------- row order (format 3; format 1's sortBy, keepOrder and scramble, moved in) ----------
@@ -1414,7 +1417,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (!(key in cols)) throw new TypeError('LFCP: sortBy names a column the table does not have: ' + key);
       ord = sortOrder(cols[key], n, desc); tf.sortedBy = key; tf.order = desc ? 'desc' : 'asc';
     } else { var seed = sc === true ? 1 : sc; if (!(seed === (seed >>> 0))) throw new TypeError('LFCP: scramble is true or a whole-number seed'); ord = scrambleOrder(n, seed); tf.scrambled = { seed: seed }; }
-    var out = {}; for (k in cols) out[k] = permute(cols[k], ord);
+    var out = {}; for (k in cols) ownSet(out, k, permute(cols[k], ord));
     if (opts.keepOrder) { if ('$row' in cols) throw new TypeError('LFCP: keepOrder adds a $row column; the table already has one'); out.$row = Float64Array.from(ord); tf.rowIndex = '$row'; }
     opts._table = tf; return out;
   }
@@ -1850,7 +1853,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (L.ne) { writeEnc({ kind: 0, enc: 0, params: [], ps: [L.ei] }); writeEnc(L.ev); }
         if (feat) feat[L.src2 !== undefined ? FEAT_LINK2 : E_LINK] = 1;
       } else { ix.vu(0); writeEnc(enc[i]); }
-      if (feat) { if (opts._feature && opts._feature[names[i]]) feat[opts._feature[names[i]]] = 1; putEntry(idx, feat, ix.out()); ix = idx; feat = null; }
+      if (feat) { if (opts._feature && Object.prototype.hasOwnProperty.call(opts._feature, names[i]) && opts._feature[names[i]]) feat[opts._feature[names[i]]] = 1; putEntry(idx, feat, ix.out()); ix = idx; feat = null; }
     }
     if (fmaj === MAJOR3) { var fp = zpiece(factsBytes(names, enc, n, opts)); idx.vu(put(fp)); idx.vu(fp.b.length); idx.vu(fp.raw); idx.vu(0); }   // the facts part, then no stale columns
     // parts: more named tables (each a whole format 2 file inside this one, with its own head), documents (canonical
@@ -1972,7 +1975,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     else if (F && F.scrambled) ord = scrambleOrder(n, F.scrambled.seed);
     else if (F && F.sortedBy) throw new Error('LFCP: this file was saved sorted without keepOrder; its original order was not kept');
     if (!ord) return all;
-    var out = {}; for (k in all) { var c = all[k], o = ArrayBuffer.isView(c) ? new c.constructor(n) : new Array(n); for (i = 0; i < n; i++) o[ord[i]] = c[i]; out[k] = o; }
+    var out = {}; for (k in all) { var c = all[k], o = ArrayBuffer.isView(c) ? new c.constructor(n) : new Array(n); for (i = 0; i < n; i++) o[ord[i]] = c[i]; ownSet(out, k, o); }
     return out;
   }
   // labels(file, name): a word-list column's words, each word's count and sort rank, read from the facts part and the
@@ -2535,7 +2538,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function readAll(file, h) {
     h = h || open(file); var memo = {}, out = {}, i; arenaStart(h);
-    for (i = 0; i < h.cols.length; i++) if (!h.cols[i].missing) out[h.cols[i].name] = h.rmap ? mappedCol(h, i, memo) : readCol(h, i, memo);   // columns this reader cannot read are left out and listed in open(file).skipped
+    for (i = 0; i < h.cols.length; i++) if (!h.cols[i].missing) { var nm0 = h.cols[i].name, v0 = h.rmap ? mappedCol(h, i, memo) : readCol(h, i, memo); ownSet(out, nm0, v0); }   // columns this reader cannot read are left out and listed in open(file).skipped
     return out;
   }
   // ---------- one file, many parts (Workbench tables, Netflow nodes and links, Story Editor documents, fonts) ----------
