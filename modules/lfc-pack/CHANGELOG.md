@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.7 · API 1 · 2026-12-17
+- Saving on helper threads is about twice as quick for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
+
 ## 1.8.6 · API 1 · 2026-12-12
 - Saving tables with long text that never repeats (like Wikipedia articles) is 1.7 to 2.6 times quicker; health records Save 14 to 19% quicker. Files are byte-identical to 1.8.5.
 

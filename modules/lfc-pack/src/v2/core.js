@@ -1196,7 +1196,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
     order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
     for (i = 0; i < order.length; i++) (function (ci) {
-      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      var c0 = cols[P.names[ci]];
+      // 1.8.7: long all-different text (the 1.8.6 one-pass path) stays on this thread: handing its strings to a helper costs
+      // more than packing them here (Wikipedia Save on 3 helpers was 1.2x to 1.8x slower than on 1 thread). Same file.
+      if (!P.isNum[ci] && Array.isArray(c0) && longSample(c0, P.n)) { jobs.push(later().then(function () { var r = atLevel(lv, function () { return encodeColumn(c0, false, P.n); }); enc[ci] = r.e; groups[ci] = r.g; })); return; }
+      var job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));

@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.7 · API 1 · 2026-12-17
+
+### Quick
+lfc-pack 1.8.7 (stage 1, thread 'Build LFCP stage 1 wins').
+
+### Deep
+lfc-pack 1.8.7 (stage 1, thread 'Build LFCP stage 1 wins'). tables.packParallel keeps long all-different text columns (the 1.8.6 one-pass path) on the calling thread instead of copying them to a helper. Files byte-identical to 1.8.6 and to tables.pack. Wikipedia 5,000 rows, 3 helpers, code warm, no plan, middle of 10: Chromium 156 529 -> 271 ms, Firefox 158 451 -> 262, WebKitGTK 2.52.6 482 -> 309 (1.8.6 one thread 269/278/329; Arrow JS 21.2.0 one thread 145/68/96: still a loss). Two-copy recheck (Chromium, WebKitGTK): health records level or quicker (WebKitGTK 75 -> 69), taxi +1.6%/+1.7% (copy spread up to 45 ms), held-out SEC +2.5%/+4%. Nothing over 5% slower.
+
 ## 1.8.6 · API 1 · 2026-12-12
 
 ### Quick

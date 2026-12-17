@@ -2,7 +2,7 @@
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.8.6 (API 1)
+ * Version 1.8.7 (API 1)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -6266,7 +6266,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.8.6', apiVersion: 1 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '1.8.7', apiVersion: 1 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -8095,21 +8095,68 @@
     return out;
   }
   function gunzip(data, opts) {
-    var d = asBytes(data).bytes, maxSize = opts && opts.maxSize !== undefined ? opts.maxSize : DEFAULT_MAX, p = 10, f;
-    if (d.length < 18 || d[0] !== 0x1F || d[1] !== 0x8B || d[2] !== 8) fail('not a gzip stream');
-    f = d[3];
-    if (f & 4) { p += 2 + (d[p] | d[p + 1] << 8); }
-    if (f & 8) { while (p < d.length && d[p++]) { } }
-    if (f & 16) { while (p < d.length && d[p++]) { } }
-    if (f & 2) p += 2;
-    if (p >= d.length) fail('gzip data is cut off');
-    var hint = opts && opts.size !== undefined ? opts.size : (d[d.length - 4] | d[d.length - 3] << 8 | d[d.length - 2] << 16 | d[d.length - 1] << 24) >>> 0, r;
-    try { r = inflateRaw(d, hint, maxSize, p, d.length, opts); }       // the size in the trailer is only a hint: if it lies, fall back to growing
-    catch (e) { if (opts && opts.size !== undefined) throw e; r = inflateRaw(d, undefined, maxSize, p, d.length, opts); }
-    if (r.ip + 8 > d.length) fail('gzip data is cut off');
-    var c = (d[r.ip] | d[r.ip + 1] << 8 | d[r.ip + 2] << 16 | d[r.ip + 3] << 24) >>> 0, sz = (d[r.ip + 4] | d[r.ip + 5] << 8 | d[r.ip + 6] << 16 | d[r.ip + 7] << 24) >>> 0;
-    if (crc32(r.out) !== c || (r.out.length >>> 0) !== sz) fail('gzip checksum does not match');
-    return r.out;
+    var d = asBytes(data).bytes, maxSize = opts && opts.maxSize !== undefined ? opts.maxSize : DEFAULT_MAX;
+    var p = 0, start, f, xlen, want, r, hint, c, sz, total = 0, count = 0, out, need, cap, grown;
+    while (p < d.length) {
+      start = p;
+      if (p + 1 >= d.length || d[p] !== 0x1F || d[p + 1] !== 0x8B) {
+        if (count) break; // Keep accepting trailing bytes that the old one-member reader ignored.
+        fail('not a gzip stream');
+      }
+      if (p + 10 > d.length) fail('gzip data is cut off');
+      if (d[p + 2] !== 8) fail('gzip compression method is not supported');
+      f = d[p + 3];
+      if (f & 0xE0) fail('gzip reserved flags are set');
+      p += 10;
+      if (f & 4) {
+        if (p + 2 > d.length) fail('gzip data is cut off');
+        xlen = d[p] | d[p + 1] << 8; p += 2;
+        if (p + xlen > d.length) fail('gzip data is cut off');
+        p += xlen;
+      }
+      if (f & 8) { while (p < d.length && d[p] !== 0) p++; if (p >= d.length) fail('gzip data is cut off'); p++; }
+      if (f & 16) { while (p < d.length && d[p] !== 0) p++; if (p >= d.length) fail('gzip data is cut off'); p++; }
+      if (f & 2) {
+        if (p + 2 > d.length) fail('gzip data is cut off');
+        want = d[p] | d[p + 1] << 8;
+        if ((crc32(d.subarray(start, p)) & 0xFFFF) !== want) fail('gzip header checksum does not match');
+        p += 2;
+      }
+      if (p >= d.length) fail('gzip data is cut off');
+
+      // The last trailer's size is a useful allocation hint for a single member;
+      // when it is another member's size, retry without the hint.
+      r = null;
+      if (count === 0 && d.length >= p + 8) {
+        hint = (d[d.length - 4] | d[d.length - 3] << 8 | d[d.length - 2] << 16 | d[d.length - 1] << 24) >>> 0;
+        try { r = inflateRaw(d, hint, maxSize - total, p, d.length, opts); } catch (e) { r = null; }
+      }
+      if (!r) r = inflateRaw(d, undefined, maxSize - total, p, d.length, opts);
+      if (r.ip + 8 > d.length) fail('gzip data is cut off');
+      c = (d[r.ip] | d[r.ip + 1] << 8 | d[r.ip + 2] << 16 | d[r.ip + 3] << 24) >>> 0;
+      sz = (d[r.ip + 4] | d[r.ip + 5] << 8 | d[r.ip + 6] << 16 | d[r.ip + 7] << 24) >>> 0;
+      if (crc32(r.out) !== c || (r.out.length >>> 0) !== sz) fail('gzip checksum does not match');
+      if (r.out.length > maxSize - total) fail('inflate: result would be bigger than maxSize (' + maxSize + ')');
+      need = total + r.out.length;
+      if (!count) out = r.out;
+      else {
+        if (need > out.length) {
+          cap = out.length ? out.length * 2 : need;
+          if (cap < need) cap = need;
+          if (cap > maxSize) cap = need;
+          grown = new Uint8Array(cap);
+          grown.set(out.subarray(0, total));
+          out = grown;
+        }
+        out.set(r.out, total);
+      }
+      total = need; p = r.ip + 8; count++;
+      if (p < d.length && !(d[p] === 0x1F && p + 1 < d.length && d[p + 1] === 0x8B)) break;
+    }
+    if (!count) fail('not a gzip stream');
+    if (opts && opts.size !== undefined && total !== opts.size) fail('gzip result is ' + total + ' bytes, expected ' + opts.size);
+    if (out.length !== total) out = out.slice(0, total);
+    return out;
   }
 
   // shuffle(data, width) -> new Uint8Array (planes); unshuffle(bytes, width) -> new Uint8Array
@@ -10753,7 +10800,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
     order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
     for (i = 0; i < order.length; i++) (function (ci) {
-      var c0 = cols[P.names[ci]], job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      var c0 = cols[P.names[ci]];
+      // 1.8.7: long all-different text (the 1.8.6 one-pass path) stays on this thread: handing its strings to a helper costs
+      // more than packing them here (Wikipedia Save on 3 helpers was 1.2x to 1.8x slower than on 1 thread). Same file.
+      if (!P.isNum[ci] && Array.isArray(c0) && longSample(c0, P.n)) { jobs.push(later().then(function () { var r = atLevel(lv, function () { return encodeColumn(c0, false, P.n); }); enc[ci] = r.e; groups[ci] = r.g; })); return; }
+      var job = P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
