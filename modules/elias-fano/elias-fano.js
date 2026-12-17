@@ -3,7 +3,7 @@
  * Also keeps many sorted lists (links of every item of a map, posting lists) in one structure. Plain JavaScript, with a WebAssembly path (and a SIMD one) for batches and for decoding everything. No dependencies.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 3.1.8 (API 3)
+ * Version 3.1.9 (API 3)
  *
  *   var bytes = EliasFano.build(new Uint32Array([3, 8, 8, 20, 400]));   // Uint8Array, about 2 + log2(range / count) bits per value
  *   var list = EliasFano.open(bytes);  list.get(3);  // 20
@@ -194,7 +194,8 @@
     if (lo === 0 && !strict) {   // since 3.1.8: lists with many repeats (about 2 or more values per number: dates, zip codes, counts) keep the smallest layout; the extra bit nearly doubled their size and made lookups 2-4x slower
       // and (3.1.8) denser zero samples, so the zero search walks a few words at most (ZS_BUDGET: the samples cost at most 1/2^ZS_BUDGET of the high bits)
       // (from the bucket of the first value on: dates and times rarely start near 0)
-      var span = maxv - values[0] + 1, t = 0; while (t < SAMPLE_SHIFT && Math.ceil(span / (1 << t)) * 32 > (n + span) / (1 << ZS_BUDGET)) t++;
+      var span = maxv - values[0] + 1, t = 0; if (span * 32 <= n + span) return [0, 0, 1, values[0]];   // (3.1.9) about 31 or more values per number: a zero sample for every number (lookups read one sample)
+      while (t < SAMPLE_SHIFT && Math.ceil(span / (1 << t)) * 32 > (n + span) / (1 << ZS_BUDGET)) t++;
       return t < SAMPLE_SHIFT ? [0, 0, t + 1, values[0] >>> t] : [0, 0];
     }
     return [b1, 0];   // 1 more low bit: nearly all of the decode gain of 2 (0.82-0.84x vs 2.4.1) at +0.2% size; 2 more bits cost 5% size and 5-20% on lookups
@@ -215,7 +216,7 @@
   }
   function List(bytes) {
     var h = listHeader(bytes);
-    this.bytes = bytes; this.length = h[1]; this._maxv = h[2]; this._l = h[3]; this._s = h[4]; this._nbits = h[5]; this._dense = h[12]; this._base = h[13]; this._dm = h[12] ? 0 : -1; this._s0s = h[12] ? DENSE_T : h[14] ? h[14] - 1 : h[4] - h[11]; this._k0 = h[15]; this._ptr = 0; this._wm = false;
+    this.bytes = bytes; this.length = h[1]; this._maxv = h[2]; this._l = h[3]; this._s = h[4]; this._nbits = h[5]; this._dense = h[12]; this._base = h[13]; this._dm = h[12] ? 0 : -1; this._s0s = h[12] ? DENSE_T : h[14] ? h[14] - 1 : h[4] - h[11]; this._k0 = h[15]; this._zf = h[14] === 1 && h[3] === 0; this._ptr = 0; this._wm = false;
     this._views(bytes);
     this._pw = Math.pow(2, this._l); this._m = this._l === 0 ? 0 : ((1 << this._l) - 1) >>> 0;
   }
@@ -274,6 +275,13 @@
     for (; w < pw; w++) c += pop32(H[w]);
     return c + ((p & 31) ? pop32(H[pw] & ((1 << (p & 31)) - 1)) : 0);
   };
+  // lists with a zero sample for every number and no low bits (3.1.9): the answer is where zero x - 1 sits minus x - 1, one read; done in JavaScript because the call into
+  // WebAssembly cost 3 to 5 times more than the read
+  P._zNext = function (x) {
+    if (x > this._maxv) return this.length;
+    var j = x - 1, k0 = this._k0; if (x === 0 || j < k0) return 0;
+    return this._s0[j - k0] - j;
+  };
   P._nextJS = function (x) {
     var n = this.length; if (n === 0 || x > this._maxv) return n;
     if (this._dense) return this._dense === 2 ? this._runsNextJS(x) : this._denseNextJS(x);
@@ -325,7 +333,7 @@
   };
   P._back = function () { if (!this.bytes) { var t = this._dense === 2 ? u32[(this._ptr >>> 2) + 10] : this._blen; this.bytes = u8.slice(this._ptr, this._ptr + t); if (this._dense === 2) new Uint32Array(this.bytes.buffer, 0, 16)[14] = 0; this._views(this.bytes); } };
   P.get = function (i) { if (!(i >= 0 && i < this.length) || i % 1 !== 0) return undefined; return this._wasm() ? W.ef_get(this._ptr, i) >>> 0 : this._getJS(i); };
-  P.nextGEQ = function (x) { if (!(x > 0)) x = 0; if (x > 4294967295) return this.length; if (x % 1 !== 0) x = Math.ceil(x); return this._wasm() ? W.ef_next(this._ptr, x) >>> 0 : this._nextJS(x); };
+  P.nextGEQ = function (x) { if (!(x > 0)) x = 0; if (x > 4294967295) return this.length; if (x % 1 !== 0) x = Math.ceil(x); if (this._zf && this._hi) return this._zNext(x); return this._wasm() ? W.ef_next(this._ptr, x) >>> 0 : this._nextJS(x); };
   P.lowerBound = P.nextGEQ;   // how many values are below x (same number as nextGEQ)
   P.rank = function (x) { if (x !== x || x < 0) return 0; if (x >= 4294967295) return this.length; return this.nextGEQ(Math.floor(x) + 1); };   // how many values are at or below x
   P.nextValue = function (x) { var i = this.nextGEQ(x); return i < this.length ? this.get(i) : undefined; };
@@ -1195,7 +1203,7 @@
   }
   return {
     trim: trim, autoTrim: function (on) { AUTO = !!on; }, _memBytes: function () { return mem ? mem.buffer.byteLength : 0; },
-    version: '3.1.8', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
+    version: '3.1.9', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
     buildPartitioned: buildPartitioned, openPartitioned: openPartitioned, buildBlocks: buildBlocks, openBlocks: openBlocks, intersect: intersect, buildPacked: buildPacked, readPacked: readPacked, openPacked: openPacked, buildLists: buildLists, openLists: openLists, buildTiny: buildTiny, openTiny: openTiny, buildStored: buildStored, openStored: openStored, buildAuto: buildAuto, openAuto: openAuto, ready: function () { return start(); },
     accelerated: function () { return useWasm(); }, simd: function () { return W !== null && simdOn; },
     setSpare: function (on) { spareOn = !!on; if (!spareOn) spare = null; return spareOn; }, setBackend: function (b) { if (b !== 'auto' && b !== 'js' && b !== 'wasm') throw new Error('backend is auto, js or wasm'); backend = b; },

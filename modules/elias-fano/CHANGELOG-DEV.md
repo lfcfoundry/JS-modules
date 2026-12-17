@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.9 · API 3 · 2026-12-17
+
+### Quick
+Single nextGEQ on lists with about 31 or more values per number (zip codes) now reads one zero sample in JavaScript instead of calling WebAssembly: 0.14-0.24x, ahead of a plain sorted array. No API change; 3.1.8 readers open these lists.
+
+### Details
+Held-out NYC collisions zip codes (104,596 values, 1,698 numbers), ns per nextGEQ, median of 2 runs: Chromium 156 44 to 10 (plain array 56), Firefox 158 42 to 10 (array 22), WebKitGTK 2.54.5 32 to 4 (array 19). nextGEQMany 0.46-0.53x. Every other list, decode and intersect 0.97-1.05x (same-vs-same drift up to 1.06). Size: zip codes 18,264 to 24,688 bytes (+35%; the array is 418,384); crash dates, injury counts and other lists unchanged.
+
+### Deep
+Where the time went (3.1.8): on zip codes the zero search is a word or two, and most of the 41-44 ns per single nextGEQ was the JavaScript-to-WebAssembly call. pickLayout now gives lists with lo = 0 that repeat and have span * 32 <= n + span (about 31 or more values per number) a zero sample for every number (zs = 1, t = 0, from the first value on), so nextGEQ(x) = s0[x - 1 - k0] - (x - 1): one read, done in JavaScript (_zNext) when the list's bytes are in JavaScript memory (not compact). Other repeat lists keep the 3.1.8 rule (samples at most 1/4 of the high bits) and the WebAssembly path. Tried: a JavaScript walk from sparser samples (t = 1-5): crash dates 1.8-2.3x and injury counts 5-23x slower (walks cross long runs of ones), rejected; t = 0 for every repeat list: crash dates 11/11/6 ns but +76% size and injury counts 4.5x size, rejected. Race: 3.1.9 vs 3.1.8 (main) vs a copy of 3.1.8, 2 runs each, one browser at a time; answers equal a plain binary search.
+
 ## 3.1.8 · API 3 · 2026-12-17
 
 ### Quick
