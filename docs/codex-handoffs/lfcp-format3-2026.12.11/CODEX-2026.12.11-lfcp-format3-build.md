@@ -82,8 +82,23 @@ Owner rule: this thread was replaced after its second clock break; a fresh threa
 - Open for Codex: Chromium stream write/read vs 1.8.4; WebKitGTK SEC one-thread Save vs Arrow (number columns cost about 10 ms each); repacked Wikipedia open vs Arrow.
 - 0da5378: a number column over 2 pages is priced for its layout on its first 16,384 rows (same bytes; taxi idle repack 33-37% quicker). Then (part 3, Dec 12 9:43 AM Detroit) the same for 32,769 rows to 2 pages, pushed after a 6-load recheck with a same-file arm in 3 browsers (t-nr6): e-com one-thread Save 14-16% quicker, idle repack 39-40% quicker; health records and held-out grants within the same-file swing; grants first-Save file +904 bytes (+0.02%).
 
+## Part 4 (12.17 PM Detroit), local only on local/jrcols, nothing pushed (bundle build/format3-local-2026.12.17-p4.bundle = 4d13241..local/jrcols)
+- cc45195: a key or column named __proto__ is kept (ownSet/setKey; opts._feature hasOwnProperty); test in test/v2/format3.test.js.
+- fae7045: first page reads less (datePart: only needed number pages of dates; linkOneAt: one-source link stops scanning early; linkAt repeated-row exception fix).
+- a7386a9: sorted word list makes only the words a few rows use (frontSome).
+- 7509c3a + a66f584: split long text unsqueezes on running helpers after open() returns (preSplit, zframes, helper job {zd,n}); skipped once a whole read started; helper bytes serve one read. Switch globalThis.__NOPRE.
+- 9fbefa9: split long text has a 512 KiB first frame (FIRST_FRAME; switch __NOFF); readRows long-text branch unsqueezes only the frames holding the wanted bytes (framesFor). Old readers read the same files.
+- Open owner card: long-text storage (squeeze in parts / keep raw / hunt more / leave out). Open losses: Wikipedia read right after open vs Arrow (squeezed 88-96 vs 33-42 ms); JSON rows open right after Save in Chromium (medication requests +29%, observations +8%; Save+open wins).
+
 ## Part 5 (Thu Dec 17, 3:45-5:40 PM Detroit)
 - Owner taps 5:24 PM: sorted first page part on for every table; WebAssembly jump reader for spread-out rows; damage check added to 2.0; long text squeezed in parts. Byte layout of the new parts: modules/lfc-pack/FORMAT3-PARTS.md.
 - First page race (60 rows): format 3 beats Arrow JS 21.2.0, DuckDB-Wasm 1.33.1 and hyparquet 1.35.1 on 12 of 12 (SEC, grants, taxi, e-commerce x Chromium 156, Firefox 158, WebKitGTK 2.54.5). Sorted first page beats Arrow 9 of 12; grants loses (9.6-12.2 vs 5.1-8.2 ms).
 - Spread-out rows (60 rows across the file) still lose to Arrow. Trials, values equal: WebAssembly jump reader for number pages (kinds 3/6/0-1) is 1.8-10x faster on the number part (taxi 33-37 -> 3.3-3.8 ms); estimated jump table size +0.3-1.6% of number bytes at every 1,024 values. Text columns lose because a word list and whole code pages are unsqueezed for a few rows; small word blocks are 2.5-3.3x faster but cost +60% text bytes on SEC. Codex: look for a cheaper random-access word list (shared zstd dictionary in zstd-kit is one lead).
 - Chromium JSON rows open right after Save: medication requests now 14% faster than plain rows, Observations level (+3%). Cause of the old loss: V8 background marking started by the Save; JSON rows opened alone are 9-13% faster.
+
+## Part 5, later (Thu Dec 17, 5:45-6:50 PM Detroit)
+- Pushed 6:30 PM (owner tap "Push it"): branch head 5165789 (sorted part on, damage check, long text in parts, docs).
+- Local after 5165789, NOT pushed (bundle build/format3-local-2026.12.17-p5d.bundle = 5165789..local/p5): 959a4e8 jump part kind 6 (wasm/jump.c; FORMAT3-PARTS.md "Kind 6"); d2d6029 chained links at spread-out rows (valIds, linkGroupIds, linkExc; __NOCHAIN); 3e9f6e0 plain text and template columns read only at the asked rows (readRowsAt E_TEXT path, templateAt; __NOTXTAT, __NOTPLAT). All same-file readers except kind 6. Node suite 111/111.
+- Measured (3 browsers, alternating same-build switch on/off): taxi spread-out rows 52-57 -> 20-26 ms with kind 6 (size +0.05-1.07%); grants spread-out rows 146-192 -> 67-84 ms with the three readers; Arrow JS 21.2.0 still 4-5 ms (loss, owner card).
+- Dropped trials: shared-dictionary word blocks (SEC +14 to +35% size at any block size; grants 16 KB blocks +3.8% for 1.4-1.8x faster text, on the owner card); sorted part as row groups (+6-18% size); sorted part unsqueezed inside (16-39% slower).
+- Remaining grants costs (Node split): plain text pages read whole, chained links, word lists. JSON rows Observations open after Save level: Chromium profile shows row-building closures, no single hot spot.
