@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.21.1 · API 1 · 2026-12-17
+
+### Quick
+Raw-deflate decoder (wasm/inflate.c) now accepts a dynamic block whose distance code lengths are all zero (literals only), as zlib has since 1.2.1.1. No API change.
+
+### Details
+Before: such a block failed table building and read() returned skip 'looks damaged'. After: it opens; any back-reference in that block still fails. Differential check against Node zlib: 5,884 valid streams (5 strategies x 4 levels x 3 window sizes x 12 sizes x 5 data kinds, plus sync and full flushes), 3,000 damaged streams and 21 hand-built edge streams agree on accept/refuse and bytes. Browser A/B, NYC crash CSV zip (40 files): Chromium 156 163.2 vs 163.3 ms, Firefox 158 152 vs 157, WebKitGTK 2.54.5 125 vs 124; FHIR zip (190 MB out) 493.7/496.5, 507/483, 423/414.
+
+### Deep
+Audit 2026-12-17 against sibling fixes (memory-compression PR 1039 gzip members and FHCRC: does not apply, zip-open reads no gzip). Cause: build() in wasm/inflate.c refused any incomplete code set except one code of length 1; RFC 1951 3.2.7 allows a distance set of one zero-length code (no distances used). Fix: allow max == 0 for the distance table; the table stays all empty entries, so a use fails (-1). New test in test/run.js (fails on 1.21.0). Browser runs: both orders, 7-11 rounds; a first Chromium run read 5-7% slower while the browser installer still ran, same-versus-same 0.2-0.9%, rerun 0.1-0.6%. Race (middle of 5, same zip, every tool returns all bytes): crash zip zip-open 134.9/130/114 ms vs fflate 0.8.4 unzipSync 321.9/306/530 vs JSZip 3.10.2 859.8/694/531 (Chromium/Firefox/WebKitGTK); FHIR zip 371.6/377/314 vs 927.2/725/1893 vs 2667.5/2037/1499.
+
 ## 1.21.0 · API 1 · 2026-11-21
 
 ### Quick

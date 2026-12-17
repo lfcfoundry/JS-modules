@@ -37,7 +37,7 @@ static int build(u32 *tab, int tb, const u8 *len, int n, int which) {
   for (i = 0; i < n; i++) count[len[i]]++;
   count[0] = 0;
   for (i = 1; i < 16; i++) { left <<= 1; left -= count[i]; if (left < 0) return -1; if (count[i]) max = i; }
-  if (left > 0 && (which == 0 || max != 1)) return -1;   /* an incomplete set is only allowed for one code of length 1 (as zlib does) */
+  if (left > 0 && (which == 0 || max > 1) && !(which == 2 && max == 0)) return -1;   /* an incomplete set is only allowed for one code of length 1, and a distance set may be all zero (a block of letters only, RFC 1951 3.2.7); as zlib does. Any use of a missing code finds an empty entry and fails. */
   offs[1] = 0; for (i = 1; i < 15; i++) offs[i + 1] = offs[i] + count[i];
   for (i = 0; i < n; i++) if (len[i]) sym[offs[len[i]]++] = (u16)i;
   for (i = 0; i < (1 << tb); i++) tab[i] = 0;

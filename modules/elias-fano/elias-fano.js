@@ -3,7 +3,7 @@
  * Also keeps many sorted lists (links of every item of a map, posting lists) in one structure. Plain JavaScript, with a WebAssembly path (and a SIMD one) for batches and for decoding everything. No dependencies.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 3.1.9 (API 3)
+ * Version 3.1.10 (API 3)
  *
  *   var bytes = EliasFano.build(new Uint32Array([3, 8, 8, 20, 400]));   // Uint8Array, about 2 + log2(range / count) bits per value
  *   var list = EliasFano.open(bytes);  list.get(3);  // 20
@@ -227,14 +227,15 @@
     if (sh + l > 32) v = (v | (low[w + 1] << (32 - sh))) >>> 0;
     return (v & this._m) >>> 0;
   };
+  function damaged() { throw new RangeError('elias-fano: damaged list (its bits run past the end)'); }   // since 3.1.10: a damaged list stops with an error instead of looping forever in the JavaScript reader
   P._sel1 = function (i) {
     var s = this._s, k = i >>> s, pos = this._s1[k], rem = i - (k << s), w = pos >>> 5, H = this._hi, cur = (H[w] & (-1 << (pos & 31))) >>> 0, c;
-    while (rem >= (c = pop32(cur))) { rem -= c; cur = H[++w]; }
+    while (rem >= (c = pop32(cur))) { rem -= c; if (++w >= H.length) damaged(); cur = H[w]; }
     return w * 32 + sel32(cur, rem);
   };
   P._sel0 = function (j) {
     var s = this._s0s, k = j >>> s, pos = k < this._k0 ? k << s : this._s0[k - this._k0], rem = j - (k << s), w = pos >>> 5, H = this._hi, cur = (~H[w] & (-1 << (pos & 31))) >>> 0, c;
-    while (rem >= (c = pop32(cur))) { rem -= c; cur = ~H[++w] >>> 0; }
+    while (rem >= (c = pop32(cur))) { rem -= c; if (++w >= H.length) damaged(); cur = ~H[w] >>> 0; }
     return w * 32 + sel32(cur, rem);
   };
   P._runsNextJS = function (x) {   // run lists: the first run starting above x, then inside the run before it or the start of that next run
@@ -253,7 +254,7 @@
     while (lo < hi) { mid = (lo + hi) >>> 1; if (S1[mid] - mid * (1 << s) <= j) lo = mid + 1; else hi = mid; }
     if (lo) { pos = S1[lo - 1]; rem = j - (pos - (lo - 1) * (1 << s)); }
     w = pos >>> 5; cur = (~H[w] & (-1 << (pos & 31))) >>> 0;
-    while (rem >= (c = pop32(cur))) { rem -= c; cur = ~H[++w] >>> 0; }
+    while (rem >= (c = pop32(cur))) { rem -= c; if (++w >= H.length) damaged(); cur = ~H[w] >>> 0; }
     return w * 32 + sel32(cur, rem);
   };
   P._bucketTail = function (i, sp, xl, h) {   // values i.. sit in bucket h from bit sp on: find the end of its run of ones, then binary search the low bits
@@ -265,7 +266,7 @@
   };
   P._sel0b = function (j) {   // as _sel0, but -1 once the search passes 32 words (a long run of equal values)
     var s = this._s0s, k = j >>> s, pos = k < this._k0 ? k << s : this._s0[k - this._k0], rem = j - (k << s), w = pos >>> 5, H = this._hi, cur = (~H[w] & (-1 << (pos & 31))) >>> 0, c, w0 = w;
-    while (rem >= (c = pop32(cur))) { rem -= c; cur = ~H[++w] >>> 0; if (w - w0 > 32) return -1; }
+    while (rem >= (c = pop32(cur))) { rem -= c; if (++w >= H.length) damaged(); cur = ~H[w] >>> 0; if (w - w0 > 32) return -1; }
     return w * 32 + sel32(cur, rem);
   };
   P._denseNextJS = function (x) {   // a bitmap: how many values lie below x, from the rank sample and the words after it
@@ -631,9 +632,9 @@
   PP._cget = function (c, j) {
     var H = this._h, p = this._P + (H[this._O + c] >> 2), mt = this.bytes[this._M + c], t = mt & 3, l = mt >> 2, f = H[this._F + c], w, r, x;
     if (t === 0) return f + j;
-    if (t === 1) { w = 0; r = j; while (r >= (x = popc(H[p + w]))) { r -= x; w++; } return f + w * 32 + selw(H[p + w], r); }
+    if (t === 1) { w = 0; r = j; while (r >= (x = popc(H[p + w]))) { r -= x; if (p + ++w >= H.length) damaged(); } return f + w * 32 + selw(H[p + w], r); }
     var n = this._cn(c), hb = p + (((n * l + 31) >>> 5) + 1), pos, q, sh, lo;
-    w = 0; r = j; while (r >= (x = popc(H[hb + w]))) { r -= x; w++; }
+    w = 0; r = j; while (r >= (x = popc(H[hb + w]))) { r -= x; if (hb + ++w >= H.length) damaged(); }
     pos = w * 32 + selw(H[hb + w], r);
     if (l === 0) lo = 0; else { q = j * l; w = q >>> 5; sh = q & 31; lo = (H[p + w] >>> sh); if (sh + l > 32) lo = (lo | (H[p + w + 1] << (32 - sh))); lo = (lo & (((1 << l) - 1) >>> 0)) >>> 0; }
     return f + (pos - j) * Math.pow(2, l) + lo;
@@ -644,7 +645,7 @@
     if (t === 1) { var wq = d >>> 5; cnt = 0; for (w = 0; w < wq; w++) cnt += popc(H[p + w]); if (d & 31) cnt += popc(H[p + wq] & ((1 << (d & 31)) - 1)); return cnt; }
     var span = H[this._L + c] - H[this._F + c], hb = p + (((n * l + 31) >>> 5) + 1), nhw = Math.ceil((n + Math.floor(span / Math.pow(2, l)) + 1) / 32), pw = Math.pow(2, l);
     var h = Math.floor(d / pw), xl = d - h * pw, j, q, pos, hj, r, lo, qq, sh;
-    if (h === 0) { j = 0; q = 0; } else { r = h - 1; w = 0; while (r >= (x = popc(~H[hb + w]))) { r -= x; w++; } pos = w * 32 + selw(~H[hb + w] >>> 0, r); j = pos - (h - 1); q = pos + 1; }
+    if (h === 0) { j = 0; q = 0; } else { r = h - 1; w = 0; while (r >= (x = popc(~H[hb + w]))) { r -= x; if (hb + ++w >= H.length) damaged(); } pos = w * 32 + selw(~H[hb + w] >>> 0, r); j = pos - (h - 1); q = pos + 1; }
     while (j < n) {
       w = q >>> 5; x = (H[hb + w] & (0xffffffff << (q & 31))) >>> 0;
       while (x === 0) { w++; if (w >= nhw) return n; x = H[hb + w]; }
@@ -1203,7 +1204,7 @@
   }
   return {
     trim: trim, autoTrim: function (on) { AUTO = !!on; }, _memBytes: function () { return mem ? mem.buffer.byteLength : 0; },
-    version: '3.1.9', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
+    version: '3.1.10', api: 3, build: build, open: open, from: function (values) { return open(build(values)); },   /* one call: sorted numbers in, a searchable list out (the same as open(build(values))) */
     buildPartitioned: buildPartitioned, openPartitioned: openPartitioned, buildBlocks: buildBlocks, openBlocks: openBlocks, intersect: intersect, buildPacked: buildPacked, readPacked: readPacked, openPacked: openPacked, buildLists: buildLists, openLists: openLists, buildTiny: buildTiny, openTiny: openTiny, buildStored: buildStored, openStored: openStored, buildAuto: buildAuto, openAuto: openAuto, ready: function () { return start(); },
     accelerated: function () { return useWasm(); }, simd: function () { return W !== null && simdOn; },
     setSpare: function (on) { spareOn = !!on; if (!spareOn) spare = null; return spareOn; }, setBackend: function (b) { if (b !== 'auto' && b !== 'js' && b !== 'wasm') throw new Error('backend is auto, js or wasm'); backend = b; },

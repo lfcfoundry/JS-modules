@@ -28,9 +28,9 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.21.1 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
-| [elias-fano](modules/elias-fano/README.md) | 3.1.9 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
+| [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 1.8.8 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
@@ -68,11 +68,13 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.
+- 2026-12-17 · **zip-open** 1.21.1 · API 1: Fixed: a zip whose packed data holds a block of letters only (allowed by the zip standard, and written by some zip tools) was called damaged. It now opens. Same results and speed for every other file.
 - 2026-12-17 · **memory-compression** 4.2.4 · API 4: Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
 - 2026-12-17 · **lfc-pack** 1.8.8 · API 1: Rebuilt with memory-compression 4.2.4 and zstd-kit 1.1.1 inside; same files.
 - 2026-12-17 · **lfc-pack** 1.8.7 · API 1: Saving on helper threads is 34 to 38% quicker for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
 - 2026-12-17 · **elias-fano** 3.1.9 · API 3: Lookups on lists with about 31 or more entries per value (like zip codes) are 4 to 8 times faster, now faster than a plain sorted array, for about 35% more size on those lists. Same answers; 3.1.8 opens these lists too.
 - 2026-12-17 · **elias-fano** 3.1.8 · API 3: Lookups on lists with many repeated values (dates, zip codes, counts) are 3 to 8 times faster, and those lists are about 40% smaller and decode almost twice as fast. Same answers; older lists still open. Lookups on dates and other lists with many repeats are about 2 times faster again (now faster than 2.1.2 too), for about 7% more size on those lists. Lists like these built now need 3.1.8 or newer to open.
+- 2026-12-17 · **elias-fano** 3.1.10 · API 3: Fixed: a damaged list read without WebAssembly (for example on a page that blocks it) could freeze the page forever. It now stops with an error. Same answers and speed for every good list.
 - 2026-12-13 · **tab-guard** 2.0.0 · API 2: Apps must name the saved game to coordinate tabs safely.
 - 2026-12-13 · **memory-compression** 4.2.3 · API 4: Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
 - 2026-12-13 · **io-bench** 1.0.1 · API 1: Six workload fixes now separate measured writes from setup, allocate global targets correctly, and correct timing, sizing and timer cleanup.

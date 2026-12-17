@@ -1,8 +1,8 @@
 # zip-open
 
-**Version 1.21.0 · API 1**
+**Version 1.21.1 · API 1**
 
-**Tested in:** cloud ungoogled Chromium 155, Firefox 158 and WebKitGTK 2.52.6, 2026-11-06 night (fresh pages 6 s after load, 16 per browser, both orders); 49 module checks pass
+**Tested in:** Firefox 158.0 (build reports 158.0b5), ungoogled Chromium 156.0.8078.79, WebKitGTK 2.54.5 (run with DMA-BUF: no)
 
 ## What it is and how it works
 
