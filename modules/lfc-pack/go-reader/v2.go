@@ -473,7 +473,8 @@ type v2ColIdx struct {
 	name                              string
 	link, src, src2, kA, ne, kind, np int
 	missing                           []int // format 3: features this reader does not have (the column is skipped)
-	e, t, ei, ev, pp, pv              *v2Enc
+	nat                               bool  // (2.0) feature 22: a one-source link numbered by its root word list's codes
+	e, t, ei, ev, pp, pv, pl          *v2Enc
 	srcs                              []int // row templates (link 3): source columns
 	P                                 int   // row templates: pattern count
 	pat, cd                           *v2Enc
@@ -499,7 +500,7 @@ type v2RowMap struct {
 }
 
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
-var v3Features = map[int]bool{1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
+var v3Features = map[int]bool{22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -554,13 +555,17 @@ func v2Open(b []byte) *v2File {
 		r.vu()
 	}
 	for i := 0; i < nc; i++ {
-		name, endAt := r.str(), -1
+		name, endAt, nat := r.str(), -1, false
 		if major == 3 { // format 3: the features this column needs, then its entry length
 			nf := r.vu()
 			var miss []int
 			for j := 0; j < nf; j++ {
-				if x := r.vu(); !v3Features[x] {
+				x := r.vu()
+				if !v3Features[x] {
 					miss = append(miss, x)
+				}
+				if x == 22 {
+					nat = true
 				}
 			}
 			ln := r.vu()
@@ -576,6 +581,7 @@ func v2Open(b []byte) *v2File {
 			}
 		}
 		c := v2ColIdx{name: name, link: r.vu()}
+		c.nat = nat && (c.link == 1 || c.link == 2)
 		if c.link == 3 {
 			// row template (format 2.1): sources, pattern count, own-text rows, patterns, codes, own text
 			ns := r.vu()
@@ -596,6 +602,9 @@ func v2Open(b []byte) *v2File {
 			c.kA, c.ne, c.t = r.vu(), r.vu(), enc()
 			if c.ne > 0 {
 				c.ei, c.ev = enc(), enc()
+			}
+			if c.nat && c.link == 2 {
+				c.pl = enc() // (2.0) the pairs of root codes, in group order
 			}
 			c.kind = c.t.kind
 		} else {
@@ -1012,6 +1021,55 @@ func groupsOf(c *V2Col) []int {
 	return g
 }
 
+// natPairs (2.0, feature 22): a pair link's group per row from its sources' root codes and its listed pairs
+func (f *v2File) natPairs(c v2ColIdx) []int {
+	a, b := f.natCodes(c.src), f.natCodes(c.src2)
+	v := uvarints(need(f.pieces(c.pl), 0), c.kA*2)
+	idx := make(map[[2]int]int, c.kA)
+	for i := 0; i < c.kA; i++ {
+		idx[[2]int{v[i*2], v[i*2+1]}] = i
+	}
+	g := make([]int, len(a))
+	for i := range a {
+		x, ok := idx[[2]int{a[i], b[i]}]
+		if !ok {
+			fail("LFCP: damaged file (pair not listed)")
+		}
+		g[i] = x
+	}
+	return g
+}
+
+// natCodes (2.0, feature 22): the stored word codes of the word list at the end of a chain of links numbered by codes
+func (f *v2File) natCodes(ci int) []int {
+	c := f.cols[ci]
+	for hop := 0; c.link == 1 && c.nat; hop++ {
+		if hop > 64 {
+			fail("LFCP: damaged file (link loop)")
+		}
+		c = f.cols[c.src]
+	}
+	if c.link != 0 || c.e == nil || c.e.enc != eDict || len(c.e.params) < 4 {
+		fail("LFCP: damaged file (a link numbered by codes has no word list)")
+	}
+	ps, P, n := f.pieces(c.e), c.e.params, f.rows
+	k, w, pi := P[0], P[2], 2
+	if P[3] != 0 {
+		pi = 3
+	}
+	out := make([]int, 0, n)
+	for s := 0; s < n; s += v2Page {
+		for _, x := range codesOf(need(ps, pi), w, min(n, s+v2Page)-s) {
+			if x > k {
+				fail("LFCP: word code out of range")
+			}
+			out = append(out, x)
+		}
+		pi++
+	}
+	return out
+}
+
 // base: a column's values as the writer saw them (edits left out), which links look up by
 func (f *v2File) base(ci int) *V2Col {
 	if c, ok := f.memo[ci]; ok {
@@ -1028,9 +1086,16 @@ func (f *v2File) base(ci int) *V2Col {
 	} else if c.link == 3 {
 		out = f.template(c, n)
 	} else {
-		ga := groupsOf(f.base(c.src))
+		var ga []int
+		if c.nat && c.link == 1 {
+			ga = f.natCodes(ci)
+		} else if !c.nat {
+			ga = groupsOf(f.base(c.src))
+		}
 		g := ga
-		if c.link == 2 {
+		if c.nat && c.link == 2 {
+			g = f.natPairs(c)
+		} else if c.link == 2 {
 			gb := groupsOf(f.base(c.src2))
 			seen := map[[2]int]int{}
 			g = make([]int, n)

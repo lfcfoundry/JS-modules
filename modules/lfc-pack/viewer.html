@@ -9633,9 +9633,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // to read it and the length of its entry, so a reader that lacks a feature skips that column (and names it) instead of
   // refusing the whole file. Feature ids: the encoding ids below, 11 for a two-source link, 20 for patched rows (edit
   // saves). The core set (2.0) is frozen: a later feature gets a new id and ships with a plain fallback or on request.
-  var FEAT_LINK2 = 11, FEAT_PATCH = 20;
+  var FEAT_LINK2 = 11, FEAT_PATCH = 20, FEAT_NAT = 22;   // 22 (2.0): a one-source link numbered by its root word list's codes (no first-seen numbering)
   var FEATURES = { 1: 'plain doubles', 4: 'whole-number steps', 7: 'memory-compression numbers', 8: 'word list', 10: 'link', 11: 'two-source link', 12: 'plain text', 13: 'row template', 14: 'date-time', 15: 'JSON row shapes', 16: 'UUID text', 20: 'patched rows', 21: 'row order' };
-  var KNOWN_FEAT = { 1: 1, 4: 1, 7: 1, 8: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1, 20: 1, 21: 1 };
+  var KNOWN_FEAT = { 1: 1, 4: 1, 7: 1, 8: 1, 10: 1, 11: 1, 12: 1, 13: 1, 14: 1, 15: 1, 16: 1, 20: 1, 21: 1, 22: 1 };
   var FEAT_ROWS = 21;   // (2.0) rows inserted or deleted by an edit save: the row order and the added rows (every column lists it)
   var MAJOR3 = 3;
   function isMajor(m) { return m === MAJOR || m === MAJOR3; }
@@ -9808,7 +9808,18 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return ((c << 16) | a) >>> 0;
   }
   function pieceCheck(p) { return p.nock ? 0 : (p.ck >= 0 ? p.ck : adler32(p.b)) + 1; }
+  // unsqueezed pieces kept for the session, per file bytes, so later scattered reads of the same file skip the unsqueeze (memory is
+  // let go with the file's bytes); pieceCache.bytes counts what is held. __PCACHE2 (trial, not chosen) also keeps decoded tables and words
+  var PCM = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function pieceCache() { return pieceCache; } pieceCache.bytes = 0;
   function pieceAt(file, rf, inf) {
+    if (((AT_DEPTH && !root.__NOPCACHE) || root.__PCACHE || root.__PCACHE2) && PCM && rf[2]) {
+      var cm = pcMap(file, 'p'), ck = file.byteOffset + rf[0], got = cm.get(ck); if (got) return got;
+      got = pieceAt0(file, rf, null); cm.set(ck, got); pieceCache.bytes += got.byteLength; return got;
+    }
+    return pieceAt0(file, rf, inf);
+  }
+  function pieceAt0(file, rf, inf) {
     var b = file.subarray(rf[0], rf[0] + rf[1]);
     if (rf[3] && rf[2]) return infChecked(b, rf[2], rf[3] - 1, inf);   // squeezed: summed inside zstd-kit on the copy it makes anyway
     if (rf[3] && ((adler32(b) + 1) | 0) !== rf[3]) throw new Error('LFCP: piece check failed (damaged file)');
@@ -11108,6 +11119,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!isNum) { var dt = col && col.pre ? null : encDate(col && (col.joined !== undefined || col.bc) ? col : flatDates(col, n), n); if (dt) { dt.e.size = sizeOf(dt.e.ps); return dt; } }
     var e = isNum ? encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);
+    if (g && e.enc === E_DICT && e.rc) { var g2c = new Uint32Array(g.groups), gi2; for (gi2 = 0; gi2 < n; gi2++) g2c[g.codes[gi2]] = e.rc[gi2]; e.g2c = g2c; }   // (2.0) first-seen group -> stored code, for links numbered by codes
     e.size = sizeOf(e.ps); delete e.A; delete e.rc;
     return { e: e, g: g };
   }
@@ -11605,6 +11617,33 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           if (best && enc[b].size - best.sz >= Math.max(2048, n / 16, enc[b].size * 0.1)) { setLinked(b, best); if (best.ne > n * EXC) { hiX[b] = 1; hiS[best.src] = 1; hiS[best.src2] = 1; } }
         }
       }
+      // (2.0, format 3) one-source links on a word list (or on such links) are numbered by the root word list's own codes instead of
+      // first-seen groups: a reader looks a row's group up from its code at that row, with no numbering scan from the top (grants
+      // file +0.16%). Kept only when the link is no more than 10% bigger that way.
+      if (fileMajor(opts) === MAJOR3 && !root.__NONATW) {
+        var natR = new Int32Array(nc).fill(-2), rcm = [];
+        var rootCodes = function (rt) { if (rcm[rt]) return rcm[rt]; var g2c = enc[rt].g2c, gc = groups[rt].codes, rc = new Uint32Array(n), q; for (q = 0; q < n; q++) rc[q] = g2c[gc[q]]; return (rcm[rt] = rc); };
+        var keyRoot = function (x) { return link[x] ? (link[x].nat && link[x].src2 === undefined ? natR[x] : -1) : (enc[x].enc === E_DICT && enc[x].g2c && groups[x] ? x : -1); };
+        var natOf = function (x) {
+          if (natR[x] !== -2) return natR[x]; natR[x] = -1; var Lx = link[x]; if (!Lx || Lx.src2 !== undefined) return -1;
+          var A2 = Lx.src, rt = link[A2] ? (link[A2].nat ? natOf(A2) : -1) : (enc[A2].enc === E_DICT && enc[A2].g2c && groups[A2] ? A2 : -1); if (rt < 0) return -1;
+          var rc = rootCodes(rt), rN = tryLink(rc, enc[rt].g2c.length, valsOf(x), n, isNum[x], Lx.sz * 1.1 + 64, EXC);
+          if (!rN) return -1; rN.src = A2; rN.nat = 1; link[x] = rN; return (natR[x] = rt);
+        };
+        for (b = 0; b < nc; b++) natOf(b);
+        // pair links on two such columns: groups are first-seen pairs of root codes, and the pairs are listed (group order) so a
+        // reader numbers a row from its two codes alone
+        for (b = 0; b < nc; b++) {
+          var Lp = link[b]; if (!Lp || Lp.src2 === undefined) continue; var ra = keyRoot(Lp.src), rb = keyRoot(Lp.src2); if (ra < 0 || rb < 0) continue;
+          var ca = rootCodes(ra), cb = rootCodes(rb), KB = enc[rb].g2c.length, PG = pairGroups({ codes: ca, groups: enc[ra].g2c.length }, { codes: cb, groups: KB }, n);
+          if (PG.groups * 4 > n) continue;
+          var pl = new Float64Array(PG.groups * 2), sn = new Uint8Array(PG.groups), qq, gg;
+          for (qq = 0; qq < n; qq++) { gg = PG.codes[qq]; if (!sn[gg]) { sn[gg] = 1; pl[gg * 2] = ca[qq]; pl[gg * 2 + 1] = cb[qq]; } }
+          var plp = zpiece(varints(pl, PG.groups * 2)), cap = Lp.sz * 1.1 + 64 - plp.b.length - 6;
+          var rP = cap > 0 ? tryLink(PG.codes, PG.groups, valsOf(b), n, isNum[b], cap, EXC) : null;
+          if (rP) { rP.src = Lp.src; rP.src2 = Lp.src2; rP.nat = 1; rP.pl = plp; rP.sz += plp.b.length + 6; link[b] = rP; }
+        }
+      }
     }
     if (T) T.links = now() - T.t0;
     var tplan = !useTemplates(opts) ? [] : P.tplan || templatePlan(cols, names, isNum, n), tmpl = tplan.length ? findTemplates(cols, names, n, enc, link, isSrc, tplan, P.ttries || [], T, fileMajor(opts) === MAJOR3) : [], hasTm = 0;
@@ -11661,6 +11700,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         ix.vu(L.kA); ix.vu(L.ne); writeEnc(L.t);
         if (L.ne) { writeEnc({ kind: 0, enc: 0, params: [], ps: [L.ei] }); writeEnc(L.ev); }
         if (feat) feat[L.src2 !== undefined ? FEAT_LINK2 : E_LINK] = 1;
+        if (feat && L.nat) { feat[FEAT_NAT] = 1; if (L.pl) writeEnc({ kind: 0, enc: 0, params: [], ps: [L.pl] }); }
       } else { ix.vu(0); writeEnc(enc[i]); }
       if (feat) { if (opts._feature && Object.prototype.hasOwnProperty.call(opts._feature, names[i]) && opts._feature[names[i]]) feat[opts._feature[names[i]]] = 1; putEntry(idx, feat, ix.out()); ix = idx; feat = null; }
     }
@@ -11849,7 +11889,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         c.srcs = []; var nsr = r.vu(); for (var q3 = 0; q3 < nsr; q3++) c.srcs.push(r.vu());
         c.P = r.vu(); c.ne = r.vu(); c.pat = readEnc(); c.cd = readEnc(); if (c.ne) c.ev = readEnc();
         c.t = c.pat; c.ei = c.cd; c.kind = KIND_TEXT;   // t / ei / ev: the piece lists other code walks (sizes, dead bytes)
-      } else if (c.link) { c.src = r.vu(); if (c.link === 2) c.src2 = r.vu(); c.kA = r.vu(); c.ne = r.vu(); c.t = readEnc(); if (c.ne) { c.ei = readEnc(); c.ev = readEnc(); } c.kind = c.t.kind; }
+      } else if (c.link) { c.src = r.vu(); if (c.link === 2) c.src2 = r.vu(); c.kA = r.vu(); c.ne = r.vu(); c.t = readEnc(); if (c.ne) { c.ei = readEnc(); c.ev = readEnc(); } if (feats && feats.indexOf(FEAT_NAT) >= 0) { c.nat = 1; if (c.link === 2) c.pl = readEnc(); } c.kind = c.t.kind; }
       else { c.e = readEnc(); c.kind = c.e.kind; }
       // tail flag 4 (edit saves): each column then lists its patched rows (positions piece + values) after its encoding
       if (tflags & 4) { c.np = r.vu(); if (c.np) { c.pp = readEnc(); c.pv = readEnc(); } }
@@ -11886,7 +11926,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function arenaStart(h) {
     h._rd = 1;   // a whole read has started: preSplit's helpers (not yet posted) are not needed
     if (!AR.on || !Z.decompressInto) return;
-    if (!h.rawTotal) { var t = 0; h.cols.forEach(function (c) { (c.link ? [c.t, c.ei, c.ev] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { t += ((rf[2] || 0) + 7) & ~7; }); }); }); h.rawTotal = t; }
+    if (!h.rawTotal) { var t = 0; h.cols.forEach(function (c) { (c.link ? [c.t, c.ei, c.ev, c.pl] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { t += ((rf[2] || 0) + 7) & ~7; }); }); }); h.rawTotal = t; }
     if (!AR.buf || AR.buf.byteLength < h.rawTotal) AR.buf = new ArrayBuffer(Math.ceil(h.rawTotal * 1.25 / 65536) * 65536);
     AR.at = 0;
   }
@@ -11977,7 +12017,14 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function fillWords4(out, s, words, arr, cnt) { for (var i = 0; i < cnt; i++) out[s + i] = words[arr[i]]; }
   function gatherF(by, codes, n) { var out = new Float64Array(n); for (var i = 0; i < n; i++) out[i] = by[codes[i]]; return out; }
   function gatherA(by, codes, n) { var out = denseArray(n); for (var i = 0; i < n; i++) out[i] = by[codes[i]]; return out; }
-  function decEnc(h, e, n, wantCodes) { var c = load(h, e); return c.kind === KIND_NUM ? decNum(c, n) : decText(c, n, wantCodes); }
+  function decEnc(h, e, n, wantCodes) {
+    if (root.__PCACHE2 && PCM && !wantCodes && e.refs.length) { var dm = pcMap(h.file, 'd'), dk = h.file.byteOffset + e.refs[0][0] + ':' + n, dv = dm.get(dk); if (dv) return dv; dv = decEnc0(h, e, n, null); dm.set(dk, dv); pcCount(dv); return dv; }
+    return decEnc0(h, e, n, wantCodes);
+  }
+  // trial (__PCACHE2): decoded tables and word lists kept for the session too; pieceCache.bytes estimates what they hold
+  function pcMap(file, kind) { var cm = PCM.get(file.buffer); if (!cm) PCM.set(file.buffer, cm = new Map()); var m = cm.get(kind); if (!m) cm.set(kind, m = new Map()); return m; }
+  function pcCount(v) { if (ArrayBuffer.isView(v)) { pieceCache.bytes += v.byteLength; return; } var b = v.length * 8, i, x; for (i = 0; i < v.length; i++) { x = v[i]; if (typeof x === 'string') b += 16 + x.length * 2; } pieceCache.bytes += b; }
+  function decEnc0(h, e, n, wantCodes) { var c = load(h, e); return c.kind === KIND_NUM ? decNum(c, n) : decText(c, n, wantCodes); }
   // groups of a column, as the writer computed them (codes for word-list text, first-appearance ids otherwise)
   function groupsFor(h, ci, memo) {
     var c = h.cols[ci];
@@ -12006,7 +12053,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function linkParts(h, ci, memo) {
     if (memo['L' + ci]) return memo['L' + ci];
     var c = h.cols[ci], n = h.rows, i;
-    var G = c.link === 2 ? pairGroups(groupsFor(h, c.src, memo), groupsFor(h, c.src2, memo), n) : groupsFor(h, c.src, memo);
+    var NI = c.nat ? natIds(h, c, n) : null;
+    var G = NI ? { codes: NI } : c.link === 2 ? pairGroups(groupsFor(h, c.src, memo), groupsFor(h, c.src2, memo), n) : groupsFor(h, c.src, memo);
     var P = { codes: G.codes, tab: decEnc(h, c.t, c.kA, null), ne: c.ne, pos: null, ev: null };
     if (c.ne) {
       var d = unvarints(load(h, c.ei).ps[0], c.ne, new Float64Array(c.ne)), pos = new Uint32Array(c.ne), p = 0;
@@ -12019,7 +12067,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     memo = memo || {};
     if (memo[ci]) return memo[ci];
     var c = h.cols[ci], n = h.rows, out, i;
-    if (c.link === 1 && !h.isSrc[ci] && !h.cols[c.src].link && h.cols[c.src].e.enc === E_DICT) {
+    if (c.link === 1 && !c.nat && !h.isSrc[ci] && !h.cols[c.src].link && h.cols[c.src].e.enc === E_DICT) {
       // fast path: a single link on a word-list column. Map each source code to its table entry once (the first-seen
       // order is found by scanning codes only until every code has been seen), then gather straight from the codes.
       var sc = memo['c' + c.src] || (memo['c' + c.src] = decCodes(load(h, h.cols[c.src].e), n)), K = sc.groups, codes = sc.codes;
@@ -12189,7 +12237,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // first-seen group ids of rows before `end` depend only on those rows, so a link needs its sources' first `end`
       // rows (through readRows again, unpatched), not whole columns
       var key = function (v) { return v === null || v === undefined || v !== v ? NUL_KEY : v === 0 ? 0 : v; };
-      var ids = dictLinkIds(h, c, end), sa, sb, ga, gb, pm, id, x, y;
+      var ids = c.nat ? natIds(h, c, end) : dictLinkIds(h, c, end), sa, sb, ga, gb, pm, id, x, y;
       if (!ids) { sa = readRowsBase(h, c.src, end); sb = c.link === 2 ? readRowsBase(h, c.src2, end) : null; ga = new Map(); gb = new Map(); pm = new Map(); ids = new Uint32Array(end); }
       for (i = 0; sa && i < end; i++) {
         x = ga.get(key(sa[i])); if (x === undefined) { x = ga.size; ga.set(key(sa[i]), x); }
@@ -12227,7 +12275,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
   }
   var AT_TMP = null;   // readRowsAt's page of numbers (64 K values, 512 KB), kept for the next call
-  function readRowsAt(file, name, at, h) {
+  // (2.0) scattered reads keep the pieces they unsqueeze for the session (owner's choice Dec 18: pieces only, not decoded words);
+  // whole-column reads do not, so a full read does not hold the file twice. Off with root.__NOPCACHE.
+  var AT_DEPTH = 0;
+  function readRowsAt(file, name, at, h) { AT_DEPTH++; try { return readRowsAt0(file, name, at, h); } finally { AT_DEPTH--; } }
+  function readRowsAt0(file, name, at, h) {
     h = h || open(file); var m = at.length, out, i; if (!m) return [];
     var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
     if (c.missing) throw cantRead(c);
@@ -12245,6 +12297,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!c.link && !c.np && e.enc === E_DICT) {   // the word list once, then each page's codes for the rows asked
       var piece = function (j) { return dictPiece(h, ci, j); };
       var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words, n = h.rows, pg = -1, arr = null, q;
+      if (root.__PCACHE2 && PCM) {   // trial: the whole word list once per session
+        var wm = pcMap(h.file, 'w'), wk = h.file.byteOffset + e.refs[0][0]; words = wm.get(wk);
+        if (!words) { words = srt ? unFront(piece(0), piece(1), piece(2), k, new Array(k + 1)) : unStr(piece(0), piece(1), k, new Array(k + 1), 0); words[k] = null; wm.set(wk, words); pcCount(words); }
+        for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } out[i] = words[arr[at[i] - pg * PAGE]]; }
+        return out;
+      }
       if (m * 2 < k) {   // far fewer rows than words: the codes asked, then only those words made into text (as 1.8.4 does; sorted lists too, 2.0)
         var cd = new Uint32Array(m), need = new Uint8Array(k + 1);
         for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } cd[i] = arr[at[i] - pg * PAGE]; need[cd[i]] = 1; }
@@ -12258,6 +12316,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return out;
     }
     if (c.link === 3 && !c.np && !root.__NOTPLAT && c.srcs.every(function (x) { return !h.cols[x].np && !h.cols[x].missing; })) { templateAt(file, h, c, at, out); return out; }   // (2.0) a template: its sources at the asked rows only
+    if (c.nat && !c.np && !root.__NONAT) { var NA = natAt(h, c, at); if (NA) { var tn, gn = NA; if (c.t.enc === E_TEXT && !c.t.params[0] && c.kA <= PAGE && m * 2 < c.kA) { var nd = new Uint8Array(c.kA), tq = load(h, c.t).ps; for (i = 0; i < m; i++) nd[gn[i]] = 1; tn = someStr(tq[0], tq[1], c.kA, nd); } else tn = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tn[gn[i]]; linkExc(h, c, at, out); return out; } }   // (2.0) groups are the root word list's codes: looked up at the rows asked
     if (c.link && c.link !== 3 && !c.np && linkAt(h, c, at, out)) return out;   // a plain-word-list link: no span of text made
     if (c.link === 1 && !c.np && linkOneAt(file, h, c, at, out)) return out;   // one source: its rows scanned only until the groups asked are numbered
     if (c.link && c.link !== 3 && !c.np && !root.__NOCHAIN) {   // (2.0) a link on links: group numbers from the sources' value numbers (no text made for the span)
@@ -12338,8 +12397,33 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // counted only until every code asked for has been seen (most first appear early), so the rest of the source is not scanned
   // (2.0) a one-source link read at rows `at` (rising): group numbers are given in first-seen order, so the source is read page by
   // page from the top only until every value the rows asked hold has been seen (taxi, 60 scattered rows: the whole column before)
+  // (2.0) a link numbered by its root word list's codes (FEAT_NAT): the word-list column at the end of its chain of such links,
+  // or -1 (patched, missing or not a word list: the caller reads another way)
+  // (the stored codes, as the writer numbered them: a root's own edits do not change the link)
+  function natRoot(h, c) { var x = c, hop = 0; while (x.link === 1 && x.nat && hop++ < 64) x = h.cols[x.src]; if (x.link || x.missing || !x.e || x.e.enc !== E_DICT) throw new Error('LFCP: damaged file (a link numbered by codes has no word list)'); return h.cols.indexOf(x); }
+  // a pair link numbered by codes: its listed pairs of root codes -> group, once per opened file
+  function natPairs(h, c) {
+    if (c._pm) return c._pm; var ra = natRoot(h, h.cols[c.src]), rb = natRoot(h, h.cols[c.src2]), KB = h.cols[rb].e.params[0] + 1, kA = c.kA;
+    var v = unvarints(load(h, c.pl).ps[0], kA * 2, new Float64Array(kA * 2)), mp = new Map(), i; for (i = 0; i < kA; i++) mp.set(v[i * 2] * KB + v[i * 2 + 1], i);
+    return (c._pm = { mp: mp, KB: KB });
+  }
+  function natPairIds(h, c, A, B, m) { var P = natPairs(h, c), ids = new Uint32Array(m), i, x; for (i = 0; i < m; i++) { x = P.mp.get(A[i] * P.KB + B[i]); if (x === undefined) throw new Error('LFCP: damaged file (pair not listed)'); ids[i] = x; } return ids; }
+  function natIds(h, c, end) {
+    if (c.link === 2) return natPairIds(h, c, natIds(h, h.cols[c.src], end), natIds(h, h.cols[c.src2], end), end);
+    var r = natRoot(h, c), x = h.cols[r]; if (!x.np) return dictCodes(h, r, end).codes;
+    var e = x.e, w = e.params[2], first = e.params[3] ? 3 : 2, n = h.rows, out = new Uint32Array(end), pg, s0, cnt, arr, i;
+    for (pg = 0; pg * PAGE < end; pg++) { s0 = pg * PAGE; cnt = Math.min(n, s0 + PAGE) - s0; arr = codeView(dictPiece(h, r, first + pg), w, cnt); for (i = 0; i < cnt && s0 + i < end; i++) out[s0 + i] = arr[i]; }
+    return out;
+  }
+  function natAt(h, c, at) {
+    if (c.link === 2) return natPairIds(h, c, natAt(h, h.cols[c.src], at), natAt(h, h.cols[c.src2], at), at.length);
+    var r = natRoot(h, c), x = h.cols[r], e = x.e, w = e.params[2], first = e.params[3] ? 3 : 2, n = h.rows, m = at.length, out = new Uint32Array(m), pg = -1, arr = null, q, i;
+    var CD = h._codes && h._codes[r]; if (CD && CD.codes.length > at[m - 1]) { for (i = 0; i < m; i++) out[i] = CD.codes[at[i]]; return out; }
+    for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(dictPiece(h, r, first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } out[i] = arr[at[i] - pg * PAGE]; }
+    return out;
+  }
   function linkOneAt(file, h, c, at, out) {
-    var A = h.cols[c.src]; if (A.link || A.np || A.missing) return false;
+    var A = h.cols[c.src]; if (c.nat || A.link || A.np || A.missing) return false;
     var m = at.length, n = h.rows, i, j, kk, left = 0, need = new Map(), ga = new Map(), sv = readRowsAt(file, A.name, at, h);
     var key = function (v) { return v === null || v === undefined || v !== v ? NUL_KEY : v === 0 ? 0 : v; };
     for (i = 0; i < m; i++) { kk = key(sv[i]); if (!need.has(kk)) { need.set(kk, -1); left++; } }
@@ -12358,6 +12442,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // (2.0) a link column's group numbers for rows 0..end-1, from value numbers of its sources (word codes, or a source link's
   // table entries merged by value plus its own exceptions); null when a source is neither (numbers, templates, patched)
   function linkGroupIds(h, c, end) {
+    if (c.nat) return natIds(h, c, end);
     var A = valIds(h, c.src, end); if (!A) return null;
     var B = c.link === 2 ? valIds(h, c.src2, end) : null; if (c.link === 2 && !B) return null;
     var ids = new Uint32Array(end), i, g = 0, x, a = A.ids;
@@ -12368,6 +12453,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // group numbers of a link at rising rows `at` only: the sources' value numbers, then first-seen numbering scanned from the
   // top only until every key the asked rows hold has been numbered (most appear early)
   function linkGroupsAt(h, c, at) {
+    if (c.nat) return natAt(h, c, at);
     var m = at.length, end = at[m - 1] + 1, A = valIds(h, c.src, end); if (!A) return null;
     var B = c.link === 2 ? valIds(h, c.src2, end) : null; if (c.link === 2 && !B) return null;
     var a = A.ids, b = B ? B.ids : null, kb = B ? B.k : 1, i, r, g = 0, left = 0, key, x, out = new Uint32Array(m);
@@ -12409,7 +12495,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function linkAt(h, c, at, out) {
     var A = h.cols[c.src], B = c.link === 2 ? h.cols[c.src2] : null, m = at.length, n = h.rows, i, j;
-    var ok = function (x) { return !x.link && !x.np && x.e.enc === E_DICT; }; if (!ok(A) || B && !ok(B)) return false;
+    var ok = function (x) { return !x.link && !x.np && x.e.enc === E_DICT; }; if (c.nat || !ok(A) || B && !ok(B)) return false;
     var codesAt = function (ci, x) { var e = x.e, w = e.params[2], first = e.params[3] ? 3 : 2, r = new Uint32Array(m), pg = -1, arr = null, q;
       for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(dictPiece(h, ci, first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } r[i] = arr[at[i] - pg * PAGE]; }
       return r; };
@@ -12648,11 +12734,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function describe(file) {
     var h = open(file); return h.cols.map(function (c) {
       if (c.missing) return { name: c.name, kind: 'unknown', enc: 'needs ' + c.missing.map(featName).join(', '), bytes: 0 };
-      var e = c.link ? c.t : c.e, sz = 0; (c.link ? [c.t, c.ei, c.ev] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { sz += rf[1]; }); });
+      var e = c.link ? c.t : c.e, sz = 0; (c.link ? [c.t, c.ei, c.ev, c.pl] : [c.e]).forEach(function (x) { if (x) x.refs.forEach(function (rf) { sz += rf[1]; }); });
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time', 16: 'uuid' })[e.enc], bytes: sz };
     });
   }
-  var internals = { pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
+  var internals = { pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
 
@@ -12812,7 +12898,7 @@ function v2Edit(C) {
       var enc = new Array(nc), dead = h.dead, tailFlags;
       for (i = 0; i < nc; i++) if (redo[i]) {
         enc[i] = I.encodeColumn(column(h.cols[i].name), h.cols[i].kind === KIND_NUM, n).e;
-        var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev] : [c2.e]).concat(c2.np ? [c2.pp, c2.pv] : []).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
+        var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev, c2.pl] : [c2.e]).concat(c2.np ? [c2.pp, c2.pv] : []).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
       }
       for (i = 0; i < nc; i++) if (patch[i] && h.cols[i].np) [h.cols[i].pp, h.cols[i].pv].forEach(function (x) { x.refs.forEach(function (rf) { dead += rf[1]; }); });
       // newest head: unchanged columns' entries copied, patched and re-packed columns' entries written fresh
@@ -12868,6 +12954,7 @@ function v2Edit(C) {
         } else if (c3.link) {
           ix.vu(c3.link); ix.vu(c3.src); if (c3.link === 2) ix.vu(c3.src2); ix.vu(c3.kA); ix.vu(c3.ne); oldEnc(c3.t);
           if (c3.ne) { oldEnc(c3.ei); oldEnc(c3.ev); } if (feat) feat[c3.link === 2 ? 11 : 10] = 1;
+          if (c3.nat && feat) { feat[22] = 1; if (c3.pl) oldEnc(c3.pl); }   // (2.0) numbered by root codes: kept as written
         } else { ix.vu(0); oldEnc(c3.e); }
         if (patch[i]) {
           var rowsP = Array.from(patch[i].keys()).sort(function (x, y) { return x - y; }), np = rowsP.length, gaps = new Float64Array(np), last = 0, num = c3.kind === KIND_NUM;

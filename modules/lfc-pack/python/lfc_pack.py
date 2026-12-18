@@ -1361,7 +1361,7 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
-_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
 
 
 def _v2_open(b):
@@ -1385,7 +1385,7 @@ def _v2_open(b):
     rows = r.vu(); nc = r.vu(); cols = []; skipped = []
     if major == 3: r.vu(); r.vu()   # format 3: the oldest reader the file was written for
     for _ in range(nc):
-        name = r.str(); end_at = None
+        name = r.str(); end_at = None; feats = []
         if major == 3:   # format 3: features this column needs, then its entry length (a reader skips columns with unknown features)
             feats = [r.vu() for _ in range(r.vu())]; ln = r.vu(); end_at = r.p + ln
             miss = [f for f in feats if f not in _V3_FEATURES]
@@ -1400,7 +1400,8 @@ def _v2_open(b):
             if c['link'] == 2: c['src2'] = r.vu()
             c['kA'] = r.vu(); c['ne'] = r.vu(); c['t'] = enc()
             if c['ne']: c['ei'] = enc(); c['ev'] = enc()
-            c['kind'] = c['t']['kind']
+            c['kind'] = c['t']['kind']; c['nat'] = 22 in feats   # 22 (2.0): numbered by the root word list's codes (a pair link lists its pairs of codes)
+            if c['nat'] and c['link'] == 2: c['pl'] = enc()
         else: c['e'] = enc(); c['kind'] = c['e']['kind']
         c['np'] = 0
         if tfl & 4:
@@ -1565,6 +1566,24 @@ def _v2_groups(vals):
     return out
 
 
+def _v2_nat_codes(h, ci):
+    """(2.0, feature 22) the stored word codes of the word list at the end of a chain of links numbered by codes"""
+    c = h['cols'][ci]; hop = 0
+    while c['link'] == 1 and c.get('nat'):
+        hop += 1
+        if hop > 64: raise ValueError('LFCP: damaged file (link loop)')
+        c = h['cols'][c['src']]
+    e = c.get('e')
+    if c['link'] or not e or e['enc'] != _E_DICT: raise ValueError('LFCP: damaged file (a link numbered by codes has no word list)')
+    ps = _v2_pieces(h, e); P = e['params']; k, w = P[0], P[2]; pi = 3 if P[3] else 2; n = h['rows']; out = []
+    for s in range(0, n, _V2_PAGE):
+        cnt = min(n, s + _V2_PAGE) - s
+        for x in _v2_codes(ps[pi], w, cnt):
+            if x > k: raise ValueError('LFCP: word code out of range')
+            out.append(x)
+        pi += 1
+    return out
+
 def _v2_base(h, ci, memo):
     """a column's values as the writer saw them (edits left out): what links look up by"""
     if ci in memo: return memo[ci]
@@ -1574,8 +1593,13 @@ def _v2_base(h, ci, memo):
     if not c['link']: out = _v2_dec(h, c['e'], n)
     elif c['link'] == 3: out = _v2_template(h, c, [_v2_base(h, x, memo) for x in c['srcs']], n)
     else:
-        ga = _v2_groups(_v2_base(h, c['src'], memo))
-        if c['link'] == 2:
+        ga = _v2_nat_codes(h, ci) if c.get('nat') and c['link'] == 1 else None if c.get('nat') else _v2_groups(_v2_base(h, c['src'], memo))
+        if c.get('nat') and c['link'] == 2:
+            a = _v2_nat_codes(h, c['src']); b = _v2_nat_codes(h, c['src2']); v = _uvarints(_v2_pieces(h, c['pl'])[0], c['kA'] * 2)
+            idx = {(v[i * 2], v[i * 2 + 1]): i for i in range(c['kA'])}
+            try: g = [idx[(a[i], b[i])] for i in range(n)]
+            except KeyError: raise ValueError('LFCP: damaged file (pair not listed)')
+        elif c['link'] == 2:
             gb = _v2_groups(_v2_base(h, c['src2'], memo)); seen = {}; g = [0] * n
             for i in range(n):
                 key = (ga[i], gb[i]); x = seen.get(key)

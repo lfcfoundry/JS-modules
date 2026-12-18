@@ -154,7 +154,7 @@ function v2Edit(C) {
       var enc = new Array(nc), dead = h.dead, tailFlags;
       for (i = 0; i < nc; i++) if (redo[i]) {
         enc[i] = I.encodeColumn(column(h.cols[i].name), h.cols[i].kind === KIND_NUM, n).e;
-        var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev] : [c2.e]).concat(c2.np ? [c2.pp, c2.pv] : []).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
+        var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev, c2.pl] : [c2.e]).concat(c2.np ? [c2.pp, c2.pv] : []).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
       }
       for (i = 0; i < nc; i++) if (patch[i] && h.cols[i].np) [h.cols[i].pp, h.cols[i].pv].forEach(function (x) { x.refs.forEach(function (rf) { dead += rf[1]; }); });
       // newest head: unchanged columns' entries copied, patched and re-packed columns' entries written fresh
@@ -210,6 +210,7 @@ function v2Edit(C) {
         } else if (c3.link) {
           ix.vu(c3.link); ix.vu(c3.src); if (c3.link === 2) ix.vu(c3.src2); ix.vu(c3.kA); ix.vu(c3.ne); oldEnc(c3.t);
           if (c3.ne) { oldEnc(c3.ei); oldEnc(c3.ev); } if (feat) feat[c3.link === 2 ? 11 : 10] = 1;
+          if (c3.nat && feat) { feat[22] = 1; if (c3.pl) oldEnc(c3.pl); }   // (2.0) numbered by root codes: kept as written
         } else { ix.vu(0); oldEnc(c3.e); }
         if (patch[i]) {
           var rowsP = Array.from(patch[i].keys()).sort(function (x, y) { return x - y; }), np = rowsP.length, gaps = new Float64Array(np), last = 0, num = c3.kind === KIND_NUM;

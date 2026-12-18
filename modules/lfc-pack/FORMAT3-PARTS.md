@@ -68,4 +68,26 @@ Size cost, measured Dec 17: taxi +1.07%, e-commerce +0.57%, SEC +0.06%, grants +
 - A template column is built from its sources read at the asked rows. Only its codes up to the last asked row are scanned.
 - A link on a link numbers its groups only until every group the asked rows hold has been seen.
 
-Switches for timing: `__NOCHAIN`, `__NOTXTAT`, `__NOTPLAT`, `__CHAINFULL`, `__SORTPW = false`.
+Scattered reads (`readRowsAt`) keep each piece they unsqueeze for as long as the file's bytes live in the page, so a later
+scattered read of the same file skips the unsqueeze (owner's choice, Dec 18: pieces only, not decoded words or tables).
+Whole-column reads keep nothing. Measured Dec 18 (t-p5pc1, later reads): grants 69 -> 41-48 ms (Chromium, Firefox),
+55 -> 34-38 ms (WebKitGTK), held 22.7 MB; SEC 15-17 -> 4.6-5.2 ms, 5.7 MB; e-commerce 3.4-5.2 -> 1.5-2.8 ms, 1.2 MB.
+Arrow JS holds its whole file (grants 52 MB) and reads these rows in 4-6 ms. `pieceCache().bytes` counts what is held.
+
+Switches for timing: `__NOCHAIN`, `__NOTXTAT`, `__NOTPLAT`, `__CHAINFULL`, `__SORTPW = false`. `__NOPCACHE` turns keeping off.
+
+### Links numbered by word codes (column feature 22)
+
+A one-source link whose source is a word list, or a chain of such links ending in a word list, can number its groups by
+that word list's stored codes instead of first-seen order. Its table then has one entry per word code (code k is the
+empty cell), and a row's value is `table[code at that row]` unless the row is one of the link's own exceptions. No
+reader numbers groups from the top of the column, so reading a few rows costs only those rows' codes.
+
+- The column lists feature 22. Its entry is unchanged otherwise. A reader without feature 22 skips the column and names it.
+- The codes are the root word list's stored codes. Edits to the root do not change the link (edits are kept as patches).
+- The writer keeps this numbering only when the link is no more than 10% bigger that way. Measured Dec 18: grants -0.57%,
+  e-commerce -0.54%, SEC and taxi unchanged (they have no such links).
+- Two-column links may also use it: groups are first-seen pairs of the two sources' root codes, and the pairs are listed
+  after the exceptions (varints, two per group). None of the test tables' pair links paid for its list, so none use it yet.
+
+JavaScript, Go and Python readers read it. Switches for timing: `__NONATW` (writer, first-seen numbering), `__NONAT` (reader).
