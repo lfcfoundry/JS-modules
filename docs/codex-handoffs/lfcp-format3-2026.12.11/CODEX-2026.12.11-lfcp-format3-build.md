@@ -102,3 +102,9 @@ Owner rule: this thread was replaced after its second clock break; a fresh threa
 - Measured (3 browsers, alternating same-build switch on/off): taxi spread-out rows 52-57 -> 20-26 ms with kind 6 (size +0.05-1.07%); grants spread-out rows 146-192 -> 67-84 ms with the three readers; Arrow JS 21.2.0 still 4-5 ms (loss, owner card).
 - Dropped trials: shared-dictionary word blocks (SEC +14 to +35% size at any block size; grants 16 KB blocks +3.8% for 1.4-1.8x faster text, on the owner card); sorted part as row groups (+6-18% size); sorted part unsqueezed inside (16-39% slower).
 - Remaining grants costs (Node split): plain text pages read whole, chained links, word lists. JSON rows Observations open after Save level: Chromium profile shows row-building closures, no single hot spot.
+
+## Part 5, Fri Dec 18 (4:39 PM Detroit on, after the owner's pause)
+- Pushed Dec 17 6:48 PM (owner tap "Push all four"): head 75d89dc.
+- Local after 75d89dc: 02a876c chained links numbered only until the asked groups are seen (linkGroupsAt; __CHAINFULL; grants scattered rows 2-5% faster Chromium/WebKitGTK, t-p5cq1); 2ae6bfb sorted part word lists in first-seen order (NOSRT during the sorted part's pack; __SORTPW = false turns off; grants sorted page 11-21% faster in 3 browsers, file +0.6%, t-p5pw1/2); unrolled JSON rows object builder for 5-16 keys in Chromium/WebKitGTK mode (src/v2-api.js objFn; __RBLOOP; Observations open after Save beats plain rows by 14-22%, t-p5jr1).
+- Dropped: splitting a scattered-rows read over 3 helpers (no faster: shared work repeats, cores contend; tools/p5/sp6.html).
+- Profiles (Chromium, tools/p5/runp.cjs + build/charts prof.py style): grants scattered rows = link numbering, zstd, sorted word lists, text lengths; grants sorted page = sorted word lists (fixed), zstd glue per small piece.

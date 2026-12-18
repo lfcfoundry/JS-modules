@@ -7,9 +7,10 @@ What changed in each version, newest first, in plain words. The full details (nu
 - Big tables keep their first 64 rows as a small part, so the first page of a big file shows at once.
 - Big tables also keep each column's top 64 rows sorted both ways, so a sorted first page shows at once. Files grow 0.7% (taxi) to 13% (wide grants table).
 - Long text is squeezed in parts, so the first screen of a big text file unsqueezes only what it shows.
-- Opening health records saved as JSON rows in Chromium is now as fast as plain rows or faster.
 - Big number columns keep jump points, so reading a few scattered rows skips most of each page (taxi 2.2-2.7x faster; files up to 1.1% bigger).
 - Reading a few scattered rows of linked, plain text and template columns no longer builds every row in between (grants about 2x faster, same files).
+- A sorted first page of a wide table shows 11 to 21% sooner (grants file 0.6% bigger).
+- Health records saved as JSON rows open 14 to 22% faster than plain rows in Chromium and WebKitGTK, even right after Save.
 
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.

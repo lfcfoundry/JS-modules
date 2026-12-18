@@ -40,6 +40,8 @@ The part is a 32-bit length, then a JSON index, then a small format 3 table:
 
 Size cost, measured Dec 17: taxi +0.67%, SEC +1.9%, e-commerce +5.7%, grants +13%. The cost is highest on tables with many columns.
 
+Since Dec 18 the small table's word lists stay in first-seen order (never sorted and front-coded), so a sorted page makes its few words without walking shared starts: grants sorted page 11-21% faster in the 3 test browsers, grants file +0.6%, SEC +0.08%. Older readers read both forms.
+
 ### Long text squeezed in parts
 
 A long-text piece of 4 MiB or more is squeezed as several zstd frames, and its first frame holds at most 512 KiB. A first screen unsqueezes only the frames it needs. Helpers may unsqueeze the rest after open, and the bytes a helper gives back serve one read and are then let go. This was the owner's choice on Dec 17 ("Squeeze it in parts").
@@ -64,5 +66,6 @@ Size cost, measured Dec 17: taxi +1.07%, e-commerce +0.57%, SEC +0.06%, grants +
 - A link whose source is itself a link numbers its groups from its sources' word codes and link tables, without making text for the whole span.
 - A plain text column turns only the asked rows into text.
 - A template column is built from its sources read at the asked rows. Only its codes up to the last asked row are scanned.
+- A link on a link numbers its groups only until every group the asked rows hold has been seen.
 
-Switches for timing: `__NOCHAIN`, `__NOTXTAT`, `__NOTPLAT`.
+Switches for timing: `__NOCHAIN`, `__NOTXTAT`, `__NOTPLAT`, `__CHAINFULL`, `__SORTPW = false`.
