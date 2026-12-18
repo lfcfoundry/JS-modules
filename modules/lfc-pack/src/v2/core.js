@@ -164,6 +164,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // (2.0) a long text piece over 4 MiB at the idle repack on helpers: kept back here and squeezed as 4 frames back to back on the
   // helpers (splitFrames), instead of one frame on the calling thread (Wikipedia: about 1.3 s on the page's own thread before)
   var SPLIT_MIN = 4194304, DEFER = false, FIRST_FRAME = 524288;
+  var NOSRT = false;   // (2.0) word lists of the sorted part's small table kept in first-seen order (a sorted page makes its few words without walking shared starts; grants sorted page 8-25% faster in 3 browsers, file +0.6%). globalThis.__SORTPW = false: sorted lists as before
   function zpiece(bytes) {
     if (bytes.length < 32) return { b: bytes, raw: 0 };
     if (DEFER && bytes.length > SPLIT_MIN) return { b: bytes, raw: 0, defer: zlv(bytes.length) };
@@ -635,13 +636,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (A.k >= 4096) {
         var sk = A.k >> 3, sub = new Uint32Array(sk), ssub = new Uint32Array(sk); for (i = 0; i < sk; i++) { sub[i] = i << 3; ssub[i] = ord[i << 3]; }
         var gain = (sizeOf(wordBytes(A, sub, sk)) - sizeOf(frontWords(A, ssub, sk))) * 8;
-        early = gain > 0.25 * c1.b.length * (n / e1);
+        early = !NOSRT && gain > 0.25 * c1.b.length * (n / e1);
       }
       if (!early) wl = wordBytes(A, null);
       var rank = new Uint32Array(K); for (i = 0; i < A.k; i++) rank[ord[i]] = i; if (A.nulls) rank[A.k] = A.k;
       var rc = new Uint32Array(n); for (i = 0; i < n; i++) rc[i] = rank[A.codes[i]];
       var fw = frontWords(A, ord), c2 = zpiece(codeBytes(rc, 0, e1, w));
-      var sorted = early || sizeOf(fw) + c2.b.length < sizeOf(wl) + c1.b.length, codes = sorted ? rc : A.codes;
+      var sorted = !NOSRT && (early || sizeOf(fw) + c2.b.length < sizeOf(wl) + c1.b.length), codes = sorted ? rc : A.codes;
       if (sorted) ps.push(fw[0], fw[1], fw[2]); else ps.push(wl[0], wl[1]);
       ps.push(sorted ? c2 : c1);
       for (s = PAGE; s < n; s += PAGE) ps.push(zpiece(codeBytes(codes, s, Math.min(n, s + PAGE), w)));
@@ -2014,7 +2015,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (hbytes === undefined && !opts._inHead) { var hj = headJob(cols, names, n, opts); if (hj) { var q0 = QUICK, f0 = ENC3; try { hbytes = packAt(hj.hd, hj.ho); } finally { QUICK = q0; ENC3 = f0; } } }
     if (hbytes) partsIn = partsIn.concat([{ name: '$head', kind: PART_HEAD, bytes: hbytes }]);
     if (opts.pairs && !opts._inHead) { var sj = sortJob(cols, names, n, opts); if (sj) { var hj2 = headJob(cols, names, n, opts), q1 = QUICK, f1 = ENC3, tb;
-      try { tb = packAt(sj.hd, hj2 ? hj2.ho : { facts: false, _inHead: true }); } finally { QUICK = q1; ENC3 = f1; }
+      var ns0 = NOSRT; NOSRT = root.__SORTPW !== false; try { tb = packAt(sj.hd, hj2 ? hj2.ho : { facts: false, _inHead: true }); } finally { QUICK = q1; ENC3 = f1; NOSRT = ns0; }
       var sb = new Uint8Array(4 + sj.ix.length + tb.length); new DataView(sb.buffer).setUint32(0, sj.ix.length, true); sb.set(sj.ix, 4); sb.set(tb, 4 + sj.ix.length);
       partsIn = partsIn.concat([{ name: '$sort', kind: PART_SORT, bytes: sb }]); } }
     if (opts.pairs && !opts._inHead) { var jbytes = jumpJob(names, enc, link, tmpl, n, opts); if (jbytes) partsIn = partsIn.concat([{ name: '$jump', kind: PART_JUMP, bytes: jbytes }]); }
