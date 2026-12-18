@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.1 · API 1 · 2026-12-18
+- Big .gz files and zip entries read on a second thread are faster in Firefox and Chromium (Firefox .gz with a light reader 399 to 372 ms, now level with the browser's own reader).
+
 ## 1.25.0 · API 1 · 2026-12-18
 - New opt-in pieces setting: several helpers unpack one big .gz file or zip entry at once (4 helpers: 21 to 41% faster than one helper with a reader that does little, in Firefox and WebKit; slower with a parser, so it is off unless asked).
 

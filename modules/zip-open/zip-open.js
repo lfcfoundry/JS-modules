@@ -4,7 +4,7 @@
  * so a zip bomb stops at the limit. Text files come out as strings; every Excel sheet comes out as CSV text; problems are plain-words notes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.25.0 (API 1)
+ * Version 1.25.1 (API 1)
  *
  *   var r = await ZipOpen.expand(bytes, "data.zip");     // bytes: Uint8Array. r.files = [{ name, path, text }], r.notes = [plain words]
  *   var toc = ZipOpen.list(bytes);                         // every entry, without unpacking anything
@@ -1125,7 +1125,7 @@
   /* A second thread for big streams (since 1.23.0): the browser's own reader unpacks in a helper thread, fed 1 MB of the file at a time, and hands
      pieces of 64 KB or more back, so the caller's parser runs while the next bytes unpack (Chromium 156 taxi .gz read with a parser: 280 vs 397 ms on
      one thread; Firefox 158: 282 vs 400). It runs ahead at most 32 MB of what the caller has taken. Closed 5 s after the last stream. */
-  var OFF_MIN = 1048576, OFF_PIECE = 65536, offW = null, offTimer = 0, offSeq = 0, offJobs = {}, offSpawn = null;
+  var OFF_MIN = 1048576, OFF_PIECE = 65536, OFF_ACK = 1048576, offW = null, offTimer = 0, offSeq = 0, offJobs = {}, offSpawn = null;
   function offBody() {
     var jobs = {};
     onmessage = function (ev) {
@@ -1136,7 +1136,7 @@
     };
     async function run(m, j) {
       var b = m.b, STEP = 1048576, ds = new DecompressionStream('gzip'), w = ds.writable.getWriter(), rd = ds.readable.getReader(), sent = 0, parts = [], n = 0, r, out, i, a;
-      (async function () {
+      (async function () {   // piping File.stream() in instead was tried for 1.25.1: slower (Firefox 158 .gz, parser 916 vs 607 ms)
         if (m.wrap) await w.write(new Uint8Array([31, 139, 8, 0, 0, 0, 0, 0, 0, 255]));   // a zip entry's deflate data, wrapped as a gzip member so the reader checks its CRC-32 and size
         for (var o = 0; o < b.size && !j.stop; o += STEP) await w.write(new Uint8Array(await b.slice(o, o + STEP).arrayBuffer()));   // reading the next 1 MB ahead was tried for 1.24.0: no clear gain (zip read by a parser 4-9% slower in one run)
         if (m.wrap) { var t = new Uint8Array(8), dv = new DataView(t.buffer); dv.setUint32(0, m.wrap.crc >>> 0, true); dv.setUint32(4, m.wrap.usize >>> 0, true); await w.write(t); }
@@ -1178,7 +1178,7 @@
   function offStream(blob, wrap, o) {   // unpacked pieces from the helper thread, with no second stream layer on top (1.25.0: that layer cost Firefox 158 about 8% with a reader that does little).
     // o: { pre: async check before starting, limit, big: Error when over limit, bad(got): a reader to carry on with, or an Error }; without o, fails with Error('OFFBAD')
     o = o || {};
-    var w = null, id = ++offSeq, q = [], wake = null, got = 0, end = false, alt = null, started = false, limit = o.limit === undefined ? Infinity : o.limit;
+    var w = null, id = ++offSeq, q = [], wake = null, got = 0, acked = 0, end = false, alt = null, started = false, limit = o.limit === undefined ? Infinity : o.limit;
     function stop() { if (!end && offJobs[id]) { delete offJobs[id]; if (offW) offW.postMessage({ id: id, stop: 1 }); offIdle(); } end = true; }
     return new ReadableStream({
       pull: async function (ctl) {
@@ -1198,7 +1198,7 @@
           }
           if (m.done) { end = true; if (o.size !== undefined && got !== o.size) ctl.error(o.sizeBad || new Error('OFFBAD')); else ctl.close(); return; }
           for (var i = 0; i < m.cs.length; i++) { got += m.cs[i].length; if (got > limit) { stop(); ctl.error(o.big || new Error('TOOBIG')); return; } ctl.enqueue(m.cs[i]); }
-          if (offW && !end) offW.postMessage({ id: id, more: got });
+          if (offW && !end && got - acked >= OFF_ACK) { acked = got; offW.postMessage({ id: id, more: got }); }   // 1.25.1: tell the helper once per 1 MB taken, not after every piece (Firefox 158 .gz, do-nothing reader 396 -> 382 ms; Chromium 156 532 -> 425)
         } catch (e) { stop(); ctl.error(e); }
       },
       cancel: function (why) { stop(); if (alt) return alt.cancel(why); }
@@ -1805,5 +1805,5 @@
   }
   if (typeof document === 'object' && typeof setTimeout === 'function') setTimeout(warmReader, 0);
   compileEarly();
-  return { expand: expand, expandBlob: expandBlob, warm: warm, closeHelpers: closeHelpers, _textJob: textJob, _bookJob: bookJob, _xlsxPlain: xlsxPlain, _placed: function () { return PLACED; }, _xlsxSimd: function () { xlsxModule(); return XSIMD; }, list: list, listBlob: listBlob, read: read, readBlob: readBlobEntry, isZip: isZip, looksLikeArchive: looksLikeArchive, decodeText: decodeText, crc32: crc32, wasmAvailable: function () { return !!kernel(); }, wasmReady: function () { return compileEarly(); }, wasmModule: zipModule, _xmlScan: xmlScan, _xlsxSheets: xlsxSheets, _inflateMax: function (n) { INFLATE_MAX = n === undefined ? INFLATE_DEF : n; }, _piped: function () { return PIPED; }, _warm: function (steps) { WARMED = 0; WARM_DONE = 0; if (steps !== undefined) WARM_STEPS = steps; warmReader(); }, _warmed: function () { return WARM_DONE; }, _warmZip: function () { return storedZip([['a.csv', new TextEncoder().encode('a,b\n1,2')]]); }, gunzip: gunzip, gunzipStream: gunzipStream, _gzEngine: function (v) { GZ_ENGINE = v || ''; }, _wkEngine: function (v) { WK_ENGINE = v || 'wasm'; }, _offSpawn: function (f) { offSpawn = f || null; }, _offPiece: function (v) { OFF_PIECE = v || 65536; }, _pcsChunk: function (v) { PCS_CHUNK = v || Infinity; }, _pcsSpawn: function (f) { pcsSpawn = f || null; }, _pieced: function () { return PIECED; }, isGz: isGz, entryStream: entryStream, _rawBlob: rawBlob, _gzWrap: function (on) { GZ_WRAP = on !== false; }, _gzNative: function (on) { GZ_NATIVE = on !== false; }, _pipe: function (spawn, min, smin) { pipeSpawn = spawn || null; PIPE_MIN = min === undefined ? 4194304 : min; SST_PIPE_MIN = smin === undefined ? 1048576 : smin; PIPES.forEach(function (P, k) { if (P) { try { P.w.terminate(); } catch (e) { /* gone */ } PIPES[k] = null; } }); }, _sstPiped: function () { return SST_PIPED; }, LIMITS: LIMITS };
+  return { expand: expand, expandBlob: expandBlob, warm: warm, closeHelpers: closeHelpers, _textJob: textJob, _bookJob: bookJob, _xlsxPlain: xlsxPlain, _placed: function () { return PLACED; }, _xlsxSimd: function () { xlsxModule(); return XSIMD; }, list: list, listBlob: listBlob, read: read, readBlob: readBlobEntry, isZip: isZip, looksLikeArchive: looksLikeArchive, decodeText: decodeText, crc32: crc32, wasmAvailable: function () { return !!kernel(); }, wasmReady: function () { return compileEarly(); }, wasmModule: zipModule, _xmlScan: xmlScan, _xlsxSheets: xlsxSheets, _inflateMax: function (n) { INFLATE_MAX = n === undefined ? INFLATE_DEF : n; }, _piped: function () { return PIPED; }, _warm: function (steps) { WARMED = 0; WARM_DONE = 0; if (steps !== undefined) WARM_STEPS = steps; warmReader(); }, _warmed: function () { return WARM_DONE; }, _warmZip: function () { return storedZip([['a.csv', new TextEncoder().encode('a,b\n1,2')]]); }, gunzip: gunzip, gunzipStream: gunzipStream, _gzEngine: function (v) { GZ_ENGINE = v || ''; }, _wkEngine: function (v) { WK_ENGINE = v || 'wasm'; }, _offSpawn: function (f) { offSpawn = f || null; }, _offPiece: function (v) { OFF_PIECE = v || 65536; }, _offAck: function (v) { OFF_ACK = v === undefined ? 1048576 : v; }, _pcsChunk: function (v) { PCS_CHUNK = v || Infinity; }, _pcsSpawn: function (f) { pcsSpawn = f || null; }, _pieced: function () { return PIECED; }, isGz: isGz, entryStream: entryStream, _rawBlob: rawBlob, _gzWrap: function (on) { GZ_WRAP = on !== false; }, _gzNative: function (on) { GZ_NATIVE = on !== false; }, _pipe: function (spawn, min, smin) { pipeSpawn = spawn || null; PIPE_MIN = min === undefined ? 4194304 : min; SST_PIPE_MIN = smin === undefined ? 1048576 : smin; PIPES.forEach(function (P, k) { if (P) { try { P.w.terminate(); } catch (e) { /* gone */ } PIPES[k] = null; } }); }, _sstPiped: function () { return SST_PIPED; }, LIMITS: LIMITS };
 }));
