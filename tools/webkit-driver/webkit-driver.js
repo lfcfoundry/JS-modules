@@ -2,7 +2,7 @@
  * webkit-driver.js: drive WebKitGTK (or GNOME Web) from Node with the same small page controls Playwright and Puppeteer give.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.4.1 (API 1)
+ * Version 1.4.2 (API 1)
  *
  * Why: Playwright and Puppeteer cannot drive WebKitGTK (Playwright only drives its own patched WebKit build). WebKitGTK ships its own
  * WebDriver (`WebKitWebDriver`). This file speaks the W3C WebDriver protocol to it over plain HTTP, with no packages.
@@ -126,7 +126,7 @@ function synthInput(job) {
   });
   return true;
 }
-function makePage(port, sid, site) {
+function makePage(port, sid, site, inputMode) {
   var handlers = { pageerror: [], console: [] }, mouseAt = { x: 0, y: 0 }, mouseDown = false;
   var url = function (p) { return '/session/' + sid + p; };
   var emit = function (logs) {
@@ -158,10 +158,10 @@ function makePage(port, sid, site) {
       var out = await call(port, 'POST', url('/execute/sync'), { script: String(src) + '\n;return 1;', args: [] });
       return out;
     },
-    /** Polls fn(arg) every 50 ms until it answers something truthy; rejects after opts.timeout (default 20000 ms). */
+    /** Polls fn(arg) inside the page about every 16 ms until it answers truthy; rejects after opts.timeout (default 20000 ms). */
     waitForFunction: async function (fn, arg, opts) {
       var ms = (opts && opts.timeout) || 20000, src = typeof fn === 'function' ? fn.toString() : '(function(){ return (' + String(fn) + '); })';
-      var poller = function () { }; poller.toString = function () { return 'function (a) { return new Promise(function (ok, no) { var f = ' + src + ', end = performance.now() + a.ms; (function poll() { var v; try { v = f(a.arg); } catch (e) { return no(e); } if (v) ok({ v: v }); else if (performance.now() > end) ok({ late: 1 }); else requestAnimationFrame(poll); })(); }); }'; };   // a function whose text is the poller, so nothing here needs eval or new Function (a strict policy forbids both)
+      var poller = function () { }; poller.toString = function () { return 'function (a) { return new Promise(function (ok, no) { var f = ' + src + ', end = performance.now() + a.ms; (function poll() { var v; try { v = f(a.arg); } catch (e) { return no(e); } if (v) ok({ v: v }); else if (performance.now() > end) ok({ late: 1 }); else setTimeout(poll, 16); })(); }); }'; };   // timers keep polling in headless GTK4 WebKit, where requestAnimationFrame may be suspended
       var r = await page.evaluate(poller, { arg: arg === undefined ? null : arg, ms: ms });
       if (r.late) throw new Error('waitForFunction timed out after ' + ms + ' ms'); return r.v;
     },
@@ -198,7 +198,10 @@ function makePage(port, sid, site) {
     },
     /** The W3C actions call. GNOME Web (Epiphany 46) refuses it ("unsupported operation"); then the same input is sent as DOM events by script (they are untrusted events, so a page that insists on real ones will not react). */
     _actions: async function (a) {
-      if (!page._synth) { try { return await call(port, 'POST', url('/actions'), { actions: a }); } catch (e) { if (e.wdError !== 'unsupported operation') throw e; page._synth = true; } }
+      // GTK4 WebKitGTK 2.54.5 advertises WebDriver pointer actions but its GTK automation backend can block forever on pointerMove.
+      // Keep native keyboard actions, which work, while sending pointer and wheel events through the tested DOM-event fallback.
+      var scriptInput = inputMode === 'script' || (inputMode === 'script-pointer' && a.some(function (source) { return source.type !== 'key'; }));
+      if (!page._synth && !scriptInput) { try { return await call(port, 'POST', url('/actions'), { actions: a }); } catch (e) { if (e.wdError !== 'unsupported operation') throw e; page._synth = true; } }
       return page.evaluate(synthInput, { a: a, at: mouseAt, down: mouseDown });
     }
   };
@@ -208,8 +211,9 @@ function makePage(port, sid, site) {
 /**
  * Starts the driver and one browser session.
  * opts: { browser: 'webkitgtk' (default) | 'epiphany', width, height (default 1280x800), timeout (ms a page script may run, default 600000),
- *         driver: path to WebKitWebDriver, binary: path to epiphany, xvfb: true | false (default: only when there is no DISPLAY), port }
- * Resolves to { page, version, close() }. Never leaves a process behind: close() ends the whole process group, and so does exiting node.
+ *         driver: path to WebKitWebDriver, binary: path to epiphany, xvfb: true | false (default: only when there is no DISPLAY), port,
+ *         inputMode: 'auto' (default) | 'webdriver' | 'script' }
+ * Resolves to { page, version, inputMode, close() }. Never leaves a process behind: close() ends the whole process group, and so does exiting node.
  */
 async function launch(opts) {
   opts = opts || {};
@@ -222,7 +226,14 @@ async function launch(opts) {
   var env = Object.assign({}, process.env, { GTK_A11Y: 'none', WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1' });
   if (opts.deviceScaleFactor) env.GDK_SCALE = String(Math.round(opts.deviceScaleFactor));          // whole numbers only: 1, 2, 3
   if (opts.colorScheme === 'dark') env.GTK_THEME = 'Adwaita:dark';
-  if (opts.reducedMotion) { var cfg = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wkd-')); fs.mkdirSync(cfg + '/gtk-3.0'); fs.writeFileSync(cfg + '/gtk-3.0/settings.ini', '[Settings]\ngtk-enable-animations=false\n'); env.XDG_CONFIG_HOME = cfg; }
+  if (opts.reducedMotion) {
+    var cfg = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wkd-'));
+    fs.mkdirSync(cfg + '/gtk-3.0');
+    fs.writeFileSync(cfg + '/gtk-3.0/settings.ini', '[Settings]\ngtk-enable-animations=false\n');
+    fs.mkdirSync(cfg + '/gtk-4.0');
+    fs.writeFileSync(cfg + '/gtk-4.0/settings.ini', '[Settings]\ngtk-enable-animations=false\ngtk-interface-reduced-motion=reduce\n');
+    env.XDG_CONFIG_HOME = cfg;
+  }
   var proc = cp.spawn(cmd, argv, { env: env, detached: true, stdio: 'ignore' }), closed = false, exited = false;
   proc.on('exit', function () { exited = true; });
   var killAll = function () { if (!closed) { closed = true; try { process.kill(-proc.pid, 'SIGKILL'); } catch (e) { /* gone */ } } };
@@ -235,8 +246,11 @@ async function launch(opts) {
     if (opts.serve) { var root = path.resolve(opts.serve === true ? process.cwd() : opts.serve); site = await servePages(root); site.root = root; }
     var s = await call(port, 'POST', '/session', { capabilities: { alwaysMatch: caps } }, 60000), sid = s.sessionId;
     await call(port, 'POST', '/session/' + sid + '/timeouts', { script: opts.timeout || 600000, pageLoad: 120000 });
-    var page = makePage(port, sid, site), b = {
-      page: page, port: port, sessionId: sid, version: (s.capabilities.browserName || kind) + ' ' + (s.capabilities.browserVersion || ''),
+    var browserVersion = s.capabilities.browserVersion || '', inputMode = opts.inputMode || 'auto';
+    if (inputMode === 'auto') inputMode = browserVersion === '2.54.5' ? 'script-pointer' : 'webdriver';
+    if (inputMode !== 'webdriver' && inputMode !== 'script' && inputMode !== 'script-pointer') throw new Error('inputMode must be auto, webdriver or script.');
+    var page = makePage(port, sid, site, inputMode), b = {
+      page: page, port: port, sessionId: sid, inputMode: inputMode, version: (s.capabilities.browserName || kind) + ' ' + browserVersion,
       close: async function () { try { await call(port, 'DELETE', '/session/' + sid, undefined, 5000); } catch (e) { /* Epiphany may exit before it answers */ } if (site) site.close(); killAll(); }
     };
     await page.setViewport({ width: opts.width || 1280, height: opts.height || 800 }).catch(function () { /* some builds refuse; the default window is used */ });
@@ -257,4 +271,4 @@ async function attach(info, opts) {
   return { page: page, port: info.port, sessionId: info.sessionId, version: info.version, close: async function () { if (site) site.close(); } };
 }
 
-module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.4.1' };
+module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.4.2' };

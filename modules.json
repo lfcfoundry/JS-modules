@@ -737,7 +737,7 @@
     },
     {
       "id": "webkit-driver",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "api": 1,
       "summary": "Drives WebKitGTK from Node with no dependencies, using the call names of Playwright and Puppeteer (goto, evaluate, waitForFunction, mouse, keyboard, screenshot, console errors), so a test written for them can also run in WebKit.",
       "short": "Drives WebKitGTK from Node with Playwright-style calls, no dependencies.",

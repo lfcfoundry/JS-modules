@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.2 · API 1 · 2026-12-17
+
+### Quick
+Avoid a GTK4 WebDriver pointer-move hang with script-dispatched pointer and wheel input on 2.54.5; keyboard remains native.
+
+### Details
+On this CachyOS GTK4 package, WebDriver /actions pointerMove blocks the session. Auto mode now sends pointer and wheel events through the existing script fallback on WebKitGTK 2.54.5 while keyboard stays native; other versions retain native actions. Script events have isTrusted=false. The reducedMotion option now writes GTK 3 and GTK 4 settings, including gtk-interface-reduced-motion for GTK 4.22+. Focused host interaction checks passed 7/7. Under isolated Xvfb/X11, the broad suite completes with viewport, screenshot and reduced-motion checks passing; colorScheme dark remains false in WebKit although GTK reports dark. The inherited desktop display gives the wrong viewport and stalls screenshots.
+
+### Deep
+GTK4 WebKitGTK 2.54.5 pointer and wheel actions no longer hang on the affected CachyOS package; keyboard remains native. Headless suite runs use isolated Xvfb. Reduced-motion emulation now writes the GTK4 settings file. The current GTK4 WebKit build still does not expose its dark color-scheme preference to page media queries.
+
 ## 1.4.1 · API 1 · 2026-10-24
 
 ### Quick
