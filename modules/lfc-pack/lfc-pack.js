@@ -9656,7 +9656,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function jumpPart(h) {
     if (h._jp !== undefined) return h._jp; h._jp = null;
-    for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_JUMP) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) b = Z.decompress(b, p.raw);
+    for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_JUMP) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) { b = Z.decompress(b, p.raw); if (NOKEEP) NOKEEP.add(b.buffer); }
       var L = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true); h._jp = { ix: JSON.parse(td.decode(b.subarray(4, 4 + L))), w: b.subarray(4 + L) }; break; } }
     return h._jp;
   }
@@ -9737,9 +9737,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // unsqueezed pieces kept for the session, per file bytes, so later scattered reads of the same file skip the unsqueeze (memory is
   // let go with the file's bytes); pieceCache.bytes counts what is held. __PCACHE2 (trial, not chosen) also keeps decoded tables and words
   var PCM = typeof WeakMap === 'function' ? new WeakMap() : null;
+  var NOKEEP = typeof WeakSet === 'function' ? new WeakSet() : null;   // bytes unpacked fresh on each open (first-rows and sorted parts): never kept
   function pieceCache() { return pieceCache; } pieceCache.bytes = 0;
   function pieceAt(file, rf, inf) {
-    if (((AT_DEPTH && !root.__NOPCACHE) || root.__PCACHE || root.__PCACHE2) && PCM && rf[2]) {
+    if (((AT_DEPTH && !root.__NOPCACHE) || root.__PCACHE || root.__PCACHE2) && PCM && rf[2] && !(NOKEEP && NOKEEP.has(file.buffer))) {
       var cm = pcMap(file, 'p'), ck = file.byteOffset + rf[0], got = cm.get(ck); if (got) return got;
       got = pieceAt0(file, rf, null); cm.set(ck, got); pieceCache.bytes += got.byteLength; return got;
     }
@@ -12093,15 +12094,15 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (h._hd !== undefined) return h._hd;
     h._hd = null;
     if (!h.parts || h.rows < HEAD_MIN) return null;
-    for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_HEAD) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) b = Z.decompress(b, p.raw); var hh = open(b); if (hh.rows === HEADN) h._hd = { b: b, h: hh }; break; } }
+    for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_HEAD) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) { b = Z.decompress(b, p.raw); if (NOKEEP) NOKEEP.add(b.buffer); } var hh = open(b); if (hh.rows === HEADN) h._hd = { b: b, h: hh }; break; } }
     return h._hd;
   }
   // (2.0) the sorted-first-page part of an opened file: { ix, b, h } or null (cached on the opened file)
   function sortPart(h) {
     if (h._sp !== undefined) return h._sp;
     h._sp = null; if (!h.parts) return null;
-    for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_SORT) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) b = Z.decompress(b, p.raw);
-      var L = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true), ix = JSON.parse(td.decode(b.subarray(4, 4 + L))), tb = b.slice(4 + L); h._sp = { ix: ix, b: tb, h: open(tb) }; break; } }
+    for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_SORT) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) { b = Z.decompress(b, p.raw); if (NOKEEP) NOKEEP.add(b.buffer); }
+      var L = new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, true), ix = JSON.parse(td.decode(b.subarray(4, 4 + L))), tb = b.slice(4 + L); if (NOKEEP) NOKEEP.add(tb.buffer); h._sp = { ix: ix, b: tb, h: open(tb) }; break; } }
     return h._sp;
   }
   // (2.0) sortedRows(file, name, down, start, end, names): rows start..end-1 of the table sorted by column name (up, or down when
