@@ -748,8 +748,25 @@ t('entryStream and big entries from a File (since 1.22.0): the browser checks th
     var b = new Blob([Z.makeZip([Object.assign({ name: 'a.csv', data: d }, cases[k][1])])]), L = await U.listBlob(b), got = [];
     for (var g = 0; g < 2; g++) { U._gzWrap(g === 0); var r = await U.readBlob(b, L.entries[0]); got.push(r.bytes ? 'ok ' + (Buffer.compare(Buffer.from(r.bytes), d) === 0) : r.skip); }
     U._gzWrap(true); assert.equal(got[0], got[1], cases[k][0] + ': same answer with the browser checking');
-    var st = null; try { st = await all(await U.entryStream(b, L.entries[0])); } catch (e) { st = null; }
-    if (k < 2) assert.ok(st && Buffer.compare(st, d) === 0, cases[k][0] + ': entryStream gives the bytes'); else if (k < 8) assert.equal(st, null, cases[k][0] + ': entryStream fails');
+    for (var en = 0; en < 2; en++) { U._gzEngine(en ? 'wasm' : 'native');
+      var st = null; try { st = await all(await U.entryStream(b, L.entries[0])); } catch (e) { st = null; }
+      if (k < 2) assert.ok(st && Buffer.compare(st, d) === 0, cases[k][0] + ': entryStream gives the bytes'); else if (k < 8) assert.equal(st, null, cases[k][0] + ': entryStream fails'); }
+    U._gzEngine('');
   }
+});
+t('gunzipStream (since 1.23.0): hands out bytes while it unpacks; same bytes as gunzip with the browser\'s reader or ours, joined members, trailing bytes, damage and the size limit', async function () {
+  var zl = require('zlib'), all = async function (s) { var r = s.getReader(), c = [], k = 0; for (;;) { var x = await r.read(); if (x.done) break; c.push(x.value); k++; } return { b: Buffer.concat(c), k: k }; };
+  var sd = 9, rb = function (n) { var b = Buffer.alloc(n); for (var i = 0; i < n; i++) { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; b[i] = 97 + (sd >>> 29); } return b; };
+  var sets = [[rb(12000000)], [rb(3000000), rb(5000000), Buffer.alloc(0), rb(4000000)], [Buffer.alloc(30000000, 65)]];
+  for (var en = 0; en < 2; en++) { U._gzEngine(en ? 'wasm' : 'native');
+    for (var j = 0; j < sets.length; j++) {
+      var plain = Buffer.concat(sets[j]), gz = Buffer.concat(sets[j].map(function (p) { return zl.gzipSync(p); })), r = await all(U.gunzipStream(new Blob([gz])));
+      assert.ok(Buffer.compare(r.b, plain) === 0, en + ' set ' + j + ': same bytes'); assert.ok(Buffer.compare(Buffer.from((await U.gunzip(new Blob([gz]))).bytes), plain) === 0, en + ' set ' + j + ': gunzip takes a Blob'); assert.ok(r.k > 1, en + ' set ' + j + ': more than one piece');
+      assert.ok(Buffer.compare((await all(U.gunzipStream(Buffer.concat([gz, Buffer.from([0, 1, 2])])))).b, plain) === 0, en + ' set ' + j + ': stray bytes after the data ignored');
+      var d = Buffer.from(gz), e = null; d[d.length - 6] ^= 1; try { await all(U.gunzipStream(d)); } catch (x) { e = x.message; } assert.ok(/^This gzip/.test(e), en + ' set ' + j + ': damage named: ' + e);
+      e = null; try { await all(U.gunzipStream(gz.subarray(0, gz.length - 20))); } catch (x) { e = x.message; } assert.ok(/^This gzip/.test(e), en + ' set ' + j + ': cut off named: ' + e);
+      e = null; try { await all(U.gunzipStream(gz, { maxSize: 1000000 })); } catch (x) { e = x.message; } assert.ok(/safety limit/.test(e), en + ' set ' + j + ': limit: ' + e);
+    } }
+  U._gzEngine('');
 });
 chain.then(function () { console.log(process.exitCode ? 'zip-open: FAILED' : 'zip-open: all ' + n + ' checks passed'); process.exit(process.exitCode || 0); });

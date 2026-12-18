@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.23.0 · API 1 · 2026-12-17
+
+### Quick
+New gunzipStream(src, opts) (ReadableStream, every member, same checks as gunzip). entryStream and gunzipStream unpack in a helper thread (browser DecompressionStream, fed 1 MB) in Chromium/Firefox for 1 MB and up, our WebAssembly decoder in WebKit. gunzip() takes a File/Blob. Additive; same bytes and reasons.
+
+### Details
+123 MB taxi CSV (28 MB .gz / zip), middle of 5, ms Chromium 156 / Firefox 158 / WebKitGTK 2.54.5. Parse-like reader (TextDecoder + comma scan): .gz zip-open 307/261/470 vs the browser's own stream (LFCP Workbench .gz path) 396/394/678; zip entry 298/255/505 vs the Workbench rebuild's unzipper (rb/unpack.js: browser stream, own pinf wasm in WebKit) 434/438/548. Light reader (line ends only): .gz 287/263/352 vs 270/236/495 (LOSS in Chromium 6% and Firefox 11%); zip 289/239/390 vs 298/262/405. 8 joined members (the browser's reader refuses them): 571/583/503. Our decoder on the main thread in Chromium/Firefox is slower (402-594), so it is used only in WebKit and for joined-member fallback.
+
+### Deep
+zip-open 1.23.0 (2026-12-17/18, PR to follow): requested by the owner after zip-open 1.22.0 lost inside the LFCP Workbench to the browser's own .gz stream and the rebuild's unzipper ('not good enough'). Rivals now include the browser's built-in reader and the app's own code. New gunzipStream; entryStream and gunzipStream unpack in a helper thread (browser DecompressionStream fed 1 MB slices, 64 KB+ pieces transferred, at most 32 MB ahead of the reader) in Chromium/Firefox, our WebAssembly stream in WebKit; joined members: the browser reader's error hands over to our decoder, skipping bytes already sent. Results (ms Chromium/Firefox/WebKitGTK, parse-like reader): .gz 307/261/470 vs 396/394/678; zip 298/255/505 vs 434/438/548. Light reader .gz still loses in Chromium (287 vs 270) and Firefox (263 vs 236). Harness gz7.js, results y-*.json in /mnt/project-files/js-modules-research/zip-ef-update-2026.12.17/.
+
 ## 1.22.0 · API 1 · 2026-12-17
 
 ### Quick
