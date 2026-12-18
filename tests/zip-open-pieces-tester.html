@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
     ===================================================================================
-    APPLICATION : zip-open pieces tester
+    APPLICATION : zip-open pieces tester (moved)
     FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
     LICENSE : MIT License
     ===================================================================================
@@ -23,55 +23,5 @@
     product name and branding.
     ===================================================================================
     -->
-<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>zip-open pieces tester</title>
-<style>body{font:16px system-ui,sans-serif;margin:16px;max-width:760px;color:#111}button{font:inherit;padding:10px 18px;margin:6px 6px 6px 0}table{border-collapse:collapse;margin:10px 0}td,th{padding:4px 10px;border-bottom:1px solid #ddd;text-align:right}td:first-child,th:first-child{text-align:left}#log{color:#555;white-space:pre-wrap}.us{color:#1a66d2;font-weight:600}</style>
-<h1>zip-open pieces tester</h1>
-<p>This page times how fast one big <code>.gz</code> file unpacks: with the browser's own reader, with zip-open's usual reader (one helper thread), and with zip-open's pieces (several helper threads at once). It makes its own test file in memory (a 160 MB CSV), so nothing is downloaded or sent anywhere. One run takes about one to three minutes. Keep this tab in front and the device plugged in.</p>
-<p id=dev></p>
-<button id=go>Start</button><button id=copy disabled>Copy results</button>
-<div id=out></div><div id=log></div>
-<script src="../modules/zip-open/zip-open.js"></script>
-<script>
-'use strict';
-var log = function (s) { document.getElementById('log').textContent += s + '\n'; };
-var HC = navigator.hardwareConcurrency || 4, RES = null;
-document.getElementById('dev').textContent = 'This device reports ' + HC + ' threads. Browser: ' + navigator.userAgent;
-function csv(rows) {   // the same text every time (a fixed seed)
-  var sd = 7, parts = [], enc = new TextEncoder(), lines = [];
-  for (var i = 0; i < rows; i++) {
-    sd = (Math.imul(sd, 1103515245) + 12345) >>> 0;
-    lines.push(i + ',' + (sd % 9973) + '.' + (sd % 100) + ',name ' + (sd >>> 20) + ',' + ['NY', 'CA', 'TX', 'WA', 'IL'][sd % 5] + ',2024-' + (1 + sd % 12) + '-' + (1 + (sd >>> 8) % 28) + ',' + ((sd >>> 4) % 2 ? 'cash' : 'card'));
-    if (lines.length === 50000) { parts.push(enc.encode(lines.join('\n') + '\n')); lines = []; }
-  }
-  if (lines.length) parts.push(enc.encode(lines.join('\n') + '\n'));
-  return new Blob(parts);
-}
-var td = new TextDecoder();
-async function eat(rs, heavy) { var rd = rs.getReader(), t = 0, n = 0; for (;;) { var r = await rd.read(); if (r.done) break; var v = r.value; if (heavy) { var s = td.decode(v, { stream: true }); for (var i = s.indexOf(','); i >= 0; i = s.indexOf(',', i + 1)) n++; } else for (var j = v.indexOf(10); j >= 0; j = v.indexOf(10, j + 1)) n++; t += v.length; } return t; }
-function med(a) { a = a.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; }
-document.getElementById('go').onclick = async function () {
-  this.disabled = true;
-  try {
-    log('Making the test file...'); var plain = csv(2600000);
-    var gz = await new Response(plain.stream().pipeThrough(new CompressionStream('gzip'))).blob();
-    log('CSV ' + (plain.size / 1e6).toFixed(1) + ' MB, .gz ' + (gz.size / 1e6).toFixed(1) + ' MB'); plain = null;
-    await ZipOpen.wasmReady();
-    var ks = [2, 4, 6, 8, 12].filter(function (k) { return k < HC; }); if (ks.indexOf(HC - 1) < 0 && HC - 1 >= 2 && HC - 1 <= 16) ks.push(HC - 1);
-    var arms = { "browser's own reader": function (h) { return eat(gz.stream().pipeThrough(new DecompressionStream('gzip')), h); }, 'zip-open, one helper': function (h) { return eat(ZipOpen.gunzipStream(gz), h); } };
-    ks.forEach(function (k) { arms['zip-open pieces, ' + k + ' helpers'] = function (h) { return eat(ZipOpen.gunzipStream(gz, { pieces: k }), h); }; });
-    var names = Object.keys(arms), size = {};
-    for (var nm of names) { size[nm] = await arms[nm](false); log('checked: ' + nm + ' ' + size[nm] + ' bytes'); }
-    RES = { threads: HC, ua: navigator.userAgent, when: new Date().toString(), gzMB: +(gz.size / 1e6).toFixed(1), jobs: {} };
-    for (var heavy of [true, false]) {
-      var job = heavy ? 'read by a parser' : 'reader that does almost nothing', ts = {}; names.forEach(function (n) { ts[n] = []; });
-      for (var r = 0; r < 5; r++) for (var j = 0; j < names.length; j++) { var n2 = names[(j + r) % names.length], t0 = performance.now(); await arms[n2](heavy); ts[n2].push(Math.round(performance.now() - t0)); log(job + ', round ' + (r + 1) + ': ' + n2 + ' ' + ts[n2][ts[n2].length - 1] + ' ms'); }
-      RES.jobs[job] = {}; names.forEach(function (n) { RES.jobs[job][n] = { ms: med(ts[n]), runs: ts[n] }; });
-    }
-    var h = '<p>Shorter is faster. Middle of 5 runs, ms.</p><table><tr><th></th>' + Object.keys(RES.jobs).map(function (k) { return '<th>' + k + '</th>'; }).join('') + '</tr>';
-    names.forEach(function (n) { h += '<tr><td' + (/pieces/.test(n) ? ' class=us' : '') + '>' + n + '</td>' + Object.keys(RES.jobs).map(function (k) { return '<td>' + RES.jobs[k][n].ms + '</td>'; }).join('') + '</tr>'; });
-    document.getElementById('out').innerHTML = h + '</table><p>Done. Please press "Copy results" and paste them in the chat.</p>';
-    document.getElementById('copy').disabled = false;
-  } catch (e) { log('ERROR: ' + (e && e.message || e)); }
-};
-document.getElementById('copy').onclick = function () { navigator.clipboard.writeText(JSON.stringify(RES)).then(function () { log('Copied.'); }); };
-</script>
+
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=../testers/zip-open-pieces-tester.html"><title>Moved</title></head><body><p>This tester moved to <a href="../testers/zip-open-pieces-tester.html">testers/zip-open-pieces-tester.html</a>.</p></body></html>

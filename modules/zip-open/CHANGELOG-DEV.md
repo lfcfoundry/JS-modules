@@ -2,6 +2,25 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.1 · API 1 · 2026-12-18
+
+### Quick
+zip-open 1.25.1 (2026-12-18), requested by the owner (close the Firefox .gz loss).
+
+### Deep
+zip-open 1.25.1 (2026-12-18), requested by the owner (close the Firefox .gz loss). offStream acks once per 1 MB taken (OFF_ACK) instead of after every piece (~2,500 messages per 163 MB file). Same-vs-same, two copies of each build in one page, 8 rounds, 163 MB taxi CSV, 4-core cloud, ms. Firefox 158: .gz do-nothing 1.25.1 366/378 vs 1.25.0 399/399, browser reader 372; .gz parser 661/685 vs 713/690, browser 869; zip do-nothing 378/372 vs 410/411; zip parser 604/598 vs 627/645. ungoogled Chromium 156: .gz do-nothing 494/465 vs 515/491, browser 520; .gz parser 663/651 vs 685/683, browser 846; zip do-nothing 500/462 vs 466/474 (copies of the same build differ by as much); zip parser 597/615 vs 610/616. WebKitGTK 2.54.5 not run: its streams use the WebAssembly helper, which this change does not touch. Tried and dropped: piping File.stream() into the helper's reader (Firefox .gz parser 916 vs 607 ms); acking every 4 or 16 MB (no better than 1 MB; 16 MB hurt the Chromium parser, 891 ms). Also: a new pieces tester page on the modern tester template (testers/zip-open-pieces-tester.html). Harness and results: /mnt/project-files/js-modules-research/zip-open-1.25.0/.
+
+## 1.25.1 · API 1 · 2026-12-18
+
+### Quick
+Streams read on a second thread in Chromium and Firefox tell their helper to send more once per 1 MB taken, not after every piece. Faster; same bytes and reasons; no new setting.
+
+### Details
+163 MB taxi CSV, two copies of each build in one page, 8 rounds, ms. Firefox 158 .gz with a do-nothing reader: 366/378 against 1.25.0 399/399 and the browser's own reader 372 (the 1.25.0 loss is closed); with a parser 661/685 against 713/690. Chromium 156: level or faster. WebKitGTK not run: its streams use the WebAssembly helper, which did not change.
+
+### Deep
+About 2,500 "send more" messages per 163 MB file kept waking the helper. Tried and dropped: piping File.stream() into the helper (Firefox parser 916 vs 607 ms), every 4 or 16 MB (no better; 16 MB slowed the Chromium parser).
+
 ## 1.25.0 · API 1 · 2026-12-18
 
 ### Quick
