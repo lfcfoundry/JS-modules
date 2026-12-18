@@ -208,6 +208,14 @@
     if (nk === 2) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); return o; };
     if (nk === 3) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); o[k2] = f2(r); return o; };
     if (nk === 4) return function (r) { var o = {}; o[k0] = f0(r); o[k1] = f1(r); o[k2] = f2(r); o[k3] = f3(r); return o; };
+    if (RB_MODE === 1 && nk <= 16 && !(typeof globalThis === "object" && globalThis.__RBLOOP)) {   // (2.0) up to 16 keys: one store per key, each site always the same key (the loop below stores every key from one site)
+      var U = []; for (var u = 0; u < 16; u++) U.push(u < nk ? (F[u].c ? (function (c) { return function (r) { return c[r]; }; })(F[u].c) : F[u]) : null);
+      var q0 = K[0], q1 = K[1], q2 = K[2], q3 = K[3], q4 = K[4], q5 = K[5], q6 = K[6], q7 = K[7], q8 = K[8], q9 = K[9], q10 = K[10], q11 = K[11], q12 = K[12], q13 = K[13], q14 = K[14], q15 = K[15];
+      var u0 = U[0], u1 = U[1], u2 = U[2], u3 = U[3], u4 = U[4], u5 = U[5], u6 = U[6], u7 = U[7], u8 = U[8], u9 = U[9], u10 = U[10], u11 = U[11], u12 = U[12], u13 = U[13], u14 = U[14], u15 = U[15];
+      return function (r) { var o = {}; o[q0] = u0(r); o[q1] = u1(r); o[q2] = u2(r); o[q3] = u3(r); o[q4] = u4(r);
+        if (nk > 5) { o[q5] = u5(r); if (nk > 6) { o[q6] = u6(r); if (nk > 7) { o[q7] = u7(r); if (nk > 8) { o[q8] = u8(r); if (nk > 9) { o[q9] = u9(r); if (nk > 10) { o[q10] = u10(r);
+        if (nk > 11) { o[q11] = u11(r); if (nk > 12) { o[q12] = u12(r); if (nk > 13) { o[q13] = u13(r); if (nk > 14) { o[q14] = u14(r); if (nk > 15) o[q15] = u15(r); } } } } } } } } } }
+        return o; }; }
     if (RB_MODE === 1) { var C = F.map(function (f) { return f.c || null; });
       return function (r) { var o = {}, i, c; for (i = 0; i < nk; i++) { c = C[i]; o[K[i]] = c !== null ? c[r] : F[i](r); } return o; }; }
     return function (r) { var o = {}, i; for (i = 0; i < nk; i++) o[K[i]] = F[i](r); return o; };
