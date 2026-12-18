@@ -28,7 +28,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.24.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.25.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
@@ -67,6 +67,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-18 · **zip-open** 1.25.0 · API 1: New opt-in pieces setting: several helpers unpack one big .gz file or zip entry at once (4 helpers: 21 to 41% faster than one helper with a reader that does little, in Firefox and WebKit; slower with a parser, so it is off unless asked).
 - 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.
 - 2026-12-17 · **zip-open** 1.24.0 · API 1: In WebKit, big gzip files and zip entries now unpack on a second thread while your code reads them: 24 to 29% faster than 1.23.0 with a parser reading.
 - 2026-12-17 · **zip-open** 1.23.0 · API 1: New gunzipStream(): a .gz file hands out bytes while it unpacks, on a second thread in Chromium and Firefox; big zip entries too. With a parser reading, 1.1 to 1.7x faster than the browser's reader and the LFCP Workbench's unzipper.

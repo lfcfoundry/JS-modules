@@ -792,6 +792,15 @@ t('Pieces (since 1.25.0, opts.pieces): several helpers unpack one big gzip membe
     var m = Buffer.from(gz); m[(m.length / 2) | 0] ^= 16; e = null; try { await all(U.gunzipStream(new Blob([m]), { pieces: 3 })); } catch (x) { e = x.message; } assert.ok(/^This gzip/.test(e || ''), 'damage in the middle named: ' + e);
     var rb = Buffer.alloc(6000000); for (i = 0; i < rb.length; i++) { sd = (Math.imul(sd, 1103515245) + 12345) >>> 0; rb[i] = sd >>> 24; }
     assert.ok(Buffer.compare(await all(U.gunzipStream(new Blob([zl.gzipSync(rb)]), { pieces: 3 })), rb) === 0, 'binary data (no text blocks to find): the usual way, same bytes');
+    var lied = 0, lie = function (code) { var o = spawn(code), on = null; Object.defineProperty(o, 'onmessage', { get: function () { return on; }, set: function (f) { on = function (ev) { var d = ev.data; if (d && d.t === 'found' && d.i >= 2) { lied++; d = Object.assign({}, d, { start: d.start + 1 }); } f({ data: d }); }; } }); return o; };
+    U._pcsChunk(262144); p0 = U._pieced();   // many more pieces than helpers: each helper takes the next one in turn
+    assert.ok(Buffer.compare(await all(U.gunzipStream(new Blob([gz]), { pieces: 3 })), t) === 0, 'many small pieces: same bytes'); assert.ok(U._pieced() > p0, 'went in many pieces');
+    assert.ok(Buffer.compare(await all(await U.entryStream(zb, L.entries[0], { pieces: 3 })), t) === 0, 'zip entry in many pieces: same bytes');
+    e = null; try { await all(U.gunzipStream(new Blob([m]), { pieces: 3 })); } catch (x) { e = x.message; } assert.ok(/^This gzip/.test(e || ''), 'many pieces, damage in the middle named: ' + e);
+    U._pcsChunk();
+    U._pcsSpawn(lie); p0 = U._pieced();   // piece 0 is handed out, then a later join fails: the usual reader carries on past it
+    assert.ok(Buffer.compare(await all(U.gunzipStream(new Blob([gz]), { pieces: 5 })), t) === 0, 'a later join fails: same bytes, once'); assert.ok(U._pieced() > p0, 'it started in pieces'); assert.ok(lied > 0, 'the join was spoiled');
+    U._pcsSpawn(spawn);
   } finally { U._pcsSpawn(); U._gzEngine(''); }
 });
 chain.then(function () { console.log(process.exitCode ? 'zip-open: FAILED' : 'zip-open: all ' + n + ' checks passed'); process.exit(process.exitCode || 0); });

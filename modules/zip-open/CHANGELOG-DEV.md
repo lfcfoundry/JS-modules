@@ -2,6 +2,25 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.0 · API 1 · 2026-12-18
+
+### Quick
+zip-open 1.25.0 (2026-12-18), requested by the owner ('Both ideas').
+
+### Deep
+zip-open 1.25.0 (2026-12-18), requested by the owner ('Both ideas'). 1) Helper-thread streams lose the second stream layer. 2) opts.pieces for gunzipStream/entryStream (pugz/rapidgzip method; pinf.c from the LFCP Workbench rebuild): one piece per helper, joins and whole CRC-32 checked, early in-order handout in 1 MB slices, late join failure falls back to the usual reader skipping bytes already handed out. 163 MB taxi CSV (28 MB .gz/zip), 4-core cloud machine, 7 rounds, ms Firefox 158 / ungoogled Chromium 156 / WebKitGTK 2.54.5 (no DMA-BUF). gz parser: 1.25.0 600/609/581, 1.24.0 636/637/562, browser reader 814/789/1139, Workbench rebuild 820/798/1131, 4 helpers 789/701/647. gz do-nothing: 381/445/617, 1.24.0 384/454/600, browser 348/469/805, Workbench 344/478/820, 4 helpers 301/451/362. zip parser: 632/627/587 vs 1.24.0 643/618/577, Workbench 919/836/994, 4 helpers 800/700/573. zip do-nothing: 376/440/589 vs 376/435/574, Workbench 424/490/658, 4 helpers 299/437/344. Chromium same-vs-same (two copies each, 8 rounds): .gz do-nothing 1.25.0 395/400 vs 1.24.0 489/438, so the earlier 9.6% Chromium slowdown was noise. OPEN LOSS: Firefox .gz do-nothing reader, one helper 381 vs browser 348 (+9%); tried helper piece sizes 16 KB/64 KB/256 KB/1 MB (best 359-388) and dropped. Tried and dropped for pieces: one piece per helper handed out at the end (Firefox parser 1,189), smaller first piece (992-997), many 2 MB pieces taken in turn (1,059; do-nothing 477). Harness, results, charts: /mnt/project-files/js-modules-research/zip-open-1.25.0/.
+
+## 1.25.0 · API 1 · 2026-12-18
+
+### Quick
+New opt-in `pieces` setting for gunzipStream and entryStream: several helpers unpack one big gzip member or zip entry at once (true = spare processors, at most 8; or a number). Off by default, so nothing changes unless asked. Helper-thread streams also lost a second stream layer. Same bytes and reasons.
+
+### Details
+163 MB taxi CSV (28 MB packed), 4-core test machine, 7 rounds, ms Firefox 158 / Chromium 156 / WebKitGTK 2.54.5. .gz with a parser: 1.25.0 600/609/581, 1.24.0 636/637/562, browser reader 814/789/1139, LFCP Workbench rebuild 820/798/1131. With a do-nothing reader: 381/445/617 vs browser 348/469/805; 4 helpers 301/451/362. Pieces with a parser are slower than one helper (789/701/647), hence opt-in.
+
+### Deep
+Pieces follow pugz and rapidgzip: each helper finds a block start, decodes with 16-bit marks, joins are verified, a 32 KB window chain runs, then the rest resolves in parallel; the CRC-32 is combined. Pieces go out in order, 1 MB at a time, as soon as piece 0 joins piece 1; a later failed join falls back to the usual reader, skipping bytes already handed out (tested). Tried and dropped: handing out only after the last piece (Firefox parser 1,189 ms), a smaller first piece, many 2 MB pieces taken in turn (1,059 ms). Open: Firefox .gz with a do-nothing reader is 9% behind the browser's own reader; helper piece sizes 16 KB to 1 MB did not close it.
+
 ## 1.24.0 · API 1 · 2026-12-17
 
 ### Quick

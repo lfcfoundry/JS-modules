@@ -4,7 +4,7 @@
  * so a zip bomb stops at the limit. Text files come out as strings; every Excel sheet comes out as CSV text; problems are plain-words notes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.24.0 (API 1)
+ * Version 1.25.0 (API 1)
  *
  *   var r = await ZipOpen.expand(bytes, "data.zip");     // bytes: Uint8Array. r.files = [{ name, path, text }], r.notes = [plain words]
  *   var toc = ZipOpen.list(bytes);                         // every entry, without unpacking anything
@@ -998,11 +998,13 @@
       if (m.mod) { mod = m.mod; return; }
       try {
         if (m.t === 'dec') {
-          X = new WebAssembly.Instance(mod, {}).exports; Z = null;
+          if (X) X.reset(); else X = new WebAssembly.Instance(mod, {}).exports;   // one instance per helper, its memory reused piece after piece
+          Z = null;
           var fb = Math.floor(m.from / 8), lb = Math.min(m.csz, Math.ceil(Math.min(m.stop, m.csz * 8) / 8) + 4194304);
           var comp = new Uint8Array(await m.blob.slice(fb, lb).arrayBuffer()), ip = X.alloc(comp.length + 16); if (!ip) throw 0;
           new Uint8Array(X.memory.buffer, ip, comp.length).set(comp);
           var start = 0; if (m.i) { var sc = X.alloc(4194304); if (!sc) throw 0; start = X.find(ip, comp.length, m.from - fb * 8, m.from - fb * 8 + 8 * 4194304, sc, 2097152); }
+          postMessage({ t: 'found', i: m.i, start: start === 0xffffffff ? -1 : start + fb * 8 });   // where this piece starts, so the piece before it can be checked and handed out early
           var n16 = m.i ? m.est : 4194304, o16 = X.alloc(2 * n16 + 64), cap8 = m.i ? 65536 : m.est, o8 = X.alloc(cap8 + 64); if (!o16 || !o8) throw 0;
           var r = start === 0xffffffff ? [0, 0, 0, 0, 99] : new Uint32Array(X.memory.buffer, X.piece(ip, comp.length, start, m.stop >= 0xffffffff ? 0xffffffff : m.stop - fb * 8, o16, n16, o8, cap8), 8).slice();
           var a = r[1] ? r[1] - 32768 : 0, b = r[2] ? r[2] - 32768 : 0;
@@ -1018,7 +1020,7 @@
           postMessage({ t: 'tail', i: Z.i, tail: pad });
           if (Z.i) X.resolve(Z.o16 + 65536, n - Math.min(32768, n), win, out);
           var crc = X.crc32(out, n, 0) >>> 0, bytes = new Uint8Array(X.memory.buffer, out, n).slice();
-          X = null; Z = null;
+          Z = null;
           postMessage({ t: 'out', i: m.i, bytes: bytes, crc: crc }, [bytes.buffer]);
         }
       } catch (e) { X = null; Z = null; postMessage({ t: 'err', i: m.i }); }
@@ -1049,35 +1051,69 @@
   function pcsOn(k, size) { return k >= 2 && size >= 4194304 && size <= 1073741824 && (!!pcsSpawn || typeof Worker === 'function' && typeof URL === 'function' && !!URL.createObjectURL && typeof Blob === 'function') && !!pinfModule(); }
   /* One deflate stream in pieces. blob: the deflate bytes; size: what it unpacks to; done(n, crc, endByte): checks at the end (throws a plain-words Error);
      fallback(): the single reader, used when the pieces do not join (nothing has been handed out then). */
+  var PCS_STEP = 1048576, PCS_CHUNK = Infinity;
+  /* Pieces (1.25.0): one piece per helper; each goes out in order, 1 MB at a time, as soon as it is decoded and joins the next, so the caller's
+     reader starts before the last piece is done (Firefox 158, 4 helpers, .gz read by a parser: 914 vs 1,189 ms when all waited for the last).
+     Cutting into many 2 MB pieces taken in turn was tried and was slower (1,059 ms; 477 vs 390 ms with a do-nothing reader), so it is off
+     (PCS_CHUNK; the code path stays tested). Each later join is checked before its piece goes out; if one fails, or a helper
+     fails, the usual reader takes over and the bytes already handed out are skipped, so the caller still gets the right bytes once. */
   function piecesStream(blob, size, k, limit, done, fallback) {
-    var ws = null, q = {}, waits = {}, outs = [], next = 0, alt = null, total = 0, crc = 0, ready = false, endByte = 0, failed = false;
-    function want(key) { return q[key] ? Promise.resolve(q[key]) : new Promise(function (f) { waits[key] = f; }); }
-    function got(m) { var key = m.t === 'err' ? 'err' : m.t + m.i; if (m.t === 'err') { failed = true; Object.keys(waits).forEach(function (w) { var f = waits[w]; delete waits[w]; f({ t: 'err' }); }); return; } q[key] = m; if (waits[key]) { var f = waits[key]; delete waits[key]; f(m); } }
+    var ws = null, q = {}, waits = {}, next = 0, alt = null, total = 0, crc = 0, ready = false, endByte = 0, failed = false, bad = false, cur = null, at = 0, skip = 0, M = k, cut = null, est = 0;
+    function want(key) { return q[key] ? Promise.resolve(q[key]) : failed ? Promise.resolve({ t: 'err' }) : bad ? Promise.resolve({ t: 'bad' }) : new Promise(function (f) { waits[key] = f; }); }
+    function flush(m) { Object.keys(waits).forEach(function (w) { var f = waits[w]; delete waits[w]; f(m); }); }
+    function got(m) {
+      if (m.t === 'err') { failed = true; flush({ t: 'err' }); return; } if (m.t === 'bad') { bad = true; flush(m); return; }
+      var key = m.t + m.i; q[key] = m; if (waits[key]) { var f = waits[key]; delete waits[key]; f(m); }
+      if (m.t === 'out' && m.i + k < M && ws && !bad) send(m.i + k);   // that helper takes its next piece
+    }
+    function send(j) { ws[j % k].postMessage({ t: 'dec', i: j, blob: blob, csz: blob.size, from: cut[j] * 8, stop: j + 1 < M ? cut[j + 1] * 8 : 0xffffffff, est: est }); }
+    function stop() { if (ws && next < M) { ws.forEach(function (w) { try { w.terminate(); } catch (x) { /* gone */ } }); pcsWorkers = []; } ws = null; PCS_BUSY = false; pcsIdle(); }
+    async function joins(j) {   // piece j decoded cleanly and ends exactly where piece j + 1 starts (the last one ends the deflate data)
+      var x = await want('dec' + j); if (x.t !== 'dec' || x.err) return false;
+      if (j + 1 < M) { var f = await want('found' + (j + 1)); return f.t === 'found' && x.end === f.start; }
+      return !!x.fin;
+    }
     async function start() {
       if (PCS_BUSY) return false; ws = pcsPool(k); if (!ws) return false; PCS_BUSY = true;
       ws.forEach(function (w) { w.onmessage = function (ev) { got(ev.data); }; w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); got({ t: 'err' }); }; });
-      var csz = blob.size, est = Math.ceil(size / k * 1.6) + 4194304;
-      ws.forEach(function (w, i) { w.postMessage({ t: 'dec', i: i, blob: blob, csz: csz, from: Math.floor(csz * i / k) * 8, stop: i + 1 < k ? Math.floor(csz * (i + 1) / k) * 8 : 0xffffffff, est: est }); });
-      var dec = []; for (var i = 0; i < k; i++) { dec.push(await want('dec' + i)); if (failed) return false; }
-      var n = 0; for (i = 0; i < k; i++) { var x = dec[i]; if (x.err || (i + 1 < k ? x.end !== dec[i + 1].start : !x.fin)) return false; n += x.n; }
-      if (n !== size) return false;
-      endByte = Math.ceil(dec[k - 1].end / 8); PIECED++;
-      (async function () { var prev = null; for (var j = 0; j < k; j++) { ws[j].postMessage({ t: 'win', i: j, prev: prev }); var tl = await want('tail' + j); if (tl.t === 'err') return; prev = tl.tail; } })();
+      var csz = blob.size, i; M = Math.max(k, Math.min(256, Math.ceil(csz / PCS_CHUNK))); cut = []; est = Math.ceil(size / M * 1.6) + 4194304;
+      for (i = 0; i <= M; i++) cut.push(Math.floor(csz * i / M));
+      for (i = 0; i < k; i++) send(i);
+      if (!(await joins(0))) return false;
+      PIECED++;
+      (async function () {
+        var prev = null, n = 0;
+        for (var j = 0; j < M; j++) {
+          if (j && !(await joins(j))) { got({ t: 'bad' }); return; }
+          n += q['dec' + j].n; if (n > size) { got({ t: 'bad' }); return; }
+          if (j === M - 1) { if (n !== size) { got({ t: 'bad' }); return; } endByte = Math.ceil(q['dec' + j].end / 8); }
+          ws[j % k].postMessage({ t: 'win', i: j, prev: prev }); var tl = await want('tail' + j); if (tl.t !== 'tail') return; prev = tl.tail;
+        }
+      })();
       return true;
+    }
+    async function fromAlt(ctl) {
+      for (;;) {
+        var a = await alt.read(); if (a.done) { ctl.close(); return; }
+        var v = a.value; if (skip) { if (v.length <= skip) { skip -= v.length; continue; } v = v.subarray(skip); skip = 0; }
+        ctl.enqueue(v); return;
+      }
     }
     return new ReadableStream({
       pull: async function (ctl) {
         try {
-          if (alt) { var a = await alt.read(); if (a.done) ctl.close(); else ctl.enqueue(a.value); return; }
-          if (!ready) { ready = true; if (!(await start())) { if (ws) { PCS_BUSY = false; pcsIdle(); } alt = fallback().getReader(); var b = await alt.read(); if (b.done) ctl.close(); else ctl.enqueue(b.value); return; } }
-          if (next >= k) { PCS_BUSY = false; pcsIdle(); var more = await done(total, crc, endByte); if (more) { alt = more.getReader(); var c = await alt.read(); if (c.done) ctl.close(); else ctl.enqueue(c.value); return; } ctl.close(); return; }
-          var o = await want('out' + next); if (o.t === 'err') throw new Error('PCSBAD');
-          delete q['out' + next]; crc = next ? crcCombine(crc, o.crc, o.bytes.length) : o.crc; total += o.bytes.length; next++;
+          if (alt) return await fromAlt(ctl);
+          if (cur) { var e1 = Math.min(cur.length, at + PCS_STEP); ctl.enqueue(cur.subarray(at, e1)); at = e1; if (at >= cur.length) cur = null; return; }   // a piece goes out 1 MB at a time, so the caller's reader works in cache-sized bites
+          if (!ready) { ready = true; if (!(await start())) { stop(); alt = fallback().getReader(); return await fromAlt(ctl); } }
+          if (next >= M) { stop(); var more = await done(total, crc, endByte); if (more) { alt = more.getReader(); return await fromAlt(ctl); } ctl.close(); return; }
+          var o = await want('out' + next);
+          if (o.t !== 'out') { stop(); skip = total; alt = fallback().getReader(); return await fromAlt(ctl); }   // a later join or a helper failed: the usual reader, past what was handed out
+          delete q['out' + next]; delete q['dec' + next]; delete q['found' + next]; delete q['tail' + next]; crc = next ? crcCombine(crc, o.crc, o.bytes.length) : o.crc; total += o.bytes.length; next++;
           if (total > limit) throw new Error('TOOBIG');
-          ctl.enqueue(o.bytes);
-        } catch (e) { if (ws && next < k) { ws.forEach(function (w) { try { w.terminate(); } catch (x) { /* gone */ } }); pcsWorkers = []; } PCS_BUSY = false; pcsIdle(); ctl.error(e); }
+          if (o.bytes.length <= PCS_STEP) ctl.enqueue(o.bytes); else { cur = o.bytes; at = PCS_STEP; ctl.enqueue(cur.subarray(0, PCS_STEP)); }
+        } catch (e) { stop(); ctl.error(e); }
       },
-      cancel: function () { if (ws && ready && next < k) { ws.forEach(function (w) { try { w.terminate(); } catch (x) { /* gone */ } }); pcsWorkers = []; } PCS_BUSY = false; pcsIdle(); if (alt) return alt.cancel(); }
+      cancel: function (why) { if (ready) stop(); if (alt) return alt.cancel(why); }
     });
   }
   function later(p) {   // a stream from a promise of a stream
@@ -1089,7 +1125,7 @@
   /* A second thread for big streams (since 1.23.0): the browser's own reader unpacks in a helper thread, fed 1 MB of the file at a time, and hands
      pieces of 64 KB or more back, so the caller's parser runs while the next bytes unpack (Chromium 156 taxi .gz read with a parser: 280 vs 397 ms on
      one thread; Firefox 158: 282 vs 400). It runs ahead at most 32 MB of what the caller has taken. Closed 5 s after the last stream. */
-  var OFF_MIN = 1048576, offW = null, offTimer = 0, offSeq = 0, offJobs = {}, offSpawn = null;
+  var OFF_MIN = 1048576, OFF_PIECE = 65536, offW = null, offTimer = 0, offSeq = 0, offJobs = {}, offSpawn = null;
   function offBody() {
     var jobs = {};
     onmessage = function (ev) {
@@ -1110,7 +1146,7 @@
         for (;;) {
           r = await rd.read();
           if (!r.done) { parts.push(r.value); n += r.value.length; }
-          if (n >= 65536 || (r.done && n)) {   // pieces of 64 KB or more (Firefox 158 hands out 16 KB ones: sending them unjoined was 17% slower for a parser, measured 1.24.0)
+          if (n >= (m.min || 65536) || (r.done && n)) {   // pieces of 64 KB or more (Firefox 158 hands out 16 KB ones: sending them unjoined was 17% slower for a parser, measured 1.24.0)
             if (parts.length === 1) out = parts[0]; else { out = new Uint8Array(n); for (i = 0, a = 0; i < parts.length; a += parts[i].length, i++) out.set(parts[i], a); }
             sent += n; parts = []; n = 0; postMessage({ id: m.id, cs: [out] }, [out.buffer]);
             while (!j.stop && sent - j.acked > 33554432) await new Promise(function (f) { j.wake = f; });
@@ -1151,7 +1187,7 @@
           if (!started) {
             started = true; if (o.pre) await o.pre();
             w = offWorker(); offJobs[id] = function (m) { q.push(m); if (m.done || m.err) { delete offJobs[id]; offIdle(); } if (wake) { var f = wake; wake = null; f(); } };
-            w.postMessage({ id: id, b: blob, wrap: wrap });
+            w.postMessage({ id: id, b: blob, wrap: wrap, min: OFF_PIECE });
           }
           while (!q.length) await new Promise(function (f) { wake = f; });
           var m = q.shift();
@@ -1769,5 +1805,5 @@
   }
   if (typeof document === 'object' && typeof setTimeout === 'function') setTimeout(warmReader, 0);
   compileEarly();
-  return { expand: expand, expandBlob: expandBlob, warm: warm, closeHelpers: closeHelpers, _textJob: textJob, _bookJob: bookJob, _xlsxPlain: xlsxPlain, _placed: function () { return PLACED; }, _xlsxSimd: function () { xlsxModule(); return XSIMD; }, list: list, listBlob: listBlob, read: read, readBlob: readBlobEntry, isZip: isZip, looksLikeArchive: looksLikeArchive, decodeText: decodeText, crc32: crc32, wasmAvailable: function () { return !!kernel(); }, wasmReady: function () { return compileEarly(); }, wasmModule: zipModule, _xmlScan: xmlScan, _xlsxSheets: xlsxSheets, _inflateMax: function (n) { INFLATE_MAX = n === undefined ? INFLATE_DEF : n; }, _piped: function () { return PIPED; }, _warm: function (steps) { WARMED = 0; WARM_DONE = 0; if (steps !== undefined) WARM_STEPS = steps; warmReader(); }, _warmed: function () { return WARM_DONE; }, _warmZip: function () { return storedZip([['a.csv', new TextEncoder().encode('a,b\n1,2')]]); }, gunzip: gunzip, gunzipStream: gunzipStream, _gzEngine: function (v) { GZ_ENGINE = v || ''; }, _wkEngine: function (v) { WK_ENGINE = v || 'wasm'; }, _offSpawn: function (f) { offSpawn = f || null; }, _pcsSpawn: function (f) { pcsSpawn = f || null; }, _pieced: function () { return PIECED; }, isGz: isGz, entryStream: entryStream, _rawBlob: rawBlob, _gzWrap: function (on) { GZ_WRAP = on !== false; }, _gzNative: function (on) { GZ_NATIVE = on !== false; }, _pipe: function (spawn, min, smin) { pipeSpawn = spawn || null; PIPE_MIN = min === undefined ? 4194304 : min; SST_PIPE_MIN = smin === undefined ? 1048576 : smin; PIPES.forEach(function (P, k) { if (P) { try { P.w.terminate(); } catch (e) { /* gone */ } PIPES[k] = null; } }); }, _sstPiped: function () { return SST_PIPED; }, LIMITS: LIMITS };
+  return { expand: expand, expandBlob: expandBlob, warm: warm, closeHelpers: closeHelpers, _textJob: textJob, _bookJob: bookJob, _xlsxPlain: xlsxPlain, _placed: function () { return PLACED; }, _xlsxSimd: function () { xlsxModule(); return XSIMD; }, list: list, listBlob: listBlob, read: read, readBlob: readBlobEntry, isZip: isZip, looksLikeArchive: looksLikeArchive, decodeText: decodeText, crc32: crc32, wasmAvailable: function () { return !!kernel(); }, wasmReady: function () { return compileEarly(); }, wasmModule: zipModule, _xmlScan: xmlScan, _xlsxSheets: xlsxSheets, _inflateMax: function (n) { INFLATE_MAX = n === undefined ? INFLATE_DEF : n; }, _piped: function () { return PIPED; }, _warm: function (steps) { WARMED = 0; WARM_DONE = 0; if (steps !== undefined) WARM_STEPS = steps; warmReader(); }, _warmed: function () { return WARM_DONE; }, _warmZip: function () { return storedZip([['a.csv', new TextEncoder().encode('a,b\n1,2')]]); }, gunzip: gunzip, gunzipStream: gunzipStream, _gzEngine: function (v) { GZ_ENGINE = v || ''; }, _wkEngine: function (v) { WK_ENGINE = v || 'wasm'; }, _offSpawn: function (f) { offSpawn = f || null; }, _offPiece: function (v) { OFF_PIECE = v || 65536; }, _pcsChunk: function (v) { PCS_CHUNK = v || Infinity; }, _pcsSpawn: function (f) { pcsSpawn = f || null; }, _pieced: function () { return PIECED; }, isGz: isGz, entryStream: entryStream, _rawBlob: rawBlob, _gzWrap: function (on) { GZ_WRAP = on !== false; }, _gzNative: function (on) { GZ_NATIVE = on !== false; }, _pipe: function (spawn, min, smin) { pipeSpawn = spawn || null; PIPE_MIN = min === undefined ? 4194304 : min; SST_PIPE_MIN = smin === undefined ? 1048576 : smin; PIPES.forEach(function (P, k) { if (P) { try { P.w.terminate(); } catch (e) { /* gone */ } PIPES[k] = null; } }); }, _sstPiped: function () { return SST_PIPED; }, LIMITS: LIMITS };
 }));
