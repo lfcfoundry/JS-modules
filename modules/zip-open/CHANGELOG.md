@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.0 · API 1 · 2026-12-18
+- New opt-in pieces setting: several helpers unpack one big .gz file or zip entry at once (4 helpers: 21 to 41% faster than one helper with a reader that does little, in Firefox and WebKit; slower with a parser, so it is off unless asked).
+
 ## 1.24.0 · API 1 · 2026-12-17
 - In WebKit, big gzip files and zip entries now unpack on a second thread while your code reads them: 24 to 29% faster than 1.23.0 with a parser reading.
 

@@ -1,12 +1,12 @@
 # zip-open
 
-**Version 1.24.0 · API 1**
+**Version 1.25.0 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 70.5 KB gzipped (50.1 KB minified and gzipped), no dependencies.
+Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 89.1 KB gzipped (71.6 KB minified and gzipped), no dependencies.
 
 - Text files come out as strings, and every Excel sheet comes out as CSV text.
 - Each entry is unpacked with the platform's own deflate and its checksum is checked.
@@ -81,6 +81,12 @@ For an entry too big to hold in memory. The browser's own decoder checks the che
 var rows = ZipOpen.gunzipStream(file, { maxSize: 2e9 });   // a .gz File, Blob or bytes -> ReadableStream; same checks as gunzip, joined members too
 ```
 A parser can start on the first rows at once instead of waiting for the whole file. In Chromium and Firefox the browser's own reader unpacks in a second thread, fed 1 MB at a time, so the parser and the unpacking run side by side; `entryStream` does the same for big zip entries. In WebKit our WebAssembly decoder is faster and is used instead, in a second thread too (since 1.24.0). If the browser's reader stops at a second member, our decoder carries on from where it stopped. 123 MB taxi CSV read by a simple parser, ms, lower is better (Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, 1.24.0): `.gz` 436 / 411 / 541 against the browser's own stream 597 / 614 / 915; zip entry 449 / 389 / 551 against the LFCP Workbench's own unzipper 621 / 649 / 801. With a reader that does almost nothing, the browser's own `.gz` stream is still 8% faster in Firefox (340 vs 368 ms).
+
+## Pieces: several helpers unpack one big file (since 1.25.0, opt-in)
+```js
+var rows = ZipOpen.gunzipStream(file, { pieces: true });   // or { pieces: 4 }; entryStream(file, entry, { pieces: true }) too
+```
+`pieces: true` uses one helper per spare processor (at most 8); a number picks the count. Each helper finds a block start in its share of the file and unpacks it with our WebAssembly decoder; every join and the whole checksum are checked, and anything odd goes the usual way before a wrong byte is handed out. Pieces go out in order, 1 MB at a time, as soon as each is ready. It is off by default: our decoder does less per processor than the browser's own, so it pays off when there are many processors and the reader does little per byte. 163 MB taxi CSV on a 4-processor test machine, 4 helpers, ms, lower is better (Firefox 158 / Chromium 156 / WebKitGTK 2.54.5): with a do-nothing reader `.gz` 301 / 451 / 362 against one helper 381 / 445 / 617; with a parser 789 / 701 / 647 against 600 / 609 / 581 (slower). The method follows pugz and rapidgzip (https://github.com/Piezoid/pugz, https://github.com/mxmlnkn/rapidgzip); the decoder comes from the LFCP Workbench rebuild.
 
 ## Small entries: inflate in WebAssembly (since 1.5.0)
 Entries that are 4 KB or less compressed are unpacked by a 9.5 KB WebAssembly inflate (its own module, compiled the first time a small entry is opened, so page load is unchanged) instead of a browser stream each, because a stream costs more to start than a small entry costs to unpack. 2,000 files of 100 rows (4.7 MB), from bytes, ms, lower is better: Firefox 158 124 against 269, Chromium 155 119 against 189, WebKitGTK 2.52.6 128 against 200 (fflate unzipSync: 124 / 108 / 257). Larger entries still use the browser's stream: at 8 KB and up the WebAssembly inflate was up to 1.5x slower in Chromium and Firefox, so the cutoff is 4 KB. Same files and notes: the WebAssembly inflate matches zlib on 9,000 random valid, damaged and cut streams, and 400 zips compare equal to the stream path. Without WebAssembly the stream is used.
