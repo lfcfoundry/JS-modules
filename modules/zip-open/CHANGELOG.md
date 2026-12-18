@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.24.0 · API 1 · 2026-12-17
+- In WebKit, big gzip files and zip entries now unpack on a second thread while your code reads them: 24 to 29% faster than 1.23.0 with a parser reading.
+
 ## 1.23.0 · API 1 · 2026-12-17
 - New gunzipStream(): a .gz file hands out bytes while it unpacks, on a second thread in Chromium and Firefox; big zip entries too. With a parser reading, 1.1 to 1.7x faster than the browser's reader and the LFCP Workbench's unzipper.
 

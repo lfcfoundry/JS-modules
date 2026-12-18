@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.24.0 · API 1 · 2026-12-17
+
+### Quick
+WebKit (Safari, WebKitGTK): gunzipStream and entryStream use our WebAssembly decoder in the existing second thread for 1 MB and up. Chromium/Firefox unchanged from 1.23.0. Same bytes and reasons.
+
+### Details
+123 MB taxi CSV, 7 runs, ms Chromium 156 / Firefox 158 / WebKitGTK 2.54.5 (machine slower after a restart; all arms same run). Parser: .gz 436/411/541 vs Workbench (browser stream) 597/614/915, 1.23.0 469/431/764, 1.22.0 777/893/791, memory-compression 4.2.4 1099/1310/1033, fflate 0.8.4 1234/1395/2135; zip 449/389/551 vs Workbench rebuild 621/649/801, 1.23.0 428/399/722. Light reader: .gz 379/368/537 vs 416/340/711 (Firefox LOSS 8%); zip 419/342/584 vs 477/396/618. Tried and dropped: reading the next 1 MB ahead in the helper, and sending Firefox's 16 KB pieces unjoined (17% slower for a parser).
+
+### Deep
+zip-open 1.24.0 (2026-12-17): WebKit streams on the second thread (pipeBody now reports inflateUsed so gzip members can be walked there). Numbers: see the dev changelog; harness gz11.js, results fin-*.json, chart /mnt/project-files/charts/zip-open-1.24.0-vs-workbench-and-rivals-2026.12.17.png. Open miss: Firefox .gz read by a do-nothing reader 368 vs 340 ms (browser stream).
+
 ## 1.23.0 · API 1 · 2026-12-17
 
 ### Quick
