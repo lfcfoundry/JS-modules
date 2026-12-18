@@ -2860,7 +2860,26 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // (2.0) a sorted, front-coded word list: only the words flagged in need (one flag per word) made into text. Each word is
   // rebuilt in one small scratch buffer from its block's start up to the block's last needed word (SEC plabel, 60 rows: whole
   // 1,024-word blocks for nearly every block before)
+  // (2.0) the same words without a byte view per word: the varints read into 32-bit lists, the shared starts copied byte by byte
   function frontSome(pb, lb, bb, k, need) {
+    if (root.__FSOLD) return frontSome0(pb, lb, bb, k, need);
+    var pre = unvarints32(pb, k), sl = unvarints32(lb, k), out = new Array(k + 1), q = 0, i, j, blk, buf = new Uint8Array(256), L, p, n;
+    for (blk = 0; blk * FRONT_BLOCK < k; blk++) {
+      var s = blk * FRONT_BLOCK, e = Math.min(k, s + FRONT_BLOCK), last = -1;
+      for (i = e - 1; i >= s; i--) if (need[i]) { last = i; break; }
+      if (last < 0) { for (i = s; i < e; i++) q += sl[i]; continue; }
+      for (i = s; i <= last; i++) {
+        p = pre[i]; n = sl[i]; L = p + n; if (L > buf.length) { var nb = new Uint8Array(Math.max(L, buf.length * 2)); nb.set(buf); buf = nb; }
+        for (j = 0; j < n; j++) buf[p + j] = bb[q + j];
+        q += n;
+        if (need[i]) { var a = L < 64; if (a) for (j = 0; j < L; j++) if (buf[j] > 127) { a = false; break; } out[i] = a ? String.fromCharCode.apply(null, buf.subarray(0, L)) : td.decode(buf.subarray(0, L)); }
+      }
+      for (; i < e; i++) q += sl[i];
+    }
+    return out;
+  }
+  function unvarints32(b, n) { var out = new Uint32Array(n), p = 0, i, v, m, x; for (i = 0; i < n; i++) { v = 0; m = 1; do { x = b[p++]; v += (x & 127) * m; m *= 128; } while (x & 128); out[i] = v; } return out; }
+  function frontSome0(pb, lb, bb, k, need) {
     var pre = unvarints(pb, k, new Float64Array(k)), sl = unvarints(lb, k, new Float64Array(k)), out = new Array(k + 1), q = 0, i, blk, buf = new Uint8Array(256), L;
     for (blk = 0; blk * FRONT_BLOCK < k; blk++) {
       var s = blk * FRONT_BLOCK, e = Math.min(k, s + FRONT_BLOCK), last = -1;
