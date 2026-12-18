@@ -1,12 +1,12 @@
 # zip-open
 
-**Version 1.22.0 · API 1**
+**Version 1.23.0 · API 1**
 
-**Tested in:** Firefox 158.0 (build reports 158.0b5), ungoogled Chromium 156.0.8078.79, WebKitGTK 2.54.5 (run with DMA-BUF: no)
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 65.8 KB gzipped (50.1 KB minified and gzipped), no dependencies.
+Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 69.2 KB gzipped (50.1 KB minified and gzipped), no dependencies.
 
 - Text files come out as strings, and every Excel sheet comes out as CSV text.
 - Each entry is unpacked with the platform's own deflate and its checksum is checked.
@@ -76,6 +76,12 @@ var csv = new Response(s).blob();                                               
 ```
 For an entry too big to hold in memory. The browser's own decoder checks the checksum and size while the bytes go by (the entry is handed to it as a gzip member with the zip's checksum as its trailer, an idea taken from the LFCP Workbench); a damaged entry makes the stream fail with a plain-words error. `readBlob` and `expandBlob` use the same check for entries over 4 MB, so they no longer work the checksum out themselves (14 to 20% faster on a 123 MB CSV entry in Chromium and Firefox, 3% in WebKitGTK).
 
+## Streams that hand out bytes while they unpack (since 1.23.0)
+```js
+var rows = ZipOpen.gunzipStream(file, { maxSize: 2e9 });   // a .gz File, Blob or bytes -> ReadableStream; same checks as gunzip, joined members too
+```
+A parser can start on the first rows at once instead of waiting for the whole file. In Chromium and Firefox the browser's own reader unpacks in a second thread, fed 1 MB at a time, so the parser and the unpacking run side by side; `entryStream` does the same for big zip entries. In WebKit our WebAssembly decoder is faster and is used instead. If the browser's reader stops at a second member, our decoder carries on from where it stopped. 123 MB taxi CSV read by a simple parser, ms, lower is better (Chromium 156 / Firefox 158 / WebKitGTK 2.54.5): `.gz` 307 / 261 / 470 against the browser's own stream 396 / 394 / 678; zip entry 298 / 255 / 505 against the LFCP Workbench's own unzipper 434 / 438 / 548. With a reader that does almost nothing, the browser's own `.gz` stream is still 6 to 11% faster in Chromium and Firefox.
+
 ## Small entries: inflate in WebAssembly (since 1.5.0)
 Entries that are 4 KB or less compressed are unpacked by a 9.5 KB WebAssembly inflate (its own module, compiled the first time a small entry is opened, so page load is unchanged) instead of a browser stream each, because a stream costs more to start than a small entry costs to unpack. 2,000 files of 100 rows (4.7 MB), from bytes, ms, lower is better: Firefox 158 124 against 269, Chromium 155 119 against 189, WebKitGTK 2.52.6 128 against 200 (fflate unzipSync: 124 / 108 / 257). Larger entries still use the browser's stream: at 8 KB and up the WebAssembly inflate was up to 1.5x slower in Chromium and Firefox, so the cutoff is 4 KB. Same files and notes: the WebAssembly inflate matches zlib on 9,000 random valid, damaged and cut streams, and 400 zips compare equal to the stream path. Without WebAssembly the stream is used.
 
@@ -135,7 +141,7 @@ Where it loses:
 - Not a virus scanner.
 
 ## Limits
-- Opens, does not create. Reads deflate and stored entries; other methods are skipped with a note. Gzip files are read whole into memory (they have no table of contents); `.tar` archives are not read.
+- Opens, does not create. Reads deflate and stored entries; other methods are skipped with a note. `gunzip` and `expand` read gzip files whole into memory (`gunzipStream` does not); `.tar` archives are not read.
 - Zip64 is read for sizes and counts; a zip bigger than the browser can hold in memory cannot be opened (the whole file is a `Uint8Array`).
 - Spreadsheets: cell values, shared strings and dates stored with a date format become CSV text. Formulas are not calculated (the saved value is used), and charts, pictures and macros are ignored. Old `.xls` files are not supported.
 - Not a security product: it limits memory and time, it does not scan for viruses.

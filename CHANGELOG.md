@@ -28,7 +28,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.22.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.23.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
@@ -68,7 +68,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.
-- 2026-12-17 · **zip-open** 1.22.0 · API 1: Opens gzip (.gz) files the way memory-compression reads them (joined parts, header checksum, damage and size limits), 1.7 to 4.7 times faster than memory-compression and fflate; big zip entries from a File are 3 to 20% faster, and entryStream() streams one huge entry. Same results for zip files.
+- 2026-12-17 · **zip-open** 1.23.0 · API 1: New gunzipStream(): a .gz file hands out bytes while it unpacks, on a second thread in Chromium and Firefox; big zip entries too. With a parser reading, 1.1 to 1.7 times faster than the browser's own reader and the LFCP Workbench's unzipper.
+- 2026-12-17 · **zip-open** 1.22.0 · API 1: Opens gzip (.gz) files like memory-compression (joined parts, header checksum, size limits), 1.7 to 4.7 times faster than memory-compression and fflate; big zip entries from a File are 3 to 20% faster; new entryStream().
 - 2026-12-17 · **zip-open** 1.21.1 · API 1: Fixed: a zip whose packed data holds a block of letters only (allowed by the zip standard, and written by some zip tools) was called damaged. It now opens. Same results and speed for every other file.
 - 2026-12-17 · **memory-compression** 4.2.4 · API 4: Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
 - 2026-12-17 · **lfc-pack** 1.8.8 · API 1: Rebuilt with memory-compression 4.2.4 and zstd-kit 1.1.1 inside; same files.
