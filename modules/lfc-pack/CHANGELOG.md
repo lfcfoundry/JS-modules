@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.8 · API 1 · 2026-12-17
+- Rebuilt with memory-compression 4.2.4 and zstd-kit 1.1.1 inside; same files.
+
 ## 1.8.7 · API 1 · 2026-12-17
 - Saving on helper threads is 34 to 38% quicker for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
 

@@ -1,12 +1,12 @@
 # zip-open
 
-**Version 1.21.0 · API 1**
+**Version 1.22.0 · API 1**
 
-**Tested in:** cloud ungoogled Chromium 155, Firefox 158 and WebKitGTK 2.52.6, 2026-11-06 night (fresh pages 6 s after load, 16 per browser, both orders); 49 module checks pass
+**Tested in:** Firefox 158.0 (build reports 158.0b5), ungoogled Chromium 156.0.8078.79, WebKitGTK 2.54.5 (run with DMA-BUF: no)
 
 ## What it is and how it works
 
-Opens `.zip` and Excel `.xlsx` files safely, in the browser or Node. About 62 KB gzipped (50.1 KB minified and gzipped), no dependencies.
+Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 65.8 KB gzipped (50.1 KB minified and gzipped), no dependencies.
 
 - Text files come out as strings, and every Excel sheet comes out as CSV text.
 - Each entry is unpacked with the platform's own deflate and its checksum is checked.
@@ -61,6 +61,20 @@ var r = await ZipOpen.expandBlob(file, file.name, { workers: 4 });      // entri
 var toc = await ZipOpen.listBlob(file); var got = await ZipOpen.readBlob(file, toc.entries[0], 5e6);
 ```
 Same limits, same notes, same checksum checks as `expand`; the checksum is worked out while the bytes arrive. Helpers are off unless you ask (`workers`), and they help only when a zip holds several big entries: measured on 5 entries of 16 MB, 4 helpers took 400 / 429 / 478 ms against 784 / 530 / 835 ms in memory (Firefox 158 / Chromium 155 / WebKitGTK 2.52.6; lower is better). Tiny entries and a single entry gain nothing (about 20% slower with helpers), so small ones are never sent. Helpers close 5 s after the last call so they stop holding memory (since 1.5.2; `idleMs` changes the delay), and starting them again cost nothing measurable in Firefox, Chromium or WebKitGTK. Details: `tests/zip-open-stream-browser.html`. With helpers on, an Excel file is read whole inside one helper (since 1.11.0), so the page never stalls on a big sheet: on a laptop a 200,000-row sheet froze the page for 119 to 185 ms before and 6 ms now, for about the same total time (0.96 to 1.18).
+
+## Gzip files (since 1.22.0)
+```js
+var r = await ZipOpen.expand(bytes, 'data.csv.gz');      // a .gz file: the file inside comes out like a zip entry (text, a zip, or a workbook)
+var g = await ZipOpen.gunzip(bytes, { maxSize: 5e8 });   // { bytes, name }: name is the file name stored in the gzip file, or ''
+```
+Read the way memory-compression 4.2.3 reads gzip: every member of a file made of several members joined end to end, the header checksum (FHCRC) checked, reserved flags refused, each member's checksum and size checked, and the size limit counted on what really unpacks. Bytes after the last member that do not start another member are ignored, as the `gzip` tool does. A `.gz` inside a zip and a zip inside a `.gz` open too; a `.tar` inside is noted and skipped. The browser's own gzip reader stops after the first member ("junk after end"), and fflate's `gunzipSync` returns only the first member.
+
+## One big entry as a stream (since 1.22.0)
+```js
+var toc = await ZipOpen.listBlob(file), s = await ZipOpen.entryStream(file, toc.entries[0]);   // a ReadableStream of the unpacked bytes
+var csv = new Response(s).blob();                                                             // for example: a Blob the browser can keep on disk
+```
+For an entry too big to hold in memory. The browser's own decoder checks the checksum and size while the bytes go by (the entry is handed to it as a gzip member with the zip's checksum as its trailer, an idea taken from the LFCP Workbench); a damaged entry makes the stream fail with a plain-words error. `readBlob` and `expandBlob` use the same check for entries over 4 MB, so they no longer work the checksum out themselves (14 to 20% faster on a 123 MB CSV entry in Chromium and Firefox, 3% in WebKitGTK).
 
 ## Small entries: inflate in WebAssembly (since 1.5.0)
 Entries that are 4 KB or less compressed are unpacked by a 9.5 KB WebAssembly inflate (its own module, compiled the first time a small entry is opened, so page load is unchanged) instead of a browser stream each, because a stream costs more to start than a small entry costs to unpack. 2,000 files of 100 rows (4.7 MB), from bytes, ms, lower is better: Firefox 158 124 against 269, Chromium 155 119 against 189, WebKitGTK 2.52.6 128 against 200 (fflate unzipSync: 124 / 108 / 257). Larger entries still use the browser's stream: at 8 KB and up the WebAssembly inflate was up to 1.5x slower in Chromium and Firefox, so the cutoff is 4 KB. Same files and notes: the WebAssembly inflate matches zlib on 9,000 random valid, damaged and cut streams, and 400 zips compare equal to the stream path. Without WebAssembly the stream is used.
@@ -121,7 +135,7 @@ Where it loses:
 - Not a virus scanner.
 
 ## Limits
-- Opens, does not create. Reads deflate and stored entries; other methods are skipped with a note.
+- Opens, does not create. Reads deflate and stored entries; other methods are skipped with a note. Gzip files are read whole into memory (they have no table of contents); `.tar` archives are not read.
 - Zip64 is read for sizes and counts; a zip bigger than the browser can hold in memory cannot be opened (the whole file is a `Uint8Array`).
 - Spreadsheets: cell values, shared strings and dates stored with a date format become CSV text. Formulas are not calculated (the saved value is used), and charts, pictures and macros are ignored. Old `.xls` files are not supported.
 - Not a security product: it limits memory and time, it does not scan for viruses.
@@ -131,6 +145,7 @@ No code from others; the ideas below are theirs. The code is written for this re
 - [fflate](https://github.com/101arrowz/fflate) (MIT, 0.8.3, 33 KB / 12.6 KB gzipped): compared against, not copied. Fast and complete, reads and writes zips and other formats. It leaves safety limits to you (see the table). Use it when you need to write zips or want the speed.
 - JSZip 3.10.2 (MIT or GPL-3.0-or-later) and zip.js are the other common choices. Their behavior on a lying zip was not measured here.
 - SheetJS reads many spreadsheet formats but is much larger; this module reads only the cell values of `.xlsx`.
+- Gzip ([RFC 1952](https://www.rfc-editor.org/rfc/rfc1952)): the member rules follow memory-compression 4.2.3 in this repository (PR 1039).
 - The zip file format (PKWARE's published APPNOTE, including Zip64) and the Excel `.xlsx` file layout (Office Open XML, ECMA-376): the published formats, implemented from scratch.
 - CRC-32 "slicing by 8" (eight table lookups per eight bytes): a published method ([Kounavis and Berry, Intel, 2005](https://doi.org/10.1109/ISCC.2005.18)), idea only, no code taken.
 

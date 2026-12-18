@@ -320,7 +320,7 @@
     },
     {
       "id": "zip-open",
-      "version": "1.21.0",
+      "version": "1.22.0",
       "api": 1,
       "global": "ZipOpen",
       "summary": "Opens .zip and Excel .xlsx files safely: limits counted on what really unpacks, so a zip bomb stops at the limit with a plain-words note.",
@@ -348,7 +348,7 @@
     },
     {
       "id": "elias-fano",
-      "version": "3.1.9",
+      "version": "3.1.10",
       "api": 3,
       "global": "EliasFano",
       "summary": "Keeps sorted whole numbers (ids, positions, links of every item of a map) in a third to a half of the memory of plain arrays and still answers 'value number i' and 'first value at or above x' without unpacking; also keeps many sorted lists in one structure and decodes them all at once. WebAssembly with SIMD, plain JavaScript fallback with the same answers.",
@@ -375,7 +375,7 @@
     },
     {
       "id": "lfc-pack",
-      "version": "1.8.7",
+      "version": "1.8.8",
       "api": 1,
       "global": "LfcPack",
       "summary": "Saves tables as LFCP format 2 (since 1.0.0): metadata at the start of every file and stream, files about two thirds the size of Parquet, cell edits saved as small patches, streams. Also packs newline-delimited JSON (logs, events, API dumps) into LFC-pack (.json.lfc): every field becomes a typed column inside zstd blocks, with a footer of per-block number ranges. Reads back the same rows as JSON.parse (or the exact original bytes), only some keys, or only a time range, with helper workers for big files. WebAssembly is required; a Python reader is included.",

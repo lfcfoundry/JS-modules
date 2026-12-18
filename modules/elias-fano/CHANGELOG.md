@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.10 · API 3 · 2026-12-17
+- Fixed: a damaged list read without WebAssembly (for example on a page that blocks it) could freeze the page forever. It now stops with an error. Same answers and speed for every good list.
+
 ## 3.1.9 · API 3 · 2026-12-17
 - Lookups on lists with about 31 or more entries per value (like zip codes) are 4 to 8 times faster, now faster than a plain sorted array, for about 35% more size on those lists. Same answers; 3.1.8 opens these lists too.
 

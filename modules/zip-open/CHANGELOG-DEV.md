@@ -2,6 +2,28 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.22.0 · API 1 · 2026-12-17
+
+### Quick
+New gunzip(bytes, opts), isGz(), entryStream(blob, entry, opts); expand/expandBlob open .gz files and .gz entries. readBlob/expandBlob entries over 4 MB are checked by the browser's gzip decoder (zip entry wrapped as a gzip member). Additive; no change to existing results.
+
+### Details
+Gzip: every member (RFC 1952 2.2), FHCRC checked, reserved flags refused, CRC and ISIZE per member, maxSize counted on real output; bytes after the last member that do not start a member are ignored as gzip does. WebAssembly decoder gained inflateUsed() (input bytes used) so members can be walked; the whole file is copied in once and members unpack into one output area. The browser's own gzip reader was measured as the first try and not used: WebKitGTK 713 vs 357 ms, and on joined members 517-624 vs 377-450 ms. 123 MB out, 28 MB .gz, ms Chromium/Firefox/WebKitGTK: one member zip-open 408/422/357, memory-compression 4.2.4 898/735/607, fflate 0.8.4 911/804/1663; 8 joined members zip-open 441/450/377, memory-compression 1194/1246/1088, fflate returns the first member only (15 MB). Big entry from a File (123 MB CSV entry): 424 to 364, 399 to 320, 564 to 549 ms.
+
+### Deep
+Requested by the owner 2026-12-17 ('make the zip do the gzip stuff memory compression has'; 'update the zip one with the latest improvements we have in the apps'). Sources: memory-compression PR 1039 gzip rules; LFCP Workbench app/worker.js zipEntryStream (zip entry as a gzip member so DecompressionStream checks CRC and size). On a gzip check failure readBlob reads the entry again the plain way so the reason and the result stay exactly as in 1.21.1 (an entry with stray bytes after its deflate data still opens). Tests: test/run.js 53 checks (2 new); 1,500 random and damaged gzip files against zlib: same bytes for every file zlib opens; the differences are bytes after the first member that no longer start a member, which zip-open ignores (as gzip and memory-compression do). Browser runs middle of 5, taking turns; harness /mnt/project-files/js-modules-research/zip-ef-update-2026.12.17/harness/gz3.js.
+
+## 1.21.1 · API 1 · 2026-12-17
+
+### Quick
+Raw-deflate decoder (wasm/inflate.c) now accepts a dynamic block whose distance code lengths are all zero (literals only), as zlib has since 1.2.1.1. No API change.
+
+### Details
+Before: such a block failed table building and read() returned skip 'looks damaged'. After: it opens; any back-reference in that block still fails. Differential check against Node zlib: 5,884 valid streams (5 strategies x 4 levels x 3 window sizes x 12 sizes x 5 data kinds, plus sync and full flushes), 3,000 damaged streams and 21 hand-built edge streams agree on accept/refuse and bytes. Browser A/B, NYC crash CSV zip (40 files): Chromium 156 163.2 vs 163.3 ms, Firefox 158 152 vs 157, WebKitGTK 2.54.5 125 vs 124; FHIR zip (190 MB out) 493.7/496.5, 507/483, 423/414.
+
+### Deep
+Audit 2026-12-17 against sibling fixes (memory-compression PR 1039 gzip members and FHCRC: does not apply, zip-open reads no gzip). Cause: build() in wasm/inflate.c refused any incomplete code set except one code of length 1; RFC 1951 3.2.7 allows a distance set of one zero-length code (no distances used). Fix: allow max == 0 for the distance table; the table stays all empty entries, so a use fails (-1). New test in test/run.js (fails on 1.21.0). Browser runs: both orders, 7-11 rounds; a first Chromium run read 5-7% slower while the browser installer still ran, same-versus-same 0.2-0.9%, rerun 0.1-0.6%. Race (middle of 5, same zip, every tool returns all bytes): crash zip zip-open 134.9/130/114 ms vs fflate 0.8.4 unzipSync 321.9/306/530 vs JSZip 3.10.2 859.8/694/531 (Chromium/Firefox/WebKitGTK); FHIR zip 371.6/377/314 vs 927.2/725/1893 vs 2667.5/2037/1499.
+
 ## 1.21.0 · API 1 · 2026-11-21
 
 ### Quick
