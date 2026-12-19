@@ -13,10 +13,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - 02a876c..4f371d6 (part 5 four changes), bc48cba, 9f53fba, 009de1b, 4604264 (text with empty rows read at the asked rows, same-rows memo, date-time jump points: `wasm/jump.c` modes 1/2, count's top 2 bits = mode, FORMAT3-PARTS.md kind 6), 547cf62, c09b28f, 0fff920 (preparing pieces and link numbers ahead after open, on by default; owner card "Prepare pieces and links ahead").
 - Tester page on main: `testers/lfcp-format3-scattered-tester.html` (tester version 2026.12.18.2012, PR 1090), lfc-pack copy in `testers/lfcp-format3/`.
 
-## Local, needs the owner's push tap (bundle `format3-local-*.bundle` in the private build folder)
+## Pushed 9:20 PM (head 450fde6, owner card "Push, row view off until fixed"): row view OFF by default (`__ROWVIEW = 1` turns it on)
 - 5a442a3 row view (owner card "Build the row view", in place of preparing ahead): `rowViewStart` in `preSplit` posts low-priority helper jobs `{rv: file copy, names}`; `rowViewBuild` reads each column whole and returns flat lists (numbers Float64Array; text = distinct words once + 8/16/32-bit codes, or bytes + starts + empty mask when most values differ). Kept in the piece-cache map kind `'v'`; `readRowsAt0` answers from it (`rowViewAt`). Off: `__NOROWVIEW` or `__ROWVIEW = 0` (falls back to preparing ahead).
 - cccc26a numbers narrow (`rvNarrow`): whole numbers in 8/16/32 bits, decimals up to 4 places as Int32 with a scale, exact round trip per value, -0 kept wide. Trial knobs off: `__RVN` (helpers), `__RVD` (delay ms), `__RVWIDE`.
-- (uncommitted at writing) `__RVJ`: the view in small jobs (3 per helper by default; `__RVJ = -1` = one big job per helper) so a Save drops the queued rest.
+- 33f377f `__RVJ`: the view in small jobs (3 per helper by default; `__RVJ = -1` = one big job per helper) so a Save drops the queued rest.
 
 ## Measured (cloud 4 cores; tables grants 60k x 116, SEC, online store, taxi)
 - Row view trial t-p6rv2: first scattered read (60 rows, every column, 0.6 s after open) 0.2-2.4 ms vs Arrow open+read 1.0-6.4 ms, 12 of 12 cells. Ready 0.02-0.24 s after open.
