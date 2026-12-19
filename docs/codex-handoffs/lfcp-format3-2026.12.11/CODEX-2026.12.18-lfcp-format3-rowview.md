@@ -35,3 +35,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 1. Pick the at-open fix from t-p6rvk1 (cost under 5% on Save, first page, sort, filter), commit, owner push card.
 2. Tester version 3 with a row view column (built locally; live tables per round, "table N of 3", time left overall), cloud check in 3 browsers, merge card, owner device runs.
 3. Step 2 memory squeeze, measured against Arrow (read and memory), card if memory or speed trade changes.
+
+## Update 9:30 PM Detroit, Dec 18
+- Owner tapped "Turn on, one big job per helper" (9:25 PM). Pushed 898e12a: row view ON by default (`__ROWVIEW = 0` or `__NOROWVIEW` turns it off); one job per helper is the default (`__RVJ > 0` = small-jobs trial).
+- Run t-p6rvk1 (grants, 1 load per browser, middle of 4 rounds, arms off / rv1big / rvsmall / rvd250): scattered rows 60-65 -> 2.8-5.9 ms (Arrow 5.4-6.4 from t-p6pre2). Firefox and WebKitGTK: every step level or faster.
+- OPEN: Chromium has two loads in the log. Load 2: filter right after open 1.10 -> 1.82 ms (+65%); load 1 level. Recheck t-p6rvk2 (3 loads, filter + first page, off / rv1big / off2 same-vs-same). If it holds, owner card: keep on or turn off.
+- Chart: build/charts/format3-row-view-on-t-p6rvk1.png (subtitle "no step >5% slower" is wrong for Chromium filter until the recheck).
