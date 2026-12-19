@@ -2391,7 +2391,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // once and hand back flat lists, as Arrow keeps them: numbers as a Float64Array; text as its distinct words stored once
   // (UTF-8 bytes + starts) with 8/16/32-bit codes per row, or, when most values differ, every value's bytes + starts + an
   // empty-row mask. A scattered read is then plain lookups. Kept per file bytes like the pieces; same file, same Save.
-  // Off with __NOROWVIEW (then pieces and link numbers are prepared ahead as before).
+  // Off by default for now (owner card Dec 18 "Push, row view off until fixed"): __ROWVIEW = 1 turns it on.
   function rowViewBuild(fb, names) {
     var h = open(fb), out = {}, n = h.rows, k;
     for (k = 0; k < names.length; k++) {
@@ -2452,7 +2452,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function preSplit(h) {
     var pl = POOL;
     if (!pl || !pl.ready() || root.__NOPRE) return;
-    later().then(function () { if (h._rd) return; if (swOn("__ROWVIEW")) rowViewStart(h, pl); else if (swOn("__PREP")) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
+    later().then(function () { if (h._rd) return; if (root.__ROWVIEW) rowViewStart(h, pl);   // owner card Dec 18: off by default until steps started right after open stay within 5%; __ROWVIEW = 1 turns it on
+      else if (swOn("__PREP")) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
       if (!rf[2] || rf[2] <= SPLIT_MIN) return;
       var b = h.file.subarray(rf[0], rf[0] + rf[1]), fr = zframes(b), t = 0, j, at = [], ps = [], out;
       if (!fr || fr.length < 2) return;
