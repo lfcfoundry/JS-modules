@@ -12007,7 +12007,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     names.forEach(function (nm, ix) { parts[ix % parts.length].push(nm); });
     var go = function () { parts.forEach(function (ns) { if (!ns.length || h._rd) return;
       pl.run({ rv: h.file.slice(), names: ns }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
-    if (root.__RVD > 0) setTimeout(go, root.__RVD); else go();
+    if (root.__RVD > 0) setTimeout(go, root.__RVD);
+    else if (!root.__NORVIDLE && typeof root.requestIdleCallback === 'function') root.requestIdleCallback(go, { timeout: 250 });   // (2.0) wait until the page is idle, so a step started right after open runs first (phone filter +40% with copies made at once)
+    else go();
   }
   function preSplit(h) {
     var pl = POOL;
