@@ -113,3 +113,8 @@ Owner rule: this thread was replaced after its second clock break; a fresh threa
 - Links numbered by root word-list codes (column feature 22, FORMAT3-PARTS.md; JS, Go and Python readers; src/v2/edit.js keeps it): grants -0.57%, e-commerce -0.54%; scattered rows 9-12% faster Chromium/Firefox, WebKitGTK level (t-p5nat2); still 11-15x Arrow. Pair links by code pairs: none paid for its list.
 - Dropped: links storing each group's first row (+4.55% grants); word codes in small frames (256 rows +9-17%, 64 rows +37-51% file); unsqueezed codes (+89-155%).
 - Owner card Dec 18 6:06 PM, "Keep pieces only": scattered reads keep the pieces they unsqueeze while the file lives (whole-column reads keep nothing; __NOPCACHE off). Later reads: grants 69 -> 41-48 ms, +22.7 MB (Arrow file 52 MB, 4-6 ms). Decoded words and tables NOT kept (trial __PCACHE2: 20-26 ms, +68 MB).
+
+## 2026-12-18 part 6 (Detroit evening)
+- Pushed 02a876c..4f371d6 on the owner's tap. Local: bc48cba, 9f53fba, 009de1b, 4604264, 547cf62.
+- 4604264: text-with-empty-rows rows-at reader (__NOTXTN), same-rows memo in readRowsAt (__NORAM; callers get a copy), date-time jump points (wasm/jump.c modes 1/2, count top 2 bits = mode, running value + step per entry; FORMAT3-PARTS.md kind 6), trials off by default __PCACHE3 / __PREP / __PREPL (memory beyond the owner's "Keep pieces only": needs an owner card).
+- Codex review asks: check jump.c vread acc path for pages with exceptions at index 0/1, and readRowsAt memo invalidation when the caller mutates the rows array (it compares a copy).
