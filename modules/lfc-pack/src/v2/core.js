@@ -1606,6 +1606,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return finish(cols, P, enc, groups, opts, T);
   }
   // Save on helper threads: base encodings in parallel (one column per job), then links and layout on this thread.
+  // (2.0) while a Save runs on the helpers, the link numbers made ahead wait (they run in small tasks on the page)
+  var BUSY = 0;
+  function packParallelB(cols, opts) {
+    if (opts && opts._low) return packParallel(cols, opts);
+    BUSY++; var p; try { p = packParallel(cols, opts); } catch (e) { BUSY--; throw e; }
+    return Promise.resolve(p).then(function (r) { BUSY--; return r; }, function (e) { BUSY--; throw e; });
+  }
   function packParallel(cols, opts) {
     opts = opts || {}; cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
@@ -2359,22 +2366,29 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // after they answered (repacked Wikipedia read 60 ms after open: 78-125 -> 19-56 ms in 3 browsers; a read right after open
   // unsqueezes on its own as before). open() itself does not wait: waiting cut open + read all by only 9-23% and made a
   // facts-only open 39-47 ms slower. globalThis.__NOPRE turns it off (timing pages).
-  // (2.0, trial __PREP) after open, every squeezed piece is unsqueezed on running helpers and kept as a scattered read would keep it
+  // (2.0, owner card 12.18 "Prepare pieces and links ahead") on by default; a page turns one off with __NOPREP / __NOPREPL / __NOPCACHE3,
+  // or with the old switch set to 0 (__PREP = 0)
+  function swOn(k) { var v = root[k]; return v !== undefined ? !!v : !root['__NO' + k.slice(2)]; }
+  // (2.0, __PREP) after open, every squeezed piece is unsqueezed on running helpers and kept as a scattered read would keep it
   // (same memory as one scattered read of the whole table); stops posting once a whole read starts
   function prePieces(h, pl) {
     if (!PCM || NOKEEP && NOKEEP.has(h.file.buffer)) return; var cm = pcMap(h.file, 'p'), seen = new Set(), list = [];
     var walk = function (o, d) { if (!o || typeof o !== 'object' || d > 3) return; if (Array.isArray(o.refs)) o.refs.forEach(function (rf) { if (rf[2] && rf[3] && !seen.has(rf[0])) { seen.add(rf[0]); list.push(rf); } });
       for (var k in o) if (k !== 'refs' && o[k] && typeof o[k] === 'object' && !ArrayBuffer.isView(o[k]) && !Array.isArray(o[k])) walk(o[k], d + 1); };
     h.cols.forEach(function (c) { walk(c, 0); });
-    var ps = [];
-    list.forEach(function (rf) { var ck = h.file.byteOffset + rf[0]; if (h._rd || cm.has(ck)) return;
-      ps.push(pl.run({ zk: h.file.slice(rf[0], rf[0] + rf[1]), n: rf[2], a: rf[3] - 1 }, true, 1).then(function (r) { if (!r || r.bad || r.zd.length !== rf[2] || cm.has(ck)) return; cm.set(ck, r.zd); pieceCache.bytes += r.zd.byteLength; }, function () {})); });
-    if (root.__PREPL && root.__PCACHE3) Promise.all(ps).then(function () { if (h._rd) return; var gm = pcMap(h.file, 'g'); h.cols.forEach(function (c, ci) { if (c.link && c.link !== 3 && !c.np && !c.missing) linkLater(h.file, h, c, gm, h.file.byteOffset * 4096 + ci); }); });   // trial: link numbers made too, in small tasks
+    // trial knobs (part 6): __PREPN = pieces in flight at once (default all), __PREPD = ms to wait after open before starting
+    var lim = root.__PREPN > 0 ? root.__PREPN : 1e9, li = 0, fly = 0, fin = null, all = new Promise(function (r) { fin = r; });
+    var one = function (rf) { var ck = h.file.byteOffset + rf[0]; if (h._rd || cm.has(ck)) return null;
+      return pl.run({ zk: h.file.slice(rf[0], rf[0] + rf[1]), n: rf[2], a: rf[3] - 1 }, true, 1).then(function (r) { if (!r || r.bad || r.zd.length !== rf[2] || cm.has(ck)) return; cm.set(ck, r.zd); pieceCache.bytes += r.zd.byteLength; }, function () {}); };
+    var pump = function () { while (fly < lim && li < list.length) { var p = one(list[li++]); if (p) { fly++; p.then(function () { fly--; pump(); }); } } if (fly === 0 && li >= list.length) fin(); };
+    if (root.__PREPD > 0) setTimeout(pump, root.__PREPD); else pump();
+    var ps = [all];
+    if (swOn("__PREPL") && swOn("__PCACHE3")) Promise.all(ps).then(function () { if (h._rd) return; var gm = pcMap(h.file, 'g'); h.cols.forEach(function (c, ci) { if (c.link && c.link !== 3 && !c.np && !c.missing) linkLater(h.file, h, c, gm, h.file.byteOffset * 4096 + ci); }); });   // trial: link numbers made too, in small tasks
   }
   function preSplit(h) {
     var pl = POOL;
     if (!pl || !pl.ready() || root.__NOPRE) return;
-    later().then(function () { if (h._rd) return; if (root.__PREP) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
+    later().then(function () { if (h._rd) return; if (swOn("__PREP")) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
       if (!rf[2] || rf[2] <= SPLIT_MIN) return;
       var b = h.file.subarray(rf[0], rf[0] + rf[1]), fr = zframes(b), t = 0, j, at = [], ps = [], out;
       if (!fr || fr.length < 2) return;
@@ -2677,6 +2691,34 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       out[i] = prev;
     }
   }
+  // (2.0, trial __IDIX) running differences with a small index kept per page pieces: the value before each page and the count of
+  // filled rows before each 4,096 rows, so a scattered read decodes only inside the pages it needs
+  var IDIX = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function idIndex(ld) {
+    var ps = ld.ps, nn = ld.params[1], p0 = ld.params[0] ? 1 : 0, nm = p0 ? ps[0] : null, np = ps.length - p0, pv = new Float64Array(np), prev = 0, pg, q, b, x, u, mm, e, v, cnt = null, i, t;
+    for (pg = 0; pg < np; pg++) { pv[pg] = prev; b = ps[p0 + pg]; q = 0; e = Math.min(nn, pg * PAGE + PAGE) - pg * PAGE;
+      for (v = 0; v < e; v++) { x = b[q++]; if (x < 128) u = x; else { u = x & 127; mm = 128; do { x = b[q++]; u += (x & 127) * mm; mm *= 128; } while (x & 128); } prev += (u % 2) ? -(u + 1) / 2 : u / 2; } }
+    if (nm) { var nb = nm.length, blocks = Math.ceil(nb / 512); cnt = new Uint32Array(blocks + 1); t = 0;
+      for (i = 0; i < nb; i++) { if ((i & 511) === 0) cnt[i >> 9] = t; t += 8 - POP8[nm[i]]; } cnt[blocks] = t; }
+    var ix = { pv: pv, cnt: cnt }; pieceCache.bytes += pv.byteLength + (cnt ? cnt.byteLength : 0); return ix;
+  }
+  function idAtIx(ld, at, out) {
+    var ps = ld.ps, nn = ld.params[1], p0 = ld.params[0] ? 1 : 0, nm = p0 ? ps[0] : null, key = ps[p0], ix = IDIX.get(key);
+    if (!ix) { ix = idIndex(ld); IDIX.set(key, ix); }
+    var m = at.length, cur = -1, b = null, q = 0, vi = 0, prev = 0, i, x, u, mm, want, row, j, k;
+    for (i = 0; i < m; i++) {
+      row = at[i];
+      if (nm) { if ((nm[row >> 3] >> (row & 7)) & 1) { out[i] = NaN; continue; }
+        j = row >> 3; k = ix.cnt[j >> 9]; for (var y = (j >> 9) << 9; y < j; y++) k += 8 - POP8[nm[y]];
+        var by = nm[j]; for (var z = 0; z < (row & 7); z++) if (!((by >> z) & 1)) k++; want = k; }
+      else want = row;
+      if (want >= nn) { out[i] = NaN; continue; }
+      var pg = Math.floor(want / PAGE);
+      if (pg !== cur || want < vi - 1) { cur = pg; b = ps[p0 + pg]; q = 0; vi = pg * PAGE; prev = ix.pv[pg]; }
+      while (vi <= want) { x = b[q++]; if (x < 128) u = x; else { u = x & 127; mm = 128; do { x = b[q++]; u += (x & 127) * mm; mm *= 128; } while (x & 128); } prev += (u % 2) ? -(u + 1) / 2 : u / 2; vi++; }
+      out[i] = prev;
+    }
+  }
   var AT_TMP = null;   // readRowsAt's page of numbers (64 K values, 512 KB), kept for the next call
   // (2.0) scattered reads keep the pieces they unsqueeze for the session (owner's choice Dec 18: pieces only, not decoded words);
   // whole-column reads do not, so a full read does not hold the file twice. Off with root.__NOPCACHE.
@@ -2720,7 +2762,15 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (m * 2 < k) {   // far fewer rows than words: the codes asked, then only those words made into text (as 1.8.4 does; sorted lists too, 2.0)
         var cd = new Uint32Array(m), need = new Uint8Array(k + 1);
         for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } cd[i] = arr[at[i] - pg * PAGE]; need[cd[i]] = 1; }
-        words = srt ? frontSome(piece(0), piece(1), piece(2), k, need) : someStr(piece(0), piece(1), k, need); words[k] = null;
+        if (srt && root.__WIDX && PCM) { var xm = pcMap(h.file, 'x'), xk = h.file.byteOffset + e.refs[0][0], ix = xm.get(xk);   // trial (part 6): a sorted word list's index kept per file bytes
+          if (!ix) { ix = frontIndex(piece(0), piece(1), k); xm.set(xk, ix); pieceCache.bytes += ix.pre.byteLength + ix.off.byteLength; }
+          words = frontSomeIx(ix, piece(2), k, need); }
+        else if (!srt && root.__WIDX && PCM) { var ym = pcMap(h.file, 'x'), yk = h.file.byteOffset + e.refs[0][0], yo = ym.get(yk);
+          if (!yo) { var ln = unvarints32(piece(0), k), qq = 0; yo = new Uint32Array(k + 1); for (i = 0; i < k; i++) { yo[i] = qq; qq += ln[i]; } yo[k] = qq; ym.set(yk, yo); pieceCache.bytes += yo.byteLength; }
+          var bb2 = piece(1), j2, p2, e2, a2; words = new Array(k + 1);
+          for (i = 0; i < m; i++) { var c2 = cd[i]; if (c2 >= k || words[c2] !== undefined) continue; p2 = yo[c2]; e2 = yo[c2 + 1]; a2 = e2 - p2 < 64; if (a2) for (j2 = p2; j2 < e2; j2++) if (bb2[j2] > 127) { a2 = false; break; }
+            words[c2] = a2 ? String.fromCharCode.apply(null, bb2.subarray(p2, e2)) : td.decode(bb2.subarray(p2, e2)); } }
+        else words = srt ? frontSome(piece(0), piece(1), piece(2), k, need) : someStr(piece(0), piece(1), k, need); words[k] = null;
         for (i = 0; i < m; i++) out[i] = words[cd[i]];
         return out;
       }
@@ -2729,7 +2779,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } out[i] = words[arr[at[i] - pg * PAGE]]; }
       return out;
     }
-    if (root.__PCACHE3 && PCM && c.link && c.link !== 3 && !c.np) {   // trial (part 6): a link's group numbers for every row and its value table kept per file bytes
+    if (swOn("__PCACHE3") && PCM && c.link && c.link !== 3 && !c.np) {   // on by default (owner card 12.18): a link's group numbers for every row and its value table kept per file bytes
       var gm = pcMap(file, 'g'), gk = file.byteOffset * 4096 + ci, GT = gm.get(gk);
       if (GT === undefined && root.__PCACHE3NOW) GT = linkKeep(file, h, c, gm, gk);
       else if (GT === undefined) linkLater(file, h, c, gm, gk);   // this read takes the usual way; the numbers are made in small tasks after it
@@ -2745,7 +2795,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (LG) { var tb = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tb[LG[i]]; linkExc(h, c, at, out); return out; } }
     }
     if (c.link) { var span = readRows(file, name, at[0], at[m - 1] + 1, h); for (i = 0; i < m; i++) out[i] = span[at[i] - at[0]]; return out; }   // a link needs its sources' rows up to the last one anyway
-    if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { idAt(load(h, e), at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
+    if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { var ldI = load(h, e); if (root.__IDIX && PCM && ldI.ps.length > (ldI.params[0] ? 2 : 1)) idAtIx(ldI, at, out); else idAt(ldI, at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
     if (!c.link && !c.np && e.enc === E_TEXT && e.params[0] === 1 && !root.__NOTXTN) {   // (2.0) plain text with empty rows: the empty-row marks, then each asked row's bytes (no whole column)
       var pn = function (j) { return pieceAt(h.file, e.refs[j]); }, nb = pn(0), nn4 = e.params[1], vi = new Float64Array(m), r4 = 0, z4 = 0, x4, b4;
       for (i = 0; i < m; i++) { x4 = at[i]; while (r4 < x4) { b4 = nb[r4 >> 3]; if ((r4 & 7) === 0 && r4 + 8 <= x4) { z4 += 8 - POP8[b4]; r4 += 8; } else { if (!(b4 >> (r4 & 7) & 1)) z4++; r4++; } }   // z4 = filled rows before x4
@@ -2867,7 +2917,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function linkLater(file, h, c, gm, gk) {
     if (gm.has(gk)) return; gm.set(gk, undefined); LQ.push([file, h, c, gm, gk]);
     if (LQrun) return; LQrun = true;
-    var step = function () { var j = LQ.shift(); if (!j) { LQrun = false; return; } if (j[3].get(j[4]) === undefined) { try { linkKeep(j[0], j[1], j[2], j[3], j[4]); } catch (e) { j[3].set(j[4], null); } } setTimeout(step, 0); };
+    var step = function () { if (BUSY > 0 && !root.__NOBUSY) { setTimeout(step, 16); return; } var j = LQ.shift(); if (!j) { LQrun = false; return; } if (j[3].get(j[4]) === undefined) { try { linkKeep(j[0], j[1], j[2], j[3], j[4]); } catch (e) { j[3].set(j[4], null); } } setTimeout(step, 0); };
     setTimeout(step, 0);
   }
   function srcGroups(file, h, c) {   // trial: first-seen group numbers of a one-source link from its source's values (any layout)
@@ -3028,6 +3078,26 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (need[i]) { var a = L < 64; if (a) for (j = 0; j < L; j++) if (buf[j] > 127) { a = false; break; } out[i] = a ? String.fromCharCode.apply(null, buf.subarray(0, L)) : td.decode(buf.subarray(0, L)); }
       }
       for (; i < e; i++) q += sl[i];
+    }
+    return out;
+  }
+  // (2.0, trial __WIDX) a sorted word list's shared-start lengths and byte starts, read once per file bytes, so a scattered read only
+  // rebuilds the blocks it needs, from the block's start to the last word it needs
+  function frontIndex(pb, lb, k) { var pre = unvarints32(pb, k), sl = unvarints32(lb, k), off = new Uint32Array(k + 1), q = 0, i; for (i = 0; i < k; i++) { off[i] = q; q += sl[i]; } off[k] = q; return { pre: pre, off: off }; }
+  function frontSomeIx(ix, bb, k, need) {
+    var pre = ix.pre, off = ix.off, out = new Array(k + 1), i, j, buf = new Uint8Array(256), L, p, n, q, idx = [];
+    for (i = 0; i < k; i++) if (need[i]) idx.push(i);
+    var lastBlk = -1, from = 0;
+    for (var t = 0; t < idx.length; t++) {
+      var w = idx[t], blk = Math.floor(w / FRONT_BLOCK);
+      if (blk !== lastBlk) { lastBlk = blk; from = blk * FRONT_BLOCK; }
+      for (i = from; i <= w; i++) {
+        p = pre[i]; q = off[i]; n = off[i + 1] - q; L = p + n; if (L > buf.length) { var nb = new Uint8Array(Math.max(L, buf.length * 2)); nb.set(buf); buf = nb; }
+        for (j = 0; j < n; j++) buf[p + j] = bb[q + j];
+      }
+      from = w + 1; L = pre[w] + off[w + 1] - off[w];
+      var a = L < 64; if (a) for (j = 0; j < L; j++) if (buf[j] > 127) { a = false; break; }
+      out[w] = a ? String.fromCharCode.apply(null, buf.subarray(0, L)) : td.decode(buf.subarray(0, L));
     }
     return out;
   }
@@ -3192,5 +3262,5 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallel, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
