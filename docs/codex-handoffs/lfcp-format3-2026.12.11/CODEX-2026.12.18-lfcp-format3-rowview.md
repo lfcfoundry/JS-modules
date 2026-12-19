@@ -41,3 +41,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Run t-p6rvk1 (grants, 1 load per browser, middle of 4 rounds, arms off / rv1big / rvsmall / rvd250): scattered rows 60-65 -> 2.8-5.9 ms (Arrow 5.4-6.4 from t-p6pre2). Firefox and WebKitGTK: every step level or faster.
 - OPEN: Chromium has two loads in the log. Load 2: filter right after open 1.10 -> 1.82 ms (+65%); load 1 level. Recheck t-p6rvk2 (3 loads, filter + first page, off / rv1big / off2 same-vs-same). If it holds, owner card: keep on or turn off.
 - Chart: build/charts/format3-row-view-on-t-p6rvk1.png (subtitle "no step >5% slower" is wrong for Chromium filter until the recheck).
+
+## Update 9:55 PM Detroit, Dec 18
+- Chromium filter +65% (t-p6rvk1 load 2) did not hold over 3 loads (t-p6rvk2). Chromium first page right after open swung +32% (t-p6rvk2) to level (t-p6rvf1): unsettled, watch on devices. Owner tapped "Keep on, try one fix"; shared-copy fix made scattered rows slower and was dropped.
+- Tester 2026.12.18.2139 live (JS-modules PR 1091): columns now / ahead / rowview. Owner desktop Firefox 162 (8 threads): row view first read beats Arrow on SEC 0.70 vs 3.14, online retail 0.60 vs 2.96, SBA 6.14 vs 10.7 ms. Watch: SEC sort right after open 2.38 vs 2.06, SBA sort +5%.
+- Pushed 115cca7 (owner tap): row view holds date-time text as 32-bit seconds (+ one shared tail such as .000000), only when every value writes back the same; `__NORVW` keeps text. Taxi view 47.5 -> 20.5 MB (Arrow 86.8); taxi scattered reads level or faster (t-p6rvw1). Chart build/charts/format3-taxi-row-view-memory-t-p6rvw1.png.
+- Next ideas for memory: grants text kind 't' columns (permalink 4.1 MB: shared prefix), many one-value dict columns (store as constant).
