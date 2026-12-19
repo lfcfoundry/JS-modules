@@ -11941,6 +11941,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (!ok) continue;   // other kinds (mixed values) keep the normal reader
       var mp = new Map(), cd = new Uint32Array(n), ws = [], many = false;
       for (i = 0; i < n; i++) { var x = v[i]; if (x == null) { cd[i] = 0xffffffff; continue; } var c = mp.get(x); if (c === undefined) { c = ws.length; mp.set(x, c); ws.push(x); if (ws.length * 2 > n) { many = true; break; } } cd[i] = c; }
+      if (many && !root.__NORVW) { var wv = rvWhen(v); if (wv) { out[nm] = wv; continue; } }   // (2.0) date-time text held as seconds, written back on read
       var list = many ? v : ws, L = list.length, off = new Uint32Array(L + 1), cap = 4096, b = new Uint8Array(cap), p = 0, z = many ? new Uint8Array(n) : null;
       for (i = 0; i < L; i++) { off[i] = p; var sv = list[i]; if (sv == null) { z[i] = 1; continue; }
         if (p + sv.length * 3 > cap) { while (p + sv.length * 3 > cap) cap *= 2; var nb = new Uint8Array(cap); nb.set(b.subarray(0, p)); b = nb; }
@@ -11953,6 +11954,24 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       out[nm] = { k: 'd', c: code, N: NUL, b: bb, o: off };
     }
     return out;
+  }
+  // date-time text "YYYY-MM-DD hh:mm:ss" (or with T, and one tail such as ".000000" shared by every row) held as whole seconds
+  // in 32 bits; used only when every value writes back the same
+  function rvP2(x) { return x < 10 ? '0' + x : '' + x; }
+  function rvWhenStr(t, sp) {
+    var d = Math.floor(t / 86400), r = t - d * 86400, dt = new Date(d * 86400000);
+    return dt.getUTCFullYear() + '-' + rvP2(dt.getUTCMonth() + 1) + '-' + rvP2(dt.getUTCDate()) + sp + rvP2(r / 3600 | 0) + ':' + rvP2((r / 60 | 0) % 60) + ':' + rvP2(r % 60);
+  }
+  function rvWhen(v) {
+    var n = v.length, w = new Int32Array(n), i, sp = null, tl = null, NUL = -2147483648, x, t, last = -1, lastS = null;
+    for (i = 0; i < n; i++) { x = v[i]; if (x == null) { w[i] = NUL; continue; }
+      if (sp === null) { sp = x[10]; tl = x.slice(19); if (sp !== ' ' && sp !== 'T' || tl.length > 10) return null; }
+      if (x.length !== 19 + tl.length) return null;
+      if (x === lastS) { w[i] = last; continue; }
+      t = Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10), +x.slice(11, 13), +x.slice(14, 16), +x.slice(17, 19)) / 1000;
+      if (!(t > NUL && t < 2147483648) || +x.slice(0, 4) < 1000 || rvWhenStr(t, sp) + tl !== x) return null;
+      w[i] = t; last = t; lastS = x; }
+    return sp === null ? null : { k: 'w', v: w, N: NUL, sp: sp, tl: tl };
   }
   // numbers held narrow when nothing is lost (the memory-compression idea of scaled whole numbers): whole numbers in 8/16/32 bits,
   // or decimals with up to 4 places as 32-bit whole numbers and a scale; the smallest value of the type marks an empty row
@@ -11969,11 +11988,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < n; i++) { x = v[i]; w[i] = x !== x ? NUL : Math.round(x * sc); }
     return { k: 'n', v: w, s: sc, N: NUL };
   }
-  function rvBytes(c) { return c.k === 'n' ? c.v.byteLength : c.b.byteLength + c.o.byteLength + (c.c ? c.c.byteLength : 0) + (c.z ? c.z.byteLength : 0); }
+  function rvBytes(c) { return c.k === 'n' || c.k === 'w' ? c.v.byteLength : c.b.byteLength + c.o.byteLength + (c.c ? c.c.byteLength : 0) + (c.z ? c.z.byteLength : 0); }
   function rvStr(b, x, y) { var a = y - x < 64, j; if (a) for (j = x; j < y; j++) if (b[j] > 127) { a = false; break; } return a ? String.fromCharCode.apply(null, b.subarray(x, y)) : td.decode(b.subarray(x, y)); }
   function rowViewAt(c, at, out) {
     var m = at.length, i, r;
     if (c.k === 'n') { if (c.s) { for (i = 0; i < m; i++) { var q = c.v[at[i]]; out[i] = q === c.N ? NaN : c.s === 1 ? q : q / c.s; } return out; } for (i = 0; i < m; i++) out[i] = c.v[at[i]]; return out; }
+    if (c.k === 'w') { for (i = 0; i < m; i++) { var tw = c.v[at[i]]; out[i] = tw === c.N ? null : rvWhenStr(tw, c.sp) + c.tl; } return out; }
     if (c.k === 'd') { for (i = 0; i < m; i++) { var w = c.c[at[i]]; out[i] = w === c.N ? null : rvStr(c.b, c.o[w], c.o[w + 1]); } return out; }
     for (i = 0; i < m; i++) { r = at[i]; out[i] = c.z[r] ? null : rvStr(c.b, c.o[r], c.o[r + 1]); }
     return out;
@@ -12344,7 +12364,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     h = h || open(file); var m = at.length, out, i; if (!m) return [];
     var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
     if (c.missing) throw cantRead(c);
-    if (PCM && !h.rmap) { var vcm = PCM.get(file.buffer), vvm = vcm && vcm.get('v'), vcs = vvm && vvm.get(file.byteOffset), vcc = vcs && vcs[name]; if (vcc && (vcc.k === 'n' ? vcc.v.length : vcc.k === 'd' ? vcc.c.length : vcc.z.length) === h.rows) return rowViewAt(vcc, at, vcc.k === 'n' ? new Float64Array(m) : denseArray(m)); }   // (2.0) the row view, once the helpers built it
+    if (PCM && !h.rmap) { var vcm = PCM.get(file.buffer), vvm = vcm && vcm.get('v'), vcs = vvm && vvm.get(file.byteOffset), vcc = vcs && vcs[name]; if (vcc && (vcc.k === 'n' || vcc.k === 'w' ? vcc.v.length : vcc.k === 'd' ? vcc.c.length : vcc.z.length) === h.rows) return rowViewAt(vcc, at, vcc.k === 'n' ? new Float64Array(m) : denseArray(m)); }   // (2.0) the row view, once the helpers built it
     if (h.rmap) { var mc2 = mappedCol(h, ci); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m); for (i = 0; i < m; i++) out[i] = mc2[at[i]]; return out; }
     if (!c.link && !c.np && c.e.enc === E_DATE) {
       var DP = c.e.params, mk = '#' + name, v = !(h._full && h._full[mk]) ? datePart(h, c.e, at, 0, 0, name) : null, k = 0;
