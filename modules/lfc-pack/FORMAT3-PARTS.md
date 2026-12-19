@@ -53,8 +53,8 @@ Number pages are squeezed with tANS coding, so a reader normally has to unpack a
 The part is a 32-bit length, then a JSON index, then the jump words:
 
 - The JSON index is `{ "<column>": { "<page>": [offset, length] } }`. The offset and length point into the jump words that follow the index.
-- The words of one page are unsigned varints: the number of streams, then for each stream its entry count, then for each entry the bit position (as a difference from the last entry), the four tANS states, and the side-stream byte offset.
-- Only page layouts that can be read this way get jump words: dictionary, runs, and plain or ALP pages without multiples. Other pages, and pages where 64 test rows did not read back exactly as a whole-page read gives them, get none and are read whole.
+- The words of one page are unsigned varints: the number of streams, then for each stream its entry count, then for each entry the bit position (as a difference from the last entry), the four tANS states, and the side-stream byte offset. Plain or ALP pages of running differences (page modes 1 and 2, including date-time pages) put the mode in the top 2 bits of the stream's entry count (count + mode x 2^30), and each of their entries ends with the running value as two 32-bit halves (low, high) and, for mode 2, the running step the same way (added Dec 18, 2026, before format 3 shipped).
+- Only page layouts that can be read this way get jump words: dictionary, runs, and plain or ALP pages without multiples (plain values or running differences; running differences only at the top of a page, not inside runs). Other pages, and pages where 64 test rows did not read back exactly as a whole-page read gives them, get none and are read whole.
 - The reader is WebAssembly (`wasm/jump.c`, built by `wasm/build-jump.sh`, using memory-compression's `bt3.c`). Without WebAssembly, or without the part, pages are read whole as before. `globalThis.__NOJUMP` turns it off.
 
 Size cost, measured Dec 17: taxi +1.07%, e-commerce +0.57%, SEC +0.06%, grants +0.05%.
