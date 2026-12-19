@@ -52,3 +52,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Owner phone run (Android Chrome 159, 7 threads, tester 2139): row view first read beats Arrow 3/3 (SEC 1.67 vs 2.72, online retail 1.86 vs 3.97, SBA 4.45 vs 8.23 ms). LOSS: filter right after open slower on all 3 (SEC 15.7 vs 11.0, retail 8.30 vs 5.94, SBA 1.44 vs 0.54 ms); SBA first page 3.84 vs 2.84. Not reproduced in the cloud. Filter (matchRows) runs on the page thread; lead: 3 helpers building at once crowd the phone's fast cores.
 - Tester 2026.12.18.2332 (PR 1092, merge card open): `?arms=name:K=V.K=V,...` (3 arms) sets the columns from the link. Phone link to send: `?arms=off:__ROWVIEW=0.__PREP=0.__PREPL=0.__PCACHE3=0,rv3:__ROWVIEW=1,rv1:__RVN=1`. If rv1 fixes filter, make helpers for the build = 1 on small devices (or always) and re-check scattered reads.
 - Machine restarts wipe /dev/shm: rebuild data with build/tools/su5.sh; tester site = npm mirror (esbuild bundles in /tmp/tsm -> /dev/shm/tsite/npm/<pkg>@<v>/+esm), testers/ from repo, run.cjs from f3site with +esm MIME patch.
+
+## Update 10:32 AM Detroit, Dec 19
+- Phone run 2 (tester 2332, arms off / rv3 / rv1): one helper does NOT fix the SEC filter (17.6 vs 6.52 off).
+- Tried idle start (requestIdleCallback before the build, local 52e3177, branch dropped/idle-start, not pushed). Three phone runs (tester 2026.12.19.0951): no better than starting at once. Owner tapped "Keep as is, drop idle start" (10:31 AM).
+- Phone watch items right after open (middle of 3 runs, off vs pushed): SEC sort 1.68 vs 3.68 ms, retail filter 5.06 vs 10.0, SBA first page 2.01 vs 3.23. Phone swings about 2x run to run. First reads 10-20x faster, beat Arrow every run. Summary: build/owner-runs/phone-tester-0951-idle-start-3runs.md.
+- Tester supports `?arms=name:K=V.K=V,...` (3 arms), `jobs=`, `rounds=`.
