@@ -12,6 +12,8 @@ What changed in each version, newest first, in plain words. The full details (nu
 - A sorted first page of a wide table shows 11 to 21% sooner (grants file 0.6% bigger).
 - Linked columns that follow a word list are numbered by that list's own codes, so reading scattered rows looks each row up directly (grants 9-12% faster in Chromium and Firefox, files about 0.5% smaller).
 - Scattered-row reads keep the pieces they unpack while the file is open in the page, so later scattered reads of the same file are 30-40% faster (grants holds about 23 MB; whole-column reads keep nothing).
+- Reading scattered rows of plain text with empty rows, and of templates built from other columns, skips work it did before (grants 9-21% faster, taxi 12-14%, same files).
+- Date and time columns keep jump points too, so scattered rows of the taxi table read about 25% faster (file 0.24% bigger).
 - Health records saved as JSON rows open 14 to 22% faster than plain rows in Chromium and WebKitGTK, even right after Save.
 
 ## 1.8.4 · API 1 · 2026-12-11
