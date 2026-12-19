@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<script>/* finer timers: Firefox and WebKitGTK round clocks to 1 ms on pages without cross-origin isolation; the small service worker next to this page adds the two headers (one reload on the first visit). Add ?nocoi to skip. */
+(function(){try{if(self.crossOriginIsolated||!navigator.serviceWorker||!window.isSecureContext||/[?&]nocoi/.test(location.search))return;var k='coiTried',t=sessionStorage.getItem(k)==='1';navigator.serviceWorker.register('coi-sw.js').then(function(){return navigator.serviceWorker.ready;}).then(function(){if(!self.crossOriginIsolated&&!t){try{sessionStorage.setItem(k,'1');}catch(e){}location.reload();}}).catch(function(){});}catch(e){}})();</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>LFCP format 3 scattered rows tester</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b2433;--muted:#566277;--soft:#f1f4f9;--line:#dde3ee;--hero:#0f2a47;--hero-fg:#f3f7fc;--hero-muted:#a9bdd6;--accent:#1f7ae0;--us:#1f6fb5;--us-pale:#b9d3ea;--dot:#0b2e52;--rival:#7b8494;--bad:#c62828;--good:#1b7f4b;--font:'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1522;--fg:#e4ebf5;--muted:#9db0c8;--soft:#13233a;--line:#25364f;--hero:#08111d;--accent:#4c9bf5;--us:#4c9bf5;--us-pale:#23466e;--dot:#d7e8fb;--rival:#8f9bb0;--bad:#ff7b72;--good:#56d08e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--font)}
+header{background:var(--hero);color:var(--hero-fg);padding:22px 16px 20px}
+.in{max-width:1080px;margin:0 auto}
+header .tag{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--hero-muted)}
+h1{font-size:clamp(24px,5vw,34px);font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:6px 0 6px}
+header p{margin:0;color:var(--hero-muted);max-width:46rem}
+main{padding:16px 16px 40px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}.bar button{flex:1 1 130px;max-width:220px}
+button{font:inherit;font-weight:600;min-height:48px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--fg);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 14px;background:var(--bg)}
+.prog{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:10px 0 8px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .25s}
+#st{font-weight:600}
+#sub{color:var(--muted);font-size:14px;min-height:1.5em}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}
+.score div{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.score b{display:block;font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+.score span{color:var(--muted);font-size:13px}
+h2{font-size:20px;margin:0 0 2px;line-height:1.2}
+.note{color:var(--muted);font-size:13px;margin:0 0 10px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}.panels>div{max-width:460px}
+.panels h3{font-size:15px;margin:0 0 2px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--font)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:8px 0 0;max-height:60vh;overflow:auto}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
+.key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td,.tbl th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}.tbl td:first-child,.tbl th:first-child{text-align:left}
+.win{color:var(--good);font-weight:700}.loss{color:var(--bad);font-weight:700}
+</style></head><body>
+<header><div class="in"><div class="tag">LFC Foundry tester &middot; version 2026.12.18.2012</div><h1>LFCP format 3: scattered rows and preparing ahead</h1>
+<p>Tests the lfc-pack 2.0 build (LFCP format 3, not released) on this device: reading 60 scattered rows of every column right after a file opens and later, with and without preparing pieces and link numbers ahead, against Apache Arrow. It also checks that preparing ahead does not slow the first page, a sorted page, a filter or Save started at once. Measure only; nothing is sent anywhere.</p></div></header>
+<main><div class="in">
+<div class="bar"><button id="quick" class="primary">Quick run<small>about 2 minutes</small></button><button id="go">Full run<small>about 5 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
+<div class="card"><div id="plan" style="font-weight:600">Reading this device...</div><div class="note" style="margin:0">The page downloads about 8 MB: three public data sets (Parquet) and the reading libraries.</div></div>
+<div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
+<div class="card"><h2 id="head">Results</h2><p class="note">Milliseconds, middle of the rounds; shorter is faster. "Now" = the pushed build with preparing ahead off; "Ahead" = pieces and link numbers prepared right after open (on by default from this build). Green = faster than Arrow; red = Arrow faster or a cost over 5%.</p><div id="res"><p class="note">Results appear here as each data set finishes.</p></div></div>
+<details><summary>What is measured</summary><p class="note">Three public data sets lfc-pack was never tuned on: SEC financial statement numbers (200,000 rows), UCI online retail orders (100,000 rows) and SBA awards from USAspending (25,000 rows, 116 columns). Each is read from Parquet, saved once with lfc-pack 2.0, and turned into an Apache Arrow 21.2.0 file. <b>First read</b>: open a fresh copy of the file, wait 0.6 s (someone looking at the first page), then read 60 scattered rows of every column; Arrow opens and reads the same rows. <b>Later read</b>: 60 other scattered rows on the file already open. <b>Right after open</b>: open, then at once one of first page (64 rows), sorted page (60 rows by a number column), filter (rows above the middle value) or Save, with preparing ahead off and on. Values are checked equal to Arrow.</p></details>
+<details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
+</div></main>
+<script src="lfcp-format3/lfc-pack-2.0-f3-2026.12.18.2012.js"></script>
+<script type="module">
+var CDN=(function(){var m=/[?&]cdn=(\/(?!\/)[^&]*)/.exec(location.search);return m?decodeURIComponent(m[1]).replace(/\/$/,''):'https://cdn.jsdelivr.net';})();
+var TV='2026.12.18.2012',parquetReadObjects,compressors,tableFromIPC,tableToIPC,tableFromArrays;
+async function loadLibs(){if(parquetReadObjects)return;var m=await Promise.all([import(CDN+'/npm/hyparquet@1.33.2/+esm'),import(CDN+'/npm/hyparquet-compressors@1.1.3/+esm'),import(CDN+'/npm/apache-arrow@21.2.0/+esm')]);
+ parquetReadObjects=m[0].parquetReadObjects;compressors=m[1].compressors;tableFromIPC=m[2].tableFromIPC;tableToIPC=m[2].tableToIPC;tableFromArrays=m[2].tableFromArrays;}
+function $(id){return document.getElementById(id);}
+var report=[],out=$('out'),st=$('st'),sub=$('sub'),pb=$('pb'),stopped=false,HTML='';
+function show(){out.textContent=report.join('\n');}
+function tick(){return new Promise(function(r){setTimeout(r,20);});}
+function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function med(a){a=a.slice().sort(function(x,y){return x-y;});return a[a.length>>1];}
+var HC=navigator.hardwareConcurrency||4,WK=Math.max(1,Math.min(3,HC-1));$('plan').textContent='This device reports '+HC+' threads; the page uses '+WK+' helpers.';
+var SETS=[{id:'sec',name:'SEC numbers',rows:'200,000 rows'},{id:'ecom',name:'Online retail',rows:'100,000 rows'},{id:'sba',name:'SBA awards',rows:'25,000 rows, 116 columns'}];
+function toCols(rows){var keys=Object.keys(rows[0]),C={},k,i,col,v;
+ for(var q=0;q<keys.length;q++){k=keys[q];col=new Array(rows.length);for(i=0;i<rows.length;i++){v=rows[i][k];col[i]=typeof v==='bigint'?Number(v):v===undefined?null:v instanceof Date?v.toISOString():v;}
+  if(col.every(function(x){return x===null||typeof x==='number';}))col=Float64Array.from(col,function(x){return x===null?NaN:x;});C[k]=col;}
+ return C;}
+function sw(on){globalThis.__PREP=on;globalThis.__PREPL=on;globalThis.__PCACHE3=on;}
+function f2(v){return v<10?v.toFixed(2):v.toFixed(1);}
+function cell(v,ref,lossIfOver){var c=ref==null?'':lossIfOver?(v>ref*1.05?'loss':''):(v<ref?'win':'loss');return '<td class="'+c+'">'+f2(v)+'</td>';}
+async function runSet(S,R){
+ var J=window.LfcPack,T=J.tables,K=T._core;st.textContent='Loading '+S.name+' ('+S.rows+')';await tick();
+ var ab=await (await fetch('lfcp-rivals/'+S.id+'.parquet')).arrayBuffer(),C=toCols(await parquetReadObjects({file:ab,compressors})),names=Object.keys(C),n=C[names[0]].length;
+ var file=T.pack(C,{pairs:true}),arw=tableToIPC(tableFromArrays(C),'file');
+ var s=12345,rnd=function(){return (s=Math.imul(s,1103515245)+12345>>>0)/4294967296;},pos=Int32Array.from({length:60},function(){return Math.floor(rnd()*n);}).sort(),pos2=Int32Array.from({length:60},function(){return Math.floor(rnd()*n);}).sort();
+ var sc=names.filter(function(k){return C[k] instanceof Float64Array;})[0],thr=null;if(sc){var sv=Array.from(C[sc].subarray(0,20000)).filter(function(x){return x===x;}).sort(function(a,b){return a-b;});thr=sv[sv.length>>1];}
+ function scat(f,h,p){p=p||pos;var o={};for(var i=0;i<names.length;i++)o[names[i]]=K.readRowsAt(f,names[i],p,h);return o;}
+ function arrow(){var t=tableFromIPC(arw),o={};for(var i=0;i<names.length;i++){var v=t.getChild(names[i]),a=new Array(60);for(var j=0;j<60;j++)a[j]=v.get(pos[j]);o[names[i]]=a;}return o;}
+ function eq(x,y){for(var k in y){for(var i=0;i<60;i++){var a=x[k][i],b=y[k][i];if(a!==a)a=null;if(b!==b)b=null;if(typeof b==='bigint')b=Number(b);if(a!==b&&!(a==null&&b==null))return k;}}return null;}
+ var ref=arrow(),bad=null,t={f0:[],f1:[],l0:[],l1:[],ar:[]},jobs=(/[?&]jobs=([a-z,]+)/.exec(location.search)||[0,'first,sort,filter,save'])[1].split(','),c={};jobs.forEach(function(j){c[j+'0']=[];c[j+'1']=[];});
+ async function first(on){sw(on);var f=file.slice(),h=K.open(f);K.preSplit(h);await wait(600);var a=performance.now(),o=scat(f,h),d=performance.now()-a;bad=bad||eq(o,ref);
+  var b=performance.now();o=scat(f,h,pos2);var d2=performance.now()-b;return [d,d2];}
+ async function once(on,j){sw(on);var f=file.slice(),h=K.open(f);K.preSplit(h);var a=performance.now();
+  if(j==='first'){for(var i=0;i<names.length;i++)K.readRows(f,names[i],0,64,h);}else if(j==='sort'){if(sc)K.sortedRows(f,sc,false,0,60,names,h);}else if(j==='filter'){if(sc)K.matchRows(f,sc,function(v){return v>thr;},h,true);}else await K.packParallel(C,{pairs:true,workers:WK});
+  var d=performance.now()-a;await wait(900);return d;}
+ for(var r=0;r<=R&&!stopped;r++){sub.textContent=S.name+': round '+(r+1)+' of '+(R+1)+(r?'':' (warm-up)');pb.style.width=((DONE+r/(R+1))/SETS.length*100)+'%';
+  var ord=r&1?[1,0]:[0,1];for(var q=0;q<2;q++){var on=ord[q],x=await first(on);if(r){t['f'+on].push(x[0]);t['l'+on].push(x[1]);}}
+  var a0=performance.now();arrow();if(r)t.ar.push(performance.now()-a0);
+  for(var ji=0;ji<jobs.length;ji++)for(q=0;q<2;q++){on=ord[q];var d=await once(on,jobs[ji]);if(r)c[jobs[ji]+on].push(d);}}
+ sw(undefined);if(stopped&&!t.ar.length)return;
+ var M={};for(var k in t)M[k]=med(t[k]);for(k in c)M[k]=med(c[k]);
+ report.push(S.id+' | first read now '+f2(M.f0)+' ahead '+f2(M.f1)+' | later read now '+f2(M.l0)+' ahead '+f2(M.l1)+' | Arrow open+read '+f2(M.ar)+' | right after open (now/ahead): '+jobs.map(function(j){return j+' '+f2(M[j+'0'])+'/'+f2(M[j+'1']);}).join(', ')+' | values '+(bad?'DIFFER in '+bad:'equal'));show();
+ HTML+='<h3>'+S.name+' <span class="note">('+S.rows+')</span></h3><table class="tbl"><tr><th></th><th>Now</th><th>Ahead</th><th>Arrow</th></tr>'+
+  '<tr><td>First read, 0.6 s after open</td>'+cell(M.f0,M.ar)+cell(M.f1,M.ar)+'<td>'+f2(M.ar)+'</td></tr><tr><td>Later read</td>'+cell(M.l0,M.ar)+cell(M.l1,M.ar)+'<td>'+f2(M.ar)+'</td></tr>'+
+  jobs.map(function(j){return '<tr><td>'+({first:'First page',sort:'Sorted page',filter:'Filter',save:'Save'})[j]+', at once after open</td><td>'+f2(M[j+'0'])+'</td>'+cell(M[j+'1'],M[j+'0'],true)+'<td></td></tr>';}).join('')+'</table>'+(bad?'<p class="loss">Values differ from Arrow in '+bad+'</p>':'');
+ $('res').innerHTML=HTML;}
+var DONE=0;
+async function run(R,label){['quick','go'].forEach(function(b){$(b).disabled=true;});$('stop').disabled=false;$('copy').disabled=true;stopped=false;report=[];HTML='';DONE=0;$('res').innerHTML='';
+ report.push('LFCP FORMAT 3 SCATTERED ROWS tester '+TV+' ('+label+') | '+navigator.userAgent+' | threads '+HC+' | helpers '+WK+' | lfc-pack 2.0-f3-2026.12.18.2012 | hyparquet 1.33.2, apache-arrow 21.2.0');
+ report.push('ms, middle of '+R+' rounds; now = preparing ahead off, ahead = on');show();
+ try{var J=window.LfcPack;if(!J||!J.tables||!J.tables._core)throw new Error('lfc-pack 2.0 did not load');await J.init();await J.tables.warm({workers:WK});
+  st.textContent='Loading the reading libraries...';await tick();try{await loadLibs();}catch(e){throw new Error('could not load the reading libraries from '+CDN+' ('+(e&&e.message||e)+'). Check the connection, then reload');}
+  for(var i=0;i<SETS.length&&!stopped;i++){await runSet(SETS[i],R);DONE++;}
+  pb.style.width='100%';st.textContent=stopped?'Stopped. Results so far are below.':'Done. Tap Copy results and paste them to the orchestrater.';sub.textContent='';}
+ catch(e){st.textContent='Error: '+(e&&e.message||e);report.push('ERROR '+(e&&e.stack||e));show();}
+ ['quick','go'].forEach(function(b){$(b).disabled=false;});$('stop').disabled=true;$('copy').disabled=false;window.__res={done:!stopped,report:report.join('\n')};}
+$('quick').onclick=function(){run(3,'quick');};$('go').onclick=function(){run(7,'full');};$('stop').onclick=function(){stopped=true;};
+$('copy').onclick=function(){var tx=report.join('\n');(navigator.clipboard?navigator.clipboard.writeText(tx):Promise.reject()).then(function(){$('copy').firstChild.nodeValue='Copied';},function(){$('rawd').open=true;});};
+if(/[?&]auto=quick/.test(location.search))run(+((/[?&]rounds=(\d+)/.exec(location.search)||[0,3])[1]),'quick');
+</script></body></html>
