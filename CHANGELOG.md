@@ -58,7 +58,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [canvas-probe](tools/canvas-probe/README.md) | 1.1.1 · API 1 | [changelog](tools/canvas-probe/CHANGELOG.md) |
 | [storage-probe](tools/storage-probe/README.md) | 1.1.0 · API 1 | [changelog](tools/storage-probe/CHANGELOG.md) |
 | [firefox-stand-in](tools/firefox-stand-in/README.md) | 1.1.0 · API 1 | [changelog](tools/firefox-stand-in/CHANGELOG.md) |
-| [webkit-driver](tools/webkit-driver/README.md) | 1.4.1 · API 1 | [changelog](tools/webkit-driver/CHANGELOG.md) |
+| [webkit-driver](tools/webkit-driver/README.md) | 1.4.2 · API 1 | [changelog](tools/webkit-driver/CHANGELOG.md) |
 | [test-isolation](tools/test-isolation/README.md) | 1.1.0 · API 1 | [changelog](tools/test-isolation/CHANGELOG.md) |
 | [speed-lab](tools/speed-lab/README.md) | 1.1.1 · API 1 | [changelog](tools/speed-lab/CHANGELOG.md) |
 | [test-runner](tools/test-runner/README.md) | 1.4.0 · API 1 | [changelog](tools/test-runner/CHANGELOG.md) |
@@ -67,6 +67,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-19 · **webkit-driver** 1.4.2 · API 1: The reducedMotion option now works in WebKitGTK 2.54.5 too (it reads the GTK 4 setting file, which the driver now also writes).
 - 2026-12-18 · **zip-open** 1.25.1 · API 1: Big .gz files and zip entries read on a second thread are faster in Firefox and Chromium (Firefox .gz with a light reader 399 to 372 ms, now level with the browser's own reader).
 - 2026-12-18 · **zip-open** 1.25.0 · API 1: New opt-in pieces setting: several helpers unpack one big .gz file or zip entry at once (4 helpers: 21 to 41% faster than one helper with a reader that does little, in Firefox and WebKit; slower with a parser, so it is off unless asked).
 - 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.

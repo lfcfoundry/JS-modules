@@ -1,6 +1,6 @@
 # webkit-driver
 
-**Version 1.4.1 · API 1**
+**Version 1.4.2 · API 1**
 
 **Tested in:** Docs only, code unchanged.
 
@@ -68,11 +68,11 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 
 - **Linux only**, and WebKitGTK is not Safari: it catches many but not all iPhone-only problems. WebGPU is not available in it.
 - Errors thrown **while the page is loading** are not seen on a plain `file://` page (the hook goes in right after the load event); with the `serve` option they are. Errors after the load are always seen.
-- The pinned WebKitGTK 2.54.5 build has **no WebDriver BiDi** or touch interactions. The `reducedMotion` launch option has no effect on it (`prefers-reduced-motion` stays false; 2.52.6 honors it).
+- The pinned WebKitGTK 2.54.5 build has **no WebDriver BiDi** or touch interactions. The `reducedMotion` launch option works on it too: the driver writes the setting for both GTK 3 (2.52.6) and GTK 4 (2.54.5), which reads `gtk-4.0/settings.ini`.
 - Only **console errors** are reported, not other console output.
 - A WebGL canvas that has been shown on screen is **empty if read back in a later task** (WebKit clears it); draw and read in the same task, as the Netflow Map browser test does.
 - Never run it at the same time as another browser: timings go flaky.
-- Smoke tested with WebKitGTK 2.54.5 on CachyOS Linux (MiniBrowser startup and a WebDriver element click) and Node v26.15.0. The full `test/webkit.js` suite on the pinned `/opt/wk254` build (Ubuntu 24.04 cloud container, 2026-12-17) passed 17 of 18 checks, mouse, drag, keyboard and wheel included; the one failure is the `reducedMotion` check above. Not run on a phone, Safari or macOS.
+- Smoke tested with WebKitGTK 2.54.5 on CachyOS Linux (MiniBrowser startup and a WebDriver element click) and Node v26.15.0. The full `test/webkit.js` suite on the pinned `/opt/wk254` build (Ubuntu 24.04 cloud container, 2026-12-17) passed 17 of 18 checks, mouse, drag, keyboard and wheel included; the one failure was the `reducedMotion` check (fixed in 1.4.2: every check passes now). Not run on a phone, Safari or macOS.
 
 ## Prior art and credits
 - Playwright and Puppeteer: the call names (`goto`, `evaluate`, `waitForFunction`, `mouse`, `keyboard`, `screenshot`, `on('pageerror')`) are copied so an existing test needs only a new launch line. Names only, no code from them.
