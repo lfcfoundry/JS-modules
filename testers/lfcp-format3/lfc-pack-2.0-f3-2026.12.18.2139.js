@@ -11131,6 +11131,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function jobEncode(j) {
     if (j.hd) return { hb: packAt(j.hd, j.ho) };   // the first-rows part of a helper Save
+    if (j.rv) return { rv: rowViewBuild(j.rv, j.names) };   // (2.0) row view: whole columns as flat lists, for scattered reads
     if (j.zk) { try { return { zd: Z.decompressChecked(j.zk, j.n, j.a, new Uint8Array(j.n)) }; } catch (e) { return { zd: new Uint8Array(0), bad: 1 }; } }   // (2.0) a whole checked piece, unsqueezed ahead for scattered reads
     if (j.zd) return { zd: Z.decompressInto ? Z.decompressInto(j.zd, j.n, new Uint8Array(j.n)) : Z.decompress(j.zd, j.n) };   // one frame of a split piece, unsqueezed at open
     if (j.zc) return { zc: atLevel(j.level, function () { return Z.compress(j.zc, j.level); }) };   // one frame of a split piece
@@ -11224,6 +11225,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function transferList(r) {
     var t = [], seen = new Set();
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }
+    if (r.rv) { for (var rk in r.rv) { var rc = r.rv[rk]; if (rc.v && ArrayBuffer.isView(rc.v)) add(rc.v); if (rc.c) add(rc.c); if (rc.b) add(rc.b); if (rc.o) add(rc.o); if (rc.z) add(rc.z); } return t; }
     if (r.zc) { add(r.zc); return t; }
     if (r.zd) { add(r.zd); return t; }
     if (r.hb) { add(r.hb); return t; }
@@ -11925,10 +11927,73 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var ps = [all];
     if (swOn("__PREPL") && swOn("__PCACHE3")) Promise.all(ps).then(function () { if (h._rd) return; var gm = pcMap(h.file, 'g'); h.cols.forEach(function (c, ci) { if (c.link && c.link !== 3 && !c.np && !c.missing) linkLater(h.file, h, c, gm, h.file.byteOffset * 4096 + ci); }); });   // trial: link numbers made too, in small tasks
   }
+  // (2.0, owner card Dec 18 "Build the row view", in place of preparing ahead) after open, the helpers read every column whole
+  // once and hand back flat lists, as Arrow keeps them: numbers as a Float64Array; text as its distinct words stored once
+  // (UTF-8 bytes + starts) with 8/16/32-bit codes per row, or, when most values differ, every value's bytes + starts + an
+  // empty-row mask. A scattered read is then plain lookups. Kept per file bytes like the pieces; same file, same Save.
+  // On by default (owner card Dec 18 "Turn on, one big job per helper"): __ROWVIEW = 0 or __NOROWVIEW turns it off.
+  function rowViewBuild(fb, names) {
+    var h = open(fb), out = {}, n = h.rows, k;
+    for (k = 0; k < names.length; k++) {
+      var nm = names[k], v; try { v = read(fb, nm, h); } catch (e) { continue; }
+      if (v instanceof Float64Array) { var nv = root.__RVWIDE ? null : rvNarrow(v); out[nm] = nv || { k: 'n', v: v.byteOffset === 0 && v.byteLength === v.buffer.byteLength ? v : v.slice() }; continue; }
+      var i, ok = Array.isArray(v) && v.length === n; if (ok) for (i = 0; i < n; i++) { var x0 = v[i]; if (x0 !== null && x0 !== undefined && typeof x0 !== 'string') { ok = false; break; } }
+      if (!ok) continue;   // other kinds (mixed values) keep the normal reader
+      var mp = new Map(), cd = new Uint32Array(n), ws = [], many = false;
+      for (i = 0; i < n; i++) { var x = v[i]; if (x == null) { cd[i] = 0xffffffff; continue; } var c = mp.get(x); if (c === undefined) { c = ws.length; mp.set(x, c); ws.push(x); if (ws.length * 2 > n) { many = true; break; } } cd[i] = c; }
+      var list = many ? v : ws, L = list.length, off = new Uint32Array(L + 1), cap = 4096, b = new Uint8Array(cap), p = 0, z = many ? new Uint8Array(n) : null;
+      for (i = 0; i < L; i++) { off[i] = p; var sv = list[i]; if (sv == null) { z[i] = 1; continue; }
+        if (p + sv.length * 3 > cap) { while (p + sv.length * 3 > cap) cap *= 2; var nb = new Uint8Array(cap); nb.set(b.subarray(0, p)); b = nb; }
+        var asc = true, j; for (j = 0; j < sv.length; j++) { var cc = sv.charCodeAt(j); if (cc > 127) { asc = false; break; } b[p + j] = cc; }
+        if (asc) p += sv.length; else p += te.encodeInto(sv, b.subarray(p)).written; }
+      off[L] = p; var bb = b.slice(0, p);
+      if (many) { out[nm] = { k: 't', b: bb, o: off, z: z }; continue; }
+      var NUL = L < 255 ? 255 : L < 65535 ? 65535 : 0xffffffff, code = L < 255 ? new Uint8Array(n) : L < 65535 ? new Uint16Array(n) : cd;
+      if (code !== cd) for (i = 0; i < n; i++) code[i] = cd[i] === 0xffffffff ? NUL : cd[i];
+      out[nm] = { k: 'd', c: code, N: NUL, b: bb, o: off };
+    }
+    return out;
+  }
+  // numbers held narrow when nothing is lost (the memory-compression idea of scaled whole numbers): whole numbers in 8/16/32 bits,
+  // or decimals with up to 4 places as 32-bit whole numbers and a scale; the smallest value of the type marks an empty row
+  function rvNarrow(v) {
+    var n = v.length, i, x, sc, e, lo = Infinity, hi = -Infinity, P = [1, 10, 100, 1000, 10000];
+    for (e = 0; e < 5; e++) {
+      sc = P[e]; var ok = true; lo = Infinity; hi = -Infinity;
+      for (i = 0; i < n; i++) { x = v[i]; if (x !== x) continue; var y = Math.round(x * sc); if (y / sc !== x || (x === 0 && 1 / x < 0)) { ok = false; break; } if (y < lo) lo = y; if (y > hi) hi = y; }
+      if (ok) break;
+    }
+    if (e === 5) return null;
+    var T = lo > -128 && hi < 128 ? Int8Array : lo > -32768 && hi < 32768 ? Int16Array : lo > -2147483648 && hi < 2147483648 ? Int32Array : null; if (!T) return null;
+    var w = new T(n), NUL = T === Int8Array ? -128 : T === Int16Array ? -32768 : -2147483648;
+    for (i = 0; i < n; i++) { x = v[i]; w[i] = x !== x ? NUL : Math.round(x * sc); }
+    return { k: 'n', v: w, s: sc, N: NUL };
+  }
+  function rvBytes(c) { return c.k === 'n' ? c.v.byteLength : c.b.byteLength + c.o.byteLength + (c.c ? c.c.byteLength : 0) + (c.z ? c.z.byteLength : 0); }
+  function rvStr(b, x, y) { var a = y - x < 64, j; if (a) for (j = x; j < y; j++) if (b[j] > 127) { a = false; break; } return a ? String.fromCharCode.apply(null, b.subarray(x, y)) : td.decode(b.subarray(x, y)); }
+  function rowViewAt(c, at, out) {
+    var m = at.length, i, r;
+    if (c.k === 'n') { if (c.s) { for (i = 0; i < m; i++) { var q = c.v[at[i]]; out[i] = q === c.N ? NaN : c.s === 1 ? q : q / c.s; } return out; } for (i = 0; i < m; i++) out[i] = c.v[at[i]]; return out; }
+    if (c.k === 'd') { for (i = 0; i < m; i++) { var w = c.c[at[i]]; out[i] = w === c.N ? null : rvStr(c.b, c.o[w], c.o[w + 1]); } return out; }
+    for (i = 0; i < m; i++) { r = at[i]; out[i] = c.z[r] ? null : rvStr(c.b, c.o[r], c.o[r + 1]); }
+    return out;
+  }
+  function rowViewStart(h, pl) {
+    if (!PCM || NOKEEP && NOKEEP.has(h.file.buffer) || h._rd) return; var vm = pcMap(h.file, 'v'), key = h.file.byteOffset; if (vm.has(key)) return;
+    var cols = {}; vm.set(key, cols);
+    var names = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return c.name; }), nw = Math.max(1, Math.min(pl.size || 1, root.__RVN > 0 ? root.__RVN : 3)), parts = [], i;   // trial knobs: __RVN helpers, __RVD ms delay
+    for (i = 0; i < nw; i++) parts.push([]);
+    if (root.__RVJ > 0) { var nj = nw * root.__RVJ; parts = []; for (i = 0; i < nj; i++) parts.push([]); }   // (2.0) small jobs: a Save or other helper work drops the queued ones and waits for one small job at most
+    names.forEach(function (nm, ix) { parts[ix % parts.length].push(nm); });
+    var go = function () { parts.forEach(function (ns) { if (!ns.length || h._rd) return;
+      pl.run({ rv: h.file.slice(), names: ns }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
+    if (root.__RVD > 0) setTimeout(go, root.__RVD); else go();
+  }
   function preSplit(h) {
     var pl = POOL;
     if (!pl || !pl.ready() || root.__NOPRE) return;
-    later().then(function () { if (h._rd) return; if (swOn("__PREP")) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
+    later().then(function () { if (h._rd) return; if (swOn("__ROWVIEW")) rowViewStart(h, pl);   // owner card Dec 18: on by default, one big job per helper (__RVJ > 0 = small jobs trial)
+      else if (swOn("__PREP")) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
       if (!rf[2] || rf[2] <= SPLIT_MIN) return;
       var b = h.file.subarray(rf[0], rf[0] + rf[1]), fr = zframes(b), t = 0, j, at = [], ps = [], out;
       if (!fr || fr.length < 2) return;
@@ -12279,6 +12344,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     h = h || open(file); var m = at.length, out, i; if (!m) return [];
     var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
     if (c.missing) throw cantRead(c);
+    if (PCM && !h.rmap) { var vcm = PCM.get(file.buffer), vvm = vcm && vcm.get('v'), vcs = vvm && vvm.get(file.byteOffset), vcc = vcs && vcs[name]; if (vcc && (vcc.k === 'n' ? vcc.v.length : vcc.k === 'd' ? vcc.c.length : vcc.z.length) === h.rows) return rowViewAt(vcc, at, vcc.k === 'n' ? new Float64Array(m) : denseArray(m)); }   // (2.0) the row view, once the helpers built it
     if (h.rmap) { var mc2 = mappedCol(h, ci); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m); for (i = 0; i < m; i++) out[i] = mc2[at[i]]; return out; }
     if (!c.link && !c.np && c.e.enc === E_DATE) {
       var DP = c.e.params, mk = '#' + name, v = !(h._full && h._full[mk]) ? datePart(h, c.e, at, 0, 0, name) : null, k = 0;
@@ -12801,7 +12867,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time', 16: 'uuid' })[e.enc], bytes: sz };
     });
   }
-  var internals = { pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
+  var internals = { rowViewBuild: rowViewBuild, rowViewAt: rowViewAt, pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
 
