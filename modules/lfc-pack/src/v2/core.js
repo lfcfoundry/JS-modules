@@ -2443,7 +2443,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var cols = {}; vm.set(key, cols);
     var names = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return c.name; }), nw = Math.max(1, Math.min(pl.size || 1, root.__RVN > 0 ? root.__RVN : 3)), parts = [], i;   // trial knobs: __RVN helpers, __RVD ms delay
     for (i = 0; i < nw; i++) parts.push([]);
-    names.forEach(function (nm, ix) { parts[ix % nw].push(nm); });
+    if (!(root.__RVJ < 0)) { var nj = nw * (root.__RVJ > 0 ? root.__RVJ : 3); parts = []; for (i = 0; i < nj; i++) parts.push([]); }   // (2.0) small jobs: a Save or other helper work drops the queued ones and waits for one small job at most
+    names.forEach(function (nm, ix) { parts[ix % parts.length].push(nm); });
     var go = function () { parts.forEach(function (ns) { if (!ns.length || h._rd) return;
       pl.run({ rv: h.file.slice(), names: ns }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
     if (root.__RVD > 0) setTimeout(go, root.__RVD); else go();

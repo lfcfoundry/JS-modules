@@ -1,0 +1,37 @@
+# Codex handoff: LFCP format 3 (lfc-pack 2.0), row view and scattered rows (2026-12-18 evening)
+
+Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `claude/lfcp-format3-202612112016`. The older running log is `CODEX-2026.12.11-lfcp-format3-build.md` in this folder.
+
+## Rules (keep)
+- Never write the owner's real name anywhere (commits by JNFoo `45110762+JNFoo@users.noreply.github.com`, message ends with "Requested by the owner." and only a `Co-Authored-By` trailer; no model names). No device names in public text.
+- Speed is measured only in the three pinned browsers, one at a time, versions printed: Firefox 158, ungoogled Chromium 156.0.8078.79-1, WebKitGTK 2.54.5 (cloud runs are "no DMA-BUF"). Browsers come from the private knowledge-base `browsers` branch (`install.sh`). Never report Node speed numbers; Node is pass/fail only.
+- Any slowdown over about 5% on any step, any new setting, any file-format change or any memory beyond what the owner approved needs the owner's card before it becomes a default. Call a loss noise only after a same-versus-same check (an identical copy as an extra arm).
+- Every result gets a chart: us against Arrow (apache-arrow 21.2.0) plus before and after.
+- Nothing shipped may contain characters above U+00FF.
+
+## Pushed (branch head 0fff920 at 8:17 PM Eastern)
+- 02a876c..4f371d6 (part 5 four changes), bc48cba, 9f53fba, 009de1b, 4604264 (text with empty rows read at the asked rows, same-rows memo, date-time jump points: `wasm/jump.c` modes 1/2, count's top 2 bits = mode, FORMAT3-PARTS.md kind 6), 547cf62, c09b28f, 0fff920 (preparing pieces and link numbers ahead after open, on by default; owner card "Prepare pieces and links ahead").
+- Tester page on main: `testers/lfcp-format3-scattered-tester.html` (tester version 2026.12.18.2012, PR 1090), lfc-pack copy in `testers/lfcp-format3/`.
+
+## Local, needs the owner's push tap (bundle `format3-local-*.bundle` in the private build folder)
+- 5a442a3 row view (owner card "Build the row view", in place of preparing ahead): `rowViewStart` in `preSplit` posts low-priority helper jobs `{rv: file copy, names}`; `rowViewBuild` reads each column whole and returns flat lists (numbers Float64Array; text = distinct words once + 8/16/32-bit codes, or bytes + starts + empty mask when most values differ). Kept in the piece-cache map kind `'v'`; `readRowsAt0` answers from it (`rowViewAt`). Off: `__NOROWVIEW` or `__ROWVIEW = 0` (falls back to preparing ahead).
+- cccc26a numbers narrow (`rvNarrow`): whole numbers in 8/16/32 bits, decimals up to 4 places as Int32 with a scale, exact round trip per value, -0 kept wide. Trial knobs off: `__RVN` (helpers), `__RVD` (delay ms), `__RVWIDE`.
+- (uncommitted at writing) `__RVJ`: the view in small jobs (3 per helper by default; `__RVJ = -1` = one big job per helper) so a Save drops the queued rest.
+
+## Measured (cloud 4 cores; tables grants 60k x 116, SEC, online store, taxi)
+- Row view trial t-p6rv2: first scattered read (60 rows, every column, 0.6 s after open) 0.2-2.4 ms vs Arrow open+read 1.0-6.4 ms, 12 of 12 cells. Ready 0.02-0.24 s after open.
+- Memory held (Node count of the view lists): grants 26.7 MB, SEC 8.4, store 2.2, taxi 47.5 vs Arrow 52.3 / 16.1 / 4.7 / 86.8.
+- OPEN MISS (t-p6rvc1): steps started at once after open while the view builds: Firefox Save +5-17%, grants filter 1-2 -> 2-3 ms, first page 1.5 -> 2.2-2.8 ms; Chromium SEC sort +27%, filter +10-40%. Fix in test: small jobs (`__RVJ`), later start (`__RVD=250`); run t-p6rvk1.
+- Owner device runs of tester 2012 (preparing ahead, not the row view): first read faster 1.4-2.9x on phone and laptop; still behind Arrow on SEC and SBA awards; filter right after open slower on phone and laptop Chrome.
+
+## Owner direction tonight
+- "Tune to be just slightly faster than Arrow on read" and spend the rest on memory (efficiency) to stay ahead of Arrow. Plan: step 1 narrow numbers (done); step 2 squeeze big columns in small pages (memory-compression fast-read pages for numbers, small word blocks for mostly-distinct text such as taxi's two date-like text columns, 31 MB), stop while the read is still a bit ahead of Arrow. Workbench can also keep a view only for tables on screen.
+
+## How to run
+- Site: copy `tools`-style pages (rv6.html, cost8.html, pre6.html in the private build folder) next to a fresh `lfc-pack.js` build (`sh modules/lfc-pack/build-pinned.sh`), data `.cols` files; serve cross-origin isolated (run.cjs) and open `cost8.html?ds=grants&v=<build>&jobs=scat,first,sort,filter,save&arms=off:__ROWVIEW=0.__PREP=0.__PREPL=0.__PCACHE3=0,rv:` in each browser one at a time.
+- Node pass/fail: `node modules/lfc-pack/test/run.js` (111 checks) plus a row view equality check (rowViewBuild + rowViewAt vs readRowsAt on 4 tables; 918 reads equal).
+
+## Next
+1. Pick the at-open fix from t-p6rvk1 (cost under 5% on Save, first page, sort, filter), commit, owner push card.
+2. Tester version 3 with a row view column (built locally; live tables per round, "table N of 3", time left overall), cloud check in 3 browsers, merge card, owner device runs.
+3. Step 2 memory squeeze, measured against Arrow (read and memory), card if memory or speed trade changes.
