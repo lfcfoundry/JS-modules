@@ -12007,7 +12007,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // empty-row mask. A scattered read is then plain lookups. Kept per file bytes like the pieces; same file, same Save.
   // On by default (owner card Dec 18 "Turn on, one big job per helper"): __ROWVIEW = 0 or __NOROWVIEW turns it off.
   function rowViewBuild(fb, names) {
-    var h = open(fb), out = {}, n = h.rows, k;
+    var h = open(fb), out = Object.create(null), n = h.rows, k;
     for (k = 0; k < names.length; k++) {
       var nm = names[k], v; try { v = read(fb, nm, h); } catch (e) { continue; }
       if (v instanceof Float64Array) { var nv = root.__RVWIDE ? null : rvNarrow(v); out[nm] = nv || { k: 'n', v: v.byteOffset === 0 && v.byteLength === v.buffer.byteLength ? v : v.slice() }; continue; }
@@ -12097,7 +12097,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (c.k === 'n') { if (c.s) { for (i = 0; i < m; i++) { var q = c.v[at[i]]; out[i] = q === c.N ? NaN : c.s === 1 ? q : q / c.s; } return out; } for (i = 0; i < m; i++) out[i] = c.v[at[i]]; return out; }
     if (c.k === 'w') { for (i = 0; i < m; i++) { var tw = c.v[at[i]]; out[i] = tw === c.N ? null : rvWhenStr(tw, c.sp) + c.tl; } return out; }
     if (c.k === 'c') { for (i = 0; i < m; i++) out[i] = c.w; return out; }
-    if (c.k === 'd' && c.h) { for (i = 0; i < m; i++) { r = at[i]; var wh = c.c[r >> 1] >> ((r & 1) << 2) & 15; out[i] = wh === c.N ? null : rvStr(c.b, c.o[wh], c.o[wh + 1]); } return out; }
+    if (c.k === 'd' && c.h) { var ws = root.__NORVF ? null : c.ws; if (!ws) c.ws = ws = [];   // at most 15 words, each made once, when first asked for
+      for (i = 0; i < m; i++) { r = at[i]; var wh = c.c[r >> 1] >> ((r & 1) << 2) & 15; if (wh === c.N) { out[i] = null; continue; } var wv = ws[wh]; if (wv === undefined) wv = ws[wh] = rvStr(c.b, c.o[wh], c.o[wh + 1]); out[i] = wv; } return out; }
     if (c.k === 'd') { for (i = 0; i < m; i++) { var w = c.c[at[i]]; out[i] = w === c.N ? null : rvStr(c.b, c.o[w], c.o[w + 1]); } return out; }
     for (i = 0; i < m; i++) { r = at[i]; if (c.z && c.z[r]) { out[i] = null; continue; } var x0, x1;
       if (c.l) { x0 = c.o[r >> 5]; for (var j = r & ~31; j < r; j++) x0 += c.l[j]; x1 = x0 + c.l[r]; } else { x0 = c.o[r]; x1 = c.o[r + 1]; }
@@ -12106,7 +12107,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function rowViewStart(h, pl) {
     if (!PCM || NOKEEP && NOKEEP.has(h.file.buffer) || h._rd) return; var vm = pcMap(h.file, 'v'), key = h.file.byteOffset; if (vm.has(key)) return;
-    var cols = {}; vm.set(key, cols);
+    var cols = Object.create(null); vm.set(key, cols);   // no inherited names: a column may be called constructor
     var names = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return c.name; }), nw = Math.max(1, Math.min(pl.size || 1, root.__RVN > 0 ? root.__RVN : 3)), parts = [], i;   // trial knobs: __RVN helpers, __RVD ms delay
     for (i = 0; i < nw; i++) parts.push([]);
     if (root.__RVJ > 0) { var nj = nw * root.__RVJ; parts = []; for (i = 0; i < nj; i++) parts.push([]); }   // (2.0) small jobs: a Save or other helper work drops the queued ones and waits for one small job at most
@@ -12458,6 +12459,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // again: grants reads one text column three times); the caller always gets its own array. Off with root.__NORAM.
   function sameAt(a, b) { if (!b || a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
   function readRowsAt(file, name, at, h) {
+    if (PCM && h && file === h.file && !h.rmap && at && at.length && !root.__NORVF) {   // (2.0) the row view first: no copy of the asked rows, no memo
+      var rv = h._rv; if (!rv) { rv = PCM.get(file.buffer); rv = rv && rv.get('v'); rv = rv && rv.get(file.byteOffset); if (rv) h._rv = rv; }
+      var rc = rv && rv[name]; if (rc && rvLen(rc) === h.rows) return rowViewAt(rc, at, rc.k === 'n' ? new Float64Array(at.length) : denseArray(at.length));
+    }
     AT_DEPTH++;
     try {
       if (!h || root.__NORAM || !at || !at.length) return readRowsAt0(file, name, at, h);

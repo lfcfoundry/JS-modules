@@ -69,3 +69,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Owner tapped "Push both" (3:12 PM); pushed 1ab45e8.
 - WebKitGTK grants filter, same-against-same (t-p6flt1, 3 loads x 9 rounds): old layout 2.20 and 2.04, new 2.12 and 2.32 ms. The 1.56 vs 2.20 gap did not repeat; copies of one layout differ 7-9%, so a gap near 5% cannot be ruled out.
 - Arrow in the same page (rv7.html / rv7.sh, t-p6arr1, 2 loads x 7 rounds): open + read wins 12 of 12 (build time of the row view, 0.2-0.4 s after open, not counted). Read only, both opened 0.6 s earlier: ahead in 10 of 12, behind on grants in Chromium 3.02 vs 2.92 and WebKitGTK 3.27 vs 3.16 ms. EARLIER charts set our read alone against Arrow open + read, which flatters us: use rv7 from now on. Lead: grants has 116 columns, so per-column call cost counts.
+
+## Update 3:42 PM Detroit, Dec 21
+- BUG in pushed 898e12a..1ab45e8: a column named like an inherited JavaScript name (constructor, toString, valueOf) threw on a scattered read until its row view arrived (view lists were plain objects). Fixed with Object.create(null); browser check tools/p5/rvnames.html (4 throws before, 0 after, Chromium).
+- Faster view read: readRowsAt looks at the row view first (no copy of the asked rows, no memo; the view is kept on the open handle), and columns of up to 15 words make each word once. `__NORVF` = old read.
+- Same-page race with Arrow (rv7.html, t-p6arr2 all tables, t-p6arr3 grants after the last change): read only ahead of Arrow in 12 of 12. A first try that made all words up front was 11% slower than the pushed read on Firefox grants; making them when asked fixed it.
+- The changelog claim "2.5 to 9 times faster than Arrow" compared our read alone with Arrow open + read; reworded.
