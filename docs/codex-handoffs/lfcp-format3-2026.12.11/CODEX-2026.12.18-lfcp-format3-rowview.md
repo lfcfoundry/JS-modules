@@ -75,3 +75,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Faster view read: readRowsAt looks at the row view first (no copy of the asked rows, no memo; the view is kept on the open handle), and columns of up to 15 words make each word once. `__NORVF` = old read.
 - Same-page race with Arrow (rv7.html, t-p6arr2 all tables, t-p6arr3 grants after the last change): read only ahead of Arrow in 12 of 12. A first try that made all words up front was 11% slower than the pushed read on Firefox grants; making them when asked fixed it.
 - The changelog claim "2.5 to 9 times faster than Arrow" compared our read alone with Arrow open + read; reworded.
+
+## 5:53 PM Dec 21: branch head f2d6299 pushed (owner card "Push both", 5:39 PM)
+- Everything above marked as waiting on a push card is pushed: the taxi fix, the grants memory cut, the faster view read and the inherited column name fix.
+- Device tester 2026.12.21.1740 (JS-modules PR 1095, merge card posted): Arrow now opens a fresh copy, waits 0.6 s and only the read is timed, as for lfc-pack. Arrow open + read is its own line. Owner device numbers from testers before this one compare our read alone with Arrow open + read, so they flatter lfc-pack: do not quote them as wins.
+- Cloud check t-p6dt1 on the three held-out tables (one page load, 5 rounds): row view first and later reads faster than Arrow in all 18 cases; closest is WebKitGTK SEC first read, 0.70 vs 0.72 ms (level). A one-round look had Arrow ahead on 7 of the 18 reads, so do not judge from one round. Chart: build/charts/format3-tester-fair-arrow-t-p6dt1.png.
+- Cloud copy of the tester site: build/tools/p6/tsite.sh.
+- Open: owner device runs on the new tester; phone steps right after open (above); peak memory while the row view is built (never measured).
