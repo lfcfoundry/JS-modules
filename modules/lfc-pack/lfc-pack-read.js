@@ -11131,7 +11131,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function jobEncode(j) {
     if (j.hd) return { hb: packAt(j.hd, j.ho) };   // the first-rows part of a helper Save
-    if (j.rv) return { rv: rowViewBuild(j.rv, j.names) };   // (2.0) row view: whole columns as flat lists, for scattered reads
+    if (j.rv) { if (j.sw) for (var sk in j.sw) root[sk] = j.sw[sk]; return { rv: rowViewBuild(j.rv, j.names) }; }   // (2.0) row view: whole columns as flat lists, for scattered reads
     if (j.zk) { try { return { zd: Z.decompressChecked(j.zk, j.n, j.a, new Uint8Array(j.n)) }; } catch (e) { return { zd: new Uint8Array(0), bad: 1 }; } }   // (2.0) a whole checked piece, unsqueezed ahead for scattered reads
     if (j.zd) return { zd: Z.decompressInto ? Z.decompressInto(j.zd, j.n, new Uint8Array(j.n)) : Z.decompress(j.zd, j.n) };   // one frame of a split piece, unsqueezed at open
     if (j.zc) return { zc: atLevel(j.level, function () { return Z.compress(j.zc, j.level); }) };   // one frame of a split piece
@@ -11225,7 +11225,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function transferList(r) {
     var t = [], seen = new Set();
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }
-    if (r.rv) { for (var rk in r.rv) { var rc = r.rv[rk]; if (rc.v && ArrayBuffer.isView(rc.v)) add(rc.v); if (rc.c) add(rc.c); if (rc.b) add(rc.b); if (rc.o) add(rc.o); if (rc.z) add(rc.z); } return t; }
+    if (r.rv) { for (var rk in r.rv) { var rc = r.rv[rk]; if (rc.v && ArrayBuffer.isView(rc.v)) add(rc.v); if (rc.c) add(rc.c); if (rc.b) add(rc.b); if (rc.o) add(rc.o); if (rc.z) add(rc.z); if (rc.l) add(rc.l); } return t; }
     if (r.zc) { add(r.zc); return t; }
     if (r.zd) { add(r.zd); return t; }
     if (r.hb) { add(r.hb); return t; }
@@ -11939,22 +11939,39 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (v instanceof Float64Array) { var nv = root.__RVWIDE ? null : rvNarrow(v); out[nm] = nv || { k: 'n', v: v.byteOffset === 0 && v.byteLength === v.buffer.byteLength ? v : v.slice() }; continue; }
       var i, ok = Array.isArray(v) && v.length === n; if (ok) for (i = 0; i < n; i++) { var x0 = v[i]; if (x0 !== null && x0 !== undefined && typeof x0 !== 'string') { ok = false; break; } }
       if (!ok) continue;   // other kinds (mixed values) keep the normal reader
+      if (!root.__NORVW && rvWhenLike(v)) { var w0 = rvWhen(v); if (w0) { out[nm] = w0; continue; } }   // (2.0) no distinct count for a column that will be held as seconds
       var mp = new Map(), cd = new Uint32Array(n), ws = [], many = false;
       for (i = 0; i < n; i++) { var x = v[i]; if (x == null) { cd[i] = 0xffffffff; continue; } var c = mp.get(x); if (c === undefined) { c = ws.length; mp.set(x, c); ws.push(x); if (ws.length * 2 > n) { many = true; break; } } cd[i] = c; }
       if (many && !root.__NORVW) { var wv = rvWhen(v); if (wv) { out[nm] = wv; continue; } }   // (2.0) date-time text held as seconds, written back on read
+      if (!root.__NORVC && !many && ws.length < 2) { for (i = 0; i < n && cd[i] !== 0xffffffff; i++); if (i === n || !ws.length) { out[nm] = { k: 'c', w: ws.length ? ws[0] : null, n: n }; continue; } }   // (2.0) one value in every row: held once
+      var px = many && !root.__NORVC ? rvPrefix(v) : '';
       var list = many ? v : ws, L = list.length, off = new Uint32Array(L + 1), cap = 4096, b = new Uint8Array(cap), p = 0, z = many ? new Uint8Array(n) : null;
-      for (i = 0; i < L; i++) { off[i] = p; var sv = list[i]; if (sv == null) { z[i] = 1; continue; }
+      for (i = 0; i < L; i++) { off[i] = p; var sv = list[i]; if (sv == null) { z[i] = 1; continue; } if (px) sv = sv.slice(px.length);
         if (p + sv.length * 3 > cap) { while (p + sv.length * 3 > cap) cap *= 2; var nb = new Uint8Array(cap); nb.set(b.subarray(0, p)); b = nb; }
         var asc = true, j; for (j = 0; j < sv.length; j++) { var cc = sv.charCodeAt(j); if (cc > 127) { asc = false; break; } b[p + j] = cc; }
         if (asc) p += sv.length; else p += te.encodeInto(sv, b.subarray(p)).written; }
       off[L] = p; var bb = b.slice(0, p);
-      if (many) { out[nm] = { k: 't', b: bb, o: off, z: z }; continue; }
+      if (many) { out[nm] = root.__NORVC ? { k: 't', b: bb, o: off, z: z, n: n, px: '' } : rvShort({ k: 't', b: bb, o: off, z: z, n: n, px: px }); continue; }
+      if (L < 16 && !root.__NORVC) { var hc = new Uint8Array(n + 1 >> 1); for (i = 0; i < n; i++) hc[i >> 1] |= (cd[i] === 0xffffffff ? 15 : cd[i]) << ((i & 1) << 2); if (L < 15 || cd.indexOf(0xffffffff) < 0) { out[nm] = { k: 'd', h: 1, c: hc, N: L < 15 ? 15 : 16, n: n, b: bb, o: off }; continue; } }   // (2.0) up to 15 words: two rows per byte
       var NUL = L < 255 ? 255 : L < 65535 ? 65535 : 0xffffffff, code = L < 255 ? new Uint8Array(n) : L < 65535 ? new Uint16Array(n) : cd;
       if (code !== cd) for (i = 0; i < n; i++) code[i] = cd[i] === 0xffffffff ? NUL : cd[i];
       out[nm] = { k: 'd', c: code, N: NUL, b: bb, o: off };
     }
     return out;
   }
+  // the start every value shares (web links, keys), held once; never cut inside a surrogate pair
+  function rvPrefix(v) {
+    var p = null, i, j, x; for (i = 0; i < v.length; i++) { x = v[i]; if (x == null) continue; if (p === null) { p = x; continue; }
+      if (x.startsWith(p)) continue; for (j = 0; j < p.length && j < x.length && p.charCodeAt(j) === x.charCodeAt(j);) j++; p = p.slice(0, j); if (!j) return ''; }
+    if (p && (p.charCodeAt(p.length - 1) & 0xfc00) === 0xd800) p = p.slice(0, -1); return p || '';
+  }
+  // text starts as one 32-bit start per 32 rows plus one-byte lengths when every value is under 256 bytes; no empty-row mask without empty rows
+  function rvShort(c) {
+    var n = c.n, i, l, o; if (c.z.indexOf(1) < 0) c.z = null; for (i = 0; i < n; i++) if (c.o[i + 1] - c.o[i] > 255) return c;
+    l = new Uint8Array(n); o = new Uint32Array((n + 31) >> 5); for (i = 0; i < n; i++) { l[i] = c.o[i + 1] - c.o[i]; if (!(i & 31)) o[i >> 5] = c.o[i]; }
+    c.o = o; c.l = l; return c;
+  }
+  function rvLen(c) { return c.n !== undefined ? c.n : c.k === 'd' ? c.c.length : c.v.length; }
   // date-time text "YYYY-MM-DD hh:mm:ss" (or with T, and one tail such as ".000000" shared by every row) held as whole seconds
   // in 32 bits; used only when every value writes back the same
   function rvP2(x) { return x < 10 ? '0' + x : '' + x; }
@@ -11962,16 +11979,27 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var d = Math.floor(t / 86400), r = t - d * 86400, dt = new Date(d * 86400000);
     return dt.getUTCFullYear() + '-' + rvP2(dt.getUTCMonth() + 1) + '-' + rvP2(dt.getUTCDate()) + sp + rvP2(r / 3600 | 0) + ':' + rvP2((r / 60 | 0) % 60) + ':' + rvP2(r % 60);
   }
+  // the digits are read in place and every field is range-checked (day against its month), so a value that passes writes back the same
   function rvWhen(v) {
-    var n = v.length, w = new Int32Array(n), i, sp = null, tl = null, NUL = -2147483648, x, t, last = -1, lastS = null;
+    var n = v.length, w = new Int32Array(n), i, k, sp = 0, tl = '', NUL = -2147483648, x, t, seen = false, dk = -1, day = 0, ML = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     for (i = 0; i < n; i++) { x = v[i]; if (x == null) { w[i] = NUL; continue; }
-      if (sp === null) { sp = x[10]; tl = x.slice(19); if (sp !== ' ' && sp !== 'T' || tl.length > 10) return null; }
-      if (x.length !== 19 + tl.length) return null;
-      if (x === lastS) { w[i] = last; continue; }
-      t = Date.UTC(+x.slice(0, 4), +x.slice(5, 7) - 1, +x.slice(8, 10), +x.slice(11, 13), +x.slice(14, 16), +x.slice(17, 19)) / 1000;
-      if (!(t > NUL && t < 2147483648) || +x.slice(0, 4) < 1000 || rvWhenStr(t, sp) + tl !== x) return null;
-      w[i] = t; last = t; lastS = x; }
-    return sp === null ? null : { k: 'w', v: w, N: NUL, sp: sp, tl: tl };
+      if (!seen) { if (x.length < 19 || x.length > 29) return null; sp = x.charCodeAt(10); tl = x.slice(19); if (sp !== 32 && sp !== 84) return null; seen = true; }
+      if (x.length !== 19 + tl.length || x.charCodeAt(4) !== 45 || x.charCodeAt(7) !== 45 || x.charCodeAt(10) !== sp || x.charCodeAt(13) !== 58 || x.charCodeAt(16) !== 58) return null;
+      var a0 = x.charCodeAt(0) - 48, a1 = x.charCodeAt(1) - 48, a2 = x.charCodeAt(2) - 48, a3 = x.charCodeAt(3) - 48, b0 = x.charCodeAt(5) - 48, b1 = x.charCodeAt(6) - 48, c0 = x.charCodeAt(8) - 48, c1 = x.charCodeAt(9) - 48,
+        h0 = x.charCodeAt(11) - 48, h1 = x.charCodeAt(12) - 48, m0 = x.charCodeAt(14) - 48, m1 = x.charCodeAt(15) - 48, s0 = x.charCodeAt(17) - 48, s1 = x.charCodeAt(18) - 48;
+      if (a0 < 1 || a0 > 9 || a1 < 0 || a1 > 9 || a2 < 0 || a2 > 9 || a3 < 0 || a3 > 9 || b0 < 0 || b0 > 1 || b1 < 0 || b1 > 9 || c0 < 0 || c0 > 3 || c1 < 0 || c1 > 9
+        || h0 < 0 || h0 > 2 || h1 < 0 || h1 > 9 || h0 * 10 + h1 > 23 || m0 < 0 || m0 > 5 || m1 < 0 || m1 > 9 || s0 < 0 || s0 > 5 || s1 < 0 || s1 > 9) return null;
+      k = ((a0 * 1000 + a1 * 100 + a2 * 10 + a3) * 100 + b0 * 10 + b1) * 100 + c0 * 10 + c1;
+      if (k !== dk) { var yy = k / 10000 | 0, mm = b0 * 10 + b1, dd = c0 * 10 + c1; if (mm < 1 || mm > 12 || dd < 1 || dd > ML[mm - 1] + (mm === 2 && yy % 4 === 0 && (yy % 100 !== 0 || yy % 400 === 0) ? 1 : 0)) return null; dk = k; day = Date.UTC(yy, mm - 1, dd) / 1000; }
+      t = day + (h0 * 10 + h1) * 3600 + (m0 * 10 + m1) * 60 + s0 * 10 + s1; if (t <= NUL || t > 2147483647) return null; w[i] = t;
+      if (tl && !x.endsWith(tl)) return null; }
+    return seen ? { k: 'w', v: w, N: NUL, sp: String.fromCharCode(sp), tl: tl } : null;
+  }
+  // mostly-distinct date-time text, judged from up to 1,024 spread-out rows, skips the distinct-word count
+  function rvWhenLike(v) {
+    var n = v.length, st = Math.max(1, n / 1024 | 0), q = new Set(), c = 0, i, x;
+    for (i = 0; i < n; i += st) { x = v[i]; if (x == null) continue; if (x.length < 19 || x.length > 29 || x.charCodeAt(4) !== 45 || x.charCodeAt(13) !== 58) return false; c++; q.add(x); }
+    return c > 0 && q.size * 2 > c;
   }
   // numbers held narrow when nothing is lost (the memory-compression idea of scaled whole numbers): whole numbers in 8/16/32 bits,
   // or decimals with up to 4 places as 32-bit whole numbers and a scale; the smallest value of the type marks an empty row
@@ -11988,14 +12016,18 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < n; i++) { x = v[i]; w[i] = x !== x ? NUL : Math.round(x * sc); }
     return { k: 'n', v: w, s: sc, N: NUL };
   }
-  function rvBytes(c) { return c.k === 'n' || c.k === 'w' ? c.v.byteLength : c.b.byteLength + c.o.byteLength + (c.c ? c.c.byteLength : 0) + (c.z ? c.z.byteLength : 0); }
+  function rvBytes(c) { return c.k === 'c' ? 2 * (c.w || '').length : c.k === 'n' || c.k === 'w' ? c.v.byteLength : c.b.byteLength + c.o.byteLength + (c.c ? c.c.byteLength : 0) + (c.z ? c.z.byteLength : 0) + (c.l ? c.l.byteLength : 0); }
   function rvStr(b, x, y) { var a = y - x < 64, j; if (a) for (j = x; j < y; j++) if (b[j] > 127) { a = false; break; } return a ? String.fromCharCode.apply(null, b.subarray(x, y)) : td.decode(b.subarray(x, y)); }
   function rowViewAt(c, at, out) {
     var m = at.length, i, r;
     if (c.k === 'n') { if (c.s) { for (i = 0; i < m; i++) { var q = c.v[at[i]]; out[i] = q === c.N ? NaN : c.s === 1 ? q : q / c.s; } return out; } for (i = 0; i < m; i++) out[i] = c.v[at[i]]; return out; }
     if (c.k === 'w') { for (i = 0; i < m; i++) { var tw = c.v[at[i]]; out[i] = tw === c.N ? null : rvWhenStr(tw, c.sp) + c.tl; } return out; }
+    if (c.k === 'c') { for (i = 0; i < m; i++) out[i] = c.w; return out; }
+    if (c.k === 'd' && c.h) { for (i = 0; i < m; i++) { r = at[i]; var wh = c.c[r >> 1] >> ((r & 1) << 2) & 15; out[i] = wh === c.N ? null : rvStr(c.b, c.o[wh], c.o[wh + 1]); } return out; }
     if (c.k === 'd') { for (i = 0; i < m; i++) { var w = c.c[at[i]]; out[i] = w === c.N ? null : rvStr(c.b, c.o[w], c.o[w + 1]); } return out; }
-    for (i = 0; i < m; i++) { r = at[i]; out[i] = c.z[r] ? null : rvStr(c.b, c.o[r], c.o[r + 1]); }
+    for (i = 0; i < m; i++) { r = at[i]; if (c.z && c.z[r]) { out[i] = null; continue; } var x0, x1;
+      if (c.l) { x0 = c.o[r >> 5]; for (var j = r & ~31; j < r; j++) x0 += c.l[j]; x1 = x0 + c.l[r]; } else { x0 = c.o[r]; x1 = c.o[r + 1]; }
+      out[i] = c.px ? c.px + rvStr(c.b, x0, x1) : rvStr(c.b, x0, x1); }
     return out;
   }
   function rowViewStart(h, pl) {
@@ -12006,7 +12038,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (root.__RVJ > 0) { var nj = nw * root.__RVJ; parts = []; for (i = 0; i < nj; i++) parts.push([]); }   // (2.0) small jobs: a Save or other helper work drops the queued ones and waits for one small job at most
     names.forEach(function (nm, ix) { parts[ix % parts.length].push(nm); });
     var go = function () { parts.forEach(function (ns) { if (!ns.length || h._rd) return;
-      pl.run({ rv: h.file.slice(), names: ns }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
+      pl.run({ rv: h.file.slice(), names: ns, sw: { __NORVW: root.__NORVW, __NORVC: root.__NORVC, __RVWIDE: root.__RVWIDE } }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
     if (root.__RVD > 0) setTimeout(go, root.__RVD); else go();
   }
   function preSplit(h) {
@@ -12364,7 +12396,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     h = h || open(file); var m = at.length, out, i; if (!m) return [];
     var ci = h.byName[name], c = h.cols[ci]; if (ci === undefined) throw new Error('LFCP: no column ' + name);
     if (c.missing) throw cantRead(c);
-    if (PCM && !h.rmap) { var vcm = PCM.get(file.buffer), vvm = vcm && vcm.get('v'), vcs = vvm && vvm.get(file.byteOffset), vcc = vcs && vcs[name]; if (vcc && (vcc.k === 'n' || vcc.k === 'w' ? vcc.v.length : vcc.k === 'd' ? vcc.c.length : vcc.z.length) === h.rows) return rowViewAt(vcc, at, vcc.k === 'n' ? new Float64Array(m) : denseArray(m)); }   // (2.0) the row view, once the helpers built it
+    if (PCM && !h.rmap) { var vcm = PCM.get(file.buffer), vvm = vcm && vcm.get('v'), vcs = vvm && vvm.get(file.byteOffset), vcc = vcs && vcs[name]; if (vcc && rvLen(vcc) === h.rows) return rowViewAt(vcc, at, vcc.k === 'n' ? new Float64Array(m) : denseArray(m)); }   // (2.0) the row view, once the helpers built it
     if (h.rmap) { var mc2 = mappedCol(h, ci); out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m); for (i = 0; i < m; i++) out[i] = mc2[at[i]]; return out; }
     if (!c.link && !c.np && c.e.enc === E_DATE) {
       var DP = c.e.params, mk = '#' + name, v = !(h._full && h._full[mk]) ? datePart(h, c.e, at, 0, 0, name) : null, k = 0;
@@ -12887,7 +12919,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return { name: c.name, kind: c.kind ? 'text' : 'num', enc: c.link === 3 ? 'template<-' + c.srcs.map(function (x) { return h.cols[x].name; }).join('+') + ' patterns ' + c.P + ' own ' + c.ne : c.link ? 'link<-' + h.cols[c.src].name + (c.link === 2 ? '+' + h.cols[c.src2].name : '') + ' exc ' + c.ne : ({ 1: 'f64', 4: 'int-delta', 7: 'mc3', 8: 'dict', 12: 'text', 14: 'date-time', 16: 'uuid' })[e.enc], bytes: sz };
     });
   }
-  var internals = { rowViewBuild: rowViewBuild, rowViewAt: rowViewAt, pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
+  var internals = { rowViewOf: function (f) { var m = PCM && PCM.get(f.buffer), v = m && m.get('v'), c = v && v.get(f.byteOffset), t = 0; if (!c) return null; for (var k in c) t += rvBytes(c[k]); return { cols: c, bytes: t }; }, rowViewBuild: rowViewBuild, rowViewAt: rowViewAt, pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
   return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
 
