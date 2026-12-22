@@ -96,3 +96,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - t-p6memo3 (final build, 5 loads a side): first read and reads 7-12 ahead of Arrow in all 18, closest WebKitGTK SEC reads 7-12, 0.42 vs 0.44 (level). Reads 7-12 against before: 6-39% faster in 8 of 9, Chromium online retail 0.27 -> 0.28.
 - COST, Firefox SBA (25 loads pooled): first read 2.82 -> 3.18 ms (+13%), second 1.86 -> 2.06; from the third read on 20-28% faster. Same-against-same first read 2.70 vs 2.78.
 - 2048 words read no faster than 512.
+
+## 8:07 PM Detroit (Mon Dec 21): pushed e6b510a, filter recheck, next tester
+- Owner tapped "Push it"; e6b510a pushed 7:52 PM.
+- Filter right after open, row view on against off (tools/p6/flt.html, t-p6flt2): level in Chromium and Firefox (13-25 rounds). WebKitGTK SEC is unsettled: 9.50 vs 7.92/8.06 ms in one page load (25 rounds), 9.98 vs 9.84 in the next. Starting the row view 50 ms later (`__RVD`) gave 9.62: no fix.
+- Testers up to 2026.12.21.1900 ran the SBA filter on a column with no matching rows: ignore those SBA filter numbers.
+- Tester 2026.12.21.1955 (JS-modules PR, merge card posted): build e6b510a, filter on a column with values, 9 filter times a side. Cloud t-p6dt3: fresh page reads ahead of Arrow in all 18 (closest WebKitGTK SEC reads 7-12, 0.34 vs 0.36 ms).
