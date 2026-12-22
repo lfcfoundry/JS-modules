@@ -177,3 +177,11 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Checked: 10 of 10 test files; the extra value check (tools/p7/vc10.html) ran in Chromium only.
 - Owner laptop, tester 2026.12.22.1543 (before this change): ordinary Save beats Arrow 6 of 6 (Firefox 163 and Chrome 159; Chrome run assumed to be the laptop, 16 threads); reads once the row view is ready 23 of 24; reads at opening 1 of 18.
 - Still behind Arrow at opening: squeezed files (unsqueezing), quick open airports and exoplanets.
+
+## 5:39 PM Detroit (Tue Dec 22): quick open numbers read directly (column feature 23)
+- Cause: in quickOpen files 60 to 75% of the scattered read at opening was memory-compression pages (each read sets up tables and decodes long stretches, even with jump points; closer jump points did not help).
+- Fix (a52247c): `encFix`, `fixGet`, `fixAll`, encoding 23, layout in modules/lfc-pack/FORMAT3-PARTS.md. Writer: only `quickOpen: true`, whole numbers and decimals up to 9 places; others keep their layout. Off: `__NOFIX`. Go and Python read it.
+- Scattered rows at opening, ms, before -> new (Arrow), Chromium / Firefox / WebKitGTK, 22 runs, 0 wrong values: Covid 67 columns 7.2->2.5 (3.2) / 7.6->2.7 (3.8) / 9.8->3.0 (4.0); Covid 268 columns 9.6->4.0 (8.2) / 10.3->4.7 (8.1) / 11.2->4.9 (7.9); exoplanets 26.1->11.8 (17.5) / 29.5->14.3 (16.3) / 29.2->14.5 (15.2, one load each way: level). Airports, 9 runs: 7.2->5.5 (3.6) / 6.8->6.2 (3.0) / 7.2->5.7 (4.8), still a loss (text). UFO: level.
+- quick open Save: Covid 67 columns 131->87 (57) / 144->85 (68) / 113->79 (66); exoplanets 328->289 (482) / 347->252 (350) / 345->268 (333).
+- Costs: quick open files 1.13->2.65 MB, 0.90->1.96, 15.2->16.9, airports 6.84->6.96 (Arrow 31, -, 35, 14). Row view ready 0 to 24 ms later. Filter up to 0.4 ms slower; first page 1.5 to 2 times faster.
+- Checked: 11 of 11 test files (new test/v2/fixnum.test.js covers widths, empty rows, edits, damage); Go and Python bit for bit.
