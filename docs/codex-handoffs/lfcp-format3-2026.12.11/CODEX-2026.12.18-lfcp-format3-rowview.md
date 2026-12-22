@@ -82,3 +82,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Cloud check t-p6dt1 on the three held-out tables (one page load, 5 rounds): row view first and later reads faster than Arrow in all 18 cases; closest is WebKitGTK SEC first read, 0.70 vs 0.72 ms (level). A one-round look had Arrow ahead on 7 of the 18 reads, so do not judge from one round. Chart: build/charts/format3-tester-fair-arrow-t-p6dt1.png.
 - Cloud copy of the tester site: build/tools/p6/tsite.sh.
 - Open: owner device runs on the new tester; phone steps right after open (above); peak memory while the row view is built (never measured).
+
+## 7:24 PM Detroit (Mon Dec 21): owner laptop run and the fresh page test
+- Tester 2026.12.21.1740 on the owner's laptop (Firefox 163, 16 threads, quick run, 3 rounds): 3 reads won, 3 lost against Arrow. Lost: SEC first 1.02 vs 0.66 and later 0.50 vs 0.38 ms, online retail later 0.42 vs 0.36. Right after open, row view on against off: SEC filter 8.46 vs 6.94, SBA filter 1.54 vs 0.54, online retail Save +8% (3 rounds; recheck).
+- That tester ran Arrow's reader about twice as often as the row view reader, so Arrow had more practice. Likely cause of the losses on reads under 1 ms, not proven on the laptop.
+- Fresh page test (build/tools/p6/cold.sh, cold.html, cf.html; files from mkf.mjs): one side per new page. t-p6cold1/2, 5 loads: very first read beats Arrow 9 of 9 (16-70%). Reads 7-12 on SEC are only level or behind: 0.43 vs 0.40, 0.38 vs 0.38, 0.56 vs 0.52 ms.
+- Dropped (no dependable gain): a practice read when the row view arrives, and text made from a reused list (t-p6cold2/dropped-practice-text.patch).
+- Tester 2026.12.21.1900 (JS-modules PR open) has the fresh page test and no extra Arrow practice. Cloud t-p6dt2: very first read 9 of 9; reads 7-12 behind on WebKitGTK SEC (0.56 vs 0.46 ms) and level on Chromium SEC (0.35 vs 0.36). The test frame must be in view: WebKitGTK slows timers in hidden frames.
