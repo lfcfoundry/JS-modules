@@ -165,3 +165,8 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - DROPPED: zstd built -O3, with wasm SIMD, with a kept decoder, with short sequences or single-symbol Huffman: level in Chromium and Firefox, SIMD builds 30% to 60% slower in WebKitGTK (tools/p7/zb.html). Saving the plain layout first only under 1 KB: level. Middle version (numbers 4 KB, links 8 KB): still loses to Arrow on exoplanets. Page packing columns itself: level.
 - Checked: 10 of 10 test files; 9.6 million values from the new Save; two scattered reads in a row on 10 files plus 120 damaged files per browser, all caught (tools/p7/vc.html); Python and Go read the same values from old and new files.
 - Load order matters: the first-loaded copy of lfc-pack is up to 16% faster in WebKitGTK (same build twice). Run both orders (tools/p7/rc.html, ab.html).
+
+## 3:43 PM Detroit (Tue Dec 22): Save right after opening
+- Cause: the row view was one big job per helper, and a Save's jobs waited behind it. Save at once after open, ms, before -> now, Chromium / Firefox / WebKitGTK: airports 200->160 / 292->216 / 205->146; exoplanets 458->277 / 508->385 / 220->227; Covid 67 columns 82->65 / 114->91 / 64->55. With the view off: 132 / 154 / 138, 231 / 263 / 216, 55 / 71 / 57.
+- Fix (1a040f5, `rowViewStart`): six small jobs in a row per helper; one pushed aside by a Save is sent again. `__RVJ = -1` = the old big job. Owner tapped it on 12.22 (changes the 12.18 choice). Cost: view ready 0 to 30 ms later (airports 106->122, exoplanets 220->249, UFO 51->70 in Chromium), and up to 170 ms later after a Save (exoplanets Firefox 508->681). First page and filter at once: level. Three jobs per helper: Save gains less.
+- Pages: build/tools/p7 st.html, rdy.html, so.html.
