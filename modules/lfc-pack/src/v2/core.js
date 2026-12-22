@@ -2394,16 +2394,38 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // (UTF-8 bytes + starts) with 8/16/32-bit codes per row, or, when most values differ, every value's bytes + starts + an
   // empty-row mask. A scattered read is then plain lookups. Kept per file bytes like the pieces; same file, same Save.
   // On by default (owner card Dec 18 "Turn on, one big job per helper"): __ROWVIEW = 0 or __NOROWVIEW turns it off.
+  // (2.0) long plain text for the row view straight from its stored lengths and bytes (no strings made); null = use the normal way
+  function rvPlain(h, c) {
+    var e = c.e, n = h.rows; if (root.__NORVB || h.rmap || c.link || c.np || !e || e.enc !== E_TEXT) return null;
+    var nulls = e.params[0] === 1, nn = nulls ? e.params[1] : n, ps = load(h, e).ps, at = nulls ? 1 : 0, nm = nulls ? ps[0] : null, tot = 0, i, j, s, r = 0, p = 0;
+    for (j = at + 1; j < ps.length; j += 2) tot += ps[j].length;
+    if (!nn || tot < nn * 40 || tot > 0xffffffff) return null;   // short text: the normal way looks for repeats, dates and a shared start
+    var b = new Uint8Array(tot), o = new Uint32Array(n + 1), z = new Uint8Array(n);
+    for (s = 0, j = at; s < nn; s += PAGE, j += 2) {
+      var m = Math.min(nn, s + PAGE) - s, l = unvarints32(ps[j], m); b.set(ps[j + 1], p);
+      for (i = 0; i < m; i++) { if (nm) while (nm[r >> 3] >> (r & 7) & 1) { o[r] = p; z[r++] = 1; } o[r++] = p; p += l[i]; }
+    }
+    while (r < n) { o[r] = p; z[r++] = 1; } o[n] = p;
+    return rvShort({ k: 't', b: b, o: o, z: z, n: n, px: '' });
+  }
+  // (2.0) a word list column for the row view: { ws: words, cd: each row's word number, 0xffffffff = empty }, or null
+  function rvWords(h, c) {
+    var e = c.e, n = h.rows; if (root.__NORVB || h.rmap || c.link || c.np || !e || e.enc !== E_DICT) return null;
+    var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, i, s, j; if (k * 2 > n || !k) return null;
+    var ps = load(h, e).ps, ws = srt ? unFront(ps[0], ps[1], ps[2], k, new Array(k)) : unStr(ps[0], ps[1], k, new Array(k), 0); if (rvWhenLike(ws)) return null;
+    var cd = new Uint32Array(n); for (s = 0, j = first; s < n; s += PAGE, j++) { var m = Math.min(n, s + PAGE) - s, v = codeView(ps[j], w, m); for (i = 0; i < m; i++) cd[s + i] = v[i] === k ? 0xffffffff : v[i]; }
+    return { ws: ws, cd: cd };
+  }
   function rowViewBuild(fb, names) {
     var h = open(fb), out = Object.create(null), n = h.rows, k;
     for (k = 0; k < names.length; k++) {
-      var nm = names[k], v; try { v = read(fb, nm, h); } catch (e) { continue; }
+      var nm = names[k], v, dw = null, c0 = h.cols[h.byName[nm]]; try { v = rvPlain(h, c0); if (v) { out[nm] = v; continue; } dw = rvWords(h, c0); v = dw ? dw.ws : read(fb, nm, h); } catch (e) { continue; }
       if (v instanceof Float64Array) { var nv = root.__RVWIDE ? null : rvNarrow(v); out[nm] = nv || { k: 'n', v: v.byteOffset === 0 && v.byteLength === v.buffer.byteLength ? v : v.slice() }; continue; }
-      var i, ok = Array.isArray(v) && v.length === n; if (ok) for (i = 0; i < n; i++) { var x0 = v[i]; if (x0 !== null && x0 !== undefined && typeof x0 !== 'string') { ok = false; break; } }
+      var i, ok = dw ? true : Array.isArray(v) && v.length === n; if (ok && !dw) for (i = 0; i < n; i++) { var x0 = v[i]; if (x0 !== null && x0 !== undefined && typeof x0 !== 'string') { ok = false; break; } }
       if (!ok) continue;   // other kinds (mixed values) keep the normal reader
-      if (!root.__NORVW && rvWhenLike(v)) { var w0 = rvWhen(v); if (w0) { out[nm] = w0; continue; } }   // (2.0) no distinct count for a column that will be held as seconds
-      var mp = new Map(), cd = new Uint32Array(n), ws = [], many = false;
-      for (i = 0; i < n; i++) { var x = v[i]; if (x == null) { cd[i] = 0xffffffff; continue; } var c = mp.get(x); if (c === undefined) { c = ws.length; mp.set(x, c); ws.push(x); if (ws.length * 2 > n) { many = true; break; } } cd[i] = c; }
+      if (!dw && !root.__NORVW && rvWhenLike(v)) { var w0 = rvWhen(v); if (w0) { out[nm] = w0; continue; } }   // (2.0) no distinct count for a column that will be held as seconds
+      var mp = new Map(), cd = dw ? dw.cd : new Uint32Array(n), ws = dw ? dw.ws : [], many = false;
+      if (!dw) for (i = 0; i < n; i++) { var x = v[i]; if (x == null) { cd[i] = 0xffffffff; continue; } var c = mp.get(x); if (c === undefined) { c = ws.length; mp.set(x, c); ws.push(x); if (ws.length * 2 > n) { many = true; break; } } cd[i] = c; }
       if (many && !root.__NORVW) { var wv = rvWhen(v); if (wv) { out[nm] = wv; continue; } }   // (2.0) date-time text held as seconds, written back on read
       if (!root.__NORVC && !many && ws.length < 2) { for (i = 0; i < n && cd[i] !== 0xffffffff; i++); if (i === n || !ws.length) { out[nm] = { k: 'c', w: ws.length ? ws[0] : null, n: n }; continue; } }   // (2.0) one value in every row: held once
       var px = many && !root.__NORVC ? rvPrefix(v) : '';
@@ -2505,7 +2527,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (root.__RVJ > 0) { var nj = nw * root.__RVJ; parts = []; for (i = 0; i < nj; i++) parts.push([]); }   // (2.0) small jobs: a Save or other helper work drops the queued ones and waits for one small job at most
     names.forEach(function (nm, ix) { parts[ix % parts.length].push(nm); });
     var go = function () { parts.forEach(function (ns) { if (!ns.length || h._rd) return;
-      pl.run({ rv: h.file.slice(), names: ns, sw: { __NORVW: root.__NORVW, __NORVC: root.__NORVC, __RVWIDE: root.__RVWIDE } }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
+      pl.run({ rv: h.file.slice(), names: ns, sw: { __NORVB: root.__NORVB, __NORVW: root.__NORVW, __NORVC: root.__NORVC, __RVWIDE: root.__RVWIDE } }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
     if (root.__RVD > 0) setTimeout(go, root.__RVD); else go();
   }
   function preSplit(h) {
