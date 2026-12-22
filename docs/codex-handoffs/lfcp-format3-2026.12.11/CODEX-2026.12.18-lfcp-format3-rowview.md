@@ -185,3 +185,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - quick open Save: Covid 67 columns 131->87 (57) / 144->85 (68) / 113->79 (66); exoplanets 328->289 (482) / 347->252 (350) / 345->268 (333).
 - Costs: quick open files 1.13->2.65 MB, 0.90->1.96, 15.2->16.9, airports 6.84->6.96 (Arrow 31, -, 35, 14). Row view ready 0 to 24 ms later. Filter up to 0.4 ms slower; first page 1.5 to 2 times faster.
 - Checked: 11 of 11 test files (new test/v2/fixnum.test.js covers widths, empty rows, edits, damage); Go and Python bit for bit.
+
+## First scattered read on a fresh page (ddac4b2, 6:31 PM Detroit (Tue Dec 22))
+- Cause: jump.wasm was compiled inside the first read (3 to 14 ms), plus cold code.
+- `jwLoad()` starts the compile in `init()`; while it is pending `jumpRead` returns false and the page is read whole. `fixRows()` reads one column of encoding 23 in one loop. `warm()` ends by packing a small quickOpen table and reading 60 scattered rows of it six times. Switches: `__NOJWL`, `__NOWARMR`.
+- First read, before to after, ms (Chromium / Firefox / WebKitGTK, 8 fresh pages): Covid 67 columns 9.6 to 6.0 / 7.3 to 4.1 / 20.8 to 7.8; exoplanets 26.2 to 20.1 / 17.4 to 17.6 / 39.7 to 28.2; airports 17.2 to 12.4 / 12.9 to 9.0 / 35.2 to 12.4.
+- Against Arrow given an equal practice read: 2 wins, 2 level, 5 losses. Against Arrow without practice it looked like 6 wins; use the equal race.
+- Cost: warm() 19 to 125 ms longer; squeezed Covid in WebKitGTK reads 4 to 6 are 7 to 14% slower (about 19.4 to 21.3 ms), first read 81 to 57 ms. Accepted by the owner 6:24 PM 2026.12.22.
