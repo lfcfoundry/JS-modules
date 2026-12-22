@@ -776,15 +776,17 @@ func fixNumbers(p []byte, n int, out []float64) []float64 {
 		fail(msg)
 	}
 	sh, nb := uint(p[1]), int(binary.LittleEndian.Uint32(p[4:]))
-	if nb != (n+(1<<sh)-1)>>sh || 16+nb*13 > len(p) {
+	xk := int(binary.LittleEndian.Uint16(p[2:]))
+	end, first := len(p)-8-12*xk, len(out)
+	if nb != (n+(1<<sh)-1)>>sh || 8+nb*13 > end {
 		fail(msg)
 	}
 	d, h := math.Pow10(int(p[0])), 8+nb*13
 	for b := 0; b < nb; b++ {
 		cnt, wb := min(n-(b<<sh), 1<<sh), p[8+nb*12+b]
-		w, lo := int(wb&127), math.Float64frombits(binary.LittleEndian.Uint64(p[8+b*8:]))
+		w, lo := int(wb&63), math.Float64frombits(binary.LittleEndian.Uint64(p[8+b*8:]))
 		q := h + int(binary.LittleEndian.Uint32(p[8+nb*8+b*4:]))
-		if w > 53 || w > 0 && q+(w*cnt+7)>>3+8 > len(p) {
+		if w > 53 || w > 0 && q+(w*cnt+7)>>3 > end {
 			fail(msg)
 		}
 		mk := uint64(1)<<uint(w) - 1
@@ -805,6 +807,13 @@ func fixNumbers(p []byte, n int, out []float64) []float64 {
 				out = append(out, (lo+float64(v))/d)
 			}
 		}
+	}
+	for i := 0; i < xk; i++ { // odd values, kept apart
+		r := int(binary.LittleEndian.Uint32(p[end+8+4*i:]))
+		if r >= n {
+			fail(msg)
+		}
+		out[first+r] = math.Float64frombits(binary.LittleEndian.Uint64(p[end+8+4*xk+8*i:]))
 	}
 	return out
 }

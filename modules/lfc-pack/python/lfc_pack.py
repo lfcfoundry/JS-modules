@@ -1471,21 +1471,25 @@ def _v2_codes(p, w, cnt):
 
 
 def _v2_fix(p, n):
-    """(2.0, feature 23) a number page of blocks with one bit width each: scale, block shift, 2 zero bytes, block count; each block's smallest
-    whole number, place of its codes and bits per row (128 added: empty rows, whose code is all ones); the codes, lowest bit first"""
+    """(2.0, feature 23) a number page of blocks with one bit width each: scale, block shift, count of odd values, block count; each block's smallest
+    whole number, place of its codes and bits per row (128 added: empty rows, whose code is all ones; 64 added: odd values); the codes, lowest bit first;
+    8 zero bytes; the odd values' rows and values"""
     bad = ValueError('LFCP: number page has the wrong size (damaged file)')
     if len(p) < 16: raise bad
-    m, sh, nb = p[0], p[1], struct.unpack_from('<I', p, 4)[0]
-    if m > 9 or not 4 <= sh <= 16 or nb != (n + (1 << sh) - 1) >> sh or 16 + nb * 13 > len(p): raise bad
+    m, sh, nb, xk = p[0], p[1], struct.unpack_from('<I', p, 4)[0], struct.unpack_from('<H', p, 2)[0]; end = len(p) - 8 - 12 * xk
+    if m > 9 or not 4 <= sh <= 16 or nb != (n + (1 << sh) - 1) >> sh or 8 + nb * 13 > end: raise bad
     lo = struct.unpack_from('<%dd' % nb, p, 8); at = struct.unpack_from('<%dI' % nb, p, 8 + nb * 8); H = 8 + nb * 13; d = float(10 ** m); out = []; nan = float('nan')
     for b in range(nb):
-        cnt = min(n - (b << sh), 1 << sh); wb = p[8 + nb * 12 + b]; w = wb & 127
-        if not w: out.extend([nan if wb else lo[b] / d] * cnt); continue
+        cnt = min(n - (b << sh), 1 << sh); wb = p[8 + nb * 12 + b]; w = wb & 63
+        if not w: out.extend([nan if wb > 127 else lo[b] / d] * cnt); continue
         q = H + at[b]; ln = (w * cnt + 7) >> 3
-        if w > 53 or q + ln + 8 > len(p): raise bad
+        if w > 53 or q + ln > end: raise bad
         x = int.from_bytes(p[q:q + ln], 'little'); mk = (1 << w) - 1; no = mk if wb > 127 else -1; base = lo[b]
         for i in range(cnt):
             v = (x >> (i * w)) & mk; out.append(nan if v == no else (base + v) / d)
+    for r, v in zip(struct.unpack_from('<%dI' % xk, p, end + 8), struct.unpack_from('<%dd' % xk, p, end + 8 + 4 * xk)):
+        if r >= n: raise bad
+        out[r] = v
     return out
 
 

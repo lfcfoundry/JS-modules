@@ -116,10 +116,37 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         (ix[names[i]] || (ix[names[i]] = {}))[j] = [off, jb.length]; parts.push(jb); off += jb.length; any = true;
       }
     }
+    if (opts.quickOpen && !root.__NOTXTIX) for (i = 0; i < names.length; i++) {   // (2.0) quickOpen files: starting points in the length lists of text columns and plain word lists
+      var et = enc[i]; if (link[i] || tmpl[i] || !et || !et.ps) continue;
+      var nt = et.enc === E_TEXT ? (et.params[0] ? et.params[1] : n) : et.enc === E_DICT && !et.params[3] ? et.params[0] : 0, t0 = et.enc === E_TEXT && et.params[0] ? 1 : 0, one = et.enc === E_DICT;
+      for (j = 0; j * PAGE < nt && !(one && j); j++) {
+        var ct = one ? nt : Math.min(nt, j * PAGE + PAGE) - j * PAGE, lp = et.ps[t0 + 2 * j]; if (ct < 1024 || !lp || lp.raw) continue;
+        var tb = textPoints(lp.b, ct); if (!tb) continue;
+        (ix[names[i]] || (ix[names[i]] = {}))[j] = [off, tb.length, (adler32(tb) + 1) | 0]; parts.push(tb); off += tb.length; any = true;
+      }
+    }
     if (!any) return null;
     var js = te.encode(JSON.stringify(ix)), out = new Uint8Array(4 + js.length + off), p = 4 + js.length; new DataView(out.buffer).setUint32(0, js.length, true); out.set(js, 4);
     for (i = 0; i < parts.length; i++) { out.set(parts[i], p); p += parts[i].length; }
     return out;
+  }
+  // starting points of a length list: for values 64, 128, ... the place in the list and the place in the text, 4 bytes each
+  function textPoints(lb, n) {
+    var o = new Uint32Array(2 * ((n - 1) >> 6)), r, q = 0, p = 0, x, mm;
+    for (r = 0; r < n; r++) {
+      if (r && (r & 63) === 0) { o[(r >> 5) - 2] = q; o[(r >> 5) - 1] = p; }
+      x = lb[q++]; if (x < 128) p += x; else { p += x & 127; mm = 128; do { x = lb[q++]; p += (x & 127) * mm; mm *= 128; } while (x & 128); }
+      if (p > 4294967295) return null;
+    }
+    return new Uint8Array(o.buffer);
+  }
+  // the starting points of column name's list j (4-byte numbers), checked once per open file; null when there are none
+  function textIx(h, name, j, n) {
+    if (root.__NOTXTIX) return null;
+    var P = jumpPart(h), E = P && P.ix[name] && P.ix[name][j]; if (!E || E[1] !== 8 * ((n - 1) >> 6)) return null;
+    var got = h._tix || (h._tix = {}); if (got[E[0]]) return got[E[0]];
+    var b = P.w.subarray(E[0], E[0] + E[1]); if (((adler32(b) + 1) | 0) !== E[2]) throw new Error('LFCP: piece check failed (damaged file)');
+    return got[E[0]] = (b.byteOffset & 3) === 0 ? new Uint32Array(b.buffer, b.byteOffset, E[1] >> 2) : new Uint32Array(b.slice().buffer);
   }
   function jumpPart(h) {
     if (h._jp !== undefined) return h._jp; h._jp = null;
@@ -316,38 +343,51 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   var NUM_CHEAP = 1024, LINK_MIN = 2048, MANYC = false, MANY_COLS = 64, MANY_BPV = 4;
   function manyCols(cols, opts) { return fileMajor(opts) === MAJOR3 && levelOf(opts) === 3 && !opts._inHead && !root.__NOMANY && Object.keys(cols).length >= MANY_COLS; }
   // (2.0, feature 23) numbers any row of which is read on its own, for quickOpen files. A piece per page: scale (values are whole
-  // numbers / 10^scale), block shift, 2 zero bytes, block count (u32); then for each block of 2^shift rows its smallest whole number
+  // numbers / 10^scale), block shift, count of odd values (u16), block count (u32); then for each block of 2^shift rows its smallest whole number
   // (f64), for each its place in the codes (u32, bytes), for each its bits per row (u8; 128 added when the block has empty rows, whose
-  // code is all ones; 128 alone = every row empty); then the codes, lowest bit first, and 8 zero bytes. Off: globalThis.__NOFIX.
+  // code is all ones; 128 alone = every row empty; 64 added when the block has odd values); then the codes, lowest bit first, and 8 zero bytes; then the
+  // odd values (those the scale cannot hold): their rows, rising (u32 each), and the values (f64 each). Off: globalThis.__NOFIX.
   var FIX_SH = 7, P10 = [1, 10, 100, 1000, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9];
   function fixPage(f, n) {
-    var y = new Float64Array(n), e, i, x, v, m, ok = false;
+    var y = new Float64Array(n), e, i, x, v, m, ok = false, X = null, xk = 0;
     for (e = 0; e < 10 && !ok; e++) { m = P10[e]; ok = true; for (i = 0; i < n; i++) { x = f[i]; if (x !== x) { y[i] = NaN; continue; } v = Math.round(x * m); if (v / m !== x || v > 4503599627370495 || v < -4503599627370495 || (x === 0 && 1 / x < 0)) { ok = false; break; } y[i] = v; } }
-    if (!ok) return null; e--;
+    if (!ok) {   // a few odd values: the scale that costs least, those values kept apart
+      if (root.__NOFIXODD) return null; var bs = Infinity, be = -1, k, st = n > 8192 ? 7 : 1, seen = Math.ceil(n / st);   // scales priced on every 7th row
+      for (e = 0; e < 10; e++) { m = P10[e]; for (i = 0, k = 0; i < n; i += st) if (fixOdd(f[i], m)) k++; k = k * 96 + seen * e * 3.33; if (k < bs) { bs = k; be = e; } }
+      e = be; m = P10[e]; X = []; for (i = 0; i < n; i++) { x = f[i]; if (fixOdd(x, m)) { X.push(i); y[i] = NaN; } else y[i] = x !== x ? NaN : Math.round(x * m); }
+      xk = X.length; if (xk > 65535 || xk * 12 >= n * 6) return null;
+      e++;
+    }
+    e--; var xi = 0;
     var B = 1 << FIX_SH, nb = Math.ceil(n / B), lo = new Float64Array(nb), w = new Uint8Array(nb), at = new Uint32Array(nb), t = 0, b, a, z;
     for (b = 0; b < nb; b++) {
-      var mn = Infinity, mx = -Infinity, nul = 0, c = 0, r; a = b * B; z = Math.min(n, a + B);
-      for (i = a; i < z; i++) { v = y[i]; if (v !== v) { nul = 1; continue; } if (v < mn) mn = v; if (v > mx) mx = v; }
-      at[b] = t; if (mx < mn) { w[b] = 128; continue; }
-      r = mx - mn + nul; while (r >= 1) { r = r / 2; c++; } lo[b] = mn; w[b] = c | (nul ? 128 : 0); t += c * (z - a) + 7 >> 3;
+      var mn = Infinity, mx = -Infinity, nul = 0, c = 0, r, od = 0; a = b * B; z = Math.min(n, a + B);
+      for (i = a; i < z; i++) { v = y[i]; if (v !== v) { nul = 1; if (xi < xk && X[xi] === i) { xi++; od = 64; } continue; } if (v < mn) mn = v; if (v > mx) mx = v; }
+      at[b] = t; if (mx < mn) { w[b] = 128 | od; continue; }
+      r = mx - mn + nul; while (r >= 1) { r = r / 2; c++; } lo[b] = mn; w[b] = c | (nul ? 128 : 0) | od; t += c * (z - a) + 7 >> 3;
     }
-    var H = 8 + nb * 13, out = new Uint8Array(H + t + 8), dv = new DataView(out.buffer); out[0] = e; out[1] = FIX_SH; dv.setUint32(4, nb, true);
+    var H = 8 + nb * 13, out = new Uint8Array(H + t + 8 + xk * 12), dv = new DataView(out.buffer); out[0] = e; out[1] = FIX_SH; dv.setUint16(2, xk, true); dv.setUint32(4, nb, true); if (out.length >= n * 8 + 64) return null;
     for (b = 0; b < nb; b++) { dv.setFloat64(8 + b * 8, lo[b], true); dv.setUint32(8 + nb * 8 + b * 4, at[b], true); }
     out.set(w, 8 + nb * 12);
     for (b = 0; b < nb; b++) {
-      c = w[b] & 127; if (!c) continue; var top = Math.pow(2, c) - 1, q = H + at[b], sh = 0; a = b * B; z = Math.min(n, a + B);
+      c = w[b] & 63; if (!c) continue; var top = Math.pow(2, c) - 1, q = H + at[b], sh = 0; a = b * B; z = Math.min(n, a + B);
       for (i = a; i < z; i++) { v = y[i]; v = v !== v ? top : v - lo[b]; var left = c; while (left > 0) { var tk = Math.min(8 - sh, left), md = 1 << tk, lw = v % md; out[q] |= lw << sh; v = (v - lw) / md; left -= tk; sh += tk; if (sh === 8) { sh = 0; q++; } } }
     }
+    for (i = 0; i < xk; i++) { dv.setUint32(H + t + 8 + i * 4, X[i], true); dv.setFloat64(H + t + 8 + xk * 4 + i * 8, f[X[i]], true); }
     return out;
+  }
+  function fixOdd(x, m) { if (x !== x) return false; var v = Math.round(x * m); return v / m !== x || v > 4503599627370495 || v < -4503599627370495 || (x === 0 && 1 / x < 0); }
+  function fixXval(H, r) {   // the odd value of row r, or undefined
+    var lo = 0, hi = H.xk - 1, q, t; while (lo <= hi) { q = lo + hi >> 1; t = H.dv.getUint32(H.end + 8 + q * 4, true); if (t === r) return H.dv.getFloat64(H.end + 8 + H.xk * 4 + q * 8, true); if (t < r) lo = q + 1; else hi = q - 1; }
   }
   function fixHead(p, n) {   // the parts of a page, checked once
     var bad = function () { throw new Error('LFCP: number page has the wrong size (damaged file)'); }; if (p.length < 16) bad();
-    var dv = new DataView(p.buffer, p.byteOffset, p.length), nb = dv.getUint32(4, true), sh = p[1]; if (p[0] > 9 || sh < 4 || sh > 16 || nb !== Math.ceil(n / (1 << sh)) || 16 + nb * 13 > p.length) bad();
-    return { p: p, dv: dv, m: P10[p[0]], sh: sh, nb: nb, a: 8 + nb * 8, w: 8 + nb * 12, d: 8 + nb * 13 };
+    var dv = new DataView(p.buffer, p.byteOffset, p.length), nb = dv.getUint32(4, true), sh = p[1], xk = dv.getUint16(2, true); if (p[0] > 9 || sh < 4 || sh > 16 || nb !== Math.ceil(n / (1 << sh)) || 16 + nb * 13 + xk * 12 > p.length) bad();
+    return { xk: xk, end: p.length - 8 - xk * 12, p: p, dv: dv, m: P10[p[0]], sh: sh, nb: nb, a: 8 + nb * 8, w: 8 + nb * 12, d: 8 + nb * 13 };
   }
   function fixGet(H, r) {   // one row's value
-    var b = r >>> H.sh, wb = H.p[H.w + b], c = wb & 127; if (!c) return wb ? NaN : H.dv.getFloat64(8 + b * 8, true) / H.m;
-    var bit = (r - (b << H.sh)) * c, q = H.d + H.dv.getUint32(H.a + b * 4, true) + (bit >>> 3), s = bit & 7, v; if (c > 53 || q + 8 > H.p.length) throw new Error('LFCP: number page has the wrong size (damaged file)');
+    var b = r >>> H.sh, wb = H.p[H.w + b], c = wb & 63; if (wb & 64) { var ov = fixXval(H, r); if (ov !== undefined) return ov; } if (!c) return wb & 128 ? NaN : H.dv.getFloat64(8 + b * 8, true) / H.m;
+    var bit = (r - (b << H.sh)) * c, q = H.d + H.dv.getUint32(H.a + b * 4, true) + (bit >>> 3), s = bit & 7, v; if (c > 53 || q > H.end) throw new Error('LFCP: number page has the wrong size (damaged file)');
     if (s + c <= 32) { v = H.dv.getUint32(q, true) >>> s; if (c < 32) v &= (1 << c) - 1; v = v >>> 0; if (wb > 127 && v === (c === 32 ? 4294967295 : (1 << c) - 1 >>> 0)) return NaN; }
     else { v = (H.dv.getUint32(q, true) >>> s) + (H.dv.getUint32(q + 4, true) % Math.pow(2, s + c - 32)) * Math.pow(2, 32 - s); if (wb > 127 && v === Math.pow(2, c) - 1) return NaN; }
     return (H.dv.getFloat64(8 + b * 8, true) + v) / H.m;
@@ -356,9 +396,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function fixRows(h, e, at, out) {
     var m = at.length, i = 0, H = null, p = null, dv = null, pg = -1, s0 = 0, sh = 0, md = 1, wa = 0, aa = 0, d = 0, end = 0, r, b, wb, c, t, k, v, x;
     while (i < m) {
-      r = at[i]; if (r >= s0 + PAGE || pg < 0) { pg = Math.floor(r / PAGE); s0 = pg * PAGE; H = fixHead(pieceAt(h.file, e.refs[pg]), Math.min(h.rows, s0 + PAGE) - s0); p = H.p; dv = H.dv; sh = H.sh; md = H.m; wa = H.w; aa = H.a; d = H.d; end = p.length - 8; }
-      r -= s0; b = r >>> sh; wb = p[wa + b]; c = wb & 127;
-      if (c === 0) x = wb ? NaN : dv.getFloat64(8 + b * 8, true) / md;
+      r = at[i]; if (r >= s0 + PAGE || pg < 0) { pg = Math.floor(r / PAGE); s0 = pg * PAGE; H = fixHead(pieceAt(h.file, e.refs[pg]), Math.min(h.rows, s0 + PAGE) - s0); p = H.p; dv = H.dv; sh = H.sh; md = H.m; wa = H.w; aa = H.a; d = H.d; end = H.end; }
+      r -= s0; b = r >>> sh; wb = p[wa + b]; c = wb & 63;
+      if (wb & 64) x = fixGet(H, r);
+      else if (c === 0) x = wb ? NaN : dv.getFloat64(8 + b * 8, true) / md;
       else if (c > 24) x = fixGet(H, r);
       else {
         t = (r - (b << sh)) * c; k = d + dv.getUint32(aa + b * 4, true) + (t >>> 3); if (k > end) throw new Error('LFCP: number page has the wrong size (damaged file)');
@@ -380,15 +421,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function fixAll(p, n, out) {   // a whole page into out
     var H = fixHead(p, n), B = 1 << H.sh, b, i, a, z, m = H.m;
     for (b = 0; b < H.nb; b++) {
-      a = b * B; z = Math.min(n, a + B); var wb = p[H.w + b], c = wb & 127, lo = H.dv.getFloat64(8 + b * 8, true);
-      if (!c) { out.fill(wb ? NaN : lo / m, a, z); continue; }
+      a = b * B; z = Math.min(n, a + B); var wb = p[H.w + b], c = wb & 63, lo = H.dv.getFloat64(8 + b * 8, true);
+      if (!c) { out.fill(wb & 128 ? NaN : lo / m, a, z); continue; }
       if (c > 24) { for (i = a; i < z; i++) out[i] = fixGet(H, i); continue; }
-      var q = H.d + H.dv.getUint32(H.a + b * 4, true), no = wb > 127 ? (1 << c) - 1 : -1; if (q + (c * (z - a) + 7 >> 3) + 8 > p.length) throw new Error('LFCP: number page has the wrong size (damaged file)');
+      var q = H.d + H.dv.getUint32(H.a + b * 4, true), no = wb > 127 ? (1 << c) - 1 : -1; if (q + (c * (z - a) + 7 >> 3) > H.end) throw new Error('LFCP: number page has the wrong size (damaged file)');
       if (m === 1) fixWhole(p, q, c, no, lo, out, a, z); else fixParts(p, q, c, no, lo, m, out, a, z);
     }
+    for (i = 0; i < H.xk; i++) { a = H.dv.getUint32(H.end + 8 + i * 4, true); if (a < n) out[a] = H.dv.getFloat64(H.end + 8 + H.xk * 4 + i * 8, true); }
     return out;
   }
   function encFix(f, n) { var ps = [], s, b; for (s = 0; s < n; s += PAGE) { b = fixPage(f.subarray(s, Math.min(n, s + PAGE)), Math.min(n, s + PAGE) - s); if (!b) return null; ps.push(plainPiece(b)); } return { kind: KIND_NUM, enc: E_FIX, ps: ps, params: [] }; }
+  // numbers of a quickOpen file: blocks any row of which is read directly; where they do not fit, plain doubles, unless memory-compression saves over half
+  function encQuickNum(f, n) {
+    var a = encFix(f, n); if (a) return a; a = encNum(f, n); if (root.__NOFIXODD || a.enc !== E_MC || sizeOf(a.ps) < n * 4) return a;
+    a = encNumWith(E_F64, f, n, null, null); a.kind = KIND_NUM; return a;
+  }
   function encNum(col, n, whole) {   // whole: price on the whole column (link lookup tables)
     var f = toF64(col, n), i, x, intOk = true;
     for (i = 0; i < n; i++) { x = f[i]; if (x === x && (x !== Math.floor(x) || Math.abs(x) >= 1125899906842624 || (x === 0 && 1 / x < 0))) { intOk = false; break; } }
@@ -476,12 +523,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       p = e; }
     return out;
   }
+  function shortText(b, p, e) {   // bytes p to e as text: short plain letters without the text decoder
+    if (e - p >= 64) return td.decode(b.subarray(p, e)); for (var j = p; j < e; j++) if (b[j] > 127) return td.decode(b.subarray(p, e));
+    return String.fromCharCode.apply(null, b.subarray(p, e));
+  }
   // (2.0) start and end byte of the values at rising rows w[0..m-1], from their length list: one pass, nothing kept for the rows between
-  function textSpans(lb, w, m) {
+  function textSpans(lb, w, m, jx) {   // jx: starting points (textIx) or null
     var o = new Float64Array(2 * m), r = 0, q = 0, p = 0, i, x, mm, t;
     for (i = 0; i < m; i++) {
       t = w[i];
       if (r > t) { o[2 * i] = o[2 * i - 2]; o[2 * i + 1] = o[2 * i - 1]; continue; }   // the same row again
+      if (jx && (t >> 6) > (r >> 6)) { r = t >> 6 << 6; q = jx[(r >> 5) - 2]; p = jx[(r >> 5) - 1]; }
       for (; r < t; r++) { x = lb[q++]; if (x < 128) p += x; else { p += x & 127; mm = 128; do { x = lb[q++]; p += (x & 127) * mm; mm *= 128; } while (x & 128); } }
       o[2 * i] = p; x = lb[q++]; if (x < 128) p += x; else { p += x & 127; mm = 128; do { x = lb[q++]; p += (x & 127) * mm; mm *= 128; } while (x & 128); }
       o[2 * i + 1] = p; r++;
@@ -1777,7 +1829,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!isNum && col && (col.dtCol || col.dtj)) { var s0 = tsSec(col.v, col.unit, col.f, n), dz = s0 ? encDateA(s0, col.f, n, null, true) : encDateA(tsTicks(col.v, col.unit, col.f, n), col.f, n, null); dz.e.size = sizeOf(dz.e.ps); return dz; }
     if (!isNum && ENC3 && !(col && col.pre)) { var uu = encUuid(col, n); if (uu) { uu.e.size = sizeOf(uu.e.ps); return uu; } }   // format 3: UUID text as 16 bytes
     if (!isNum) { var dt = col && col.pre ? null : encDate(col && (col.joined !== undefined || col.bc) ? col : flatDates(col, n), n); if (dt) { dt.e.size = sizeOf(dt.e.ps); return dt; } }
-    var e = isNum ? LEVEL === 0 && ENC3 && n && !root.__NOFIX && encFix(toF64(col, n), n) || encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
+    var e = isNum ? LEVEL === 0 && ENC3 && n && !root.__NOFIX ? encQuickNum(toF64(col, n), n) : encNum(col, n) : (col && col.pre ? encTextA(col.pre, col.n, null, null) : col && col.bc ? encTextB(col) : col && col.joined !== undefined ? encTextFlat(col) : encText(col, n)), g = isNum ? null : firstSeen(e.A.codes, e.A.k + (e.A.nulls ? 1 : 0));
     e.meta = isNum ? numMeta(toF64(col, n), n) : textMeta(e, n);
     if (g && e.enc === E_DICT && e.rc) { var g2c = new Uint32Array(g.groups), gi2; for (gi2 = 0; gi2 < n; gi2++) g2c[g.codes[gi2]] = e.rc[gi2]; e.g2c = g2c; }   // (2.0) first-seen group -> stored code, for links numbered by codes
     e.size = sizeOf(e.ps); delete e.A; delete e.rc;
@@ -3253,6 +3305,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (m * 2 < k) {   // far fewer rows than words: the codes asked, then only those words made into text (as 1.8.4 does; sorted lists too, 2.0)
         var cd = new Uint32Array(m), need = new Uint8Array(k + 1);
         for (i = 0; i < m; i++) { q = Math.floor(at[i] / PAGE); if (q !== pg) { pg = q; arr = codeView(piece(first + pg), w, Math.min(n, pg * PAGE + PAGE) - pg * PAGE); } cd[i] = arr[at[i] - pg * PAGE]; need[cd[i]] = 1; }
+        var tx = srt ? null : textIx(h, name, 0, k);
+        if (tx) {   // (2.0) quickOpen: the words asked, each from the nearest starting point
+          var us = Float64Array.from(cd).sort(), nu = us.length, wb = piece(1), sx; while (nu && us[nu - 1] >= k) nu--;
+          sx = textSpans(piece(0), us, nu, tx); words = new Array(k + 1); words[k] = null;
+          for (i = 0; i < nu; i++) if (!i || us[i] !== us[i - 1]) words[us[i]] = shortText(wb, sx[2 * i], sx[2 * i + 1]);
+          for (i = 0; i < m; i++) out[i] = words[cd[i]]; return out;
+        }
         if (srt && root.__WIDX && PCM) { var xm = pcMap(h.file, 'x'), xk = h.file.byteOffset + e.refs[0][0], ix = xm.get(xk);   // trial (part 6): a sorted word list's index kept per file bytes
           if (!ix) { ix = frontIndex(piece(0), piece(1), k); xm.set(xk, ix); pieceCache.bytes += ix.pre.byteLength + ix.off.byteLength; }
           words = frontSomeIx(ix, piece(2), k, need); }
@@ -3296,7 +3355,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (vi[i] < 0) { out[i++] = null; continue; }
         var pg5 = Math.floor(vi[i] / PAGE), s5 = pg5 * PAGE, cnt5 = Math.min(nn4, s5 + PAGE) - s5, i5 = i, hi5 = 0; while (i5 < m && (vi[i5] < 0 || vi[i5] < s5 + cnt5)) { if (vi[i5] >= 0) hi5 = vi[i5] - s5 + 1; i5++; }
         var w5 = new Float64Array(i5 - i), nw5 = 0, z5; for (z5 = i; z5 < i5; z5++) if (vi[z5] >= 0) w5[nw5++] = vi[z5] - s5;
-        var of5 = textSpans(pn(1 + 2 * pg5), w5, nw5), y5 = 0, fb5 = framesFor(h, e.refs[2 + 2 * pg5], of5[0], of5[2 * nw5 - 1]), bb5 = fb5 ? fb5.b : pn(2 + 2 * pg5), o5 = fb5 ? fb5.at : 0;
+        var of5 = textSpans(pn(1 + 2 * pg5), w5, nw5, textIx(h, name, pg5, cnt5)), y5 = 0, fb5 = framesFor(h, e.refs[2 + 2 * pg5], of5[0], of5[2 * nw5 - 1]), bb5 = fb5 ? fb5.b : pn(2 + 2 * pg5), o5 = fb5 ? fb5.at : 0;
         for (; i < i5; i++) { if (vi[i] < 0) { out[i] = null; continue; } out[i] = td.decode(bb5.subarray(of5[y5] - o5, of5[y5 + 1] - o5)); y5 += 2; }
       }
       return out;
@@ -3337,7 +3396,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < m;) {
         var pg3 = Math.floor(at[i] / PAGE), s3 = pg3 * PAGE, cnt3 = Math.min(n3, s3 + PAGE) - s3, i3 = i; while (i3 < m && at[i3] < s3 + cnt3) i3++;
         var w3 = new Float64Array(i3 - i), z3; for (z3 = i; z3 < i3; z3++) w3[z3 - i] = at[z3] - s3;
-        var of3 = textSpans(pt(2 * pg3), w3, i3 - i), y3 = 0, fb3 = framesFor(h, e.refs[2 * pg3 + 1], of3[0], of3[2 * (i3 - i) - 1]), bb3 = fb3 ? fb3.b : pt(2 * pg3 + 1), o3 = fb3 ? fb3.at : 0;
+        var of3 = textSpans(pt(2 * pg3), w3, i3 - i, textIx(h, name, pg3, cnt3)), y3 = 0, fb3 = framesFor(h, e.refs[2 * pg3 + 1], of3[0], of3[2 * (i3 - i) - 1]), bb3 = fb3 ? fb3.b : pt(2 * pg3 + 1), o3 = fb3 ? fb3.at : 0;
         for (; i < i3; i++) { out[i] = td.decode(bb3.subarray(of3[y3] - o3, of3[y3 + 1] - o3)); y3 += 2; }
       }
       return out;

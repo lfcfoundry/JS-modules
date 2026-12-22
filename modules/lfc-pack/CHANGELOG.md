@@ -29,6 +29,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 - A few scattered rows of long or varied text columns are found without listing the length of every row above them (text-heavy quickOpen files read 26 to 49% sooner right after opening, same files).
 - `quickOpen` files keep most number columns in a simpler layout where any row is read directly, so scattered rows of tables with many columns read about 2 to 3 times faster right after opening, and that Save is 12 to 41% faster on the test tables. Those files are 11 to 135% bigger than before and still smaller than Apache Arrow. JavaScript, Python and Go read the new layout.
 - The first scattered read after a page loads is faster (up to about two thirds on the test tables), because the reading code is started when the page loads and `warm()` now ends with a short practice read. `warm()` takes 20 to 125 ms longer in the background.
+- `quickOpen: true` files: text columns are read from saved starting points, and a number column with a few odd values is now read directly too. Files are 0.5 to 4% bigger on the test tables.
 
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.

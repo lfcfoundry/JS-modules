@@ -23,7 +23,7 @@ Parts sit after the columns. Each part has a kind, its bytes, and an unsqueezed 
 | 3 | blob | raw bytes | as before |
 | 4 | first rows | rows 0 to 63 of every column, as a small format 3 table | tables of 16,384 rows or more, and tables of 1,024 rows or more with at least 500,000 cells (rows times columns), at every Save (one thread or helpers) and at the idle squeeze |
 | 5 | sorted first page | for each column, the top 64 rows sorted up and sorted down | tables of 16,384 rows or more, at the idle squeeze; on by default for every table (owner's choice, Dec 17) |
-| 6 | jump points | for number pages, saved reading positions every 1,024 values | tables of 16,384 rows or more, at the idle squeeze |
+| 6 | jump points | for number pages, saved reading positions every 1,024 values | tables of 16,384 rows or more, at the idle squeeze and in `quickOpen` files |
 
 ### Kind 4: first rows
 
@@ -55,7 +55,8 @@ The part is a 32-bit length, then a JSON index, then the jump words:
 - The JSON index is `{ "<column>": { "<page>": [offset, length] } }`. The offset and length point into the jump words that follow the index.
 - The words of one page are unsigned varints: the number of streams, then for each stream its entry count, then for each entry the bit position (as a difference from the last entry), the four tANS states, and the side-stream byte offset. Plain or ALP pages of running differences (page modes 1 and 2, including date-time pages) put the mode in the top 2 bits of the stream's entry count (count + mode x 2^30), and each of their entries ends with the running value as two 32-bit halves (low, high) and, for mode 2, the running step the same way (added Dec 18, 2026, before format 3 shipped).
 - Only page layouts that can be read this way get jump words: dictionary, runs, and plain or ALP pages without multiples (plain values or running differences; running differences only at the top of a page, not inside runs). Other pages, and pages where 64 test rows did not read back exactly as a whole-page read gives them, get none and are read whole.
-- The reader is WebAssembly (`wasm/jump.c`, built by `wasm/build-jump.sh`, using memory-compression's `bt3.c`). Without WebAssembly, or without the part, pages are read whole as before. `globalThis.__NOJUMP` turns it off.
+- In `quickOpen: true` files of 16,384 rows or more, text columns and plain word lists of 1,024 values or more also have entries, `[offset, length, check]`: for values 64, 128, ... of the page's (or word list's) length list, the place in the length list and the place in the text, 4 bytes each, little-endian. `check` is the Adler-32 of those bytes plus 1, as a signed 32-bit number; a mismatch is refused as damage. Readers that do not know them ignore them. `__NOTXTIX` turns them off.
+- The reader for number pages is WebAssembly (`wasm/jump.c`, built by `wasm/build-jump.sh`, using memory-compression's `bt3.c`). Without WebAssembly, or without the part, pages are read whole as before. `globalThis.__NOJUMP` turns it off.
 
 Size cost, measured Dec 17: taxi +1.07%, e-commerce +0.57%, SEC +0.06%, grants +0.05%.
 
@@ -79,22 +80,25 @@ Switches for timing: `__NOCHAIN`, `__NOTXTAT`, `__NOTPLAT`, `__CHAINFULL`, `__SO
 ### Numbers whose rows are read directly (column feature 23)
 
 Encoding 23, no parameters, one piece per page of 65,536 rows. The writer uses it only for `quickOpen: true`, and only for a
-column whose every value is a whole number divided by the same power of ten (0 to 9 places) in each page, with whole numbers
-under 2^52 in size and no negative zero. Other columns keep the older layouts. All numbers are little-endian.
+column where nearly every value is a whole number divided by the same power of ten (0 to 9 places) in each page, with whole
+numbers under 2^52 in size and no negative zero. The few odd values are kept apart (up to 65,535 a page, and only while the page
+stays smaller than plain doubles). Other columns are stored as plain doubles, or keep memory-compression where that saves over half. All numbers are little-endian.
 
 | Bytes | What |
 |---|---|
 | 1 | places: values are whole numbers / 10^places (0 to 9) |
 | 1 | block shift: a block holds 2^shift rows (the writer uses 7; readers accept 4 to 16) |
-| 2 | zero |
+| 2 | number of odd values, X |
 | 4 | number of blocks, B |
 | 8 x B | each block's smallest whole number, as a double |
 | 4 x B | where each block's codes start, in bytes after this header |
-| 1 x B | bits per row, 0 to 53; 128 is added when the block has empty rows |
+| 1 x B | bits per row, 0 to 53; 128 is added when the block has empty rows, 64 when it has odd values |
 | rest | the codes, lowest bit first, each block starting on a whole byte, then 8 zero bytes |
+| 4 x X | the rows of the odd values in the page, rising |
+| 8 x X | the odd values, as doubles |
 
-A value is `(smallest + code) / 10^places`. In a block with 128 added, the code of all ones means an empty row; exactly 128
-means every row is empty. 0 bits without 128 means every row holds the block's smallest number.
+A value is `(smallest + code) / 10^places`. In a block with 128 added, the code of all ones means an empty row; 0 bits with
+128 means every row is empty. An odd value replaces whatever its row's code says (the writer gives it the empty code). 0 bits without 128 means every row holds the block's smallest number.
 
 A reader without feature 23 skips the column and names it. JavaScript, Go and Python readers read it. `__NOFIX` turns the writer off.
 

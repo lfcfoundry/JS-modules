@@ -192,3 +192,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - First read, before to after, ms (Chromium / Firefox / WebKitGTK, 8 fresh pages): Covid 67 columns 9.6 to 6.0 / 7.3 to 4.1 / 20.8 to 7.8; exoplanets 26.2 to 20.1 / 17.4 to 17.6 / 39.7 to 28.2; airports 17.2 to 12.4 / 12.9 to 9.0 / 35.2 to 12.4.
 - Against Arrow given an equal practice read: 2 wins, 2 level, 5 losses. Against Arrow without practice it looked like 6 wins; use the equal race.
 - Cost: warm() 19 to 125 ms longer; squeezed Covid in WebKitGTK reads 4 to 6 are 7 to 14% slower (about 19.4 to 21.3 ms), first read 81 to 57 ms. Accepted by the owner 6:24 PM 2026.12.22.
+
+## Quick open: text starting points and odd numbers (6:55 PM Detroit (Tue Dec 22))
+- `textPoints`/`textIx` in core.js: the jump part of a quickOpen file also holds, per text page or plain word list of 1,024+ values, the list and text place of every 64th value, with an Adler check. `textSpans` starts from the nearest one. Off: `__NOTXTIX`.
+- Column feature 23 now keeps odd values apart (block flag 64, `fixXval`); a column that still does not fit is stored as plain doubles unless memory-compression saves over half (`encQuickNum`). Off: `__NOFIXODD`. Python (`_v2_fix`) and Go (`fixNumbers`) read it. Files written before this read the same.
+- First read on a fresh page against Arrow given the same practice, 12 cells: 7 wins, 2 level, 3 losses (Covid Chromium 3.6 vs 2.6, airports Chromium 4.4 vs 3.1 and Firefox 4.4 vs 3.7 ms). Reads 4 to 6 ahead of Arrow in 12 of 12.
+- Costs: files 0.5 to 3.7% bigger; filter on UFO 0.5 to 0.8 ms slower in Chromium and Firefox; row view ready up to 24 ms later; quick open Save level.
+- Layout: FORMAT3-PARTS.md. Tests: test/v2/fixnum.test.js, test/v2/textpoints.test.js.
