@@ -52,3 +52,46 @@ Several AI sessions and people may push to this repository. Before you start, `g
 ## House-rule hooks
 
 Run `sh tools/hooks/install.sh` once per clone (a Claude Code session does it for you through `.claude/settings.json`). `commit-msg` rejects a `Claude-Session:` line, a claude.ai link, any author or committer not on the allow-list in `tools/hooks/authors.txt` (it starts with JNFoo only; Claude is always refused) and a malformed version stamp; `pre-commit` repeats the author check, warns about British spellings and checks that new files carry the MIT header (HTML pages the LFC Foundry comment); `pre-push` applies the same message and author rules to every commit you are about to push, so a rebase or cherry-pick cannot slip past. They can still be skipped with `--no-verify` or by a clone that never ran the installer. See `tools/hooks/README.md`; run `sh tools/hooks/test.sh` after changing them.
+
+<!-- prowl-agent -->
+## Prowl project context
+
+This repo has a Prowl index of its files, symbols, and how they connect. For any
+semantic or structural question -- where code is, what it does, who calls it, or
+what a change touches -- **run the read-only prowl CLI first**; do not grep or
+read whole files just to locate things. Prowl reindexes what changed before each
+query, so answers stay current and are cited to file:line, returned in one call
+instead of a grep hit list you then open files to disambiguate.
+
+| Question | First command |
+|---|---|
+| Map the repository | `prowl overview` |
+| Locate a feature or concept | `prowl search "<question>"` |
+| Locate a named symbol | `prowl find <name>` |
+| Read one symbol's source | `prowl def <name-or-id>` |
+| Inspect a file's structure | `prowl outline <path>` |
+| Trace who uses a symbol | `prowl references <name-or-id>` |
+| Size a change's blast radius | `prowl impact <path>` |
+| Inspect uncommitted work | `prowl wip` / `prowl changed` |
+| Read a located line range | `prowl peek <file:start-end>` |
+
+Keep grep for exact literal or regex text and glob for filename patterns. CLI
+output is token-lean TOON by default; add --format human|toon|json|markdown. If
+your harness also wires Prowl as an MCP server, the same index is reachable
+there; the CLI needs no server and is the first choice.
+<!-- /prowl-agent -->
+
+<!-- prowl-agent:map -->
+## Prowl project map
+
+Auto-generated from the Prowl index, refreshed on each `overview`/`init`. Prefer retrieving from Prowl (and reading the cited files) over grepping or relying on training memory; this is the current shape of the repo.
+
+- size: 1133 files, 25804 symbols, 2544 edges (resolved 597, external deps 1846, unresolved 101)
+- languages: javascript:622 markdown:286 python:103 bash:43 cpp:40 json:19 go:10 yaml:5
+- subsystems: modules/lfc-pack(112,javascript) · tests(88,javascript) · modules/elias-fano(22,javascript) · modules/memory-compression(17,javascript) · tools/test-runner(12,javascript) · tests/compare(10,javascript) · docs/codex-handoffs(8,javascript) · modules/netflow-scene(8,javascript)
+- entrypoints: modules/memory-compression/bench/features.js · modules/memory-compression/bench/node-run.js · tools/test-runner/cli.js · tools/test-runner/warmd.js · modules/memory-compression/bench/mem-run.js · modules/memory-compression/bench/patterns-run.js · modules/memory-compression/bench/wasm-float-run.js · modules/pcodec-js/bench/dump.js · (+39 more)
+- central files (most depended-on): modules/lfc-pack/lfc-pack.js · tools/test-runner/runner.js · tools/test-runner/noise.js · tools/test-runner/ledger.js · tests/webkit-shim.js
+- read these guides first: README.md · AGENTS.md · CONTRIBUTING.md · docs/codex-handoffs/lfcp-design-2026.11.29/DESIGN.md · docs/codex-handoffs/lfcp-design-2026.11.29/README.md · docs/codex-handoffs/lfcp-design-2026.11.29/data/sec/NOTICE.md · docs/codex-handoffs/lfcp-design-2026.11.29/results/README.md · docs/codex-handoffs/lfcp-design-2026.11.29/results/RESULTS-A-2026-12-01.md
+
+Depth on demand: `prowl find|def|outline|references <name>`, `search <text>`, `context search "<question>"`, `sketch <ui>`.
+<!-- /prowl-agent:map -->
