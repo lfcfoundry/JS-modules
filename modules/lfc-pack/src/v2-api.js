@@ -534,7 +534,7 @@
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
       try { parts = v3Parts(obj, opts); } catch (e) { return Promise.reject(e); }
-      var po = { parts: parts, plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary };
+      var po = { parts: parts, plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, quickOpen: opts && opts.quickOpen, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary };
       if (opts && opts.geo) { try { po.geo = opts.geo; var gg = v3Geo(cols, po); cols = gg.cols; po = gg.opts; po.parts = (parts || []).concat(po.parts); } catch (e) { return Promise.reject(e); } }
       return v2a().then(function () { return V2C.packParallel(cols, po); });
     };

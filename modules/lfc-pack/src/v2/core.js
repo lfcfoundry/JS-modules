@@ -167,6 +167,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   var NOSRT = false;   // (2.0) word lists of the sorted part's small table kept in first-seen order (a sorted page makes its few words without walking shared starts; grants sorted page 8-25% faster in 3 browsers, file +0.6%). globalThis.__SORTPW = false: sorted lists as before
   function zpiece(bytes) {
     if (bytes.length < 32) return { b: bytes, raw: 0 };
+    if (LEVEL === 0) return { b: bytes.slice(), raw: 0, ck: -1 };   // quickOpen: stored as it is
     if (DEFER && bytes.length > SPLIT_MIN) return { b: bytes, raw: 0, defer: zlv(bytes.length) };
     var c = Z.compress(bytes, zlv(bytes.length));
     return c.length < bytes.length ? { b: c, raw: bytes.length, ck: Z.adler32 ? Z.adler32(c) : -1 } : { b: bytes, raw: 0, ck: -1 };   // ck: the damage check, summed here (helpers too); -1: sum it when written
@@ -206,9 +207,31 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return pieceAt0(file, rf, inf);
   }
+  // (2.0) quickOpen files: summing whole stored pieces for a few scattered rows cost more than reading them, so their damage check
+  // runs in short tasks right after the read. A damaged piece makes every later read of it throw, and checked(h) reject.
+  // QO: file buffer -> { byteOffset: { q: pieces to check, ok: starts found good, bad, waits } }
+  var QO = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function qoOf(file) { var m = QO && QO.get(file.buffer); return m && m[file.byteOffset]; }
+  function ckLater(file, rf) {
+    var Q = qoOf(file); if (!Q) return false;
+    if (Q.bad[rf[0]]) throw new Error('LFCP: piece check failed (damaged file)');
+    if (Q.seen[rf[0]]) return true;
+    Q.seen[rf[0]] = 1; Q.q.push(rf); if (!Q.on) { Q.on = true; setTimeout(function () { ckStep(file, Q); }, 0); } return true;
+  }
+  function ckStep(file, Q) {
+    var t = now(), rf; while (Q.q.length && now() - t < 4) { rf = Q.q.shift(); if (((adler32(file.subarray(rf[0], rf[0] + rf[1])) + 1) | 0) !== rf[3]) { Q.bad[rf[0]] = 1; Q.hurt = true; } }
+    if (Q.q.length) { setTimeout(function () { ckStep(file, Q); }, 0); return; }
+    Q.on = false; var w = Q.waits; Q.waits = []; w.forEach(function (f) { f(); });
+  }
+  // a promise: true once every piece read so far has passed its damage check, rejected when one did not
+  function checked(h) {
+    var Q = qoOf(h.file); if (!Q) return Promise.resolve(true);
+    return new Promise(function (ok, bad) { var f = function () { if (Q.hurt) bad(new Error('LFCP: piece check failed (damaged file)')); else ok(true); }; if (Q.on) Q.waits.push(f); else f(); });
+  }
   function pieceAt0(file, rf, inf) {
     var b = file.subarray(rf[0], rf[0] + rf[1]);
     if (rf[3] && rf[2]) return infChecked(b, rf[2], rf[3] - 1, inf);   // squeezed: summed inside zstd-kit on the copy it makes anyway
+    if (rf[3] && !rf[2] && AT_DEPTH && ckLater(file, rf)) return b;
     if (rf[3] && ((adler32(b) + 1) | 0) !== rf[3]) throw new Error('LFCP: piece check failed (damaged file)');
     return rf[2] ? (inf ? inf(b, rf[2]) : Z.decompress(b, rf[2])) : b;
   }
@@ -648,13 +671,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (A.k >= 4096) {
         var sk = A.k >> 3, sub = new Uint32Array(sk), ssub = new Uint32Array(sk); for (i = 0; i < sk; i++) { sub[i] = i << 3; ssub[i] = ord[i << 3]; }
         var gain = (sizeOf(wordBytes(A, sub, sk)) - sizeOf(frontWords(A, ssub, sk))) * 8;
-        early = !NOSRT && gain > 0.25 * c1.b.length * (n / e1);
+        early = !NOSRT && LEVEL !== 0 && gain > 0.25 * c1.b.length * (n / e1);
       }
       if (!early) wl = wordBytes(A, null);
       var rank = new Uint32Array(K); for (i = 0; i < A.k; i++) rank[ord[i]] = i; if (A.nulls) rank[A.k] = A.k;
       var rc = new Uint32Array(n); for (i = 0; i < n; i++) rc[i] = rank[A.codes[i]];
       var fw = frontWords(A, ord), c2 = zpiece(codeBytes(rc, 0, e1, w));
-      var sorted = !NOSRT && (early || sizeOf(fw) + c2.b.length < sizeOf(wl) + c1.b.length), codes = sorted ? rc : A.codes;
+      var sorted = !NOSRT && LEVEL !== 0 && (early || sizeOf(fw) + c2.b.length < sizeOf(wl) + c1.b.length), codes = sorted ? rc : A.codes;
       if (sorted) ps.push(fw[0], fw[1], fw[2]); else ps.push(wl[0], wl[1]);
       ps.push(sorted ? c2 : c1);
       for (s = PAGE; s < n; s += PAGE) ps.push(zpiece(codeBytes(codes, s, Math.min(n, s + PAGE), w)));
@@ -1514,7 +1537,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // 3 to 9% smaller on 6 tables for a repack 1.2 to 1.8 times longer; level 19 was 4.5 to 15% smaller but 5 to 16 times longer.
   var REPACK_LEVEL = 15;
   var LONG_JS = !(typeof globalThis !== 'undefined' && globalThis.__NOLONGJS);   // test switch: off = the wasm path (same results)
-  function levelOf(opts) { return opts.pairs === true ? REPACK_LEVEL : 3; }
+  // (2.0) quickOpen: true (owner card 12.22): level 0 = every piece stored as it is, columns not linked, word lists in plain order, so
+  // scattered rows can be read the moment the file opens with nothing to unsqueeze. Files are 1.7 to 4.4 times bigger. Same layout:
+  // any format 3 reader reads them.
+  function levelOf(opts) { return opts.quickOpen === true ? 0 : opts.pairs === true ? REPACK_LEVEL : 3; }
+  function quickOpts(opts) { if (opts.quickOpen !== true) return opts; var o = {}; for (var k in opts) o[k] = opts[k]; o.links = false; o.pairs = false; o.templates = false; return o; }
   function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
   // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
   function bcTpl(cols, opts) {
@@ -1563,7 +1590,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     opts._table = tf; return out;
   }
   function pack(cols, opts) {
-    opts = opts || {}; cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
+    opts = quickOpts(opts || {}); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     return atLevel(levelOf(opts), function () { return packAt(cols, opts); });
   }
   // one helper job's column (on a helper, or stolen by this thread): its level, quick-look and format 3 flags, then back
@@ -1596,7 +1623,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (j.zd) return { zd: Z.decompressInto ? Z.decompressInto(j.zd, j.n, new Uint8Array(j.n)) : Z.decompress(j.zd, j.n) };   // one frame of a split piece, unsqueezed at open
     if (j.zc) return { zc: atLevel(j.level, function () { return Z.compress(j.zc, j.level); }) };   // one frame of a split piece
     var q0 = QUICK, f0 = ENC3; QUICK = !!j.quick; ENC3 = !!j.f3;
-    try { return atLevel(j.level || 3, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); } finally { QUICK = q0; ENC3 = f0; }
+    try { return atLevel(j.level === undefined ? 3 : j.level, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); } finally { QUICK = q0; ENC3 = f0; }
   }
   function packAt(cols, opts) {
     QUICK = !!opts.summary; ENC3 = fileMajor(opts) === MAJOR3; try { return packAt2(cols, opts); } finally { QUICK = false; ENC3 = false; }
@@ -1615,7 +1642,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return Promise.resolve(p).then(function (r) { BUSY--; return r; }, function (e) { BUSY--; throw e; });
   }
   function packParallel(cols, opts) {
-    opts = opts || {}; cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
+    opts = quickOpts(opts || {}); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(atLevel(levelOf(opts), function () { return packAt(cols, opts); }));   // rows already ordered above
     var lv = levelOf(opts);
@@ -2070,7 +2097,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var ns0 = NOSRT; NOSRT = root.__SORTPW !== false; try { tb = packAt(sj.hd, hj2 ? hj2.ho : { facts: false, _inHead: true }); } finally { QUICK = q1; ENC3 = f1; NOSRT = ns0; }
       var sb = new Uint8Array(4 + sj.ix.length + tb.length); new DataView(sb.buffer).setUint32(0, sj.ix.length, true); sb.set(sj.ix, 4); sb.set(tb, 4 + sj.ix.length);
       partsIn = partsIn.concat([{ name: '$sort', kind: PART_SORT, bytes: sb }]); } }
-    if (opts.pairs && !opts._inHead) { var jbytes = jumpJob(names, enc, link, tmpl, n, opts); if (jbytes) partsIn = partsIn.concat([{ name: '$jump', kind: PART_JUMP, bytes: jbytes }]); }
+    if ((opts.pairs || opts.quickOpen) && !opts._inHead) { var jbytes = jumpJob(names, enc, link, tmpl, n, opts); if (jbytes) partsIn = partsIn.concat([{ name: '$jump', kind: PART_JUMP, bytes: jbytes }]); }
     for (i = 0; i < partsIn.length; i++) dirEst += te.encode(partsIn[i].name).length + 24;
     var area = (hb.length + dirEst + headRoom(hb.length) + 7) & ~7;
     out.push(null); off = HEAD_FIXED + area;   // the start head goes here once the parts directory is known
@@ -2316,6 +2343,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       more = false;
       for (i = 0; i < nc; i++) { var cc = cols[i]; if (cc.missing) continue; var srcs = cc.link === 3 ? cc.srcs : cc.link ? [cc.src].concat(cc.src2 !== undefined ? [cc.src2] : []) : [];
         for (var q5 = 0; q5 < srcs.length; q5++) if (cols[srcs[q5]].missing) { cc.missing = cols[srcs[q5]].missing; cc.via = cols[srcs[q5]].name; skipped.push(cc.name); more = true; break; } }
+    }
+    // (2.0) a quickOpen file: every piece stored as it is (nothing written says so)
+    if (QO && major === MAJOR3 && file.length > 65536 && !qoOf(file) && !rmap && cols.every(function (c) { return !c.link && !c.np && !c.missing && c.e.refs.every(function (rf) { return !rf[2]; }); })) {
+      var qm = QO.get(file.buffer); if (!qm) QO.set(file.buffer, qm = {}); qm[file.byteOffset] = { q: [], seen: {}, bad: {}, waits: [], on: false, hurt: false };
     }
     return { file: file, major: major, oldestReader: oldest[0] + '.' + oldest[1], rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags, skipped: skipped, factsRef: factsRef, stale: stale, rmap: rmap };
   }
@@ -2877,6 +2908,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var rv = h._rv; if (!rv) { rv = PCM.get(file.buffer); rv = rv && rv.get('v'); rv = rv && rv.get(file.byteOffset); if (rv) h._rv = rv; }
       var rc = rv && rv[name]; if (rc && rvLen(rc) === h.rows) return rowViewAt(rc, at, rc.k === 'n' ? new Float64Array(at.length) : denseArray(at.length));
     }
+    if (h && file === h.file) { var Q = qoOf(file); if (Q && Q.hurt) throw new Error('LFCP: piece check failed (damaged file)'); }
     AT_DEPTH++;
     try {
       if (!h || root.__NORAM || !at || !at.length) return readRowsAt0(file, name, at, h);
@@ -3371,7 +3403,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // file's main table (read with open/read/readAll as usual); the others are whole format 2 files inside this one.
   function packFile(spec, opts) {
     opts = opts || {}; var tn = Object.keys(spec.tables || {}), parts = [], k;
-    for (var i = 1; i < tn.length; i++) parts.push({ name: tn[i], kind: PART_TABLE, bytes: pack(spec.tables[tn[i]], { pairs: opts.pairs, facts: opts.facts }) });
+    for (var i = 1; i < tn.length; i++) parts.push({ name: tn[i], kind: PART_TABLE, bytes: pack(spec.tables[tn[i]], { pairs: opts.pairs, facts: opts.facts, quickOpen: opts.quickOpen }) });
     for (k in spec.docs || {}) parts.push({ name: k, kind: PART_DOC, bytes: te.encode(JSON.stringify(spec.docs[k])) });
     for (k in spec.blobs || {}) { var bb = spec.blobs[k]; parts.push({ name: k, kind: PART_BLOB, bytes: bb instanceof Uint8Array ? bb : new Uint8Array(bb.buffer || bb, bb.byteOffset || 0, bb.byteLength) }); }
     var o = {}; for (k in opts) o[k] = opts[k]; o.parts = parts;
@@ -3413,5 +3445,5 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { rowViewOf: function (f) { var m = PCM && PCM.get(f.buffer), v = m && m.get('v'), c = v && v.get(f.byteOffset), t = 0; if (!c) return null; for (var k in c) t += rvBytes(c[k]); return { cols: c, bytes: t }; }, rowViewBuild: rowViewBuild, rowViewAt: rowViewAt, pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: encodeColumn, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, checked: checked, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }

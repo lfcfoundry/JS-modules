@@ -189,6 +189,20 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     for (const k in wide) assert.deepStrictEqual(Array.from(K3.readRows(wf, k, 0, 64, wh)), Array.from(wide[k].slice(0, 64)), 'wide first page ' + k);
     const nf = T.pack({ a: wide.c0, b: wide.c1 }, { pairs: true }); assert.ok(!(K3.open(nf).parts || []).some((p) => p.kind === 4), 'short narrow table: no part');
   }
+  { // quickOpen: nothing squeezed or linked, the same values, the damage check runs right after a scattered read
+    const N = 70000, K3 = T._core, qc = { id: Float64Array.from({ length: N }, (_, i) => i * 3 + (i % 7)), amt: Float64Array.from({ length: N }, (_, i) => i % 11 ? (i * 37 % 9973) / 100 : NaN),
+      city: Array.from({ length: N }, (_, i) => i % 13 ? 'town ' + (i * 7) % 900 : null), code: Array.from({ length: N }, (_, i) => 'c' + (i * 7) % 900), note: Array.from({ length: N }, (_, i) => i % 5 ? 'note ' + (i * 2654435761 % 4294967296).toString(36) + ' for row ' + i : null) };
+    const qf = T.pack(qc, { quickOpen: true }), qp = await T.packParallel(qc, { quickOpen: true }), sf = T.pack(qc), at = Int32Array.from({ length: 300 }, (_, i) => Math.floor(i * N / 300));
+    for (const f of [qf, qp]) {
+      const h = K3.open(f); assert.ok(h.cols.every((c) => !c.link && c.e.refs.every((r) => !r[2] && r[3])), 'quickOpen: stored as it is, each piece with its check');
+      for (const k in qc) { assert.deepStrictEqual(Array.from(K3.readRowsAt(f, k, at, h)), Array.from(at, (i) => qc[k][i]), 'quickOpen scattered ' + k); assert.deepStrictEqual(Array.from(K3.readRows(f, k, 0, N, h)), Array.from(qc[k]), 'quickOpen whole ' + k); }
+      assert.strictEqual(await K3.checked(h), true);
+    }
+    assert.ok(qf.length > sf.length);
+    for (const k in qc) { const rf = K3.open(qf).cols.find((c) => c.name === k).e.refs.slice().sort((a, b) => b[1] - a[1])[0], bf = qf.slice(); bf[rf[0] + (rf[1] >> 1)] ^= 1;
+      const h = K3.open(bf); let hit = false; try { K3.readRowsAt(bf, k, at, h); await K3.checked(h); } catch (e) { hit = /damaged file/.test(e.message); } assert.ok(hit, 'quickOpen damage found ' + k);
+      assert.throws(() => K3.readRowsAt(bf, k, at, h), /damaged file/, 'quickOpen damaged column stays refused ' + k); }
+  }
   assert.strictEqual((await LP.open(f3)).format, 3); assert.ok((await LP.open(f3)).facts().columns.amt);
   const old1 = LP.pack(Array.from({ length: 50 }, (_, i) => JSON.stringify({ a: i })).join('\n')), o1 = await LP.open(old1); assert.ok(o1.blocks && !o1.format, 'format 1 opens as before');
   console.log('format 3 ok: file', f3.length, 'bytes (format 2:', f2.length + ')', OLD ? 'checked against 1.8.4' : '');
