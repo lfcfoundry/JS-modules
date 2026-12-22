@@ -26,6 +26,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 - Reading a few scattered rows of number columns with empty rows right after opening no longer builds the whole column (up to about a third sooner, same files).
 - A few scattered rows read right after opening take less time on tables with many columns, because each stored piece is unsqueezed into the same memory (same files; about 1 MB of memory kept).
 - Saving right after opening a file takes up to 40% less time, because the helpers prepare the opened file in small steps and let a Save go first. Preparing takes 0 to 30 ms longer.
+- A few scattered rows of long or varied text columns are found without listing the length of every row above them (text-heavy quickOpen files read 26 to 49% sooner right after opening, same files).
 
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.

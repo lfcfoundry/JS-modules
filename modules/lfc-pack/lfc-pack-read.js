@@ -9934,6 +9934,18 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       p = e; }
     return out;
   }
+  // (2.0) start and end byte of the values at rising rows w[0..m-1], from their length list: one pass, nothing kept for the rows between
+  function textSpans(lb, w, m) {
+    var o = new Float64Array(2 * m), r = 0, q = 0, p = 0, i, x, mm, t;
+    for (i = 0; i < m; i++) {
+      t = w[i];
+      if (r > t) { o[2 * i] = o[2 * i - 2]; o[2 * i + 1] = o[2 * i - 1]; continue; }   // the same row again
+      for (; r < t; r++) { x = lb[q++]; if (x < 128) p += x; else { p += x & 127; mm = 128; do { x = lb[q++]; p += (x & 127) * mm; mm *= 128; } while (x & 128); } }
+      o[2 * i] = p; x = lb[q++]; if (x < 128) p += x; else { p += x & 127; mm = 128; do { x = lb[q++]; p += (x & 127) * mm; mm *= 128; } while (x & 128); }
+      o[2 * i + 1] = p; r++;
+    }
+    return o;
+  }
   function unStr(lb, bb, n, out, o) { return strsFrom(bb, unvarints(lb, n, new Float64Array(n)), n, out, o); }
   function strsFrom(bb, lens, n, out, o) {
     var i, p = 0;
@@ -12726,10 +12738,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (i = 0; i < m;) {
         if (vi[i] < 0) { out[i++] = null; continue; }
         var pg5 = Math.floor(vi[i] / PAGE), s5 = pg5 * PAGE, cnt5 = Math.min(nn4, s5 + PAGE) - s5, i5 = i, hi5 = 0; while (i5 < m && (vi[i5] < 0 || vi[i5] < s5 + cnt5)) { if (vi[i5] >= 0) hi5 = vi[i5] - s5 + 1; i5++; }
-        var ln5 = unvarints(pn(1 + 2 * pg5), hi5, new Float64Array(hi5)), of5 = new Float64Array(hi5 + 1), z5;
-        for (z5 = 0; z5 < hi5; z5++) of5[z5 + 1] = of5[z5] + ln5[z5];
-        var lo5 = vi[i] - s5, fb5 = framesFor(h, e.refs[2 + 2 * pg5], of5[lo5], of5[hi5]), bb5 = fb5 ? fb5.b : pn(2 + 2 * pg5), o5 = fb5 ? fb5.at : 0;
-        for (; i < i5; i++) { if (vi[i] < 0) { out[i] = null; continue; } z5 = vi[i] - s5; out[i] = td.decode(bb5.subarray(of5[z5] - o5, of5[z5 + 1] - o5)); }
+        var w5 = new Float64Array(i5 - i), nw5 = 0, z5; for (z5 = i; z5 < i5; z5++) if (vi[z5] >= 0) w5[nw5++] = vi[z5] - s5;
+        var of5 = textSpans(pn(1 + 2 * pg5), w5, nw5), y5 = 0, fb5 = framesFor(h, e.refs[2 + 2 * pg5], of5[0], of5[2 * nw5 - 1]), bb5 = fb5 ? fb5.b : pn(2 + 2 * pg5), o5 = fb5 ? fb5.at : 0;
+        for (; i < i5; i++) { if (vi[i] < 0) { out[i] = null; continue; } out[i] = td.decode(bb5.subarray(of5[y5] - o5, of5[y5 + 1] - o5)); y5 += 2; }
       }
       return out;
     }
@@ -12768,10 +12779,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       onceStart(); var pt = function (j) { return pieceOnce(h, e.refs[j]); }, n3 = h.rows;
       for (i = 0; i < m;) {
         var pg3 = Math.floor(at[i] / PAGE), s3 = pg3 * PAGE, cnt3 = Math.min(n3, s3 + PAGE) - s3, i3 = i; while (i3 < m && at[i3] < s3 + cnt3) i3++;
-        var hi3 = at[i3 - 1] - s3 + 1, ln3 = unvarints(pt(2 * pg3), hi3, new Float64Array(hi3)), of3 = new Float64Array(hi3 + 1), z3;
-        for (z3 = 0; z3 < hi3; z3++) of3[z3 + 1] = of3[z3] + ln3[z3];
-        var fb3 = framesFor(h, e.refs[2 * pg3 + 1], of3[at[i] - s3], of3[hi3]), bb3 = fb3 ? fb3.b : pt(2 * pg3 + 1), o3 = fb3 ? fb3.at : 0;
-        for (; i < i3; i++) { z3 = at[i] - s3; out[i] = td.decode(bb3.subarray(of3[z3] - o3, of3[z3 + 1] - o3)); }
+        var w3 = new Float64Array(i3 - i), z3; for (z3 = i; z3 < i3; z3++) w3[z3 - i] = at[z3] - s3;
+        var of3 = textSpans(pt(2 * pg3), w3, i3 - i), y3 = 0, fb3 = framesFor(h, e.refs[2 * pg3 + 1], of3[0], of3[2 * (i3 - i) - 1]), bb3 = fb3 ? fb3.b : pt(2 * pg3 + 1), o3 = fb3 ? fb3.at : 0;
+        for (; i < i3; i++) { out[i] = td.decode(bb3.subarray(of3[y3] - o3, of3[y3 + 1] - o3)); y3 += 2; }
       }
       return out;
     }
