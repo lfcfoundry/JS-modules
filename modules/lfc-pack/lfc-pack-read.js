@@ -10595,30 +10595,151 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return { at: first, exc: exc };
   }
   // colB: the values, or for text given as bytes { codes, str(row) }: its word codes (equal codes = equal text) and one value as a string
-  function tryLink(gA, kA, colB, n, isNum, curSize, frac, hiCap) {   // frac: the share of rows that may break the link; hiCap: the size a link with more than 1% exception rows must get under to be kept (it stops early otherwise)
+  function linkTab(gA, kA, colB, n, isNum, curSize, frac, hiCap) {   // frac: the share of rows that may break the link; hiCap: the size a link with more than 1% exception rows must get under to be kept (it stops early otherwise)
     var lim = Math.floor(n * (frac === undefined ? EXC : frac)), i, g, eqf = isNum ? function (a, b) { return a === b ? a !== 0 || 1 / a === 1 / b : a !== a && b !== b; } : function (a, b) { return a === b || (isNull(a) && isNull(b)); };
     var bw = !isNum && colB && colB.str ? colB : null;
     if (bw) { colB = bw.codes; eqf = function (a, b) { return a === b; }; }
     var rep = ArrayBuffer.isView(colB) ? linkRepT(gA, kA, colB, n, lim) : linkRep(gA, kA, colB, n, eqf, lim); if (!rep) return null;
     var first = rep.at, exc = rep.exc;
     if (hiCap !== undefined && exc.length > n * EXC && hiCap < curSize) curSize = hiCap;   // 1.8.4: the caller would drop it anyway; skip encoding its exceptions (cricket idle repack)
-    var tab = isNum ? new Float64Array(kA) : new Array(kA);
+    var tab = isNum ? new Float64Array(kA) : new Array(kA), d = null, vals = null;
     for (g = 0; g < kA; g++) tab[g] = bw ? bw.str(first[g]) : colB[first[g]];
+    if (exc.length) {
+      d = new Float64Array(exc.length); for (i = 0; i < exc.length; i++) d[i] = exc[i] - (i ? exc[i - 1] : 0);
+      vals = isNum ? new Float64Array(exc.length) : new Array(exc.length); for (i = 0; i < exc.length; i++) vals[i] = bw ? bw.str(exc[i]) : colB[exc[i]];
+    }
+    return { tab: tab, d: d, vals: vals, kA: kA, isNum: isNum, cur: curSize };
+  }
+  // the second half: the lookup table and the exceptions encoded and priced. It needs only what linkTab made, so a helper
+  // Save hands these to the helpers (linkAhead)
+  function linkEnc(J) {
+    var tab = J.tab, d = J.d, vals = J.vals, kA = J.kA, isNum = J.isNum, curSize = J.cur;
     // (2.0) lookup tables are priced on their whole length, as in 1.8.6: their first 16,384 values often promise a size the
     // whole table misses, so the sample was thrown away and the table priced again (grants Save +12-23% in WebKitGTK)
     var t = isNum ? encNum(tab, kA, 1) : encText(tab, kA), sz = sizeOf(t.ps) + 16;
     if (sz >= curSize) return null;
     var ei = null, ev = null;
-    if (exc.length) {
-      var d = new Float64Array(exc.length); for (i = 0; i < exc.length; i++) d[i] = exc[i] - (i ? exc[i - 1] : 0);
-      ei = zpiece(varints(d, exc.length));
-      var vals = isNum ? new Float64Array(exc.length) : new Array(exc.length); for (i = 0; i < exc.length; i++) vals[i] = bw ? bw.str(exc[i]) : colB[exc[i]];
-      ev = isNum ? encNum(vals, exc.length, 1) : encText(vals, exc.length);
+    if (d) {
+      ei = zpiece(varints(d, d.length));
+      ev = isNum ? encNum(vals, vals.length, 1) : encText(vals, vals.length);
       sz += ei.b.length + 6 + sizeOf(ev.ps);
     }
     if (sz >= curSize) return null;
-    return { kind: isNum ? KIND_NUM : KIND_TEXT, enc: E_LINK, sz: sz, t: t, ei: ei, ev: ev, ne: exc.length, kA: kA };
+    return { kind: isNum ? KIND_NUM : KIND_TEXT, enc: E_LINK, sz: sz, t: t, ei: ei, ev: ev, ne: d ? d.length : 0, kA: kA };
   }
+  function tryLink(gA, kA, colB, n, isNum, curSize, frac, hiCap) { var J = linkTab(gA, kA, colB, n, isNum, curSize, frac, hiCap); return J && linkEnc(J); }
+  // (2.0) rule-breaks of column b (sample groups gb, kb of them) on source a: more than cap answers cap + 1. Every distinct value
+  // of b beyond a's own group count is a break, so most unrelated columns are turned away without looking at a row.
+  function sampleBreaks(ga, ka, gb, kb, ns, cap, t) {
+    if (kb - ka > cap) return cap + 1;
+    var ex = 0, r, q, v, b0 = t.used || 0, b1;   // t: a table kept between calls; entries under b0 are from earlier calls, so nothing is cleared
+    if (b0 + kb * 2 > 2147483000) { t.fill(-1); b0 = 0; } b1 = b0 + kb; t.used = b1 + kb;
+    if (cap < ns && ns >= 1024) {   // quick look at every 4th sample row first
+      var c4 = (cap >> 2) + 1;
+      for (r = 0; r < ns; r += 4) { q = ga[r]; v = t[q]; if (v < b0) t[q] = b0 + gb[r]; else if (v !== b0 + gb[r] && ++ex > c4) return cap + 1; }
+      ex = 0;
+    }
+    for (r = 0; r < ns; r++) { q = ga[r]; v = t[q]; if (v < b1) t[q] = b1 + gb[r]; else if (v !== b1 + gb[r] && ++ex > cap) break; }
+    return ex;
+  }
+  // estimated bytes of a link of column b on a source with kA groups and a rule-break share br (kB: b's own groups)
+  function estLinkOf(e, n, kA, kB, br) {
+    var tab;
+    if (e.kind === KIND_TEXT && e.enc === E_DICT) {
+      var np = e.params[3] ? 3 : 2, wb = 0; for (var q = 0; q < np; q++) wb += e.ps[q].b.length;
+      tab = wb * Math.min(1, kA / kB) + kA * Math.ceil(Math.log2(kB + 1)) / 8 * 0.8;
+    } else tab = e.size * Math.min(1, kA / n) * 1.3;
+    var ne = br * n; return tab + ne * (3 + e.size / n * 1.5) + 32;
+  }
+  function linkCap(size, n) { return size - Math.max(2048, size * 0.1, n / 16); }   // what a link with over 1% exception rows must get under
+  // (2.0) the best-priced source of column b on the sample: [price, source] or null. X.order: the possible sources, fewest groups
+  // first. A price only grows with the source's group count and its rule-breaks, so the search stops at the first source that
+  // costs more than the best one even with no breaks (every source was compared before: 90,000 pairs on 356 columns). Of equal
+  // prices the lower column number wins. X.bk[b] keeps the counts made. skip(i): sources that may not be used.
+  function bestSource(b, X, skip) {
+    var e = X.enc[b], n = X.n, ns = X.ns, kb = X.groups[b] ? X.groups[b].groups : X.sk[b] * (n / ns), o = X.bk[b] || (X.bk[b] = new Int32Array(X.sk.length).fill(-1)), bz = e.size, best = -1, q, i, z;
+    for (q = 0; q < X.order.length; q++) {
+      i = X.order[q]; if (i === b || X.sk[b] - X.sk[i] > X.cap) continue;
+      if (estLinkOf(e, n, X.sk[i] * (n / ns), kb, 0) > bz) break;
+      if (o[i] < 0) o[i] = sampleBreaks(X.sg[i], X.sk[i], X.sg[b], X.sk[b], ns, X.cap, X.t);
+      if (o[i] > X.cap || (skip && skip(i))) continue;
+      z = estLinkOf(e, n, X.sk[i] * (n / ns), kb, o[i] / ns); if (z < bz || (z === bz && best >= 0 && i < best)) { bz = z; best = i; }
+    }
+    return best < 0 ? null : [bz, best];
+  }
+  function bySize(sk) { return function (x, y) { return sk[x] - sk[y] || x - y; }; }
+  // (2.0) the link search done ahead, while the helpers make the base encodings (tables of 8 or more columns): this thread, in
+  // tasks of about 4 ms, makes each column's groups on the sample and, for each column that comes back, finds its best source and
+  // checks it on every row; the helpers encode the lookup tables. These are guesses: finish() makes every choice itself and takes
+  // an answer from here only when it asks the very same question, so the file is the same either way.
+  function linkAhead(cols, P, enc, groups, opts, pl, low, lv) {
+    var n = P.n, nc = P.nc;
+    if (opts.links === false || opts.pairs === true || opts.fullPricing || (opts.plan && opts.plan.links) || n < 64 || nc < 8 || root.__NOLKA) return null;
+    var S = sampleRows(n, 4096), ns = S.length, t = new Int32Array(ns + 1).fill(-1), at = 0, q = [], out = [], wait = {}, held = [], unsure = 0, open = 0, idle = false, end = null, X = null, cap = Math.floor(ns * EXC * 2) + 1;
+    P.S = S; P.sg = new Array(nc); P.sk = new Int32Array(nc); P.bk = new Array(nc); P.ga = new Array(nc); P.memo = new Array(nc); P.nmemo = new Array(nc); P.rcm = [];
+    // how many different values a text column has: counted here (preText) or known once it is back from its helper
+    function known(i) { return P.isNum[i] || enc[i] || P.tk[i] >= 0; }
+    function isRoot(i) { return !P.sg[i] ? false : P.isNum[i] || enc[i] && enc[i].ticks ? P.sk[i] < ns * 0.5 : (groups[i] ? groups[i].groups : P.tk[i]) < n * 0.5; }
+    for (var u = 0; u < nc; u++) if (!known(u)) unsure++;
+    function group(i) {
+      var c = cols[P.names[i]], j, v; if (isBC(c) || isDT(c)) return;
+      if (P.isNum[i]) {
+        var f = new Float64Array(ns); for (j = 0; j < ns; j++) { v = c[S[j]]; f[j] = isNull(v) ? NaN : +v; }
+        var G = numGroups(f, ns); P.sk[i] = G.groups; P.sg[i] = G.codes; return;
+      }
+      var a = new Uint32Array(ns), m = new Map(), g;
+      for (j = 0; j < ns; j++) { v = c[S[j]]; if (v === undefined) v = null; else if (v !== null && typeof v !== 'string') v = String(v); g = m.get(v); if (g === undefined) { g = m.size; m.set(v, g); } a[j] = g; }
+      P.sk[i] = m.size; P.sg[i] = a;
+    }
+    function gOf(c) { return groups[c] || P.ga[c] || (P.ga[c] = numGroups(enc[c].ticks || toF64(cols[P.names[c]], n), n)); }   // kept apart: a column in groups gets its count as a fact in the file
+    function vals(b) { var x = cols[P.names[b]]; return P.isNum[b] ? toF64(x, n) : groups[b] ? { codes: groups[b].codes, str: function (r) { return x[r]; } } : x; }
+    function source(b) {
+      if (!P.sg[b]) return;
+      if (!X) { X = { n: n, ns: ns, enc: enc, groups: groups, sg: P.sg, sk: P.sk, bk: P.bk, cap: cap, t: t, order: [] }; for (var i = 0; i < nc; i++) if (isRoot(i)) X.order.push(i); X.order.sort(bySize(P.sk)); }
+      var B = bestSource(b, X), A = B && B[1]; if (!B) return;
+      if (enc[A]) q.push([check, b, A]); else (wait[A] = wait[A] || []).push(b);
+    }
+    function check(b, A) {
+      var G = gOf(A); if (!P.isNum[b] && G.groups > 20000) return;   // many words to copy to a helper: left to finish()
+      var M = { A: A, cur: enc[b].size, r: null }, J = linkTab(G.codes, G.groups, vals(b), n, P.isNum[b], M.cur, EXC, linkCap(M.cur, n));
+      if (J) send(M, J, P.memo, b); else P.memo[b] = M;
+    }
+    // the same link numbered by its source's own word codes (natOf in finish)
+    function again(b, A, sz) {
+      if (enc[A].enc !== E_DICT || !enc[A].g2c || !groups[A] || (!P.isNum[b] && enc[A].g2c.length > 20000)) return;
+      var M = { A: A, cur: sz * 1.1 + 64, r: null }, J = linkTab(codesOf(P, enc, groups, A), enc[A].g2c.length, vals(b), n, P.isNum[b], M.cur, EXC);
+      if (J) send(M, J, P.nmemo, b); else P.nmemo[b] = M;
+    }
+    function send(M, J, to, b) { out.push([M, J, to, b]); if (out.length >= 8) flush(); }
+    function flush() {
+      if (!out.length) return; var B = out; out = []; open++;
+      pl.run({ lk: B.map(function (x) { return x[1]; }), level: lv }, low, B.length * 0.5).then(function (r) {
+        open--; if (r) B.forEach(function (x, i) {
+          var M = x[0], b = x[3]; M.r = r.lr[i]; x[2][b] = M;
+          if (x[2] === P.memo && M.r && enc[b].size - M.r.sz >= Math.max(2048, enc[b].size * 0.1)) q.push([again, b, M.A, M.r.sz]);
+        });
+        wake();
+      }, function () { open--; wake(); });
+    }
+    function wake() { if (idle) { idle = false; later().then(step); } }
+    function step() {
+      var t0 = now(), j;
+      try { do { if (at < nc) group(at++); else if (q.length) { j = q.shift(); j[0](j[1], j[2], j[3]); } else { flush(); idle = true; break; } } while (now() - t0 < 4); }
+      catch (e) { q = []; at = nc; out = []; idle = true; }   // finish() does the rest, and meets the same error if it is a real one
+      if (!idle) later().then(step); else if (end && !open) end();
+    }
+    later().then(step);
+    return {
+      add: function (b) {
+        if (!P.isNum[b] && !(P.tk[b] >= 0) && !--unsure) { q = q.concat(held); held = []; }
+        if (enc[b].size >= 2048) (unsure ? held : q).push([source, b]); if (wait[b]) { wait[b].forEach(function (x) { q.push([check, x, b]); }); delete wait[b]; }
+        wake();
+      },
+      done: function () { return new Promise(function (ok) { end = ok; wake(); }); }
+    };
+  }
+  // a word-list column's stored codes, one per row
+  function codesOf(P, enc, groups, c) { if (P.rcm[c]) return P.rcm[c]; var g2c = enc[c].g2c, gc = groups[c].codes, n = gc.length, rc = new Uint32Array(n), q; for (q = 0; q < n; q++) rc[q] = g2c[gc[q]]; return (P.rcm[c] = rc); }
 
   // ---------- row templates (1.1.0) ----------
   // A text column made from other text columns of the same row (a web address around an id, a key built from two
@@ -11157,6 +11278,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return Promise.all(waits);
   }
   function jobEncode(j) {
+    if (j.lk) return { lr: atLevel(j.level, function () { return j.lk.map(function (J) { var r = linkEnc(J); if (r) { delete r.t.A; delete r.t.rc; if (r.ev) { delete r.ev.A; delete r.ev.rc; } } return r; }); }) };   // (2.0) lookup tables of links checked ahead
     if (j.hd) return { hb: packAt(j.hd, j.ho) };   // the first-rows part of a helper Save
     if (j.rv) { if (j.sw) for (var sk in j.sw) root[sk] = j.sw[sk]; return { rv: rowViewBuild(j.rv, j.names) }; }   // (2.0) row view: whole columns as flat lists, for scattered reads
     if (j.zk) { try { return { zd: Z.decompressChecked(j.zk, j.n, j.a, new Uint8Array(j.n)) }; } catch (e) { return { zd: new Uint8Array(0), bad: 1 }; } }   // (2.0) a whole checked piece, unsqueezed ahead for scattered reads
@@ -11186,7 +11308,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(atLevel(levelOf(opts), function () { return packAt(cols, opts); }));   // rows already ordered above
     var lv = levelOf(opts);
-    var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], here = [], i, low = !!opts._low, dropped = false;
+    var enc = new Array(P.nc), groups = new Array(P.nc), jobs = [], here = [], i, low = !!opts._low, dropped = false, ahead = null; P.tk = [];
     if (!low) WARM_STOP = true;
     var fo = opts;   // the first-rows part goes to a helper first, so it is done while the column jobs are handed out
     if (!low && !opts.pairs) { var hj = headJob(cols, P.names, P.n, opts); if (hj) { fo = {}; for (var k6 in opts) fo[k6] = opts[k6]; fo._headBytes = null; jobs.push(pl.run(hj, false, 1).then(function (r) { fo._headBytes = r && r.hb || null; })); } }
@@ -11208,19 +11330,21 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (q < m && typeof x[q] === 'string' && dateForm(x[q].length, x[q].charCodeAt(10)) >= 0) { cost[c] = 1.5; return 0.5; }
         cost[c] = 5; return 3;
       }
-      cost[c] = 0.3 + 3 * seen.size / Math.max(1, m); return 0;
+      cost[c] = 0.3 + 3 * seen.size / Math.max(1, m); return P.nc >= 64 ? 2 : 0;   // (2.0) with many columns, before the numbers: other columns are checked against these (linkAhead)
     });
     order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
     for (i = 0; i < order.length; i++) (function (ci) {
       var c0 = cols[P.names[ci]], lg = !low && !P.isNum[ci] && !isDT(c0) && !isBC(c0) && longVals(c0, P.n), job = lg ? { col: c0, isNum: false, n: P.n } : P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      if (job.pre) P.tk[ci] = job.pre.k + (job.pre.nulls ? 1 : 0);
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       if (opts.summary) job.quick = 1;
       if (fileMajor(opts) === MAJOR3) job.f3 = 1;
       // (2.0) long values stay on this thread: handing a long joined string to a helper cost about 50 ms on Wikipedia in Chromium
       if (lg) { here.push(function () { var r; DEFER = lv !== 3; try { r = jobEncode(job); } finally { DEFER = false; } enc[ci] = r.e; groups[ci] = r.g; }); return; }
-      jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; }));
+      jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; if (ahead) ahead.add(ci); }));
     })(order[i]);
+    ahead = linkAhead(cols, P, enc, groups, opts, pl, low, lv);
     if (here.length) jobs.push(later().then(function () { here.forEach(function (f) { f(); }); return splitFrames(enc, pl, low); }));
     // the calling thread packs queued columns itself while the helpers are busy or still starting (one per turn, so helper
     // answers are handled in between); the last jobs it leaves to helpers, which are about to be free
@@ -11244,7 +11368,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         return next();
       }));
     }
-    return Promise.all(jobs).then(function () { if (dropped) return null; return atLevel(lv, function () { return finish(cols, P, enc, groups, fo, T); }); });
+    return Promise.all(jobs).then(function () { return ahead && !dropped ? ahead.done() : null; }).then(function () { if (dropped) return null; return atLevel(lv, function () { return finish(cols, P, enc, groups, fo, T); }); });
   }
 
   // ---------- helper threads ----------
@@ -11253,6 +11377,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var t = [], seen = new Set();
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }
     if (r.rv) { for (var rk in r.rv) { var rc = r.rv[rk]; if (rc.v && ArrayBuffer.isView(rc.v)) add(rc.v); if (rc.c) add(rc.c); if (rc.b) add(rc.b); if (rc.o) add(rc.o); if (rc.z) add(rc.z); if (rc.l) add(rc.l); } return t; }
+    if (r.lr) return t;
     if (r.zc) { add(r.zc); return t; }
     if (r.zd) { add(r.zd); return t; }
     if (r.hb) { add(r.hb); return t; }
@@ -11449,12 +11574,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (rr) { rr.src = ps1; if (ps2 !== undefined) rr.src2 = ps2; link[pb2] = rr; }
       }
     } else if (opts.links !== false && n >= 64 && nc > 1) {
-      var S = sampleRows(n, 4096), ns = S.length, sg = new Array(nc), sk = new Int32Array(nc);
-      var groupsOf = function (c) { if (!groups[c]) { groups[c] = numGroups(enc[c].ticks || toF64(cols[names[c]], n), n); } return groups[c]; };
+      var S = P.S || sampleRows(n, 4096), ns = S.length, sg = new Array(nc), sk = new Int32Array(nc);
+      var groupsOf = function (c) { if (!groups[c]) { groups[c] = P.ga && P.ga[c] || numGroups(enc[c].ticks || toF64(cols[names[c]], n), n); } return groups[c]; };
       var valsOf = function (c) { return isNum[c] ? toF64(cols[names[c]], n) : txtVals(c); };
       // sample groups; number columns are grouped on the sample only (full groups are made if one becomes a source)
       var sNum = new Float64Array(ns), sIds = new Uint32Array(ns);
       for (i = 0; i < nc; i++) {
+        if (P.sg && P.sg[i]) { sg[i] = P.sg[i]; sk[i] = P.sk[i]; continue; }   // made ahead (linkAhead)
         var a = new Uint32Array(ns), m = new Map(), g, c2;
         if ((isNum[i] && !groups[i]) || enc[i].ticks) {
           var f = enc[i].ticks || toF64(cols[names[i]], n); for (j = 0; j < ns; j++) sNum[j] = f[S[j]];
@@ -11471,18 +11597,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // 1.8.4: a link with more than 1% exception rows must save a byte per 16 rows, so a column of n / 16 + 2 KB or less can never keep one:
       // it is searched exactly as at 1% (cricket idle repack spent 20-26% more time on such columns for no link)
       var xbOf = function (c) { return xb > EXC && enc[c].size > n / 16 + 2048 ? xb : EXC; };
-      var t = new Int32Array(ns + 1), slim = Math.floor(ns * xb * 2) + 1, slim1 = Math.floor(ns * EXC * 2) + 1;
-      var breaks = function (aa, b, cap) {
-        var ga = sg[aa], gb = sg[b], ex = 0, r, q;
-        if (cap < ns && ns >= 1024) {   // quick look at every 4th sample row first
-          t.fill(-1, 0, sk[aa]); var c4 = (cap >> 2) + 1;
-          for (r = 0; r < ns; r += 4) { q = ga[r]; if (t[q] < 0) t[q] = gb[r]; else if (t[q] !== gb[r] && ++ex > c4) return cap + 1; }
-          ex = 0;
-        }
-        t.fill(-1, 0, sk[aa]);
-        for (r = 0; r < ns; r++) { q = ga[r]; if (t[q] < 0) t[q] = gb[r]; else if (t[q] !== gb[r] && ++ex > cap) break; }
-        return ex;
-      };
+      var t = new Int32Array(ns + 1).fill(-1), slim = Math.floor(ns * xb * 2) + 1, slim1 = Math.floor(ns * EXC * 2) + 1;
+      var breaks = function (aa, b, cap) { return sampleBreaks(sg[aa], sk[aa], sg[b], sk[b], ns, cap, t); };
       // (tried 12.3: counting the sample's rule-breaks against each group's most common value as well, as the full check
       // in tryLink now does: the same files on 6 tables and 7 edited ones, and 15 to 20 ms more per Save on SBA awards in Firefox)
       var reaches = function (x, b) {
@@ -11494,12 +11610,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var gcount = function (c) { return groupsOf(c).groups; };
       // estimated bytes of a link of column b on a source with kA groups and a rule-break share br
       var estLink = function (b, kA, br) {
-        var e = enc[b], kB = groups[b] ? groups[b].groups : sk[b] * (n / ns), tab;
-        if (e.kind === KIND_TEXT && e.enc === E_DICT) {
-          var np = e.params[3] ? 3 : 2, wb = 0; for (var q = 0; q < np; q++) wb += e.ps[q].b.length;
-          tab = wb * Math.min(1, kA / kB) + kA * Math.ceil(Math.log2(kB + 1)) / 8 * 0.8;
-        } else tab = e.size * Math.min(1, kA / n) * 1.3;
-        var ne = br * n; return tab + ne * (3 + e.size / n * 1.5) + 32;
+        return estLinkOf(enc[b], n, kA, groups[b] ? groups[b].groups : sk[b] * (n / ns), br);
       };
       var setLinked = function (b, L) {
         link[b] = L; isSrc[L.src] = 1; if (L.src2 !== undefined) isSrc[L.src2] = 1;
@@ -11511,8 +11622,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // up to 25% over the column's own size (1.2.4: at level 9 the column shrank under that price and an edit test lost its link)
       var slack = opts.pairs === true ? 1.25 : 1;
       var plans = [];
+      // (2.0) an ordinary Save needs only each column's best source; the idle repack prices every one (its rules differ)
+      var quick = xb === EXC && !opts.fullPricing, X = quick ? { n: n, ns: ns, enc: enc, groups: groups, sg: sg, sk: sk, bk: P.bk || new Array(nc), cap: slim1, t: t, order: roots.slice().sort(bySize(sk)) } : null;
       for (var b = 0; b < nc; b++) {
         if (enc[b].size < 2048) continue;
+        if (quick) { var bs = bestSource(b, X); if (bs) plans.push([enc[b].size - bs[0], b, [[0, 0, bs[1], bs[0]]]]); continue; }
         var cands = [], ci, slimB = Math.floor(ns * xbOf(b) * 2) + 1;
         for (var ri = 0; ri < roots.length; ri++) {
           var aa = roots[ri]; if (aa === b) continue;
@@ -11533,11 +11647,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       for (var pi = 0; pi < plans.length; pi++) {
         b = plans[pi][1];
         cands = plans[pi][2].filter(function (c) { return !reaches(c[2], b); });      // a source that reaches b would close a loop
+        if (!cands.length && quick) { bs = bestSource(b, X, function (i) { return reaches(i, b); }); if (bs) cands = [[0, 0, bs[1], bs[0]]]; }
         if (!cands.length || (!opts.fullPricing && cands[0][3] >= enc[b].size * slack)) continue;
         var best = null, tries = opts.fullPricing ? 3 : 1;
         for (ci = 0; ci < cands.length && ci < tries; ci++) {
           var A = cands[ci][2]; if (hiX[A]) continue; var GA = groupsOf(A);
-          var r = tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[A] || hiS[b]) ? EXC : xbOf(b), opts.fullPricing ? undefined : enc[b].size - Math.max(2048, enc[b].size * 0.1, n / 16));
+          var M = P.memo && P.memo[b], r = M && M.A === A ? M.r : tryLink(GA.codes, GA.groups, valsOf(b), n, isNum[b], best ? best.sz : enc[b].size, (link[A] || hiS[b]) ? EXC : xbOf(b), opts.fullPricing ? undefined : linkCap(enc[b].size, n));
           if (r) { r.src = A; best = r; }
         }
         // a link must pay for the reads it costs: at least 10% of the column and 2 KB smaller (design 1.10: costs at most
@@ -11587,13 +11702,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // first-seen groups: a reader looks a row's group up from its code at that row, with no numbering scan from the top (grants
       // file +0.16%). Kept only when the link is no more than 10% bigger that way.
       if (fileMajor(opts) === MAJOR3 && !root.__NONATW) {
-        var natR = new Int32Array(nc).fill(-2), rcm = [];
-        var rootCodes = function (rt) { if (rcm[rt]) return rcm[rt]; var g2c = enc[rt].g2c, gc = groups[rt].codes, rc = new Uint32Array(n), q; for (q = 0; q < n; q++) rc[q] = g2c[gc[q]]; return (rcm[rt] = rc); };
+        var natR = new Int32Array(nc).fill(-2); if (!P.rcm) P.rcm = [];
+        var rootCodes = function (rt) { return codesOf(P, enc, groups, rt); };
         var keyRoot = function (x) { return link[x] ? (link[x].nat && link[x].src2 === undefined ? natR[x] : -1) : (enc[x].enc === E_DICT && enc[x].g2c && groups[x] ? x : -1); };
         var natOf = function (x) {
           if (natR[x] !== -2) return natR[x]; natR[x] = -1; var Lx = link[x]; if (!Lx || Lx.src2 !== undefined) return -1;
           var A2 = Lx.src, rt = link[A2] ? (link[A2].nat ? natOf(A2) : -1) : (enc[A2].enc === E_DICT && enc[A2].g2c && groups[A2] ? A2 : -1); if (rt < 0) return -1;
-          var rc = rootCodes(rt), rN = tryLink(rc, enc[rt].g2c.length, valsOf(x), n, isNum[x], Lx.sz * 1.1 + 64, EXC);
+          var rc = rootCodes(rt), NM = P.nmemo && P.nmemo[x], rN = NM && NM.A === rt && NM.cur === Lx.sz * 1.1 + 64 ? NM.r : tryLink(rc, enc[rt].g2c.length, valsOf(x), n, isNum[x], Lx.sz * 1.1 + 64, EXC);
           if (!rN) return -1; rN.src = A2; rN.nat = 1; link[x] = rN; return (natR[x] = rt);
         };
         for (b = 0; b < nc; b++) natOf(b);
