@@ -89,3 +89,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Fresh page test (build/tools/p6/cold.sh, cold.html, cf.html; files from mkf.mjs): one side per new page. t-p6cold1/2, 5 loads: very first read beats Arrow 9 of 9 (16-70%). Reads 7-12 on SEC are only level or behind: 0.43 vs 0.40, 0.38 vs 0.38, 0.56 vs 0.52 ms.
 - Dropped (no dependable gain): a practice read when the row view arrives, and text made from a reused list (t-p6cold2/dropped-practice-text.patch).
 - Tester 2026.12.21.1900 (JS-modules PR open) has the fresh page test and no extra Arrow practice. Cloud t-p6dt2: very first read 9 of 9; reads 7-12 behind on WebKitGTK SEC (0.56 vs 0.46 ms) and level on Chromium SEC (0.35 vs 0.36). The test frame must be in view: WebKitGTK slows timers in hidden frames.
+
+## 7:50 PM Detroit (Mon Dec 21): laptop run on tester 2026.12.21.1900 (PR 1097, live) and kept words
+- Laptop, Firefox 163, fresh page: ahead of Arrow in 5 of 6; SEC reads 7-12 behind, 0.50 vs 0.46 ms. Filter right after open, row view on against off, slower in both laptop runs (SEC 6.74 -> 7.70, SBA 0.28 -> 0.86 ms): open.
+- Cause of the SEC loss (tools/p6/col.html, time per column): word list columns made the same text again on every read (15-39 us a column against about 9 for Arrow, which keeps words it has made). Fix: `c.wm`, a Map of at most 512 made words per column (`RVW_MAX`; `__NORVM` = off). At most 0.42 MB on SEC, 0.15 online retail, 1.08 SBA, held with the row view.
+- t-p6memo3 (final build, 5 loads a side): first read and reads 7-12 ahead of Arrow in all 18, closest WebKitGTK SEC reads 7-12, 0.42 vs 0.44 (level). Reads 7-12 against before: 6-39% faster in 8 of 9, Chromium online retail 0.27 -> 0.28.
+- COST, Firefox SBA (25 loads pooled): first read 2.82 -> 3.18 ms (+13%), second 1.86 -> 2.06; from the third read on 20-28% faster. Same-against-same first read 2.70 vs 2.78.
+- 2048 words read no faster than 512.

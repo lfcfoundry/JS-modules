@@ -12018,6 +12018,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function rvBytes(c) { return c.k === 'c' ? 2 * (c.w || '').length : c.k === 'n' || c.k === 'w' ? c.v.byteLength : c.b.byteLength + c.o.byteLength + (c.c ? c.c.byteLength : 0) + (c.z ? c.z.byteLength : 0) + (c.l ? c.l.byteLength : 0); }
   function rvStr(b, x, y) { var a = y - x < 64, j; if (a) for (j = x; j < y; j++) if (b[j] > 127) { a = false; break; } return a ? String.fromCharCode.apply(null, b.subarray(x, y)) : td.decode(b.subarray(x, y)); }
+  var RVW_MAX = 512;   // kept words per column: 512 reads as fast as 2048
   function rowViewAt(c, at, out) {
     var m = at.length, i, r;
     if (c.k === 'n') { if (c.s) { for (i = 0; i < m; i++) { var q = c.v[at[i]]; out[i] = q === c.N ? NaN : c.s === 1 ? q : q / c.s; } return out; } for (i = 0; i < m; i++) out[i] = c.v[at[i]]; return out; }
@@ -12025,7 +12026,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (c.k === 'c') { for (i = 0; i < m; i++) out[i] = c.w; return out; }
     if (c.k === 'd' && c.h) { var ws = root.__NORVF ? null : c.ws; if (!ws) c.ws = ws = [];   // at most 15 words, each made once, when first asked for
       for (i = 0; i < m; i++) { r = at[i]; var wh = c.c[r >> 1] >> ((r & 1) << 2) & 15; if (wh === c.N) { out[i] = null; continue; } var wv = ws[wh]; if (wv === undefined) wv = ws[wh] = rvStr(c.b, c.o[wh], c.o[wh + 1]); out[i] = wv; } return out; }
-    if (c.k === 'd') { for (i = 0; i < m; i++) { var w = c.c[at[i]]; out[i] = w === c.N ? null : rvStr(c.b, c.o[w], c.o[w + 1]); } return out; }
+    if (c.k === 'd') { var wm = root.__NORVM ? null : c.wm || (c.wm = new Map()), w, tx;   // words already made are kept, at most RVW_MAX per column, as Arrow keeps its own
+      for (i = 0; i < m; i++) { w = c.c[at[i]]; if (w === c.N) { out[i] = null; continue; }
+        tx = wm ? wm.get(w) : undefined; if (tx === undefined) { tx = rvStr(c.b, c.o[w], c.o[w + 1]); if (wm && wm.size < RVW_MAX) wm.set(w, tx); } out[i] = tx; }
+      return out; }
     for (i = 0; i < m; i++) { r = at[i]; if (c.z && c.z[r]) { out[i] = null; continue; } var x0, x1;
       if (c.l) { x0 = c.o[r >> 5]; for (var j = r & ~31; j < r; j++) x0 += c.l[j]; x1 = x0 + c.l[r]; } else { x0 = c.o[r]; x1 = c.o[r + 1]; }
       out[i] = c.px ? c.px + rvStr(c.b, x0, x1) : rvStr(c.b, x0, x1); }
