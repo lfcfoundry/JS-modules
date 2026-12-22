@@ -183,6 +183,12 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     const tp = JSON.parse('{"__proto__":[1,2,3],"a":["x","y","z"]}'), ta = T.readAll(T.pack(tp));
     assert.deepStrictEqual(Object.keys(ta), ['__proto__', 'a'], 'table column __proto__'); assert.deepStrictEqual(Array.from(ta.__proto__), [1, 2, 3]); assert.ok(Object.getPrototypeOf(ta) === Object.prototype);
   }
+  { // a short table with many columns (500,000 cells) also keeps its first rows; a short narrow one does not
+    const wide = {}; for (let c = 0; c < 260; c++) wide['c' + c] = c % 3 ? Float64Array.from({ length: 2000 }, (_, i) => (i * (c + 7)) % 997) : Array.from({ length: 2000 }, (_, i) => i % 9 ? 'v' + (i * c) % 83 : null);
+    const wf = T.pack(wide, { pairs: true }), K3 = T._core, wh = K3.open(wf); assert.ok((wh.parts || []).some((p) => p.kind === 4), 'wide table: first-rows part');
+    for (const k in wide) assert.deepStrictEqual(Array.from(K3.readRows(wf, k, 0, 64, wh)), Array.from(wide[k].slice(0, 64)), 'wide first page ' + k);
+    const nf = T.pack({ a: wide.c0, b: wide.c1 }, { pairs: true }); assert.ok(!(K3.open(nf).parts || []).some((p) => p.kind === 4), 'short narrow table: no part');
+  }
   assert.strictEqual((await LP.open(f3)).format, 3); assert.ok((await LP.open(f3)).facts().columns.amt);
   const old1 = LP.pack(Array.from({ length: 50 }, (_, i) => JSON.stringify({ a: i })).join('\n')), o1 = await LP.open(old1); assert.ok(o1.blocks && !o1.format, 'format 1 opens as before');
   console.log('format 3 ok: file', f3.length, 'bytes (format 2:', f2.length + ')', OLD ? 'checked against 1.8.4' : '');

@@ -36,7 +36,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // sorted word lists restart their shared-start chain every FRONT_BLOCK words, so a reader can rebuild only the words
   // it needs (first screens, readRows) without rebuilding the whole list
   var FRONT_BLOCK = 1024;
-  var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3, PART_HEAD = 4, HEADN = 64, HEAD_MIN = 16384, PART_SORT = 5, SORTN = 64;   // PART_SORT (2.0): the first SORTN rows of each column sorted up and down, for a sorted first page   // PART_HEAD (2.0): the first HEADN rows again as a small table, for a first page; older readers skip it
+  var PART_TABLE = 1, PART_DOC = 2, PART_BLOB = 3, PART_HEAD = 4, HEADN = 64, HEAD_MIN = 16384, HEAD_CELLS = 500000, PART_SORT = 5, SORTN = 64;   // PART_SORT (2.0): the first SORTN rows of each column sorted up and down, for a sorted first page   // PART_HEAD (2.0): the first HEADN rows again as a small table, for a first page; older readers skip it
   // encoding ids (design draft 1 registry)
   var E_F64 = 1, E_IDELTA = 4, E_MC = 7, E_DICT = 8, E_LINK = 10, E_TEXT = 12, E_TMPL = 13, E_DATE = 14, E_UUID = 16, MINOR = 2;
   var te = new TextEncoder(), td = new TextDecoder();
@@ -1818,8 +1818,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return null;
   }
   // (2.0) the job that packs the first-rows part: { hd: first HEADN values of every column, ho: pack options }, or null
+  // tables of HEAD_MIN rows or more get it, and so do shorter ones with many columns: there every column's one page holds the whole column
+  function headFits(n, nc) { return n >= HEAD_MIN || n >= 1024 && n * nc >= HEAD_CELLS && !root.__NOHEADW; }
   function headJob(cols, names, n, opts) {
-    if (fileMajor(opts) !== MAJOR3 || n < HEAD_MIN || opts._inHead || root.__NOHEAD) return null;
+    if (fileMajor(opts) !== MAJOR3 || !headFits(n, names.length) || opts._inHead || root.__NOHEAD) return null;
     var hd = {}, ho = {}, i, k;
     for (i = 0; i < names.length; i++) { var hs = headSlice(cols[names[i]], n); if (!hs) return null; hd[names[i]] = hs; }
     for (k in opts) if (typeof opts[k] !== 'function' && k !== 'parts' && k !== 'pairs' && k !== 'timing' && k !== 'workers' && k !== '_headBytes' && k !== '_low') ho[k] = opts[k];
@@ -2705,7 +2707,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function headPart(h) {
     if (h._hd !== undefined) return h._hd;
     h._hd = null;
-    if (!h.parts || h.rows < HEAD_MIN) return null;
+    if (!h.parts || !h.parts.length || h.rows <= HEADN) return null;
     for (var i = 0; i < h.parts.length; i++) { var p = h.parts[i]; if (p.kind === PART_HEAD) { var b = h.file.subarray(p.off, p.off + p.len); if (p.raw) { b = Z.decompress(b, p.raw); if (NOKEEP) NOKEEP.add(b.buffer); } var hh = open(b); if (hh.rows === HEADN) h._hd = { b: b, h: hh }; break; } }
     return h._hd;
   }

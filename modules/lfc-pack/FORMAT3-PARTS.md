@@ -21,7 +21,7 @@ Parts sit after the columns. Each part has a kind, its bytes, and an unsqueezed 
 | 1 | table | a format 3 table | as before |
 | 2 | document | a JSON document part | as before |
 | 3 | blob | raw bytes | as before |
-| 4 | first rows | rows 0 to 63 of every column, as a small format 3 table | tables of 16,384 rows or more, at every Save (one thread or helpers) and at the idle squeeze |
+| 4 | first rows | rows 0 to 63 of every column, as a small format 3 table | tables of 16,384 rows or more, and tables of 1,024 rows or more with at least 500,000 cells (rows times columns), at every Save (one thread or helpers) and at the idle squeeze |
 | 5 | sorted first page | for each column, the top 64 rows sorted up and sorted down | tables of 16,384 rows or more, at the idle squeeze; on by default for every table (owner's choice, Dec 17) |
 | 6 | jump points | for number pages, saved reading positions every 1,024 values | tables of 16,384 rows or more, at the idle squeeze |
 

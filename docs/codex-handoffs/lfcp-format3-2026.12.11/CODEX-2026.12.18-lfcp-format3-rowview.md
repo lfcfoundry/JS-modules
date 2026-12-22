@@ -108,3 +108,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Filter right after open, row view off / on: 3.62/3.66, 1.64/1.72, 1.14/1.20 ms (9 times a side). Save level.
 - The laptop ran about twice as fast as in the 7:32 PM run (SEC Save 503 vs 1141 ms): do not compare the two runs with each other.
 - Owed: phone and desktop runs on this tester.
+
+## 9:26 PM Detroit (Mon Dec 21): four tables 2.0 was never tried on (owner: "test against unfamiliar data sets")
+- Airports (OurAirports, 86,585 x 19), wine reviews (tidytuesday winemag, 129,971 x 14), daily weather (NOAA GHCN 2025, first 200,000 rows x 8), exoplanets (NASA archive ps table, 10,000 x 356). Files from tools/p6/mkuf.mjs; 8.6 million values read back, 0 wrong. Held out: measure, do not tune to them.
+- Scattered reads once the row view is ready (t-p6uf1): ahead of Arrow in 24 of 24. LOSSES: open + 60 scattered rows at once 17-186 ms vs Arrow 3-32 (all 12); row view ready 0.7-0.9 s after open on wine; Save 1.7-15x Arrow's time (Arrow writes uncompressed; our files are 4.5-21x smaller).
+- Memory, file + row view against Arrow's file: 11.9 vs 14.1 MB airports, 53.3 vs 46.6 wine (LOSS), 3.4 vs 8.6 weather, 29.1 vs 35.2 exoplanets. "Under half of Arrow" holds only for the older test tables and weather.
+- First page at once (t-p6uf2): ahead in 9 of 12; exoplanets 60-106 vs 9-15 ms. Cause: the first-rows part was only written from 16,384 rows. Now also from 1,024 rows with 500,000 cells (`headFits`, `__NOHEADW` = off): 97-101 -> 6.1-8.9 ms, Arrow 14-16 (t-p6wide1); file +2.1%; Save within the same-against-same spread. Python and Go read the new file the same.
