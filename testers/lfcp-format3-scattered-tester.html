@@ -43,20 +43,20 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 .tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl td,.tbl th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}.tbl td:first-child,.tbl th:first-child{text-align:left}
 .win{color:var(--good);font-weight:700}.loss{color:var(--bad);font-weight:700}
 </style></head><body>
-<header><div class="in"><div class="tag">LFC Foundry tester &middot; version 2026.12.21.1900</div><h1>LFCP format 3: scattered rows and preparing ahead</h1>
+<header><div class="in"><div class="tag">LFC Foundry tester &middot; version 2026.12.21.1955</div><h1>LFCP format 3: scattered rows and preparing ahead</h1>
 <p>Tests the lfc-pack 2.0 build (LFCP format 3, not released) on this device: reading 60 scattered rows of every column right after a file opens and later, with nothing ahead, with pieces and link numbers prepared ahead, and with the new row view, against Apache Arrow. It also checks that preparing ahead does not slow the first page, a sorted page, a filter or Save started at once. Measure only; nothing is sent anywhere.</p></div></header>
 <main><div class="in">
-<div class="bar"><button id="quick" class="primary">Quick run<small>about 4 minutes</small></button><button id="go">Full run<small>about 8 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
+<div class="bar"><button id="quick" class="primary">Quick run<small>about 5 minutes</small></button><button id="go">Full run<small>about 10 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
 <div class="card"><div id="plan" style="font-weight:600">Reading this device...</div><div class="note" style="margin:0">The page downloads about 8 MB: three public data sets (Parquet) and the reading libraries.</div></div>
 <div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
 <div class="card"><h2 id="head">Results</h2><p class="note">Milliseconds, middle of the rounds; shorter is faster. "Now" = preparing ahead off; "Ahead" = pieces and link numbers prepared right after open; "Row view" = the helpers unpack every column once after open into flat lists, as Arrow keeps them (the default). Green = faster than Arrow; red = Arrow faster or a cost over 5%.</p><div id="res"><p class="note">Results appear here as each data set finishes.</p></div></div>
-<details><summary>What is measured</summary><p class="note">Three public data sets lfc-pack was never tuned on: SEC financial statement numbers (200,000 rows), UCI online retail orders (100,000 rows) and SBA awards from USAspending (25,000 rows, 116 columns). Each is read from Parquet, saved once with lfc-pack 2.0, and turned into an Apache Arrow 21.2.0 file. <b>First read</b>: open a fresh copy of the file, wait 0.6 s (someone looking at the first page), then read 60 scattered rows of every column; Arrow does the same: open, wait 0.6 s, read the same rows (only the read is timed on every side). <b>Later read</b>: 60 other scattered rows on the file already open. <b>Fresh page</b>: 5 newly loaded pages for each side, by turns; each opens the file, waits (ours until the row view is ready), then times 12 reads of 60 other rows. <b>Right after open</b>: open, then at once one of first page (64 rows), sorted page (60 rows by a number column), filter (rows above the middle value) or Save, with preparing ahead off and on. Values are checked equal to Arrow.</p></details>
+<details><summary>What is measured</summary><p class="note">Three public data sets lfc-pack was never tuned on: SEC financial statement numbers (200,000 rows), UCI online retail orders (100,000 rows) and SBA awards from USAspending (25,000 rows, 116 columns). Each is read from Parquet, saved once with lfc-pack 2.0, and turned into an Apache Arrow 21.2.0 file. <b>First read</b>: open a fresh copy of the file, wait 0.6 s (someone looking at the first page), then read 60 scattered rows of every column; Arrow does the same: open, wait 0.6 s, read the same rows (only the read is timed on every side). <b>Later read</b>: 60 other scattered rows on the file already open. <b>Fresh page</b>: 5 newly loaded pages for each side, by turns; each opens the file, waits (ours until the row view is ready), then times 12 reads of 60 other rows. <b>Right after open</b>: open, then at once one of first page (64 rows), sorted page (60 rows by a number column), filter (rows above the middle value) or Save, with preparing ahead off and on. The filter uses the first number column with at least 10 different values and is timed three times a round. Values are checked equal to Arrow.</p></details>
 <details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
 </div></main>
-<script src="lfcp-format3/lfc-pack-2.0-f3-2026.12.21.1900.js"></script>
+<script src="lfcp-format3/lfc-pack-2.0-f3-2026.12.21.1955.js"></script>
 <script type="module">
 var CDN=(function(){var m=/[?&]cdn=(\/(?!\/)[^&]*)/.exec(location.search);return m?decodeURIComponent(m[1]).replace(/\/$/,''):'https://cdn.jsdelivr.net';})();
-var TV='2026.12.21.1900',parquetReadObjects,compressors,tableFromIPC,tableToIPC,tableFromArrays;
+var TV='2026.12.21.1955',parquetReadObjects,compressors,tableFromIPC,tableToIPC,tableFromArrays;
 async function loadLibs(){if(parquetReadObjects)return;var m=await Promise.all([import(CDN+'/npm/hyparquet@1.33.2/+esm'),import(CDN+'/npm/hyparquet-compressors@1.1.3/+esm'),import(CDN+'/npm/apache-arrow@21.2.0/+esm')]);
  parquetReadObjects=m[0].parquetReadObjects;compressors=m[1].compressors;tableFromIPC=m[2].tableFromIPC;tableToIPC=m[2].tableToIPC;tableFromArrays=m[2].tableFromArrays;}
 function $(id){return document.getElementById(id);}
@@ -77,13 +77,13 @@ function f2(v){return v<10?v.toFixed(2):v.toFixed(1);}
 function cell(v,ref,lossIfOver){var c=ref==null?'':lossIfOver?(v>ref*1.05?'loss':''):(v<ref?'win':'loss');return '<td class="'+c+'">'+f2(v)+'</td>';}
 function fresh(side,bytes,names,n){return new Promise(function(ok){var f=document.createElement('iframe'),done=function(m){removeEventListener('message',on);clearTimeout(tm);f.remove();setTimeout(function(){ok(m);},150);},tm=setTimeout(function(){done({err:'no answer in 30 s'});},30000);
  function on(e){if(e.source!==f.contentWindow)return;if(e.data.hello){var b=bytes.slice().buffer;f.contentWindow.postMessage({side:side,bytes:b,names:names,n:n,cdn:CDN,workers:WK},'*',[b]);}else if(e.data.fresh)done(e.data);}
- addEventListener('message',on);f.title='Fresh page test';f.style.cssText='display:block;width:100%;height:36px;border:0;margin-top:8px';f.src='lfcp-format3/fresh-2026.12.21.1900.html?'+side;pb.parentNode.after(f);});}
+ addEventListener('message',on);f.title='Fresh page test';f.style.cssText='display:block;width:100%;height:36px;border:0;margin-top:8px';f.src='lfcp-format3/fresh-2026.12.21.1955.html?'+side;pb.parentNode.after(f);});}
 async function runSet(S,R){
  var J=window.LfcPack,T=J.tables,K=T._core;st.textContent='Loading '+S.name+' ('+S.rows+')';await tick();
  var ab=await (await fetch('lfcp-rivals/'+S.id+'.parquet')).arrayBuffer(),C=toCols(await parquetReadObjects({file:ab,compressors})),names=Object.keys(C),n=C[names[0]].length;
  var file=T.pack(C,{pairs:true}),arw=tableToIPC(tableFromArrays(C),'file');
  var s=12345,rnd=function(){return (s=Math.imul(s,1103515245)+12345>>>0)/4294967296;},pos=Int32Array.from({length:60},function(){return Math.floor(rnd()*n);}).sort(),pos2=Int32Array.from({length:60},function(){return Math.floor(rnd()*n);}).sort();
- var sc=names.filter(function(k){return C[k] instanceof Float64Array;})[0],thr=null;if(sc){var sv=Array.from(C[sc].subarray(0,20000)).filter(function(x){return x===x;}).sort(function(a,b){return a-b;});thr=sv[sv.length>>1];}
+ var sc=names.filter(function(k){if(!(C[k] instanceof Float64Array))return false;var u=new Set(),x;for(var i=0;i<C[k].length&&i<20000;i++){x=C[k][i];if(x===x)u.add(x);}return u.size>9;})[0],thr=null;if(sc){var sv=Array.from(C[sc].subarray(0,20000)).filter(function(x){return x===x;}).sort(function(a,b){return a-b;});thr=sv[sv.length>>1];}
  function scat(f,h,p){p=p||pos;var o={};for(var i=0;i<names.length;i++)o[names[i]]=K.readRowsAt(f,names[i],p,h);return o;}
  function aread(t,p){var o={};for(var i=0;i<names.length;i++){var v=t.getChild(names[i]),a=new Array(60);for(var j=0;j<60;j++)a[j]=v.get(p[j]);o[names[i]]=a;}return o;}
  function arrow(){return aread(tableFromIPC(arw),pos);}
@@ -97,7 +97,7 @@ async function runSet(S,R){
   var d=performance.now()-a;await wait(900);return d;}
  for(var r=0;r<=R&&!stopped;r++){var fr=(DONE+r/(R+1))/SETS.length,el=(performance.now()-T0)/1000,left=fr>0.05?el/fr*(1-fr):SETS.length*(R+1)*(S.id==='sba'?14:9);st.textContent='Table '+(DONE+1)+' of '+SETS.length+': '+S.name;sub.textContent='Round '+(r+1)+' of '+(R+1)+(r?'':' (warm-up)')+' \u00b7 about '+Math.floor(left/60)+':'+('0'+Math.round(left%60)).slice(-2)+' left overall';pb.style.width=((DONE+r/(R+1))/SETS.length*100)+'%';
   var ord=[[0,1,2],[2,1,0],[1,2,0]][r%3],at=r%4;for(var q=0,k4=0;k4<4;k4++){if(k4===at){var y=await arrowOpened();if(r){t.af.push(y[0]);t.al.push(y[1]);}continue;}var on=ord[q++],x=await first(on);if(r){t['f'+on].push(x[0]);t['l'+on].push(x[1]);}}
-  for(var ji=0;ji<jobs.length;ji++)for(q=0;q<3;q++){on=ord[q];var d=await once(on,jobs[ji]);if(r)c[jobs[ji]+on].push(d);}if(r)draw(false);}
+  for(var ji=0;ji<jobs.length;ji++)for(var rp=jobs[ji]==='filter'&&r?3:1;rp-->0;)for(q=0;q<3;q++){on=ord[(q+rp)%3];var d=await once(on,jobs[ji]);if(r)c[jobs[ji]+on].push(d);}if(r)draw(false);}
  sw(null);if(!t.af.length)return;
  var fr2={o:[],a:[]},fsum={},fready=[],FN=stopped?0:5;   // fresh pages: one side at a time, by turns
  for(var fi=0;fi<FN*2&&!stopped;fi++){var side=((fi>>1)+fi)%2?'arrow':'ours';sub.textContent=S.name+': fresh page '+(fi+1)+' of '+FN*2;pb.style.width=((DONE+(R+1+fi/2)/(R+1+FN))/SETS.length*100)+'%';
@@ -114,7 +114,7 @@ async function runSet(S,R){
 }
 var DONE=0,T0=0;
 async function run(R,label){['quick','go'].forEach(function(b){$(b).disabled=true;});$('stop').disabled=false;$('copy').disabled=true;stopped=false;report=[];HTML='';DONE=0;T0=performance.now();$('res').innerHTML='';
- report.push('LFCP FORMAT 3 SCATTERED ROWS tester '+TV+' ('+label+') | '+navigator.userAgent+' | threads '+HC+' | helpers '+WK+' | lfc-pack 2.0-f3-2026.12.21.1900 | hyparquet 1.33.2, apache-arrow 21.2.0');
+ report.push('LFCP FORMAT 3 SCATTERED ROWS tester '+TV+' ('+label+') | '+navigator.userAgent+' | threads '+HC+' | helpers '+WK+' | lfc-pack 2.0-f3-2026.12.21.1955 | hyparquet 1.33.2, apache-arrow 21.2.0');
  report.push('ms, middle of '+R+' rounds; now = preparing ahead off, ahead = on, rowview = row view built after open (default)'+(/[?&]arms=/.test(location.search)?'; arms '+ARMS.map(function(x){return x[0]+' '+JSON.stringify(x[1]);}).join(', '):''));show();
  try{var J=window.LfcPack;if(!J||!J.tables||!J.tables._core)throw new Error('lfc-pack 2.0 did not load');await J.init();await J.tables.warm({workers:WK});
   st.textContent='Loading the reading libraries...';await tick();try{await loadLibs();}catch(e){throw new Error('could not load the reading libraries from '+CDN+' ('+(e&&e.message||e)+'). Check the connection, then reload');}
