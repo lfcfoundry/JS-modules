@@ -16,13 +16,10 @@ What changed in each version, newest first, in plain words. The full details (nu
 - Built on the same memory-compression code as 1.8.4 (4.1.0); 4.2.0 is not included yet.
 
 ## 1.8.4 · API 1 · 2026-12-11
-- Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.
-- The idle repack squeezes harder: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster.
-- The idle repack may keep links with up to 5% odd rows where that pays. Old readers read the files.
-- Reading a page of rows from a wide file is 13 to 22% faster.
-- ID columns are checked on 256 values spread over a block, not the first 8, and ID columns given as bytes are packed directly. Files are unchanged.
-- One loss: WebKitGTK e-commerce Save is about 6% slower (158 vs 149 ms).
-- Built on memory-compression 4.1.0. Files are unchanged.
+- Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. One loss: WebKitGTK e-commerce Save is about 6% slower (158 vs 149 ms).
+- The idle repack squeezes harder and may keep links with up to 5% odd rows where that pays: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster.
+- Reading a page of rows from a wide file is 13 to 22% faster. ID columns are checked on 256 values spread over a block, not the first 8, and ID columns given as bytes are packed directly.
+- Built on memory-compression 4.1.0. The rows are the same, and old readers read the files.
 
 ## 1.8.3 · API 1 · 2026-12-05
 - New option tier: 'quick' for the quickest Save: in the full app it beats Arrow on taxi in all 3 test browsers and on e-commerce in Chromium and Firefox. Files stay smaller than Parquet.
@@ -41,10 +38,9 @@ What changed in each version, newest first, in plain words. The full details (nu
 
 ## 1.8.0 · API 1 · 2026-12-05
 - New option tier: 'save' packs number columns about a fifth faster for Save, with files about 0.3% bigger. Files packed without it are unchanged.
-- Saving tables with text is faster in the 3 test browsers, with or without the option: e-commerce 12 to 20%, SBA awards 5 to 12%. Files are unchanged.
-- New LfcPack.modules(): build the WebAssembly once and hand it to your workers with init({ modules }). 16 workers in WebKitGTK pack 3 times faster. The library's own helpers do this by themselves. Files are unchanged.
+- Saving is faster in the 3 test browsers, with or without the option: tables with text (e-commerce 12 to 20%, SBA awards 5 to 12%) and dates with six zero fraction digits, like 00:57:55.000000 (taxi 1 to 5%). Files are unchanged.
+- New LfcPack.modules(): build the WebAssembly once and hand it to your workers with init({ modules }). 16 workers in WebKitGTK pack 3 times faster. The library's own helpers do this by themselves.
 - Timestamp columns can now use other layouts, such as fmt 'M/D/YYYY H:MM' or 'DD.MM.YYYY hh:MM:SS A'. The file is the same as packing that text, without making the text first.
-- Saving date columns written with six zero fraction digits (like 00:57:55.000000) is faster: taxi Save 1 to 5% faster in the 3 test browsers. Files are unchanged.
 
 ## 1.7.2 · API 1 · 2026-12-04
 - Saving tables given as whole-number arrays is 7 to 10% faster in the 3 test browsers. Files are unchanged.
