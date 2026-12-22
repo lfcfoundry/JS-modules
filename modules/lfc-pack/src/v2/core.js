@@ -2742,18 +2742,29 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!PCM || NOKEEP && NOKEEP.has(h.file.buffer) || h._rd) return; var vm = pcMap(h.file, 'v'), key = h.file.byteOffset; if (vm.has(key)) return;
     var cols = Object.create(null); vm.set(key, cols);   // no inherited names: a column may be called constructor
     var names = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return c.name; }), nw = Math.max(1, Math.min(pl.size || 1, root.__RVN > 0 ? root.__RVN : 3)), parts = [], i;   // trial knobs: __RVN helpers, __RVD ms delay
-    for (i = 0; i < nw; i++) parts.push([]);
-    if (root.__RVJ > 0) { var nj = nw * root.__RVJ; parts = []; for (i = 0; i < nj; i++) parts.push([]); }   // (2.0) small jobs: a Save or other helper work drops the queued ones and waits for one small job at most
-    names.forEach(function (nm, ix) { parts[ix % parts.length].push(nm); });
-    var go = function () { parts.forEach(function (ns) { if (!ns.length || h._rd) return;
-      pl.run({ rv: h.file.slice(), names: ns, sw: { __NORVB: root.__NORVB, __NORVW: root.__NORVW, __NORVC: root.__NORVC, __RVWIDE: root.__RVWIDE } }, true, 1).then(function (r) { if (!r || !r.rv || h._rd) return; for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); } }, function () {}); }); };
+    // (2.0) small jobs, a few in a row for each helper: a Save started meanwhile waits for one of them at most, not for the whole view
+    // (it took about twice as long right after opening). A job the Save pushed aside is sent again after it. __RVJ = -1: one big job each.
+    var per = root.__RVJ > 0 ? root.__RVJ : root.__RVJ === -1 ? 1 : 6, nj = nw * per; parts = []; for (i = 0; i < nj; i++) parts.push([]);
+    names.forEach(function (nm, ix) { parts[ix % nj].push(nm); });
+    var sw = { __NORVB: root.__NORVB, __NORVW: root.__NORVW, __NORVC: root.__NORVC, __RVWIDE: root.__RVWIDE };
+    var lane = function (l, q, whole) {
+      while (q < nj && !parts[q].length) q += nw;
+      if (q >= nj || h._rd) return;
+      whole = whole || (h.file.byteLength === h.file.buffer.byteLength ? h.file : h.file.slice());   // sent as a copy each time
+      pl.run({ rv: whole, names: parts[q], sw: sw }, true, 1).then(function (r) {
+        if (h._rd) return; if (!r) { setTimeout(function () { lane(l, q, whole); }, 30); return; }
+        if (r.rv) for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); }
+        lane(l, q + nw, whole);
+      }, function () { lane(l, q + nw, whole); });
+    };
+    var go = function () { for (var l = 0; l < nw; l++) lane(l, l, null); };
     if (root.__RVD > 0) setTimeout(go, root.__RVD); else go();
   }
   function preSplit(h) {
     var pl = POOL;
     if (!pl || !pl.ready() || root.__NOPRE) return;
     if (swOn("__ROWVIEW") && !h._rd) h._soon = true;
-    later().then(function () { if (h._rd) return; if (swOn("__ROWVIEW")) rowViewStart(h, pl);   // owner card Dec 18: on by default, one big job per helper (__RVJ > 0 = small jobs trial)
+    later().then(function () { if (h._rd) return; if (swOn("__ROWVIEW")) rowViewStart(h, pl);   // owner card Dec 18: on by default, small jobs, see rowViewStart
       else if (swOn("__PREP")) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
       if (!rf[2] || rf[2] <= SPLIT_MIN) return;
       var b = h.file.subarray(rf[0], rf[0] + rf[1]), fr = zframes(b), t = 0, j, at = [], ps = [], out;
