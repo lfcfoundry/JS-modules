@@ -149,3 +149,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Races (tools/p6/svab.html, by turns in one page, before -> now (Arrow), Chromium / Firefox / WebKitGTK, ms): exoplanets 686->461 (386) / 619->480 (252) / 678->454 (227); Covid 67 columns 182->113 (38) / 163->99 (45) / 144->91 (39); Covid 400,000 rows x 24 273->210 (109) / 287->205 (138) / 252->173 (104). Airports, weather, UFO: level (an airports Chromium gain is noise: the same build twice differs by 25%). Very first Save, exoplanets: 847->685 / 670->472 / 1025->987 (WebKitGTK swings 808 to 999).
 - DROPPED: trying number layouts on a slice first (costs as much as it saves, files grow). Skipping memory-compression where under 1/16 of the rows have a value is never wrong on 4 tables but saves only about 3%.
 - Still behind uncompressed Arrow on wide tables. Next idea, changes file bytes: do not pack a column on its own when the sample already says it follows another one (about half the wide-table packing is thrown away). Raw numbers: build/save-link-search-ahead-2026.12.22.txt.
+
+## 1:21 PM Detroit (Tue Dec 22): state for whoever continues
+- Pushed head b1438c7; the wide-table Save (30815e2) waits for the owner's card. Tester 2026.12.22.0132 is live; owner phone run read, laptop and desktop owed.
+- Phone, tester 0132 (Chrome 159): 12 of 12 scattered reads ahead of Arrow once the row view is ready. At once after open, ordinary / quickOpen / Arrow, ms: airports 38.4 / 17.6 / 2.4, weather 18.3 / 2.6 / 2.3, exoplanets 105 / 32.6 / 11.4. Ordinary Save against Arrow: 115 vs 736, 61 vs 177, 654 vs 509 (loss; build before 30815e2).
+- Open losses against Arrow: Save on tables with many columns, and the scattered read at the moment of opening.
+- Held out, measure only: airports, wine, weather, exoplanets, SEC, online retail, SBA, owner uploads. Tune on UFO, Covid by country, grants, taxi.
