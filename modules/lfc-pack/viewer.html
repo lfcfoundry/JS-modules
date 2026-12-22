@@ -9821,6 +9821,19 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return pieceAt0(file, rf, inf);
   }
+  // (2.0) a scattered read while the row view is on its way: a plain column's pieces are used once, inside one reused buffer (no new
+  // memory for each piece, nothing kept). A second read of the same piece before the view is ready keeps it, as pieceAt does.
+  // onceStart() at the start of each column's read lets the last column's pieces go, so a reader must not hold on to them.
+  var ONCE = null, ONCE_AT = 0, ONCE_CAP = 1048576;
+  function onceStart() { ONCE_AT = 0; }
+  function pieceOnce(h, rf) {
+    if (!h._soon || !rf[2] || !rf[3] || !PCM || root.__NOONCE) return pieceAt(h.file, rf);
+    var ck = h.file.byteOffset + rf[0], got = pcMap(h.file, 'p').get(ck), seen = h._seen || (h._seen = new Set()); if (got) return got;
+    if (seen.has(ck) || ONCE_AT + rf[2] > ONCE_CAP) return pieceAt(h.file, rf);
+    seen.add(ck); if (!ONCE) ONCE = new ArrayBuffer(ONCE_CAP);
+    var o = new Uint8Array(ONCE, ONCE_AT, rf[2]); ONCE_AT = (ONCE_AT + rf[2] + 7) & ~7;
+    try { return Z.decompressChecked(h.file.subarray(rf[0], rf[0] + rf[1]), rf[2], rf[3] - 1, o); } catch (e) { throw new Error('LFCP: piece check failed (damaged file)'); }
+  }
   // (2.0) quickOpen files: summing whole stored pieces for a few scattered rows cost more than reading them, so their damage check
   // runs in short tasks right after the read. A damaged piece makes every later read of it throw, and checked(h) reject.
   // QO: file buffer -> { byteOffset: { q: pieces to check, ok: starts found good, bad, waits } }
@@ -9988,8 +10001,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // strings back from lengths + bytes; fast path when the bytes are all ASCII
   // (2.0) only the flagged words of a plain word list (others left empty): their bytes found from the lengths, each decoded alone
   function someStr(lb, bb, n, need) {
-    var lens = unvarints(lb, n, new Float64Array(n)), out = new Array(n + 1), p = 0, i, j, e, a;
-    for (i = 0; i < n; i++) { e = p + lens[i];
+    var out = new Array(n + 1), p = 0, i, j, e, a, q = 0, x, mm;
+    for (i = 0; i < n; i++) { x = lb[q++]; if (x < 128) e = p + x; else { e = p + (x & 127); mm = 128; do { x = lb[q++]; e += (x & 127) * mm; mm *= 128; } while (x & 128); }
       if (need[i]) { a = true; for (j = p; j < e; j++) if (bb[j] > 127) { a = false; break; }
         out[i] = !a ? td.decode(bb.subarray(p, e)) : e - p < 64 ? String.fromCharCode.apply(null, bb.subarray(p, e)) : td.decode(bb.subarray(p, e)); }
       p = e; }
@@ -12353,6 +12366,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function preSplit(h) {
     var pl = POOL;
     if (!pl || !pl.ready() || root.__NOPRE) return;
+    if (swOn("__ROWVIEW") && !h._rd) h._soon = true;
     later().then(function () { if (h._rd) return; if (swOn("__ROWVIEW")) rowViewStart(h, pl);   // owner card Dec 18: on by default, one big job per helper (__RVJ > 0 = small jobs trial)
       else if (swOn("__PREP")) prePieces(h, pl); h.cols.forEach(function (c) { if (c.e && !c.link) c.e.refs.forEach(function (rf) {
       if (!rf[2] || rf[2] <= SPLIT_MIN) return;
@@ -12723,7 +12737,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     out = c.kind === KIND_NUM ? new Float64Array(m) : denseArray(m);
     var e = c.e;
     if (!c.link && !c.np && e.enc === E_DICT) {   // the word list once, then each page's codes for the rows asked
-      var piece = function (j) { return dictPiece(h, ci, j); };
+      onceStart(); var piece = function (j) { return j < (e.params[3] ? 3 : 2) && !(h._pc && h._pc[ci] && h._pc[ci][j]) ? pieceOnce(h, e.refs[j]) : dictPiece(h, ci, j); };   // the word list is made into text here and not needed after
       var k = e.params[0], w = e.params[2], srt = e.params[3], first = srt ? 3 : 2, words, n = h.rows, pg = -1, arr = null, q;
       if (root.__PCACHE2 && PCM) {   // trial: the whole word list once per session
         var wm = pcMap(h.file, 'w'), wk = h.file.byteOffset + e.refs[0][0]; words = wm.get(wk);
@@ -12767,9 +12781,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       if (LG) { var tb = decEnc(h, c.t, c.kA, null); for (i = 0; i < m; i++) out[i] = tb[LG[i]]; linkExc(h, c, at, out); return out; } }
     }
     if (c.link) { var span = readRows(file, name, at[0], at[m - 1] + 1, h); for (i = 0; i < m; i++) out[i] = span[at[i] - at[0]]; return out; }   // a link needs its sources' rows up to the last one anyway
-    if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { var ldI = load(h, e); if (root.__IDIX && PCM && ldI.ps.length > (ldI.params[0] ? 2 : 1)) idAtIx(ldI, at, out); else idAt(ldI, at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
+    if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { onceStart(); var ldI = { kind: e.kind, enc: e.enc, params: e.params, ps: e.refs.map(function (rf) { return pieceOnce(h, rf); }) }; if (root.__IDIX && PCM && ldI.ps.length > (ldI.params[0] ? 2 : 1)) idAtIx(ldI, at, out); else idAt(ldI, at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
     if (!c.link && !c.np && e.enc === E_TEXT && e.params[0] === 1 && !root.__NOTXTN) {   // (2.0) plain text with empty rows: the empty-row marks, then each asked row's bytes (no whole column)
-      var pn = function (j) { return pieceAt(h.file, e.refs[j]); }, nb = pn(0), nn4 = e.params[1], vi = new Float64Array(m), r4 = 0, z4 = 0, x4, b4;
+      onceStart(); var pn = function (j) { return pieceOnce(h, e.refs[j]); }, nb = pn(0), nn4 = e.params[1], vi = new Float64Array(m), r4 = 0, z4 = 0, x4, b4;
       for (i = 0; i < m; i++) { x4 = at[i]; while (r4 < x4) { b4 = nb[r4 >> 3]; if ((r4 & 7) === 0 && r4 + 8 <= x4) { z4 += 8 - POP8[b4]; r4 += 8; } else { if (!(b4 >> (r4 & 7) & 1)) z4++; r4++; } }   // z4 = filled rows before x4
         vi[i] = nb[x4 >> 3] >> (x4 & 7) & 1 ? -1 : z4; }
       for (i = 0; i < m;) {
@@ -12783,12 +12797,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return out;
     }
     if (!c.link && !c.np && e.enc === E_F64 && e.params[0] === 1 && !root.__NOF64N) {   // (2.0) plain doubles with empty rows: the marks counted a byte at a time, then only the doubles asked (the whole column was decoded before)
-      var nb6 = pieceAt(h.file, e.refs[0]), nn6 = e.params[1], r6 = 0, z6 = 0, x6, b6, pg6 = -1, q6, d6 = null, p6;
+      onceStart(); var nb6 = pieceOnce(h, e.refs[0]), nn6 = e.params[1], r6 = 0, z6 = 0, x6, b6, pg6 = -1, q6, d6 = null, p6;
       for (i = 0; i < m; i++) {
         x6 = at[i]; while (r6 + 8 <= x6) { z6 += 8 - POP8[nb6[r6 >> 3]]; r6 += 8; }
         b6 = nb6[x6 >> 3]; if (b6 >> (x6 & 7) & 1) { out[i] = NaN; continue; }
         p6 = z6 + (x6 & 7) - POP8[b6 & (1 << (x6 & 7)) - 1]; q6 = Math.floor(p6 / PAGE);
-        if (q6 !== pg6) { pg6 = q6; var pb6 = pieceAt(h.file, e.refs[1 + q6]), c6 = Math.min(nn6, q6 * PAGE + PAGE) - q6 * PAGE; d6 = (pb6.byteOffset & 7) === 0 ? new Float64Array(pb6.buffer, pb6.byteOffset, c6) : new Float64Array(pb6.buffer.slice(pb6.byteOffset, pb6.byteOffset + c6 * 8)); }
+        if (q6 !== pg6) { pg6 = q6; var pb6 = pieceOnce(h, e.refs[1 + q6]), c6 = Math.min(nn6, q6 * PAGE + PAGE) - q6 * PAGE; d6 = (pb6.byteOffset & 7) === 0 ? new Float64Array(pb6.buffer, pb6.byteOffset, c6) : new Float64Array(pb6.buffer.slice(pb6.byteOffset, pb6.byteOffset + c6 * 8)); }
         out[i] = d6[p6 - q6 * PAGE];
       }
       return out;
@@ -12797,7 +12811,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       var full = h._full ? h._full[name] || (h._full[name] = read(file, name, h)) : read(file, name, h); for (i = 0; i < m; i++) out[i] = full[at[i]]; return out;
     }
     if (!c.link && !c.np && (e.enc === E_MC || e.enc === E_F64 && !e.params[0])) {   // numbers: each page once into one scratch list, then only the rows asked
-      var pc = function (j) { return pieceAt(h.file, e.refs[j]); }, n2 = h.rows;
+      onceStart(); var pc = function (j) { return pieceOnce(h, e.refs[j]); }, n2 = h.rows;
       if (!AT_TMP) AT_TMP = new Float64Array(PAGE);
       var jpw = e.enc === E_MC && m < 4096 && !root.__NOJUMP ? jumpPart(h) : null, JP = jpw && jpw.ix[name] || null;
       for (i = 0; i < m;) {
@@ -12814,7 +12828,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       return out;
     }
     if (!c.link && !c.np && e.enc === E_TEXT && !e.params[0] && !root.__NOTXTAT) {   // (2.0) plain text: each asked row's bytes found from the lengths, only those rows made into text
-      var pt = function (j) { return pieceAt(h.file, e.refs[j]); }, n3 = h.rows;
+      onceStart(); var pt = function (j) { return pieceOnce(h, e.refs[j]); }, n3 = h.rows;
       for (i = 0; i < m;) {
         var pg3 = Math.floor(at[i] / PAGE), s3 = pg3 * PAGE, cnt3 = Math.min(n3, s3 + PAGE) - s3, i3 = i; while (i3 < m && at[i3] < s3 + cnt3) i3++;
         var hi3 = at[i3 - 1] - s3 + 1, ln3 = unvarints(pt(2 * pg3), hi3, new Float64Array(hi3)), of3 = new Float64Array(hi3 + 1), z3;
