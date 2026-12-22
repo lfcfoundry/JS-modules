@@ -6,3 +6,11 @@ node_modules/
 tests/.kits-times.json
 .changelogs-full/
 .cache/
+# prowl-agent: derived state
+.prowl/index.db*
+.prowl/cache/
+.prowl/logs/
+.prowl/editor/
+.prowl/setup-applies.json
+.prowl-setup.lock
+# /prowl-agent: derived state
