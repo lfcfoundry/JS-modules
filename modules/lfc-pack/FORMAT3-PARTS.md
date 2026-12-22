@@ -76,6 +76,28 @@ Arrow JS holds its whole file (grants 52 MB) and reads these rows in 4-6 ms. `pi
 
 Switches for timing: `__NOCHAIN`, `__NOTXTAT`, `__NOTPLAT`, `__CHAINFULL`, `__SORTPW = false`. `__NOPCACHE` turns keeping off.
 
+### Numbers whose rows are read directly (column feature 23)
+
+Encoding 23, no parameters, one piece per page of 65,536 rows. The writer uses it only for `quickOpen: true`, and only for a
+column whose every value is a whole number divided by the same power of ten (0 to 9 places) in each page, with whole numbers
+under 2^52 in size and no negative zero. Other columns keep the older layouts. All numbers are little-endian.
+
+| Bytes | What |
+|---|---|
+| 1 | places: values are whole numbers / 10^places (0 to 9) |
+| 1 | block shift: a block holds 2^shift rows (the writer uses 7; readers accept 4 to 16) |
+| 2 | zero |
+| 4 | number of blocks, B |
+| 8 x B | each block's smallest whole number, as a double |
+| 4 x B | where each block's codes start, in bytes after this header |
+| 1 x B | bits per row, 0 to 53; 128 is added when the block has empty rows |
+| rest | the codes, lowest bit first, each block starting on a whole byte, then 8 zero bytes |
+
+A value is `(smallest + code) / 10^places`. In a block with 128 added, the code of all ones means an empty row; exactly 128
+means every row is empty. 0 bits without 128 means every row holds the block's smallest number.
+
+A reader without feature 23 skips the column and names it. JavaScript, Go and Python readers read it. `__NOFIX` turns the writer off.
+
 ### Links numbered by word codes (column feature 22)
 
 A one-source link whose source is a word list, or a chain of such links ending in a word list, can number its groups by

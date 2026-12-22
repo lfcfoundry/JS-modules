@@ -1361,7 +1361,7 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
-_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
 
 
 def _v2_open(b):
@@ -1470,10 +1470,33 @@ def _v2_codes(p, w, cnt):
     return list(p[:cnt]) if w == 1 else list(struct.unpack_from('<%d%s' % (cnt, 'H' if w == 2 else 'I'), p, 0))
 
 
+def _v2_fix(p, n):
+    """(2.0, feature 23) a number page of blocks with one bit width each: scale, block shift, 2 zero bytes, block count; each block's smallest
+    whole number, place of its codes and bits per row (128 added: empty rows, whose code is all ones); the codes, lowest bit first"""
+    bad = ValueError('LFCP: number page has the wrong size (damaged file)')
+    if len(p) < 16: raise bad
+    m, sh, nb = p[0], p[1], struct.unpack_from('<I', p, 4)[0]
+    if m > 9 or not 4 <= sh <= 16 or nb != (n + (1 << sh) - 1) >> sh or 16 + nb * 13 > len(p): raise bad
+    lo = struct.unpack_from('<%dd' % nb, p, 8); at = struct.unpack_from('<%dI' % nb, p, 8 + nb * 8); H = 8 + nb * 13; d = float(10 ** m); out = []; nan = float('nan')
+    for b in range(nb):
+        cnt = min(n - (b << sh), 1 << sh); wb = p[8 + nb * 12 + b]; w = wb & 127
+        if not w: out.extend([nan if wb else lo[b] / d] * cnt); continue
+        q = H + at[b]; ln = (w * cnt + 7) >> 3
+        if w > 53 or q + ln + 8 > len(p): raise bad
+        x = int.from_bytes(p[q:q + ln], 'little'); mk = (1 << w) - 1; no = mk if wb > 127 else -1; base = lo[b]
+        for i in range(cnt):
+            v = (x >> (i * w)) & mk; out.append(nan if v == no else (base + v) / d)
+    return out
+
+
 def _v2_dec(h, e, n):
     """values of one encoding: numbers as float (NaN for empty), text as str or None"""
     ps = _v2_pieces(h, e); enc = e['enc']; P = e['params']
     if e['kind'] == 0:
+        if enc == 23:
+            out = []
+            for j, s in enumerate(range(0, n, _V2_PAGE)): out.extend(_v2_fix(ps[j], min(n, s + _V2_PAGE) - s))
+            return out
         if enc == _E_MC:
             out = []
             for j, s in enumerate(range(0, n, _V2_PAGE)):

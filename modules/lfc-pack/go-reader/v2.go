@@ -500,7 +500,7 @@ type v2RowMap struct {
 }
 
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
-var v3Features = map[int]bool{22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
+var v3Features = map[int]bool{23: true, 22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -768,10 +768,57 @@ func codesOf(p []byte, w, cnt int) []int {
 	return out
 }
 
+// fixNumbers (2.0, feature 23): a number page of blocks with one bit width each: scale, block shift, 2 zero bytes, block count; each
+// block's smallest whole number, place of its codes and bits per row (128 added: empty rows, whose code is all ones); the codes.
+func fixNumbers(p []byte, n int, out []float64) []float64 {
+	const msg = "LFCP: number page has the wrong size (damaged file)"
+	if len(p) < 16 || p[0] > 9 || p[1] < 4 || p[1] > 16 {
+		fail(msg)
+	}
+	sh, nb := uint(p[1]), int(binary.LittleEndian.Uint32(p[4:]))
+	if nb != (n+(1<<sh)-1)>>sh || 16+nb*13 > len(p) {
+		fail(msg)
+	}
+	d, h := math.Pow10(int(p[0])), 8+nb*13
+	for b := 0; b < nb; b++ {
+		cnt, wb := min(n-(b<<sh), 1<<sh), p[8+nb*12+b]
+		w, lo := int(wb&127), math.Float64frombits(binary.LittleEndian.Uint64(p[8+b*8:]))
+		q := h + int(binary.LittleEndian.Uint32(p[8+nb*8+b*4:]))
+		if w > 53 || w > 0 && q+(w*cnt+7)>>3+8 > len(p) {
+			fail(msg)
+		}
+		mk := uint64(1)<<uint(w) - 1
+		for i := 0; i < cnt; i++ {
+			var v uint64
+			if w > 0 {
+				bit := i * w
+				at, s := q+bit>>3, uint(bit&7)
+				v = binary.LittleEndian.Uint64(p[at:]) >> s
+				if s+uint(w) > 64 {
+					v |= uint64(p[at+8]) << (64 - s)
+				}
+				v &= mk
+			}
+			if wb > 127 && v == mk {
+				out = append(out, math.NaN())
+			} else {
+				out = append(out, (lo+float64(v))/d)
+			}
+		}
+	}
+	return out
+}
+
 func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 	ps, P := f.pieces(e), e.params
 	if e.kind == 0 {
 		out := make([]float64, 0, n)
+		if e.enc == 23 {
+			for j, s := 0, 0; s < n; j, s = j+1, s+v2Page {
+				out = fixNumbers(need(ps, j), min(n, s+v2Page)-s, out)
+			}
+			return &V2Col{Num: out}
+		}
 		if e.enc == eMC {
 			for j, s := 0, 0; s < n; j, s = j+1, s+v2Page {
 				v := mjNumbers(need(ps, j))
