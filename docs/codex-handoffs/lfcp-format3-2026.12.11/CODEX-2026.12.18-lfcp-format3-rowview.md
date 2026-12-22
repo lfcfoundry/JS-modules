@@ -170,3 +170,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Cause: the row view was one big job per helper, and a Save's jobs waited behind it. Save at once after open, ms, before -> now, Chromium / Firefox / WebKitGTK: airports 200->160 / 292->216 / 205->146; exoplanets 458->277 / 508->385 / 220->227; Covid 67 columns 82->65 / 114->91 / 64->55. With the view off: 132 / 154 / 138, 231 / 263 / 216, 55 / 71 / 57.
 - Fix (1a040f5, `rowViewStart`): six small jobs in a row per helper; one pushed aside by a Save is sent again. `__RVJ = -1` = the old big job. Owner tapped it on 12.22 (changes the 12.18 choice). Cost: view ready 0 to 30 ms later (airports 106->122, exoplanets 220->249, UFO 51->70 in Chromium), and up to 170 ms later after a Save (exoplanets Firefox 508->681). First page and filter at once: level. Three jobs per helper: Save gains less.
 - Pages: build/tools/p7 st.html, rdy.html, so.html.
+
+## 4:52 PM Detroit (Tue Dec 22): scattered text reads in quick open files
+- 3216e84, `textSpans(lb, w, m)`: the plain-text readers in `readRowsAt0` find the start and end bytes of the asked rows in one pass over the lengths, with no list for the rows in between. File bytes do not change.
+- quickOpen files at opening, ms, before -> now (Arrow), Chromium / Firefox / WebKitGTK, 22 runs, no wrong value: UFO 4.6->2.3 (2.0) / 4.8->2.8 (2.7) / 5.4->2.9 (3.5); airports 8.8->4.9 (2.0) / 9.2->6.5 (2.6) / 9.2->6.8 (3.5); exoplanets 20.6->21.2 (14.2) / 26.5->23.2 (12.9) / 23.1->24.5 (12.1; +6%, within the spread between runs).
+- Checked: 10 of 10 test files; the extra value check (tools/p7/vc10.html) ran in Chromium only.
+- Owner laptop, tester 2026.12.22.1543 (before this change): ordinary Save beats Arrow 6 of 6 (Firefox 163 and Chrome 159; Chrome run assumed to be the laptop, 16 threads); reads once the row view is ready 23 of 24; reads at opening 1 of 18.
+- Still behind Arrow at opening: squeezed files (unsqueezing), quick open airports and exoplanets.
