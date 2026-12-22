@@ -289,10 +289,24 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (col instanceof Float64Array) return col;
     var f = new Float64Array(n), i; for (i = 0; i < n; i++) f[i] = isNull(col[i]) ? NaN : +col[i]; return f;
   }
+  // (2.0) an ordinary Save of a table with MANY_COLS columns or more writes numbers the plain way and does not look for linked columns:
+  // Save takes about half the time, the file is 1.5 to 1.7 times bigger until the idle repack, which writes the same bytes as before.
+  // memory-compression is still tried on a column whose plain form is over MANY_BPV bytes a row (half a plain double). links: true
+  // or a remembered plan keeps the link search. globalThis.__NOMANY = off.
+  var NUM_CHEAP = 1024, LINK_MIN = 2048, MANYC = false, MANY_COLS = 64, MANY_BPV = 4;
+  function manyCols(cols, opts) { return fileMajor(opts) === MAJOR3 && levelOf(opts) === 3 && !opts._inHead && !root.__NOMANY && Object.keys(cols).length >= MANY_COLS; }
   function encNum(col, n, whole) {   // whole: price on the whole column (link lookup tables)
     var f = toF64(col, n), i, x, intOk = true;
     for (i = 0; i < n; i++) { x = f[i]; if (x === x && (x !== Math.floor(x) || Math.abs(x) >= 1125899906842624 || (x === 0 && 1 / x < 0))) { intOk = false; break; } }
     var hows = [E_MC, E_F64]; if (intOk) hows.push(E_IDELTA);
+    // (2.0) an ordinary format 3 Save of a column of up to 32,768 rows: the plain layout goes first (whole numbers: steps, else
+    // doubles), and memory-compression is tried only where the plain one leaves over NUM_CHEAP bytes to win back (Covid by country,
+    // 268 columns: a third fewer tries, file +0.2%). The idle repack tries every layout.
+    if (ENC3 && LEVEL === 3 && (n <= 32768 || MANYC) && !root.__NOCHEAP) {
+      var pc = numPre(f, n), ch = encNumWith(intOk ? E_IDELTA : E_F64, f, n, null, pc), cs = sizeOf(ch.ps);
+      if (cs > (MANYC ? n * MANY_BPV : NUM_CHEAP)) { var mc = encNumWith(E_MC, f, n, null, pc); if (sizeOf(mc.ps) / 0.95 < cs) ch = mc; }
+      ch.kind = KIND_NUM; return ch;
+    }
     var sp = n > PAGE * 2 ? samplePages(n) : null, best = null, bs = Infinity;
     // memory-compression must beat the plain choices by more than 5% (design 1.10: costs nothing; they decode faster)
     // (2.0) a column sampled for its layout (over 2 pages) is priced on its first 16,384 rows, not a whole page (a page of
@@ -320,22 +334,30 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function decNum(c, n, out) {
     var f = out || new Float64Array(n), ps = c.ps, s, i, k, j;
     if (c.enc === E_MC) { for (s = 0, j = 0; s < n; s += PAGE, j++) M.unpack(ps[j], { into: f.subarray(s, Math.min(n, s + PAGE)) }); return f; }
-    var hasNulls = c.params[0], nn = c.params[1], pi = 0, nm = hasNulls ? ps[pi++] : null, vals = nm ? new Float64Array(nn) : f;
+    var hasNulls = c.params[0], nn = c.params[1], pi = 0, nm = hasNulls ? ps[pi++] : null, one = nm && c.enc === E_F64 && nn <= PAGE && nn > 0 && !(ps[pi].byteOffset & 7), vals = one ? new Float64Array(ps[pi].buffer, ps[pi].byteOffset, nn) : nm ? new Float64Array(nn) : f;   // (2.0) one page of doubles is used where it lies
     if (c.enc === E_IDELTA) {
       var prev = 0;
       for (s = 0; s < nn; s += PAGE) {
         var e = Math.min(nn, s + PAGE), b = ps[pi++], q = 0, x, u, m;
         for (i = s; i < e; i++) {
           x = b[q++];
-          if (x < 128) u = x;
+          if (x < 128) { prev += x & 1 ? -(x + 1 >> 1) : x >> 1; vals[i] = prev; continue; }
           else { u = x & 127; m = 128; do { x = b[q++]; u += (x & 127) * m; m *= 128; } while (x & 128); }
           prev += (u % 2) ? -(u + 1) / 2 : u / 2; vals[i] = prev;
         }
       }
-    } else {
+    } else if (!one) {
       for (s = 0; s < nn; s += PAGE) { var p = ps[pi++], e2 = Math.min(nn, s + PAGE); vals.set((p.byteOffset & 7) === 0 ? new Float64Array(p.buffer, p.byteOffset, e2 - s) : new Float64Array(p.buffer.slice(p.byteOffset, p.byteOffset + (e2 - s) * 8)), s); }
     }
-    if (nm) { for (i = 0, k = 0; i < n; i++) f[i] = (nm[i >> 3] >> (i & 7)) & 1 ? NaN : vals[k++]; }
+    if (nm) {   // eight rows at a time where all or none are empty (most of a sparse column)
+      for (i = 0, k = 0; i + 8 <= n; i += 8) {
+        var y = nm[i >> 3];
+        if (y === 255) { f[i] = f[i + 1] = f[i + 2] = f[i + 3] = f[i + 4] = f[i + 5] = f[i + 6] = f[i + 7] = NaN; }
+        else if (y === 0) { f[i] = vals[k]; f[i + 1] = vals[k + 1]; f[i + 2] = vals[k + 2]; f[i + 3] = vals[k + 3]; f[i + 4] = vals[k + 4]; f[i + 5] = vals[k + 5]; f[i + 6] = vals[k + 6]; f[i + 7] = vals[k + 7]; k += 8; }
+        else for (j = 0; j < 8; j++) f[i + j] = (y >> j) & 1 ? NaN : vals[k++];
+      }
+      for (; i < n; i++) f[i] = (nm[i >> 3] >> (i & 7)) & 1 ? NaN : vals[k++];
+    }
     return f;
   }
 
@@ -1192,7 +1214,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return {
       add: function (b) {
         if (!P.isNum[b] && !(P.tk[b] >= 0) && !--unsure) { q = q.concat(held); held = []; }
-        if (enc[b].size >= 2048) (unsure ? held : q).push([source, b]); if (wait[b]) { wait[b].forEach(function (x) { q.push([check, x, b]); }); delete wait[b]; }
+        if (enc[b].size >= LINK_MIN) (unsure ? held : q).push([source, b]); if (wait[b]) { wait[b].forEach(function (x) { q.push([check, x, b]); }); delete wait[b]; }
         wake();
       },
       done: function () { return new Promise(function (ok) { end = ok; wake(); }); }
@@ -1662,6 +1684,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // scattered rows can be read the moment the file opens with nothing to unsqueeze. Files are 1.7 to 4.4 times bigger. Same layout:
   // any format 3 reader reads them.
   function levelOf(opts) { return opts.quickOpen === true ? 0 : opts.pairs === true ? REPACK_LEVEL : 3; }
+  function noLinks(opts) { if (opts.links !== undefined || (opts.plan && opts.plan.links)) return opts; var o = {}; for (var k in opts) o[k] = opts[k]; o.links = false; return o; }
   function quickOpts(opts) { if (opts.quickOpen !== true) return opts; var o = {}; for (var k in opts) o[k] = opts[k]; o.links = false; o.pairs = false; o.templates = false; return o; }
   function atLevel(lv, fn) { var old = LEVEL; LEVEL = lv; try { return fn(); } finally { LEVEL = old; } }
   // the row-template search reads strings: text given as bytes is turned into strings for a Save that looks for templates
@@ -1740,15 +1763,36 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function jobEncode(j) {
     if (j.lk) return { lr: atLevel(j.level, function () { return j.lk.map(function (J) { var r = linkEnc(J); if (r) { delete r.t.A; delete r.t.rc; if (r.ev) { delete r.ev.A; delete r.ev.rc; } } return r; }); }) };   // (2.0) lookup tables of links checked ahead
     if (j.hd) return { hb: packAt(j.hd, j.ho) };   // the first-rows part of a helper Save
+    if (j.nb) return numBatch(j);   // (2.0) several short number columns in one job
     if (j.rv) { if (j.sw) for (var sk in j.sw) root[sk] = j.sw[sk]; return { rv: rowViewBuild(j.rv, j.names) }; }   // (2.0) row view: whole columns as flat lists, for scattered reads
     if (j.zk) { try { return { zd: Z.decompressChecked(j.zk, j.n, j.a, new Uint8Array(j.n)) }; } catch (e) { return { zd: new Uint8Array(0), bad: 1 }; } }   // (2.0) a whole checked piece, unsqueezed ahead for scattered reads
     if (j.zd) return { zd: Z.decompressInto ? Z.decompressInto(j.zd, j.n, new Uint8Array(j.n)) : Z.decompress(j.zd, j.n) };   // one frame of a split piece, unsqueezed at open
     if (j.zc) return { zc: atLevel(j.level, function () { return Z.compress(j.zc, j.level); }) };   // one frame of a split piece
-    var q0 = QUICK, f0 = ENC3; QUICK = !!j.quick; ENC3 = !!j.f3;
-    try { return atLevel(j.level === undefined ? 3 : j.level, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); } finally { QUICK = q0; ENC3 = f0; }
+    var q0 = QUICK, f0 = ENC3, m0 = MANYC; QUICK = !!j.quick; ENC3 = !!j.f3; MANYC = !!j.mc;
+    try { return atLevel(j.level === undefined ? 3 : j.level, function () { return encodeColumn(j.joined !== undefined || j.pre || j.bc || j.dtj ? j : j.col, j.isNum, j.n); }); } finally { QUICK = q0; ENC3 = f0; MANYC = m0; }
+  }
+  // (2.0) short number columns go to the helpers several at a time: one block of doubles there, one block of pieces and one list of
+  // page facts back. A message per column cost more than the packing itself on tables with hundreds of columns (each reply
+  // carried about ten small arrays).
+  function numBatch(j) {
+    var k = j.nb, n = j.n, q0 = QUICK, f0 = ENC3, m0 = MANYC, R = new Array(k), at = 0, tot = 0, np = Math.ceil(n / PAGE) || 1, F = new Float64Array(k * np * 5), i, p, g, e, o; QUICK = !!j.quick; ENC3 = !!j.f3; MANYC = !!j.mc;
+    try { atLevel(j.level === undefined ? 3 : j.level, function () { for (i = 0; i < k; i++) { R[i] = encodeColumn(j.all.subarray(i * n, (i + 1) * n), true, n).e; for (p = 0; p < R[i].ps.length; p++) tot += R[i].ps[p].b.length; } }); } finally { QUICK = q0; ENC3 = f0; MANYC = m0; }
+    var B = new Uint8Array(tot);
+    for (i = 0; i < k; i++) {
+      e = R[i]; for (p = 0; p < e.ps.length; p++) { o = e.ps[p]; B.set(o.b, at); at += o.b.length; e.ps[p] = [o.b.length, o.raw, o.ck === undefined ? -2 : o.ck]; }
+      g = e.meta.pages; for (p = 0; p < np; p++) { o = (i * np + p) * 5; F[o] = g.n[p]; F[o + 1] = g.min[p]; F[o + 2] = g.max[p]; F[o + 3] = g.sum[p]; F[o + 4] = g.exact[p]; } e.meta.pages = g.scale;
+    }
+    return { nr: R, b: B, f: F, np: np };
+  }
+  // column i of a batch's answer as its own job would have given it. at: where its pieces start; answers { e, at }
+  function batchColumn(r, i, at) {
+    var e = r.nr[i], np = r.np, p, o, q, pg = { n: new Uint32Array(np), min: new Float64Array(np), max: new Float64Array(np), sum: new Float64Array(np), exact: new Uint8Array(np), scale: e.meta.pages };
+    for (p = 0; p < e.ps.length; p++) { o = e.ps[p]; e.ps[p] = { b: r.b.subarray(at, at + o[0]), raw: o[1] }; if (o[2] !== -2) e.ps[p].ck = o[2]; at += o[0]; }
+    for (p = 0; p < np; p++) { q = (i * np + p) * 5; pg.n[p] = r.f[q]; pg.min[p] = r.f[q + 1]; pg.max[p] = r.f[q + 2]; pg.sum[p] = r.f[q + 3]; pg.exact[p] = r.f[q + 4]; }
+    e.meta.pages = pg; return { e: e, at: at };
   }
   function packAt(cols, opts) {
-    QUICK = !!opts.summary; ENC3 = fileMajor(opts) === MAJOR3; try { return packAt2(cols, opts); } finally { QUICK = false; ENC3 = false; }
+    QUICK = !!opts.summary; ENC3 = fileMajor(opts) === MAJOR3; MANYC = manyCols(cols, opts); try { return packAt2(cols, MANYC ? noLinks(opts) : opts); } finally { QUICK = false; ENC3 = false; MANYC = false; }
   }
   function packAt2(cols, opts) {
     var P = prep(cols), enc = new Array(P.nc), groups = new Array(P.nc), i, T = opts.timing ? { t0: now() } : null;
@@ -1765,6 +1809,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   }
   function packParallel(cols, opts) {
     opts = quickOpts(opts || {}); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
+    var many = manyCols(cols, opts); if (many) opts = noLinks(opts);
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(atLevel(levelOf(opts), function () { return packAt(cols, opts); }));   // rows already ordered above
     var lv = levelOf(opts);
@@ -1793,17 +1838,31 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       cost[c] = 0.3 + 3 * seen.size / Math.max(1, m); return P.nc >= 64 ? 2 : 0;   // (2.0) with many columns, before the numbers: other columns are checked against these (linkAhead)
     });
     order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
+    // (2.0) short number columns in batches (numBatch): about 4 batches a helper, 65,536 numbers or more each
+    var nums = 0, per = 0, bat = null; for (i = 0; i < P.nc; i++) if (P.isNum[i]) nums++;
+    if (!low && fileMajor(opts) === MAJOR3 && P.n >= 64 && P.n <= PAGE && nums >= 16 && !root.__NOBATCH) per = Math.max(2, Math.ceil(65536 / P.n), Math.ceil(nums / ((pl.size || 3) * 4)));
+    function sendBatch() {
+      var cs = bat, job = { nb: cs.length, n: P.n, f3: 1, all: new Float64Array(cs.length * P.n) }; if (many) job.mc = 1; bat = null;
+      cs.forEach(function (c, q) { var x = cols[P.names[c]]; job.all.set(x instanceof Float64Array ? x : toF64(x, P.n), q * P.n); });
+      if (lv !== 3) job.level = lv; if (opts.summary) job.quick = 1;
+      jobs.push(pl.run(job, low, cs.length).then(function (r) {
+        if (!r) { dropped = true; return; }
+        for (var q = 0, at = 0, c, z; q < cs.length; q++) { c = cs[q]; z = batchColumn(r, q, at); at = z.at; enc[c] = z.e; groups[c] = null; if (ahead) ahead.add(c); }
+      }));
+    }
     for (i = 0; i < order.length; i++) (function (ci) {
+      if (per && P.isNum[ci]) { (bat = bat || []).push(ci); if (bat.length >= per) sendBatch(); return; }
       var c0 = cols[P.names[ci]], lg = !low && !P.isNum[ci] && !isDT(c0) && !isBC(c0) && longVals(c0, P.n), job = lg ? { col: c0, isNum: false, n: P.n } : P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
       if (job.pre) P.tk[ci] = job.pre.k + (job.pre.nulls ? 1 : 0);
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
       if (opts.summary) job.quick = 1;
-      if (fileMajor(opts) === MAJOR3) job.f3 = 1;
+      if (fileMajor(opts) === MAJOR3) job.f3 = 1; if (many) job.mc = 1;
       // (2.0) long values stay on this thread: handing a long joined string to a helper cost about 50 ms on Wikipedia in Chromium
       if (lg) { here.push(function () { var r; DEFER = lv !== 3; try { r = jobEncode(job); } finally { DEFER = false; } enc[ci] = r.e; groups[ci] = r.g; }); return; }
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; if (ahead) ahead.add(ci); }));
     })(order[i]);
+    if (bat) sendBatch();
     ahead = linkAhead(cols, P, enc, groups, opts, pl, low, lv);
     if (here.length) jobs.push(later().then(function () { here.forEach(function (f) { f(); }); return splitFrames(enc, pl, low); }));
     // the calling thread packs queued columns itself while the helpers are busy or still starting (one per turn, so helper
@@ -1838,6 +1897,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     function add(b) { if (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength && !seen.has(b.buffer)) { seen.add(b.buffer); t.push(b.buffer); } }
     if (r.rv) { for (var rk in r.rv) { var rc = r.rv[rk]; if (rc.v && ArrayBuffer.isView(rc.v)) add(rc.v); if (rc.c) add(rc.c); if (rc.b) add(rc.b); if (rc.o) add(rc.o); if (rc.z) add(rc.z); if (rc.l) add(rc.l); } return t; }
     if (r.lr) return t;
+    if (r.nr) { add(r.b); add(r.f); return t; }
     if (r.zc) { add(r.zc); return t; }
     if (r.zd) { add(r.zd); return t; }
     if (r.hb) { add(r.hb); return t; }
@@ -1906,7 +1966,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       ws.push(w);
     })();
     if (!ws.length) return null;
-    function pump() { while (idle.length && queue.length) { var w = idle.pop(), j = queue.shift(); w._n++; w._load += cb[j.id][2]; w.postMessage(j); } }
+    function pump() { while (idle.length && queue.length) { var w = idle.pop(), j = queue.shift(); w._n++; w._load += cb[j.id][2]; if (j.nb) w.postMessage(j, [j.all.buffer]); else w.postMessage(j); } }
     function dropLow() { for (var q = queue.length - 1; q >= 0; q--) if (queue[q].low) { var f = cb[queue[q].id]; delete cb[queue[q].id]; queue.splice(q, 1); f[0](null); } }
     POOL = { size: ws.length,
       // 1.5.4: a Save's job goes at once to the ready helper with the least estimated work posted, even a busy one (it waits
@@ -1917,7 +1977,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         if (!low && ready) {
           var best = null; for (var q = 0; q < ws.length; q++) if (ws[q]._rdy && (!best || ws[q]._load < best._load)) best = ws[q];
           var ii = idle.indexOf(best); if (ii >= 0) idle.splice(ii, 1);
-          best._n++; best._load += cost || 1; best.postMessage(job); return;
+          best._n++; best._load += cost || 1; if (job.nb) best.postMessage(job, [job.all.buffer]); else best.postMessage(job); return;
         }
         queue.push(job); pump(); }); },
       // a queued (not low) job for the calling thread while no helper is ready yet, for helpers warm() started inside a worker
@@ -2085,7 +2145,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // (2.0) an ordinary Save needs only each column's best source; the idle repack prices every one (its rules differ)
       var quick = xb === EXC && !opts.fullPricing, X = quick ? { n: n, ns: ns, enc: enc, groups: groups, sg: sg, sk: sk, bk: P.bk || new Array(nc), cap: slim1, t: t, order: roots.slice().sort(bySize(sk)) } : null;
       for (var b = 0; b < nc; b++) {
-        if (enc[b].size < 2048) continue;
+        if (enc[b].size < (quick && fileMajor(opts) === MAJOR3 ? LINK_MIN : 2048)) continue;
         if (quick) { var bs = bestSource(b, X); if (bs) plans.push([enc[b].size - bs[0], b, [[0, 0, bs[1], bs[0]]]]); continue; }
         var cands = [], ci, slimB = Math.floor(ns * xbOf(b) * 2) + 1;
         for (var ri = 0; ri < roots.length; ri++) {
@@ -2973,11 +3033,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     var ps = ld.ps, nn = ld.params[1], pi = 0, nm = ld.params[0] ? ps[pi++] : null, m = at.length, prev = 0, vi = 0, pe = 0, b = null, q = 0, k = 0, r = 0, i, x, u, mm, want;
     for (i = 0; i < m; i++) {
       var row = at[i];
-      if (nm) { for (; r < row; r++) if (!((nm[r >> 3] >> (r & 7)) & 1)) k++; if ((nm[row >> 3] >> (row & 7)) & 1) { out[i] = NaN; continue; } want = k; }
+      if (nm) { for (; r + 8 <= row; r += 8) k += 8 - POP8[nm[r >> 3]]; x = nm[row >> 3]; if ((x >> (row & 7)) & 1) { out[i] = NaN; continue; } want = k + (row & 7) - POP8[x & (1 << (row & 7)) - 1]; }   // r stays on a whole byte
       else want = row;
       while (vi <= want) {
         if (vi === pe) { b = ps[pi++]; q = 0; pe = Math.min(nn, pe + PAGE); }
-        x = b[q++]; if (x < 128) u = x; else { u = x & 127; mm = 128; do { x = b[q++]; u += (x & 127) * mm; mm *= 128; } while (x & 128); }
+        x = b[q++]; if (x < 128) { prev += x & 1 ? -(x + 1 >> 1) : x >> 1; vi++; continue; } else { u = x & 127; mm = 128; do { x = b[q++]; u += (x & 127) * mm; mm *= 128; } while (x & 128); }
         prev += (u % 2) ? -(u + 1) / 2 : u / 2; vi++;
       }
       out[i] = prev;
@@ -3105,6 +3165,17 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         for (z5 = 0; z5 < hi5; z5++) of5[z5 + 1] = of5[z5] + ln5[z5];
         var lo5 = vi[i] - s5, fb5 = framesFor(h, e.refs[2 + 2 * pg5], of5[lo5], of5[hi5]), bb5 = fb5 ? fb5.b : pn(2 + 2 * pg5), o5 = fb5 ? fb5.at : 0;
         for (; i < i5; i++) { if (vi[i] < 0) { out[i] = null; continue; } z5 = vi[i] - s5; out[i] = td.decode(bb5.subarray(of5[z5] - o5, of5[z5 + 1] - o5)); }
+      }
+      return out;
+    }
+    if (!c.link && !c.np && e.enc === E_F64 && e.params[0] === 1 && !root.__NOF64N) {   // (2.0) plain doubles with empty rows: the marks counted a byte at a time, then only the doubles asked (the whole column was decoded before)
+      var nb6 = pieceAt(h.file, e.refs[0]), nn6 = e.params[1], r6 = 0, z6 = 0, x6, b6, pg6 = -1, q6, d6 = null, p6;
+      for (i = 0; i < m; i++) {
+        x6 = at[i]; while (r6 + 8 <= x6) { z6 += 8 - POP8[nb6[r6 >> 3]]; r6 += 8; }
+        b6 = nb6[x6 >> 3]; if (b6 >> (x6 & 7) & 1) { out[i] = NaN; continue; }
+        p6 = z6 + (x6 & 7) - POP8[b6 & (1 << (x6 & 7)) - 1]; q6 = Math.floor(p6 / PAGE);
+        if (q6 !== pg6) { pg6 = q6; var pb6 = pieceAt(h.file, e.refs[1 + q6]), c6 = Math.min(nn6, q6 * PAGE + PAGE) - q6 * PAGE; d6 = (pb6.byteOffset & 7) === 0 ? new Float64Array(pb6.buffer, pb6.byteOffset, c6) : new Float64Array(pb6.buffer.slice(pb6.byteOffset, pb6.byteOffset + c6 * 8)); }
+        out[i] = d6[p6 - q6 * PAGE];
       }
       return out;
     }

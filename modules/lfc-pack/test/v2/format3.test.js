@@ -203,6 +203,15 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
       const h = K3.open(bf); let hit = false; try { K3.readRowsAt(bf, k, at, h); await K3.checked(h); } catch (e) { hit = /damaged file/.test(e.message); } assert.ok(hit, 'quickOpen damage found ' + k);
       assert.throws(() => K3.readRowsAt(bf, k, at, h), /damaged file/, 'quickOpen damaged column stays refused ' + k); }
   }
+  { // 64 columns or more: an ordinary Save writes plain numbers and no links; every value back, one thread and helpers give the same bytes, links: true still links
+    const N = 9000, wc = {}; for (let c = 0; c < 72; c++) { const v = new Float64Array(N); for (let i = 0; i < N; i++) v[i] = c % 6 === 0 ? (i * (c + 1)) % 97 : c % 6 === 1 ? Math.floor(i / 7) + c : c % 6 === 2 ? ((i * 31 + c) % 1000) / 100 : c % 6 === 3 ? (i % 9 ? NaN : i / 4) : c % 6 === 4 ? Math.sin(i * (c + 1)) : i % 500 ? 0 : -0; wc['n' + c] = v; }
+    wc.t1 = Array.from({ length: N }, (_, i) => i % 11 ? 'word ' + (Math.imul(i, 7919) >>> 3) % 1500 : null); wc.t2 = wc.t1.map((x) => x && 'long form of ' + x); wc.plain = Array.from({ length: N }, (_, i) => i % 5 ? i / 2 : null);
+    const K4 = T._core, one = T.pack(wc), par = await T.packParallel(wc, { workers: 2 }), lk = T.pack(wc, { links: true });
+    for (const f of [one, par, lk]) { const h = K4.open(f), at = Int32Array.from([0, 1, 8, 4999, 8998, 8999]); for (const k in wc) { const w = Array.from(wc[k], (x) => typeof x === 'number' || x === null && k === 'plain' ? (x === null ? NaN : x) : x), g = Array.from(K4.readRows(f, k, 0, N, h)); for (let i = 0; i < N; i++) assert.ok(Object.is(g[i], w[i]), 'many columns ' + k + ' row ' + i + ': ' + g[i] + ' / ' + w[i]); const r = K4.readRowsAt(f, k, at, h); at.forEach((p, i) => assert.ok(Object.is(r[i], w[p]), 'many columns scattered ' + k)); } }
+    assert.deepStrictEqual(Buffer.from(par), Buffer.from(one), 'helpers write the same file');
+    assert.ok(!K4.open(one).cols.some((c) => c.features.includes(10))); assert.ok(K4.open(lk).cols.some((c) => c.features.includes(10)), 'links: true still links');
+    globalThis.__NOMANY = 1; const r0 = T.pack(wc, { pairs: true }); delete globalThis.__NOMANY; assert.deepStrictEqual(Buffer.from(T.pack(wc, { pairs: true })), Buffer.from(r0), 'the idle repack is unchanged');
+  }
   assert.strictEqual((await LP.open(f3)).format, 3); assert.ok((await LP.open(f3)).facts().columns.amt);
   const old1 = LP.pack(Array.from({ length: 50 }, (_, i) => JSON.stringify({ a: i })).join('\n')), o1 = await LP.open(old1); assert.ok(o1.blocks && !o1.format, 'format 1 opens as before');
   console.log('format 3 ok: file', f3.length, 'bytes (format 2:', f2.length + ')', OLD ? 'checked against 1.8.4' : '');

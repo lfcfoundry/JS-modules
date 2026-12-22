@@ -22,6 +22,8 @@ What changed in each version, newest first, in plain words. The full details (nu
 - Reading scattered rows of plain text with empty rows, and of templates built from other columns, skips work it did before (grants 9-21% faster, taxi 12-14%, same files).
 - Date and time columns keep jump points too, so scattered rows of the taxi table read about 25% faster (file 0.24% bigger).
 - Health records saved as JSON rows open 14 to 22% faster than plain rows in Chromium and WebKitGTK, even right after Save.
+- Saving a table with 64 or more columns takes about half the time; the file is about 1.5 to 1.7 times bigger until the background squeeze, which writes the same file as before.
+- Reading a few scattered rows of number columns with empty rows right after opening no longer builds the whole column (up to about a third sooner, same files).
 
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.
