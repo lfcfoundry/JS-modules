@@ -102,3 +102,9 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Filter right after open, row view on against off (tools/p6/flt.html, t-p6flt2): level in Chromium and Firefox (13-25 rounds). WebKitGTK SEC is unsettled: 9.50 vs 7.92/8.06 ms in one page load (25 rounds), 9.98 vs 9.84 in the next. Starting the row view 50 ms later (`__RVD`) gave 9.62: no fix.
 - Testers up to 2026.12.21.1900 ran the SBA filter on a column with no matching rows: ignore those SBA filter numbers.
 - Tester 2026.12.21.1955 (JS-modules PR, merge card posted): build e6b510a, filter on a column with values, 9 filter times a side. Cloud t-p6dt3: fresh page reads ahead of Arrow in all 18 (closest WebKitGTK SEC reads 7-12, 0.34 vs 0.36 ms).
+
+## 8:50 PM Detroit (Mon Dec 21): laptop run on tester 2026.12.21.1955 (PR 1101, live)
+- Firefox 163, 16 threads, build e6b510a: ahead of Arrow in all 12 reads. Fresh page: SEC 0.70 vs 1.04 and 0.26 vs 0.38 (reads 7-12), online retail 0.46 vs 1.00 and 0.28 vs 0.38, SBA 2.62 vs 3.92 and 1.46 vs 2.98 ms.
+- Filter right after open, row view off / on: 3.62/3.66, 1.64/1.72, 1.14/1.20 ms (9 times a side). Save level.
+- The laptop ran about twice as fast as in the 7:32 PM run (SEC Save 503 vs 1141 ms): do not compare the two runs with each other.
+- Owed: phone and desktop runs on this tester.
