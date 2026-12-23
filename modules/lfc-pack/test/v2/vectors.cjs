@@ -151,6 +151,12 @@ function streamFile(cols, spec) {
       ins(0, 3); del(10, 40); ins(65530, 20); del(69000, 500); ins(rw.id.length, 7);
       const want = {}; for (const k in rw) want[k] = ArrayBuffer.isView(ro[k]) ? Float64Array.from(rw[k], (v) => v === null ? NaN : v) : rw[k];
       files.roworder = [ed.save(), want]; }
+    // 8) (2.0) quickOpen: numbers any row of which is read alone, text and word codes squeezed value by value (features 23, 24), two pages
+    { const qt = table(70000); qt.talk = []; qt.place = []; const w = ['bright', 'light', 'moving', 'slowly', 'over', 'the', 'lake', '\u00e9t\u00e9', 'orbs', '\ud83d\ude80'];
+      for (let i = 0; i < 70000; i++) { let t = ''; for (let q = (r() * 9) | 0; q >= 0; q--) t += w[(r() * 10) | 0] + ' '; qt.talk.push(i % 61 === 3 ? null : i % 5000 === 9 ? t.repeat(40) : t); qt.place.push('town ' + ((r() * 700) | 0)); }
+      const fq = T.pack(qt, { quickOpen: true }), hq = T._core.open(fq), tag = (k) => hq.cols.find((c) => c.name === k).e.refs.map((x) => String.fromCharCode(...fq.subarray(x[0], x[0] + 4))).join();
+      if (!/SQT1/.test(tag('talk')) || !/SQC1/.test(tag('place'))) throw new Error('vectors: quickOpen text or codes were not squeezed');
+      files.quickopen = [fq, qt]; }
     fs.mkdirSync(DIR, { recursive: true });
     for (const k in files) {
       fs.writeFileSync(path.join(DIR, k + '.lfc'), files[k][0]);

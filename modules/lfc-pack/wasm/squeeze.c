@@ -10,8 +10,8 @@ X u32 heap(void) { return ((u32)&__heap_base + 15) & ~15u; }
 X int ensure(u32 need) { u32 have = __builtin_wasm_memory_size(0) << 16; if (need <= have) return 1; return __builtin_wasm_memory_grow(0, (need - have + 65535) >> 16) != (u32)-1; }
 
 static u64 sym[256]; static u8 len[256]; static u32 ns;   // the table
-static u16 sc[65536];                                     // two bytes -> piece of 1 or 2 bytes, 511 none
-static u16 hx[4096];                                      // hash of three bytes -> piece of 3 to 8 bytes, 511 none
+static u8 sc[65536];                                      // two bytes -> piece of 1 or 2 bytes, 255 none
+typedef struct { u64 v, m; u32 c, l; u64 pad; } Slot; static Slot hx[4096];   // hash of three bytes -> piece of 3 to 8 bytes: its bytes, mask, number, length; none: v 1 and m 0, which no text meets
 static const u64 M[9] = { 0, 0xffull, 0xffffull, 0xffffffull, 0xffffffffull, 0xffffffffffull, 0xffffffffffffull, 0xffffffffffffffull, ~0ull };
 static inline u64 ld(const u8 *p) { u64 v; __builtin_memcpy(&v, p, 8); return v; }
 static inline u32 H(u64 w) { return ((u32)(w & 0xffffff) * 0x9E3779B1u) >> 20; }
@@ -28,24 +28,24 @@ static void addc(u64 v, u32 l, u32 g) {
 static int better(const Cand *a, const Cand *b) { return a->g != b->g ? a->g > b->g : a->l != b->l ? a->l > b->l : a->v < b->v; }   // a fixed order, so every helper makes the same table
 static void sift(u32 *q, u32 n, u32 i) { u32 x = q[i]; for (;;) { u32 k = 2 * i + 1; if (k >= n) break; if (k + 1 < n && better(&cand[q[k + 1]], &cand[q[k]])) k++; if (!better(&cand[q[k]], &cand[x])) break; q[i] = q[k]; i = k; } q[i] = x; }
 static u32 heapq[CH * 4];
+static void noslots(void) { for (u32 i = 0; i < 4096; i++) { hx[i].v = 1; hx[i].m = 0; hx[i].c = 255; hx[i].l = 1; } }
 static void table(void) {   // the best 255 candidates
-  u32 n = nc, i; u16 one[256];
+  u32 n = nc, i; u8 one[256];
   for (i = 0; i < n; i++) heapq[i] = i;
   for (i = n / 2; i-- > 0;) sift(heapq, n, i);
-  for (i = 0; i < 256; i++) one[i] = 511;
-  for (i = 0; i < 4096; i++) hx[i] = 511;
-  ns = 0;
+  for (i = 0; i < 256; i++) one[i] = 255;
+  noslots(); ns = 0;
   while (n && ns < 255) {
     Cand *c = &cand[heapq[0]]; heapq[0] = heapq[--n]; if (n) sift(heapq, n, 0);
-    if (c->l > 2) { u32 h = H(c->v); if (hx[h] != 511) continue; hx[h] = (u16)ns; }
-    sym[ns] = c->v; len[ns] = c->l; if (c->l == 1) one[c->v] = (u16)ns; ns++;
+    if (c->l > 2) { u32 h = H(c->v); if (hx[h].m) continue; hx[h].v = c->v; hx[h].m = M[c->l]; hx[h].c = ns; hx[h].l = c->l; }
+    sym[ns] = c->v; len[ns] = c->l; if (c->l == 1) one[c->v] = (u8)ns; ns++;
   }
   for (i = 0; i < 65536; i++) sc[i] = one[i & 255];
-  for (i = 0; i < ns; i++) if (len[i] == 2) sc[sym[i]] = (u16)i;
+  for (i = 0; i < ns; i++) if (len[i] == 2) sc[sym[i]] = (u8)i;
 }
 static inline u32 find(u64 w, u32 rem) {   // w: the bytes left, zeros past the value's end
-  u32 c = hx[H(w)]; if (c != 511 && len[c] <= rem && (w & M[len[c]]) == sym[c]) return c;
-  c = sc[w & 0xffff]; return c != 511 && len[c] > rem ? 511 : c;
+  const Slot *h = &hx[H(w)]; if ((w & h->m) == h->v && h->l <= rem) return h->c;
+  u32 c = sc[w & 0xffff]; return c != 255 && len[c] > rem ? 255 : c;
 }
 #define SMAX 32768
 static u32 sa[2048], sl[2048]; static u16 cnt2[512 * 512]; static u32 touched[SMAX + 8]; static u32 cnt1[512];
@@ -54,14 +54,14 @@ static u32 train(const u8 *b, const u32 *of, u32 n) {
   u32 m = 0, tot = 0, i, st = n / 1024 + 1, g, coded = 0;
   for (i = 0; i < n && tot < SMAX && m < 2048; i += st) { u32 l = of[i + 1] - of[i]; if (l > 160) l = 160; if (tot + l > SMAX) l = SMAX - tot; if (!l) continue; sa[m] = of[i]; sl[m++] = l; tot += l; }
   if (!tot) return 1024;
-  ns = 0; for (i = 0; i < 65536; i++) sc[i] = 511; for (i = 0; i < 4096; i++) hx[i] = 511;
+  ns = 0; for (i = 0; i < 65536; i++) sc[i] = 255; noslots();
   for (g = 0;; g++) {
     u32 nt = 0; coded = 0; for (i = 0; i < 512; i++) cnt1[i] = 0;
     for (i = 0; i < m; i++) {
       const u8 *p = b + sa[i], *e = p + sl[i]; u32 pv = 512;
       while (p < e) {
         u32 r = (u32)(e - p); u64 w = ld(p); if (r < 8) w &= M[r];
-        u32 c = find(w, r), id = c == 511 ? 256 + *p : c; p += c == 511 ? 1 : len[c]; coded += c == 511 ? 2 : 1; cnt1[id]++;
+        u32 c = find(w, r), id = c == 255 ? 256 + *p : c; p += c == 255 ? 1 : len[c]; coded += c == 255 ? 2 : 1; cnt1[id]++;
         if (pv < 512) { u32 k = pv * 512 + id; if (!cnt2[k]++) touched[nt++] = k; }
         pv = id;
       }
@@ -80,26 +80,66 @@ static u32 train(const u8 *b, const u32 *of, u32 n) {
   }
   return (u32)((u64)coded * 1024 / tot);
 }
+// The codes of one stretch of values, three parts of it side by side: each step waits on the one before it (how far did that piece
+// reach?), so one part at a time leaves most of the processor idle. The codes are the same as one value after another gives.
+#define STRETCH 131072
+static u8 lanes[2 * STRETCH + 128]; static u8 l1[256];
+typedef struct { const u8 *p, *e; u8 *o; u32 i, z; } Lane;
+#define STEP(P, E, O) { \
+  u32 r = (u32)(E - P); u64 w = ld(P) & M[r > 8 ? 8 : r]; const Slot *h = &hx[H(w)]; \
+  u32 y = sc[w & 0xffff], ly = l1[y], hit = ((w & h->m) == h->v) & (h->l <= r); y = ly > r ? 255 : y; ly = ly > r ? 1 : ly; \
+  u32 c = hit ? h->c : y, l = hit ? h->l : ly; /* no branches: which piece fits is a coin toss */ \
+  (O)[0] = (u8)c; (O)[1] = (u8)w; O += 1 + (c == 255); P += l; }
+// the next value that holds text: its bytes in p to e, starting points noted on the way; 0 at the end of the part
+static inline int step(Lane *L, const u8 *b, const u32 *of, u32 *pt, u32 sh, const u8 *c0) {
+  u32 i = L->i, mk = (1u << sh) - 1;
+  do { if (i == L->z) { L->i = i; return 0; } if (i && !(i & mk)) pt[(i >> sh) - 1] = (u32)(L->o - c0); L->p = b + of[i]; L->e = b + of[i + 1]; i++; } while (L->p == L->e);
+  L->i = i; return 1;
+}
+static void lane(Lane *L, const u8 *b, const u32 *of, u32 *pt, u32 sh, const u8 *c0) {   // one part to its end
+  const u8 *p = L->p, *e = L->e; u8 *o = L->o;
+  for (;;) { while (p < e) STEP(p, e, o); L->o = o; if (!step(L, b, of, pt, sh, c0)) return; p = L->p; e = L->e; }
+}
 // raw bytes b (8 spare bytes after them) of n values whose starts are of[0..n]; the piece goes to out: "SQT1", pieces in the table,
 // shift, 1 when every length is one byte in the length list, a zero byte, values, bytes of codes; 256 lengths; 8 bytes a piece of text; the place in the codes of values 1<<shift,
 // 2<<shift, ... (about every gap raw bytes); the codes. Answers its length, or 0 when it saves less than 15%.
 X u32 squeeze(const u8 *b, const u32 *of, u32 n, u8 *out, u32 gap) {
-  u32 raw = of[n], i, sh = 0, big = 0; if (train(b, of, n) > 870) return 0;
+  u32 raw = of[n], i, k, sh = 0, big = 0; if (train(b, of, n) > 870) return 0;
   while (sh < 6 && ((u64)raw << (sh + 1)) <= (u64)n * gap) sh++;
   u32 np = (n - 1) >> sh, *pt = (u32 *)(out + 272 + ns * 8), lim = (u32)((u64)raw * 85 / 100), mk = (1u << sh) - 1; u8 *c0 = (u8 *)(pt + np), *o = c0;
   if (272 + ns * 8 + np * 4 >= lim) return 0;
-  u8 *stop = out + lim;
-  for (i = 0; i < n; i++) {
-    if (i && !(i & mk)) pt[(i >> sh) - 1] = (u32)(o - c0);
-    const u8 *p = b + of[i], *e = b + of[i + 1]; if ((u32)(e - p) > big) big = (u32)(e - p);
-    while (e - p >= 8) {
-      if (o >= stop) return 0;
-      u64 w = ld(p); u32 h = hx[H(w)];
-      if (h != 511 && (w & M[len[h]]) == sym[h]) { *o++ = (u8)h; p += len[h]; continue; }
-      h = sc[w & 0xffff]; if (h == 511) { *o++ = 255; *o++ = *p++; } else { *o++ = (u8)h; p += len[h]; }
+  u8 *stop = out + lim; for (i = 0; i < 256; i++) l1[i] = i < ns ? len[i] : 1;
+  for (i = 0; i < n; i++) if (of[i + 1] - of[i] > big) big = of[i + 1] - of[i];
+  for (i = 0; i < n;) {
+    u32 z = i + 1, a = of[i]; while (z < n && of[z + 1] - a <= STRETCH) z++;
+    u32 t = of[z] - a; if (t > STRETCH || t < 1024 || z - i < 8) {   // one very long value, or little left: no parts
+      if (i && !(i & mk)) pt[(i >> sh) - 1] = (u32)(o - c0);
+      const u8 *p = b + a, *e = b + of[i + 1]; while (p < e) { if (o >= stop) return 0; STEP(p, e, o); } i++; continue;
     }
-    if (o >= stop) return 0;
-    while (p < e) { u32 r = (u32)(e - p), c = find(ld(p) & M[r], r); if (c == 511) { *o++ = 255; *o++ = *p++; } else { *o++ = (u8)c; p += len[c]; } }
+    Lane L[3]; u32 s[4]; s[0] = i; s[3] = z; for (k = 1; k < 3; k++) { u32 lo = s[k - 1], hi = z, at = a + t / 3 * k; while (lo < hi) { u32 m = (lo + hi) >> 1; if (of[m] < at) lo = m + 1; else hi = m; } s[k] = lo; }
+    int go = 1; for (k = 0; k < 3; k++) { L[k].o = lanes + 2 * (of[s[k]] - a) + 16 * k; L[k].i = s[k]; L[k].z = s[k + 1]; L[k].p = L[k].e = b; go &= step(&L[k], b, of, pt, sh, lanes + 2 * (of[s[k]] - a) + 16 * k); }
+#define ST(k) (lanes + 2 * (of[s[k]] - a) + 16 * k)
+#define FAST(P, O) { u64 w = ld(P); const Slot *h = &hx[H(w)]; u32 y = sc[w & 0xffff], hit = (w & h->m) == h->v, c = hit ? h->c : y; (O)[0] = (u8)c; (O)[1] = (u8)w; O += 1 + (c == 255); P += l1[c]; }
+    if (go) {
+      const u8 *p0 = L[0].p, *q0 = L[0].e - 8; u8 *o0 = L[0].o;
+      const u8 *p1 = L[1].p, *q1 = L[1].e - 8; u8 *o1 = L[1].o;
+      const u8 *p2 = L[2].p, *q2 = L[2].e - 8; u8 *o2 = L[2].o;
+      for (;;) {
+        while ((p0 <= q0) & (p1 <= q1) & (p2 <= q2)) { FAST(p0, o0) FAST(p1, o1) FAST(p2, o2) }
+        if (p0 > q0) { const u8 *e = q0 + 8; while (p0 < e) STEP(p0, e, o0) L[0].o = o0; if (!step(&L[0], b, of, pt, sh, ST(0))) { q0 = p0 - 8; break; } p0 = L[0].p; q0 = L[0].e - 8; }
+        if (p1 > q1) { const u8 *e = q1 + 8; while (p1 < e) STEP(p1, e, o1) L[1].o = o1; if (!step(&L[1], b, of, pt, sh, ST(1))) { q1 = p1 - 8; break; } p1 = L[1].p; q1 = L[1].e - 8; }
+        if (p2 > q2) { const u8 *e = q2 + 8; while (p2 < e) STEP(p2, e, o2) L[2].o = o2; if (!step(&L[2], b, of, pt, sh, ST(2))) { q2 = p2 - 8; break; } p2 = L[2].p; q2 = L[2].e - 8; }
+      }
+      L[0].p = p0; L[0].e = q0 + 8; L[0].o = o0;
+      L[1].p = p1; L[1].e = q1 + 8; L[1].o = o1;
+      L[2].p = p2; L[2].e = q2 + 8; L[2].o = o2;
+    }
+    for (k = 0; k < 3; k++) {
+      lane(&L[k], b, of, pt, sh, ST(k)); u32 l = (u32)(L[k].o - ST(k)), d = (u32)(o - c0), q; if (l > (u32)(stop - o)) return 0;
+      for (q = (s[k] + mk) >> sh; (q << sh) < s[k + 1]; q++) if (q) pt[q - 1] += d;
+      __builtin_memcpy(o, ST(k), l); o += l;
+    }
+    i = z;
   }
   if (o > stop) return 0;
   out[0] = 'S'; out[1] = 'Q'; out[2] = 'T'; out[3] = '1'; out[4] = (u8)ns; out[5] = (u8)sh; out[6] = big < 128; out[7] = 0; ((u32 *)out)[2] = n; ((u32 *)out)[3] = (u32)(o - c0);

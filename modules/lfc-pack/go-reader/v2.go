@@ -703,6 +703,8 @@ func (f *v2File) pieces(e *v2Enc) [][]byte {
 		if rf[2] > 0 {
 			if len(p) > 272 && string(p[:4]) == "SQT1" {
 				p = unsqueeze(p, rf[2])
+			} else if len(p) >= 20 && string(p[:4]) == "SQC1" {
+				p = unpackCodes(p, rf[2])
 			} else {
 				p = unzstd(p)
 			}
@@ -741,6 +743,23 @@ func unsqueeze(b []byte, raw int) []byte {
 		}
 		if len(out) > raw {
 			fail("LFCP: damaged text piece")
+		}
+	}
+	return out
+}
+
+// unpackCodes (2.0, feature 24): word codes packed to the bits they need: "SQC1", bits, bytes a code, 2 zero bytes, codes,
+// 4 zero bytes, the packed codes, 4 spare bytes
+func unpackCodes(b []byte, raw int) []byte {
+	t, w, n := int(b[4]), int(b[5]), int(binary.LittleEndian.Uint32(b[8:]))
+	if t > 24 || w != 1 && w != 2 && w != 4 || n*w != raw || len(b) != 20+(n*t+7)/8 {
+		fail("LFCP: damaged code page")
+	}
+	out := make([]byte, raw)
+	for i, q := 0, 128; i < n; i, q = i+1, q+t {
+		v := binary.LittleEndian.Uint32(b[q>>3:]) >> (q & 7) & (1<<t - 1)
+		for k := 0; k < w; k++ {
+			out[i*w+k] = byte(v >> (8 * k))
 		}
 	}
 	return out

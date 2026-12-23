@@ -189,12 +189,12 @@ const major = (f) => new DataView(f.buffer, f.byteOffset, f.length).getUint16(f.
     for (const k in wide) assert.deepStrictEqual(Array.from(K3.readRows(wf, k, 0, 64, wh)), Array.from(wide[k].slice(0, 64)), 'wide first page ' + k);
     const nf = T.pack({ a: wide.c0, b: wide.c1 }, { pairs: true }); assert.ok(!(K3.open(nf).parts || []).some((p) => p.kind === 4), 'short narrow table: no part');
   }
-  { // quickOpen: nothing squeezed or linked, the same values, the damage check runs right after a scattered read
+  { // quickOpen: nothing linked or squeezed as a whole, the same values, the damage check runs right after a scattered read
     const N = 70000, K3 = T._core, qc = { id: Float64Array.from({ length: N }, (_, i) => i * 3 + (i % 7)), amt: Float64Array.from({ length: N }, (_, i) => i % 11 ? (i * 37 % 9973) / 100 : NaN),
       city: Array.from({ length: N }, (_, i) => i % 13 ? 'town ' + (i * 7) % 900 : null), code: Array.from({ length: N }, (_, i) => 'c' + (i * 7) % 900), note: Array.from({ length: N }, (_, i) => i % 5 ? 'note ' + (i * 2654435761 % 4294967296).toString(36) + ' for row ' + i : null) };
     const qf = T.pack(qc, { quickOpen: true }), qp = await T.packParallel(qc, { quickOpen: true }), sf = T.pack(qc), at = Int32Array.from({ length: 300 }, (_, i) => Math.floor(i * N / 300));
     for (const f of [qf, qp]) {
-      const h = K3.open(f); assert.ok(h.cols.every((c) => !c.link && c.e.refs.every((r) => !r[2] && r[3])), 'quickOpen: stored as it is, each piece with its check');
+      const h = K3.open(f); assert.ok(h.cols.every((c) => !c.link && c.e.refs.every((r) => (!r[2] || f[r[0]] === 83 && f[r[0] + 1] === 81 && f[r[0] + 3] === 49) && r[3])), 'quickOpen: stored as it is or squeezed value by value, each piece with its check');
       for (const k in qc) { assert.deepStrictEqual(Array.from(K3.readRowsAt(f, k, at, h)), Array.from(at, (i) => qc[k][i]), 'quickOpen scattered ' + k); assert.deepStrictEqual(Array.from(K3.readRows(f, k, 0, N, h)), Array.from(qc[k]), 'quickOpen whole ' + k); }
       assert.strictEqual(await K3.checked(h), true);
     }

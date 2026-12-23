@@ -12,7 +12,7 @@
 Needs the `zstandard` package (pip install zstandard) or Python 3.14's compression.zstd. Reads whole files; blocks are checked with CRC32.
 Whole numbers come back as int and numbers with decimals as float. Keys are in the order the writer kept (first seen per block, or the row's own order when packed with exact=true).
 """
-import json, math, re, struct, zlib
+import array, json, math, re, struct, sys, zlib
 from decimal import Decimal
 
 try:
@@ -1447,7 +1447,7 @@ def _v2_pieces(h, e):
     if 'ps' in e: return e['ps']   # (2.0) stream pages: pieces already cut out
     out = []
     for rf in e['refs']:
-        p = _v2_checked(h['file'], rf); raw = rf[2]; out.append((_v2_sq(p, raw) if p[:4] == b'SQT1' else _dz(p, raw)) if raw else p)
+        p = _v2_checked(h['file'], rf); raw = rf[2]; out.append((_v2_sq(p, raw) if p[:4] == b'SQT1' else _v2_sc(p, raw) if p[:4] == b'SQC1' else _dz(p, raw)) if raw else p)
     return out
 
 
@@ -1468,6 +1468,19 @@ def _v2_sq(b, raw):
     out = b''.join(out)
     if len(out) != raw: raise ValueError('LFCP: damaged text piece')
     return out
+
+
+def _v2_sc(b, raw):
+    # (2.0, feature 24) word codes packed to the bits they need: "SQC1", bits, bytes a code, 2 zero bytes, codes, 4 zero bytes, the packed codes, 4 spare bytes
+    t, w, n = b[4], b[5], int.from_bytes(b[8:12], 'little')
+    if t > 24 or w not in (1, 2, 4) or n * w != raw or len(b) != 20 + (n * t + 7) // 8: raise ValueError('LFCP: damaged code page')
+    if not t: return bytes(raw)
+    out = array.array({1: 'B', 2: 'H', 4: 'I'}[w], bytes(raw)); mk = (1 << t) - 1; q = 128
+    try:
+        for i in range(n): out[i] = (int.from_bytes(b[q >> 3:(q >> 3) + 4], 'little') >> (q & 7)) & mk; q += t
+    except OverflowError: raise ValueError('LFCP: damaged code page')
+    if sys.byteorder == 'big': out.byteswap()
+    return out.tobytes()
 
 
 def _v2_strs(bb, lens):
