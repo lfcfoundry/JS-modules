@@ -156,15 +156,21 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 .key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 #plan{font-weight:600;margin:0 0 4px}#prev{display:none;color:var(--bad);font-weight:600;margin:0 0 4px}
 input[type=file]{font:inherit;max-width:100%;margin:6px 0}
+.float{position:sticky;top:0;z-index:20;background:var(--bg);margin:0 -16px 14px;padding:8px 16px 2px;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.55)}
+.float .card{padding:8px 12px;margin:0 0 8px}.float .prog{height:8px;margin:6px 0 4px}.float #sub{font-size:13px;min-height:0}
+.float .score{grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}.float .score div{padding:6px 10px;border-radius:10px}.float .score b{font-size:22px}.float .score span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.25}
+@media(max-width:640px){.float .score{grid-template-columns:repeat(2,1fr)}.float .score b{font-size:19px}.float{margin:0 -12px 12px;padding:6px 12px 0}}
+.devline{font-size:13px;color:var(--muted);margin:0 0 10px}.devline #plan,.devline #prev{display:inline;margin:0}
 </style></head><body>
 <header><div class="in"><div class="tag">LFC Foundry tester</div><h1>Shaped rows, split pack and the Parquet pool</h1>
 <p>Races the new memory-compression build against the old one, then packs a Parquet file over as many helpers as this device can carry. Measure only; nothing is sent anywhere.</p></div></header>
 <main><div class="in">
-<div class="card"><p id="plan">Reading this device...</p><p id="prev"></p><p class="note" style="margin:0">Helpers never go above this plan, so a small laptop or a phone is not overloaded.</p></div>
+<div class="devline"><p id="plan">Reading this device...</p><p id="prev"></p> Helpers never go above this plan, so a small laptop or a phone is not overloaded.</div>
 <div class="card"><b>Parquet file (optional)</b><p class="note">Choose any Parquet file to add the split pack and pool tests, for example the NYC taxi file <a href="https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2024-01.parquet" download>yellow_tripdata_2024-01.parquet</a> (about 48 MB) or sba-1group.parquet from the project folder. The file is only read, never uploaded. Without a file only the shaped rows race runs.</p><input type="file" id="pq" accept=".parquet"></div>
 <div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 3 to 5 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
-<div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
+<div class="float" id="float"><div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
 <div class="score"><div><b id="s1">-</b><span>shaped-row cases where the new build was faster</span></div><div><b id="s2">-</b><span>new build's typical share of the old build's time</span></div><div><b id="s3">-</b><span>fastest split pack (share of 1 helper's time)</span></div><div><b id="s4">-</b><span>typical worker cut / page cut in the pool</span></div></div>
+</div>
 <div class="card"><h2 id="head">Results</h2><p class="note">Shorter is better. The grey line is the thing compared against: the old build, one helper, or cutting on the page.</p>
 <div class="key"><span><i style="background:var(--us)"></i>middle run</span><span><i style="background:var(--us-pale)"></i>slowest run</span><span><i style="background:var(--dot);width:10px;border-radius:5px"></i>each run</span><span><i style="background:var(--rival);width:4px;height:14px"></i>compared against</span></div>
 <div class="panels" id="panels"></div></div>

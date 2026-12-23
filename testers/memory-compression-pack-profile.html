@@ -40,13 +40,19 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
 pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:8px 0 0;max-height:60vh;overflow:auto}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
 .key i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.float{position:sticky;top:0;z-index:20;background:var(--bg);margin:0 -16px 14px;padding:8px 16px 2px;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.55)}
+.float .card{padding:8px 12px;margin:0 0 8px}.float .prog{height:8px;margin:6px 0 4px}.float #sub{font-size:13px;min-height:0}
+.float .score{grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}.float .score div{padding:6px 10px;border-radius:10px}.float .score b{font-size:22px}.float .score span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.25}
+@media(max-width:640px){.float .score{grid-template-columns:repeat(2,1fr)}.float .score b{font-size:19px}.float{margin:0 -12px 12px;padding:6px 12px 0}}
+.devline{font-size:13px;color:var(--muted);margin:0 0 10px}.devline #plan,.devline #prev{display:inline;margin:0}
 </style></head><body>
 <header><div class="in"><div class="tag">LFC Foundry tester &middot; version 2026.11.29.0955</div><h1>Where memory-compression's pack time goes</h1>
 <p>Times each step of packing a number column on this device, next to Pcodec's whole pack time, so the biggest step to cut stands out. Measure only; nothing is sent anywhere.</p></div></header>
 <main><div class="in">
 <div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 2 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
-<div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
+<div class="float" id="float"><div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
 <div class="score"><div><b id="s1">-</b><span>biggest step (typical share of our pack time)</span></div><div><b id="s2">-</b><span>columns where our pack beat Pcodec</span></div><div><b id="s3">-</b><span>closest column (share of Pcodec's time)</span></div><div><b id="s4">-</b><span>cost of the step timers</span></div></div>
+</div>
 <div class="card"><h2 id="head">Pack time by step, as a share of Pcodec's pack time</h2><p class="note">Shorter is better. Each bar is our pack split into its steps (timed with the timers on); the black tick is our normal pack, the number at the right is its share of Pcodec's time, and the grey line is Pcodec.</p>
 <div class="key" id="key"></div>
 <div id="chart"></div></div>
