@@ -57,7 +57,7 @@ Since 0.6.1, the helpers also join the number columns: the page makes each full-
 
 Since 0.6.2, the page builds the text columns in short steps of about 4 ms with a break between them, so a big text file no longer holds the page in one long block. Inputs of 8 MB or more are read in pieces of about 4 MB (cut after a line end outside quote marks), so the scanner's WebAssembly memory stays near 10 MB instead of about 3.7 times the file. Same answers: a column that is numbers in one piece and text in another is read again as text. `TextColumns.idleTrim(ms, keep)` (off by default) gives grown memory back after a quiet spell, keeping `keep` bytes ready.
 
-Since 0.10.0, a quote mark in the middle of a plain field (`12" pizza`) is read as the letter it is when the file is cut for the helpers, and a File whose cuts land inside quoted line breaks is cut again at the right places. Both kinds of file used to be read on the page in one long block. The idea of following the quote rules from each cut comes from the LFCP Workbench.
+Since 0.10.0, a quote mark in the middle of a plain field (`12" pizza`) is read as the letter it is when the file is cut for the helpers, and a File whose cuts land inside quoted line breaks is cut again at the right places. Both kinds of file used to be read on the page in one long block. The idea of following the quote rules from each cut comes from the LFCP Workbench. Where it loses: on a 53 MB wine reviews file (mostly long text) Papa Parse 5.7.2 finishes about 10% sooner in Chromium and Firefox, though it freezes the page for about half a second.
 
 
 ## Only what you need: `columns` and `lazy` (since 0.3.0)
