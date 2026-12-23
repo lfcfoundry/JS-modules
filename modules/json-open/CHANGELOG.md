@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.2 · API 0 · 2026-12-23
+- Faster: zipped .gz files are read 15 to 45% sooner.
+
 ## 0.1.1 · API 0 · 2026-12-23
 - Faster: zipped .gz files are read 10 to 29% sooner.
 - Fix: in a damaged file, two column names with different broken letters that look the same could lose values.

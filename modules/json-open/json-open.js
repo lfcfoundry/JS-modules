@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * json-open.js: read JSON lines, or a JSON list of objects, into typed columns, with background helpers. No row objects are made.
- * Version 0.1.1 (API 0)
+ * Version 0.1.2 (API 0)
  *
  *   var t = await JsonOpen.open(file);                       // a picked File, a Blob, bytes or text -> { names, count, columns: [{ name, type, values, get(row) }], toRows() }
  *   t.columns[0].values;                                     // Float64Array for numbers (NaN where a row has none), else an array
@@ -26,19 +26,25 @@
   /* ---- bytes in ---- */
   function source(input) {   // -> { size, read(from, to) -> bytes (or a promise), blob, bytes }
     if (input && input.part) return { size: input.size, bytes: input.part, read: function (a, b) { return input.part.subarray(a - input.from, b - input.from); } };   // a helper's share of bytes held in memory
-    if (input && input.gz) return unzipped(input.gz);
+    if (input && input.gz) return unzipped(input.gz, input.feed);
     if (typeof Blob === 'function' && input instanceof Blob) return { size: input.size, blob: input, read: function (a, b) { return input.slice(a, b).arrayBuffer().then(function (x) { return new Uint8Array(x); }); } };
     if (typeof input === 'string') input = new TextEncoder().encode(input);
     var u = input instanceof ArrayBuffer ? new Uint8Array(input) : ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : null;
     if (!u) throw new TypeError('json-open: give a File, a Blob, bytes or text');
     return { size: u.length, bytes: u, read: function (a, b) { return u.subarray(a, Math.min(b, u.length)); } };
   }
+  /** The unpacked bytes of a .gz file, handed to the browser's unpacker in stretches of step bytes. WebKit gives everything at the very end when it gets the whole file at once. */
+  function fed(blob, step) {
+    var ds = new DecompressionStream('gzip'), w = ds.writable.getWriter();
+    (async function () { var at = 0, next = blob.slice(0, step).arrayBuffer(), c; while (at < blob.size) { c = await next; at += step; if (at < blob.size) { next = blob.slice(at, at + step).arrayBuffer(); next.catch(function () {}); } await w.write(new Uint8Array(c)); } await w.close(); }()).catch(function (e) { w.abort(e).catch(function () {}); });
+    return ds.readable;
+  }
   /** A .gz file as a source that is unpacked while it is read: front to back only, its size not known before the end (read then gives fewer bytes). */
-  function unzipped(blob) {
-    var rd = blob.stream().pipeThrough(new DecompressionStream('gzip')).getReader(), hold = [], pos = 0, have = 0, over = false;
+  function unzipped(blob, feed) {
+    var rd = (feed ? fed(blob, feed) : blob.stream().pipeThrough(new DecompressionStream('gzip'))).getReader(), hold = [], pos = 0, have = 0, over = false;
     async function more() { var r; try { r = await rd.read(); } catch (e) { throw fail('the .gz file is damaged, or made of several parts (zip-open reads those)'); } if (r.done) over = true; else { hold.push(r.value); have += r.value.length; } }
     function take(n, keep) { var out = keep && (hold.length && hold[0].length >= n ? null : new Uint8Array(n)), at = 0, c, k; while (n > 0) { c = hold[0]; k = Math.min(n, c.length); if (keep) { if (!out) out = c.subarray(0, k); else out.set(c.subarray(0, k), at); } at += k; n -= k; have -= k; pos += k; if (k === c.length) hold.shift(); else hold[0] = c.subarray(k); } return out || new Uint8Array(0); }
-    return { size: Infinity, stream: true, peek: async function (n) { while (have < n && !over) await more(); var u = take(Math.min(have, n), true); if (u.length) { hold.unshift(u); have += u.length; pos -= u.length; } return u; }, finish: async function () { while (!over) { take(have); await more(); } },
+    return { size: Infinity, stream: true, next: async function () { while (!hold.length && !over) await more(); var c = hold.shift(); if (c) { have -= c.length; pos += c.length; } return c; }, peek: async function (n) { while (have < n && !over) await more(); var u = take(Math.min(have, n), true); if (u.length) { hold.unshift(u); have += u.length; pos -= u.length; } return u; }, finish: async function () { while (!over) { take(have); await more(); } },
       read: async function (a, b) { while (pos + have < a && !over) { take(have); await more(); } take(Math.min(have, a - pos)); while (have < b - a && !over) await more(); return take(Math.min(have, b - a), true); } };
   }
   function ws(c) { return c === 32 || c === 10 || c === 13 || c === 9; }
@@ -79,6 +85,7 @@
     if (s.slice(0, 4) === 'PK\x03\x04') return 'zip file'; if (h[0] === 0x1f && h[1] === 0x8b) return 'gzip file'; if (h[0] === 0x28 && h[1] === 0xb5 && h[2] === 0x2f && h[3] === 0xfd) return 'zstd file';
     if (s.slice(0, 4) === 'PAR1') return 'Parquet file'; if (s.slice(0, 15) === 'SQLite format 3') return 'SQLite database'; if (s.slice(0, 4) === '%PDF') return 'PDF'; if (/^\s*</.test(s)) return 'web page or XML file'; return '';
   }
+  function findLast(u, pat, end) { var i = end - pat.length, j, m = pat.length, f = pat[0]; for (;;) { if (i < 0) return -1; i = u.lastIndexOf(f, i); if (i < 0) return -1; for (j = 1; j < m && u[i + j] === pat[j]; j++); if (j === m) return i; i--; } }
   function findBytes(u, pat, from) { var i = from, j, m = pat.length, f = pat[0]; for (;;) { i = u.indexOf(f, i); if (i < 0 || i + m > u.length) return -1; for (j = 1; j < m && u[i + j] === pat[j]; j++); if (j === m) return i; i++; } }
 
   /* ---- one part of the rows -> pieces of columns (runs in a helper or on the page) ----
@@ -97,6 +104,18 @@
       L = layout(u, u.length < win, job.path); if (!L.more) break;
     }
     r = await readPart(S, { from: L.from, to: S.size, sep: L.sep, last: true, plain: job.plain }); r.name = L.name; return r;
+  }
+  /** Unpacks a .gz file and cuts it between two rows into pieces of about job.cut bytes for other helpers. give(piece) may return a promise to wait for. -> { count, name }, or { no: true } when the file cannot be cut. */
+  async function cutUnzipped(S, job, give) {
+    var win, u, L, n = 0, k, count = 0, buf = new Uint8Array(job.cut + MB), rest, c;
+    for (win = MB; ; win *= 16) { u = await S.peek(win); if (u.length > 1 && ((u[0] === 0xFF && u[1] === 0xFE) || (u[0] === 0xFE && u[1] === 0xFF))) return { no: true }; L = layout(u, u.length < win, job.path); if (!L.more) break; }
+    if (!L.cut) return { no: true }; u = null; await S.read(0, L.from);
+    function piece(len, last) { return give({ k: count, src: { part: buf, from: 0, size: len }, job: { from: 0, to: len, sep: count++ ? L.sep === 2 ? 2 : 1 : L.sep, last: last } }); }
+    while ((c = await S.next())) {
+      if (n + c.length > buf.length) { rest = new Uint8Array(n + c.length + job.cut); rest.set(buf.subarray(0, n)); buf = rest; } buf.set(c, n); n += c.length;
+      if (n >= job.cut && (k = findLast(buf, L.cut, n) + 1) > 0) { rest = new Uint8Array(Math.max(job.cut + MB, n - k + job.cut)); rest.set(buf.subarray(k, n)); await piece(k, false); buf = rest; n -= k; }
+    }
+    await piece(n, true); return { count: count, name: L.name };
   }
   /** job: { from, to, sep, last, plain }. The rows from byte from to byte to; last: the end of the file is in it, otherwise it has to end exactly between two rows. */
   async function readPart(S, job) {
@@ -176,8 +195,14 @@
   /* ---- helpers (Web Workers) ---- */
   var POOL = [], nextId = 1;
   function helperBody() {   // runs inside a helper; JsonOpen is this file's code loaded there
+    var going = {};
     onmessage = function (e) {
-      var m = e.data; JsonOpen._readPart(JsonOpen._source(m.src), m.job).then(function (r) {
+      var m = e.data, out = 0, wake = null, stop = false; if (m.go) { if (going[m.go]) going[m.go](m.stop); return; }
+      if (m.job.cut) {   // unpack and give the pieces away; at most 16 of them on their way at once
+        going[m.id] = function (end) { out--; stop = stop || end; if (wake) { wake(); wake = null; } };
+        JsonOpen._cutUnzipped(JsonOpen._source(m.src), m.job, function (p) { if (stop) throw new Error('stopped'); out++; postMessage({ id: m.id, piece: p }, [p.src.part.buffer]); if (out >= 16) return new Promise(function (ok) { wake = ok; }); }).then(function (r) { delete going[m.id]; postMessage({ id: m.id, end: r }); }, function (err) { delete going[m.id]; postMessage({ id: m.id, err: String(err && err.message || err) }); }); return;
+      }
+      JsonOpen._readPart(JsonOpen._source(m.src), m.job).then(function (r) {
         var tr = []; r.forEach(function (p) { p.cols.forEach(function (c) { ['num', 'kinds', 'text', 'ends'].forEach(function (k) { if (c && c[k]) tr.push(c[k]); }); }); }); postMessage({ id: m.id, r: r, name: r.name }, tr);
       }, function (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); });
     };
@@ -187,7 +212,8 @@
     var nav = typeof navigator === 'object' && navigator || {}, t = Math.floor(+nav.hardwareConcurrency) || 4, c = t >= 8 ? Math.ceil(t / 2) : t, m = +nav.deviceMemory || 4;
     return Math.max(1, Math.min(c - (keep || 0), Math.floor(m * 2), cap || 8));
   }
-  function helperCount(o) { return Math.max(1, Math.min(o && o.workers >= 0 && o.workers !== undefined && o.workers !== null ? Math.floor(o.workers) : planHelpers(typeof navigator === 'object' && navigator && /^Apple/.test(navigator.vendor || '') ? 2 : 1, 8), 64)); }   // one core stays free: the browser's own file reading and the page need it (WebKitGTK: 506 ms with 3 helpers, 746 with 4, on 4 cores)
+  function APPLE() { return typeof navigator === 'object' && !!navigator && /^Apple/.test(navigator.vendor || ''); }
+  function helperCount(o) { return Math.max(1, Math.min(o && o.workers >= 0 && o.workers !== undefined && o.workers !== null ? Math.floor(o.workers) : planHelpers(APPLE() ? 2 : 1, 8), 64)); }   // one core stays free: the browser's own file reading and the page need it (WebKitGTK: 506 ms with 3 helpers, 746 with 4, on 4 cores)
   var IDLE = { ms: 5000, timer: 0, busy: 0 };
   function idleClose() { if (IDLE.timer) clearTimeout(IDLE.timer); IDLE.timer = 0; if (IDLE.busy || !POOL.length || !(IDLE.ms < Infinity)) return; IDLE.timer = setTimeout(closeHelpers, IDLE.ms); if (IDLE.timer && IDLE.timer.unref) IDLE.timer.unref(); }   // a helper left idle lets its memory go
   function canHelp(o) { return !!(o && o.spawn) || typeof Worker === 'function' && typeof URL === 'function' && !!URL.createObjectURL; }
@@ -202,6 +228,20 @@
   function closeHelpers() { if (IDLE.timer) clearTimeout(IDLE.timer); IDLE.timer = 0; POOL.forEach(function (h) { h.w.terminate(); h.w.onerror({}); }); POOL = []; }
   function ask(h, msg, give) { return new Promise(function (ok) { var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, give); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
 
+  /** A .gz file with n helpers: the first unpacks it and cuts it between rows, the others read the pieces while it goes on. The pieces pass through the page, unread and not copied (a direct line between helpers was slower in Firefox). -> { r, name, n }, or null: one helper has to do it. */
+  function unzipMany(blob, path, n, opts) {
+    warm(n, opts); var H = POOL.slice(0, n), load = H.map(function () { return 0; }), got = [], done = 0, end = null, id = nextId++, over = false;
+    return new Promise(function (ok) {
+      function finish(r) { if (over) return; over = true; delete H[0].wait[id]; if (!r) try { H[0].w.postMessage({ go: id, stop: true }); } catch (e) { } ok(r); }
+      function check() { if (end && done === end.count) finish({ r: [].concat.apply([], got), name: end.name, n: n }); }
+      H[0].wait[id] = function on(m) {
+        if (over) return; if (m.lost || m.err || (m.end && m.end.no)) return finish(null); if (m.end) { end = m.end; return check(); }
+        var p = m.piece, b = 1, i; H[0].wait[id] = on; for (i = 2; i < n; i++) if (load[i] < load[b]) b = i; load[b]++;
+        ask(H[b], { src: p.src, job: p.job }, [p.src.part.buffer]).then(function (a) { if (over) return; if (!a.r) return finish(null); load[b]--; got[p.k] = a.r; done++; H[0].w.postMessage({ go: id }); check(); });
+      };
+      try { H[0].w.postMessage({ id: id, src: { gz: blob, feed: APPLE() ? 262144 : 0 }, job: { path: path, cut: 2 * MB } }); } catch (e) { finish(null); }
+    });
+  }
   /* ---- pieces -> a table ---- */
   function column(name, cells, sizes, count) {   // cells: this column in every piece, or undefined / null where the piece has no value for it
     var f = 0, col = { name: name, type: 'text', values: null, get: null }, vals = null, starts = [], at = 0, dec, strs = [], kindsHeld;
@@ -240,10 +280,10 @@
   /** Reads the rows into columns. opts: rows (where the list is: 'result.items'), workers, minBytes, idleMs, plain, spawn. */
   async function open(input, opts) {
     opts = opts || {}; var S = source(input), path = opts.rows ? Array.isArray(opts.rows) ? opts.rows : String(opts.rows).split('.') : null, h = await S.read(0, Math.min(S.size, 4)), win, L, n, cuts, i, u, k, per, jobs, res, used = 0, pieces;
-    if (h[0] === 0x1f && h[1] === 0x8b) {   // .gz: unpacked and read at the same time, in one helper from 256 KB up; nothing is copied between threads and the page stays free
+    if (h[0] === 0x1f && h[1] === 0x8b) {   // .gz: unpacked and read at the same time, in helpers from 256 KB up; nothing is copied between threads and the page stays free
       if (typeof DecompressionStream !== 'function') throw fail('this browser cannot unpack .gz files'); u = S.blob || new Blob([S.bytes]); jobs = { gz: true, path: path, plain: !!opts.plain };
       if (u.size >= (opts.minBytes === undefined ? 2 * MB : opts.minBytes) / 8 && !(typeof opts.workers === 'number' && opts.workers <= 1) && canHelp(opts)) {
-        IDLE.busy++; warm(1, opts); try { res = await ask(POOL[0], { src: { gz: u }, job: jobs }); } finally { IDLE.busy--; idleClose(); }
+        IDLE.busy++; warm(1, opts); try { n = opts.plain ? 0 : helperCount(opts); res = n > 1 ? await unzipMany(u, path, n, opts) : null; if (res) return table(res.r, res.n, res.name); warm(1, opts); res = await ask(POOL[0], { src: { gz: u }, job: jobs }); } finally { IDLE.busy--; idleClose(); }
         if (res.err) throw new Error(res.err); if (res.r) return table(res.r, 1, res.name);
       }
       res = await readPart(source({ gz: u }), jobs); return table(res, 0, res.name);
@@ -267,5 +307,5 @@
     if (!pieces) pieces = await readPart(S, job(L.from, S.size, true, true));
     return table(pieces, used, L.name);
   }
-  return { version: '0.1.1', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _hasWasm: function () { return !!engine(); } };
+  return { version: '0.1.2', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _cutUnzipped: cutUnzipped, _hasWasm: function () { return !!engine(); } };
 }));
