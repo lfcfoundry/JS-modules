@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.9 · API 1 · 2026-12-22
+- Fixed: text starting with the hidden byte order mark (U+FEFF) read back wrong. In table files a whole block could come back shifted by one letter; those files are fine and now read right.
+- Fixed: saving records with accents or escapes, or linked text columns given as bytes, dropped that hidden mark from the file. No visible text was lost.
+
 ## 1.8.8 · API 1 · 2026-12-17
 - Rebuilt with memory-compression 4.2.4 and zstd-kit 1.1.1 inside; same files.
 

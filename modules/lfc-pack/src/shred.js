@@ -42,8 +42,8 @@
         r = X.run(); drain(); if (r === 0) break; if (r === 2) throw new Error('capacity');
         fb++;
         var S = v.ST, textPos = S[0], numN = S[1], strN = S[3], rowN = S[4];
-        var line = td.decode(v.IN.subarray(S[6], S[7])), row = JSON.parse(line);
-        if (exact) { var ln = td.decode(v.IN.subarray(S[10], S[7])).replace(/^(?:[ \t\r]*\n)+/, ''); if (ln.charAt(ln.length - 1) === '\r') ln = ln.slice(0, -1);
+        var line = tdin.decode(v.IN.subarray(S[6], S[7])), row = JSON.parse(line);
+        if (exact) { var ln = tdin.decode(v.IN.subarray(S[10], S[7])).replace(/^(?:[ \t\r]*\n)+/, ''); if (ln.charAt(ln.length - 1) === '\r') ln = ln.slice(0, -1);
           var same = false; try { same = JSON.stringify(row) === ln; } catch (e) { same = false; } if (!same) fbOdd.push([rowN, ln]); }
         var raw = depthOver(row, MAXD);
         var putStr = function (t) { var ok = t.indexOf('\0') < 0, q; if (ok) for (q = 0; q < t.length; q++) if (t.charCodeAt(q) > 127) { ok = false; break; }
@@ -66,7 +66,7 @@
       // exactness lists: rows flagged structural in C (spaces, escapes) and fallback rows get one exact check; rows whose only oddity is number spelling are read from the flagged number spans
       var oddRows = [], spell = []; var rn0 = v.ST[4], nOdd = v.ST[11];
       if (exact) {
-        for (i = 0; i < rn0; i++) if (v.ODD[i]) { var l2 = td.decode(v.IN.subarray(v.RS[i], v.RE[i])).replace(/^(?:[ \t\r]*\n)+/, ''); if (l2.charAt(l2.length - 1) === '\r') l2 = l2.slice(0, -1);
+        for (i = 0; i < rn0; i++) if (v.ODD[i]) { var l2 = tdin.decode(v.IN.subarray(v.RS[i], v.RE[i])).replace(/^(?:[ \t\r]*\n)+/, ''); if (l2.charAt(l2.length - 1) === '\r') l2 = l2.slice(0, -1);
           var c = null; try { c = JSON.stringify(JSON.parse(l2)); } catch (e2) { c = null; } if (c !== l2) oddRows.push([i, l2]); }
         for (i = 0; i < fbOdd.length; i++) oddRows.push(fbOdd[i]);
         var cur = -1, list = null;
