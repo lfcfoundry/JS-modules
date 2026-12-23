@@ -102,3 +102,16 @@ Small files get no spare arrays: a 5 MB parse took 12 ms before and after on the
 | Airports, 13 MB | 144 / 154 / 160 | 144 / 149 / 336 | 140 / 139 / 113 | 148 / 141 / 114 | 478 / 598 / 460 |
 | Exoplanets, 35 MB, 356 columns | 444 / 601 / 399 | 423 / 586 / 663 | 382 / 605 / 345 | 381 / 629 / 327 | 891 / 1,387 / 827 |
 | Online shop, 46 MB | 1,195 / 791 / 1,399 | 1,186 / 913 / 1,800 | 1,148 / 757 / 1,309 | 1,117 / 826 / 1,223 | 1,443 / 1,457 / 1,143 |
+
+
+**Zipped CSV files (0.11.0).** The `.gz` file given straight to `parseParallel`, against a page that unpacks it first with the browser's own `DecompressionStream` and then calls `parseParallel` (0.10.2). Unpacking time is included everywhere. Each read is on a brand-new page, middle of 8 pages (Airports in Chromium: 28; Papa Parse: 4), milliseconds, lower is better, 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5.
+
+| File | First read, .gz given | First read, unpacked by the page | Later reads, .gz given | Later reads, unpacked by the page | Papa Parse 5.7.2, first read |
+|---|---:|---:|---:|---:|---:|
+| Wine reviews, 17 MB zipped, 53 MB open | 474 / 355 / 499 | 550 / 536 / 649 | 459 / 357 / 480 | 534 / 632 / 589 | 768 / 895 / 852 |
+| Crash reports, 10 / 41 MB, line breaks inside cells | 737 / 611 / 605 | 959 / 824 / 662 | 765 / 603 / 561 | 916 / 779 / 809 | 1,288 / 1,477 / 1,402 |
+| Airports, 4 / 13 MB | 191 / 169 / 201 | 182 / 201 / 251 | 162 / 147 / 180 | 177 / 243 / 190 | 562 / 597 / 468 |
+| Exoplanets, 7 / 35 MB, 356 columns (not tuned on) | 520 / 562 / 446 | 546 / 682 / 573 | 508 / 616 / 436 | 520 / 797 / 533 | 1,004 / 1,329 / 1,014 |
+| Online shop, 8 / 46 MB (not tuned on) | 1,239 / 819 / 1,480 | 1,297 / 966 / 1,631 | 1,263 / 843 / 1,348 | 1,204 / 870 / 1,626 | 1,530 / 1,334 / 1,406 |
+
+The first read is 9 to 34% sooner in 12 of the 15 cases and level (4 to 5%) on exoplanets and the online shop file in Chromium. Where it loses: Airports in Chromium, the smallest file, is about 5% slower on the first read (191 against 182 ms; two earlier races of a nearly identical build had it 17 and 25% slower), and Papa Parse reads the online shop file a little sooner in WebKitGTK (1,406 against 1,480 ms). Later reads of the online shop file in Chromium are about 5% slower. All cases but Airports in Chromium were timed just before a last small change that starts the helpers a moment earlier. Files that are not zipped were level in all three browsers.

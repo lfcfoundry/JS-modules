@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.11.0 · API 0 · 2026-12-23
+
+### Quick
+parseParallel takes a .csv.gz file, Blob or bytes directly; one helper unpacks while the others read.
+
+### Deep
+parseParallel accepts gzip input (File, Blob or bytes, found by its first two bytes). One helper unpacks and the others read finished parts meanwhile; joined, wrong-length and very large files are unpacked on the page; damaged or cut-off files give a plain error. First read against unpacking on the page first: 9 to 34% sooner in 12 of 15 cases, level in 2, Airports in Chromium about 5% slower (191 against 182 ms). Files that are not zipped are level.
+
 ## 0.10.2 · API 0 · 2026-12-23
 
 ### Quick
