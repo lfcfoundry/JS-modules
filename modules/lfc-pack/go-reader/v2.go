@@ -500,7 +500,7 @@ type v2RowMap struct {
 }
 
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
-var v3Features = map[int]bool{23: true, 22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
+var v3Features = map[int]bool{24: true, 23: true, 22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -701,12 +701,47 @@ func (f *v2File) pieces(e *v2Enc) [][]byte {
 	for i, rf := range e.refs {
 		p := checked(f.b, rf)
 		if rf[2] > 0 {
-			p = unzstd(p)
+			if len(p) > 272 && string(p[:4]) == "SQT1" {
+				p = unsqueeze(p, rf[2])
+			} else {
+				p = unzstd(p)
+			}
 			if len(p) != rf[2] {
 				fail("LFCP: damaged piece")
 			}
 		}
 		out[i] = p
+	}
+	return out
+}
+
+// unsqueeze (2.0, feature 24): text squeezed value by value: "SQT1", pieces in the table, shift, 2 zero bytes, values, bytes of
+// codes, 256 lengths, 8 bytes a piece of text, starting points (not needed for a whole read), codes; code 255: the next byte as it is
+func unsqueeze(b []byte, raw int) []byte {
+	ns, sh := int(b[4]), uint(b[5])
+	n, nc := int(binary.LittleEndian.Uint32(b[8:])), int(binary.LittleEndian.Uint32(b[12:]))
+	if n == 0 || sh > 6 {
+		fail("LFCP: damaged text piece")
+	}
+	c := 272 + 8*ns + 4*((n-1)>>sh)
+	if c+nc != len(b) {
+		fail("LFCP: damaged text piece")
+	}
+	out := make([]byte, 0, raw+8)
+	for c < len(b) {
+		x := int(b[c])
+		c++
+		if x == 255 && c < len(b) {
+			out = append(out, b[c])
+			c++
+		} else if x < ns && b[16+x] >= 1 && b[16+x] <= 8 {
+			out = append(out, b[272+8*x:272+8*x+int(b[16+x])]...)
+		} else {
+			fail("LFCP: damaged text piece")
+		}
+		if len(out) > raw {
+			fail("LFCP: damaged text piece")
+		}
 	}
 	return out
 }

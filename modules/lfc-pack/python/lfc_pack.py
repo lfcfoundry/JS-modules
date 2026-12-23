@@ -1361,7 +1361,7 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
-_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
 
 
 def _v2_open(b):
@@ -1447,7 +1447,26 @@ def _v2_pieces(h, e):
     if 'ps' in e: return e['ps']   # (2.0) stream pages: pieces already cut out
     out = []
     for rf in e['refs']:
-        p = _v2_checked(h['file'], rf); raw = rf[2]; out.append(_dz(p, raw) if raw else p)
+        p = _v2_checked(h['file'], rf); raw = rf[2]; out.append((_v2_sq(p, raw) if p[:4] == b'SQT1' else _dz(p, raw)) if raw else p)
+    return out
+
+
+def _v2_sq(b, raw):
+    # (2.0, feature 24) text squeezed value by value: "SQT1", pieces in the table, shift, 2 zero bytes, values, bytes of codes, 256 lengths,
+    # 8 bytes a piece of text, starting points (not needed for a whole read), codes; code 255: the next byte as it is
+    if len(b) < 272: raise ValueError('LFCP: damaged text piece')
+    ns, sh, n, nc = b[4], b[5], int.from_bytes(b[8:12], 'little'), int.from_bytes(b[12:16], 'little')
+    c = 272 + 8 * ns + 4 * ((n - 1) >> sh)
+    if not n or sh > 6 or c + nc != len(b): raise ValueError('LFCP: damaged text piece')
+    tab = [bytes(b[272 + 8 * i:272 + 8 * i + b[16 + i]]) for i in range(ns)]; out = []; e = len(b)
+    if any(not 0 < b[16 + i] <= 8 for i in range(ns)): raise ValueError('LFCP: damaged text piece')
+    while c < e:
+        x = b[c]; c += 1
+        if x < ns: out.append(tab[x])
+        elif x == 255 and c < e: out.append(b[c:c + 1]); c += 1
+        else: raise ValueError('LFCP: damaged text piece')
+    out = b''.join(out)
+    if len(out) != raw: raise ValueError('LFCP: damaged text piece')
     return out
 
 
