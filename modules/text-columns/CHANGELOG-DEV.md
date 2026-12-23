@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.10.0 · API 0 · 2026-12-23
+
+### Quick
+parseParallel no longer falls back to the page for files with a quote mark in the middle of a plain field, or for a File with quoted line breaks at the cuts. No API change, same answers.
+
+### Details
+Middle of 9 runs in Chromium 156, 6 in Firefox 158 and WebKitGTK 2.54.5, 4-core cloud machine. Made-up 1.5 million rows with stray quote marks: 380 ms against 502-514 for 0.9.0 (Chromium), 445 against 482-548 (Firefox), 309 against 491-523 (WebKitGTK). Real NYC collisions file, 41 MB, line breaks inside quotes: 969 against 975-977, 724 against 830-834, 791 against 790-857 ms; longest page freeze 169 against 738 ms (Chromium) and 127 against 676 (Firefox). SEC tags, airports and wine files: level with 0.9.0 within the spread between two copies of 0.9.0.
+
+### Deep
+Files with stray quote marks or quoted line breaks at the cuts now use the helpers. Each helper follows the parse rules over its own piece (qend) when the count of quote marks does not settle it; before, a quote mark in the middle of a field sent the whole file to the page's own thread. A piece that ends inside quotes is reported at once instead of parsed, and the file is then cut only at line ends outside quotes. New tests: 48 mixed files from bytes and from a Blob, and the same error messages as parse() on broken files. Known loss: Papa Parse 5.7.2 reads the wine reviews file 8% sooner in Chromium (615 against 672 ms, but it holds the page for 587 ms; 0.9.0 lost there too); level in Firefox.
+
 ## 0.9.0 · API 0 · 2026-11-26
 
 ### Quick

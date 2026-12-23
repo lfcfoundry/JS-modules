@@ -3,7 +3,7 @@
  * The field scan runs in WebAssembly (SIMD when the browser has it, 16 bytes at a time); plain JavaScript gives the same answers when it does not. No dependencies, no network.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.9.0 (API 0)
+ * Version 0.10.0 (API 0)
  *
  *   var t = TextColumns.parse(bytesOrString, { delimiter: ',', header: true });   // delimiter '\t' for TSV
  *   t.names;  t.count;                                                              // column names, number of data rows
@@ -78,6 +78,19 @@
     var n = 0, ok0 = 1, ok1 = 1, p = -1, pv, good;
     while ((p = u.indexOf(34, p + 1)) >= 0) { pv = p ? u[p - 1] : 10; good = pv === 10 || pv === delim || pv === 34; if (n & 1) ok1 &= good; else ok0 &= good; n++; }
     out[0] = n & 1; out[1] = ok0; out[2] = ok1;
+  }
+  /* Since 0.10.0 (idea from the LFCP Workbench rebuild's reader): a quote mark in the middle of a plain field (12" pizza) is just a letter, so counting quote marks cannot tell
+     where the quoted cells are. qend follows the parse rules from a row start instead: true when the piece also ends outside a quoted cell. Only quote marks are visited. */
+  function qend(u, delim) {
+    var p = -1, len = u.length, inq = false, pv, nx;
+    while ((p = u.indexOf(34, p + 1)) >= 0) {
+      if (!inq) { pv = p ? u[p - 1] : 10; if (pv === 10 || pv === delim) inq = true; continue; }
+      nx = p + 1 < len ? u[p + 1] : 10;
+      if (nx === 34) { p++; continue; }
+      if (nx !== delim && nx !== 10 && nx !== 13) return false;   // text after a closing quote: parse() says what is wrong
+      inq = false;
+    }
+    return !inq;
   }
   function asciiJS(inp, len) { for (var i = 0; i < len; i++) if (inp[i] & 128) return 0; return 1; }
   var P10 = [1, 10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15];
@@ -451,7 +464,7 @@
     onmessage = function (e) {
       var m = e.data;
       if (m.op !== 'read') return run(m);
-      readPiece(m).then(function (u) { held = { bytes: u, delim: m.delim, header: m.header, sel: m.sel, lazy: m.lazy }; m.q = u.indexOf(34) >= 0 ? TextColumns._qscan(u, m.delim.charCodeAt(0)) : null; run(m); },
+      readPiece(m).then(function (u) { held = { bytes: u, delim: m.delim, header: m.header, sel: m.sel, lazy: m.lazy }; m.q = u.indexOf(34) >= 0 ? TextColumns._qscan(u, m.delim.charCodeAt(0)) : null; if (m.q) m.fit = m.q[1] ? !m.q[0] : TextColumns._qend(u, m.delim.charCodeAt(0)); if (m.fit === false) { postMessage({ id: m.id, fit: false, err: 'cut inside quotes' }); return; } run(m); },
         function (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); });
     };
     function run(m) {
@@ -461,7 +474,7 @@
         if (m.trim !== undefined) TextColumns.idleTrim(m.trim, m.keep); if (m.win !== undefined) TextColumns._win(m.win);   // the page's idleTrim setting, for this helper's own memory
         if (m.op === 'fill') { for (j = 0; j < m.cols.length; j++) new Float64Array(m.bufs[j]).set(kept[m.cols[j]], m.at); if (!m.keep) kept = null; postMessage({ id: m.id, bufs: m.bufs }, m.bufs); return; }
         if (m.op !== 'text') kept = null;
-        if (m.op === 'hold') { held = { bytes: m.bytes }; q = TextColumns._qscan(m.bytes, m.delim.charCodeAt(0)); postMessage({ id: m.id, q: [q[0], q[1], q[2]] }); return; }
+        if (m.op === 'hold') { held = { bytes: m.bytes }; q = TextColumns._qscan(m.bytes, m.delim.charCodeAt(0)); postMessage({ id: m.id, fit: q[1] ? !q[0] : TextColumns._qend(m.bytes, m.delim.charCodeAt(0)) }); return; }
         if (m.op === 'parse') { if (m.bytes) held = { bytes: m.bytes }; held.delim = m.delim; held.header = m.header; held.sel = m.sel; held.lazy = m.lazy; }
         isText = m.op === 'text';
         if (isText && m.bytes) held.bytes = m.bytes;   // a piece read from a file whose bytes went to the page
@@ -476,11 +489,11 @@
         var out = { id: m.id, names: t.names, count: t.count, types: types, cols: cols };
         if (m.utf16 !== false) withText(out, held, isText);
         if (m.op === 'read' || m.giveBytes) {
-          if (m.q) out.q = [m.q[0], m.q[1], m.q[2]];
+          if (m.q) out.fit = m.fit;
           if (held.bytes) for (j = 0; j < types.length; j++) if (m.bytes || types[j] === 3 || (types[j] === 2 && out.text === undefined)) { out.bytes = held.bytes; tr.push(held.bytes.buffer); held.bytes = null; break; }   // bytes the page sent always go back   // the page cuts this piece's strings itself: it gets the bytes (moved, not copied)
         }
         postMessage(out, tr);
-      } catch (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); }
+      } catch (err) { postMessage({ id: m.id, err: String(err && err.message || err), fit: m.fit }); }
     }
   }
   var POOL = [], nextId = 1, PAR_MIN = 32000000, WARM_MIN = 4000000;   // floors: helpers still to start (about 30 to 130 ms) / helpers already running
@@ -506,13 +519,15 @@
   function warm(n, opts) { n = n || helperCount(opts); while (POOL.length < n) POOL.push(makeHelper(opts)); idleClose(); return POOL.length; }
   function helperMem() { return Promise.all(POOL.map(function (h) { return ask(h, { op: 'mem' }); })); }   // test hook: each helper's WebAssembly memory
   function closeHelpers() { if (HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } POOL.forEach(function (h) { try { h.w.terminate(); } catch (e) { /* gone */ } }); POOL = []; }
-  /** Offsets where each piece starts: after a line end that is not inside quotes. null when the quotes cannot be trusted (a quote in the middle of a plain field). */
+  /** Offsets where each piece starts: after a line end that is not inside quotes. null when there is text after a closing quote. */
   function splitPoints(u, delim, n) {
     var len = u.length, cuts = [0], hasQ = u.indexOf(34) >= 0, qpos = 0, par = 0, k, t, p, nl, q, prev, go;
     function quotesBefore(limit) {
       while ((q = u.indexOf(34, qpos)) >= 0 && q < limit) {
-        if (!par) { prev = q ? u[q - 1] : 10; if (prev !== 10 && prev !== delim && prev !== 34) return false; }
-        par ^= 1; qpos = q + 1;
+        if (!par) { prev = q ? u[q - 1] : 10; if (prev === 10 || prev === delim) par = 1; }   // any other quote mark out here is just a letter
+        else if (u[q + 1] === 34) q++;
+        else { prev = u[q + 1]; if (prev !== delim && prev !== 10 && prev !== 13 && q + 1 < len) return false; par = 0; }
+        qpos = q + 1;
       }
       return true;
     }
@@ -604,6 +619,8 @@
     if (!yq) { yq = { ch: new MessageChannel(), waiting: [] }; yq.ch.port1.onmessage = function () { var w = yq.waiting.shift(); if (w) w(); }; if (yq.ch.port1.unref) { yq.ch.port1.unref(); yq.ch.port2.unref(); } }   // Node: the channel must not keep the process alive
     return new Promise(function (ok) { yq.waiting.push(ok); yq.ch.port2.postMessage(0); });
   }
+  /* The cuts are good when every piece that starts outside a quoted cell also ends outside one (a piece with no quote marks always does). */
+  function quotesFit(res) { return res.every(function (r) { return r.fit !== false; }); }
   function isBlob(x) { return typeof Blob === 'function' && x instanceof Blob; }
   async function parseParallelCore(input, opts) {
     opts = opts || {};
@@ -649,9 +666,10 @@
       for (k = 0; k < n; k++) jobs.push(ask(POOL[k], { op: 'read', blob: blob, a: Math.floor(len / n * k), b: Math.floor(len / n * (k + 1)), last: k === n - 1, delim: dch, header: header && k === 0, sel: sel, lazy: lazy, utf16: opts._utf16, join: join, peek: !!onPiece, slice: slice, trim: TRIM.ms, keep: TRIM.keep, win: WIN }).then(tap(k)));
       if (T) T.post = performance.now() - t0;
       res = await Promise.all(jobs); jobs = [];
-      var qpar = 0, qgood = true, qany = false, qerr = false;
-      for (k = 0; k < res.length; k++) { if (res[k].err) qerr = true; if (res[k].q) { qany = true; if (!(qpar ? res[k].q[2] : res[k].q[1])) qgood = false; qpar ^= res[k].q[0]; } if (k + 1 < res.length && qpar) qgood = false; }
-      if (qany && (!qgood || qpar)) { if (emitted) { emitted = false; onPiece({ reset: true }); } opts = Object.assign({}, opts, { _file: false }); return parseParallelCore(new Uint8Array(await blob.arrayBuffer()), opts); }
+      var qerr = false;
+      for (k = 0; k < res.length; k++) if (res[k].err) qerr = true;
+      if (!quotesFit(res)) { if (emitted) { emitted = false; onPiece({ reset: true }); } opts = Object.assign({}, opts, { _file: false, _cut: true });   // _cut: the plain line ends are known to be wrong, go straight to the ones outside quotes
+        return parseParallelCore(new Uint8Array(await blob.arrayBuffer()), opts); }
       if (qerr) return serial();
       pb = res.map(function (x) { return x.bytes || null; });
       cuts = res.map(function () { return 0; });
@@ -659,16 +677,12 @@
     hasQ = u.indexOf(34) >= 0; cuts = lineCuts(u, n);
     if (cuts.length < 2) return serial();
     warm(cuts.length, opts);
-    if (hasQ) {   // phase 1: every helper keeps its piece and counts its quote marks; a cut is good when the quotes before it pair up and every quote that opens a field is where a field starts
+    if (hasQ && opts._cut) { cuts = splitPoints(u, delim, n); if (!cuts || cuts.length < 2) return serial(); }
+    else if (hasQ) {   // phase 1: every helper keeps its piece and counts its quote marks; a cut is good when the quotes before it pair up and every quote that opens a field is where a field starts
       for (k = 0; k < cuts.length; k++) { var pc = u.slice(cuts[k], pieceEnd(cuts, k)); jobs.push(ask(POOL[k], { op: 'hold', bytes: pc, delim: dch }, [pc.buffer])); }
       res = await Promise.all(jobs); jobs = [];
-      var par = 0, good = true;
-      for (k = 0; k < res.length && good; k++) {
-        if (res[k].err) return serial();
-        if (!(par ? res[k].q[2] : res[k].q[1])) good = false;
-        par ^= res[k].q[0]; if (k + 1 < res.length && par) good = false;
-      }
-      if (good) sendBytes = false;
+      for (k = 0; k < res.length; k++) if (res[k].err) return serial();
+      if (quotesFit(res)) sendBytes = false;
       else { cuts = splitPoints(u, delim, n); if (!cuts || cuts.length < 2) return serial(); warm(cuts.length, opts); }
     }
     for (k = 0; k < cuts.length; k++) {
@@ -769,5 +783,5 @@
     return col;
   }
 
-  return { _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.9.0', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
+  return { _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.10.0', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
 }));
