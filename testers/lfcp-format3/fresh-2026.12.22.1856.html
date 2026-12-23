@@ -6,7 +6,7 @@ function wait(ms){return new Promise(function(r){setTimeout(r,ms);});}function r
 function plain(v){return v===undefined||v!==v?null:typeof v==='bigint'?Number(v):v;}
 try{if(d.side==='arrow'){var A=await import(d.cdn+'/npm/apache-arrow@21.2.0/+esm'),t=A.tableFromIPC(bytes);
   rd=function(p){var o=[];for(var i=0;i<names.length;i++){var v=t.getChild(names[i]),a=new Array(60);for(var j=0;j<60;j++)a[j]=v.get(p[j]);o.push(a);}return o;};await wait(700);}
- else{await new Promise(function(r,x){var q=document.createElement('script');q.src='lfc-pack-2.0-f3-2026.12.22.1810.js';q.onload=r;q.onerror=function(){x(new Error('lfc-pack did not load'));};document.head.append(q);});
+ else{await new Promise(function(r,x){var q=document.createElement('script');q.src='lfc-pack-2.0-f3-2026.12.22.1856.js';q.onload=r;q.onerror=function(){x(new Error('lfc-pack did not load'));};document.head.append(q);});
   var K=LfcPack.tables._core;await LfcPack.init();await LfcPack.tables.warm({workers:d.workers});var t0=performance.now(),h=K.open(bytes);K.preSplit(h);
   for(;;){var v=K._i.rowViewOf(bytes);ready=performance.now()-t0;if(v&&Object.keys(v.cols).length===names.length)break;if(ready>6000){ready=-1;break;}await wait(5);}await wait(ready<0?0:Math.max(100,700-ready));
   rd=function(p){var o=[];for(var i=0;i<names.length;i++)o.push(K.readRowsAt(bytes,names[i],p,h));return o;};}
