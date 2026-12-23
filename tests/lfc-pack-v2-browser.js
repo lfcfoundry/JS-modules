@@ -85,9 +85,22 @@ T.main(async (b, which, outFile) => {
             // one file, several parts
       const pf = Tb.packFile({ tables: { main: { a: Float64Array.from([1, 2, 3]), t: ['x', null, 'z'] }, extra: { b: ['p', 'q'] } }, docs: { cfg: { zoom: 2, names: ['a', 'é'] } }, blobs: { raw: new Uint8Array([9, 8, 7]) } });
       const of = Tb.openFile(pf); if (JSON.stringify(of.tables()) !== '["extra"]' || of.doc('cfg').names[1] !== 'é' || of.blob('raw')[2] !== 7 || Tb.readAll(of.table('extra')).b[1] !== 'q' || Tb.readAll(pf).t[2] !== 'z') bad.push('packFile / openFile');
-      // format 1 readers refuse a format 2 file with a plain message; format 1 still works
-      for (const fn of ['open', 'unpack', 'info', 'summary']) { try { J[fn](f1); bad.push(fn + '() did not refuse a format 2 file'); } catch (e) { if (!/format 2/.test(e.message)) bad.push(fn + '() refused with: ' + e.message); } }
+      // open() reads both formats since 2.0; the other format 1 readers refuse a format 2 file with a plain message; format 1 still works
+      { const h = J.open(f1); if (!h || typeof h !== 'object') bad.push('open() gave nothing for a format 2 file'); }
+      for (const fn of ['unpack', 'info', 'summary']) { try { J[fn](f1); bad.push(fn + '() did not refuse a format 2 file'); } catch (e) { if (!/format 2/.test(e.message)) bad.push(fn + '() refused with: ' + e.message); } }
       const v1 = await J.packColumnsParallel({ a: Float64Array.from([1, 2, 3]) }, { format: 1 }); if (Tb.isTableFile(v1) || J.unpackColumns(v1)[0].cols.a[2] !== 3) bad.push('format: 1 save');
+      // quickOpen with helpers (text handed over in slices, the page packs numbers itself): the same column bytes as on one thread, every value back
+      { await Tb.warm(); const m = 70000, hx = '0123456789abcdef', q = { u: [], ascii: [], mixed: [], bom: [], dz: [], late: [], none: new Array(m).fill(null), many: [], few: [], x: new Float64Array(m) };
+        const uuid = () => { let o = ''; for (let i = 0; i < 36; i++) o += i === 8 || i === 13 || i === 18 || i === 23 ? '-' : hx[(r() * 16) | 0]; return o; };
+        for (let i = 0; i < m; i++) {
+          q.u.push(i < 3 || i % 91 === 0 ? null : uuid()); q.ascii.push(i % 17 === 0 ? '' : i % 19 === 0 ? null : 'row ' + i + ' of ' + ((r() * 1e9) | 0));
+          q.mixed.push(i % 2048 > 2045 || i % 2048 < 2 ? '\ud83d\ude00 ' + i + ' \u4e2d\u6587\ud83d\ude00' : i % 23 === 0 ? null : 'caf\u00e9 ' + i + '\u00ff'); q.bom.push((i % 2048 ? '' : '\ufeff') + 'b' + i);
+          q.dz.push(i < 2 || i % 77 === 0 ? null : new Date(-3e11 + ((r() * 9e8) | 0) * 1000).toISOString().slice(0, 19) + 'Z'); q.late.push(i < 60000 ? null : 'late \u4e2d ' + i);
+          q.many.push('word ' + ((r() * 50000) | 0)); q.few.push(i % 5 ? 'w' + (i % 300) : null); q.x[i] = i % 7 ? i / 4 : NaN;
+        }
+        const one = Tb.pack(q, { quickOpen: true });
+        for (let k = 0; k < 2; k++) { const g = await Tb.packParallel(q, { quickOpen: true }); const sums = (f) => Tb.open(f).cols.map((c) => c.name + JSON.stringify([c.e.enc, c.e.params, c.e.refs.map((x) => [x[1], x[3]])])); const a1 = sums(one), g1 = sums(g), other = a1.filter((x, i) => x !== g1[i]); if (other.length) bad.push('quickOpen with helpers: other bytes than one thread: ' + other.map((x) => x.slice(0, 60)).join(' | ')); const all = Tb.readAll(g); for (const c in q) check('quickOpen helpers ' + c, all[c], q[c]); }
+        log.push('quickOpen: ' + Tb.describe(one).map((d) => d.name + ' ' + d.enc).join('; ')); }
       // damaged files are refused
       const dmg = f1.slice(); dmg[dmg.length - 30] ^= 0xff; try { Tb.readAll(dmg); bad.push('damaged index read without error'); } catch (e) { /* refused */ }
       const sd = sf.slice(); sd[Tb.head(sf).headBytes + 40] ^= 0xff; try { Tb.readStream(sd); bad.push('damaged stream page read without error'); } catch (e) { /* refused */ }

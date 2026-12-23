@@ -41,6 +41,19 @@
     if (X.crc32) api.crc32 = function (b) {
       var o, n, c = 0; for (o = 0; o < b.length; o += 4194304) { n = Math.min(4194304, b.length - o); ensureIn(n); view(inP, n).set(b.subarray(o, o + n)); c = X.crc32(inP, n, c) >>> 0; } return c;
     };
+    // (1.2.0) Adler-32 damage checks, apart from the plain calls so those stay as they were.
+    // decompressChecked(src, outLen, a, dst): the Adler-32 of src (summed on the copy already in the module) must be a, else it throws; dst (optional) gets the bytes
+    if (X.adler32) {
+      // adler32(b): zlib Adler-32 of b, summed 16 bytes at a time inside the module (b is copied in first; 4 MB at a time)
+      api.adler32 = function (b) { var a = 1, o, n; for (o = 0; o < b.length || o === 0; o += 4194304) { n = Math.min(4194304, b.length - o); ensureIn(n); view(inP, n).set(b.subarray(o, o + n)); a = X.adler32(inP, n, a) >>> 0; if (!n) break; } return a; };
+      api.decompressChecked = function (src, outLen, a, dst) {
+        ensureIn(src.length); view(inP, src.length).set(src);
+        if ((X.adler32(inP, src.length, 1) | 0) !== (a | 0)) throw new Error('zstd: damaged data (check failed)');
+        ensureOut(outLen); var r = X.decompress(outP, outLen, inP, src.length);
+        if (X.is_error(r) || r !== outLen) throw new Error('zstd: damaged data');
+        if (dst) { dst.set(view(outP, outLen)); return dst; } return view(outP, outLen).slice();
+      };
+    }
     if (X.xxh64) api.xxh64 = function (b) {   // XXH64, seed 0, of the whole input in one piece: [low 32 bits, high 32 bits]
       ensureIn(b.length); view(inP, b.length).set(b); var lo = X.xxh64(inP, b.length) >>> 0; return [lo, X.xxh64_hi() >>> 0];
     };

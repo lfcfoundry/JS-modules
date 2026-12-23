@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.8.9 · API 1**
+**Version 2.0.0 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -16,7 +16,11 @@ LFC-pack is a compact file format for rows of JSON (logs, events, API exports), 
 
 Reading gives back what `JSON.parse` would, or the exact original bytes with `exact: true`. Readers in Python and Go open the same files.
 
-Since 1.0.0 it has a second layout for tables, **format 2**. A table saved from columns (`packColumnsParallel`, or the new `LfcPack.tables`) is stored in it. It has these properties:
+Tables saved from columns use **format 3** (since 2.0.0). Format 2 is retired: 2.0.0 neither writes nor opens it. Opening a format 2 file gives one plain error that names **lfc-pack 1.8.9**, the last version that opens format 2; open the file there and save it again to get a format 3 file. The Python and Go readers do the same. Format 1 (JSON rows, `pack`, `packBlock`, `packStream`, `open`, `unpackColumns`) is unchanged and still read and written.
+
+What format 3 adds over format 2: a damage check on every stored piece; per-column feature lists, so a reader skips and names a column it cannot read instead of failing; the first 64 rows kept as a small part, so a first page shows at once; jump points in big number columns and a row view built after opening, so scattered reads are fast; dates kept as dates; and the Save option `quickOpen: true` (bigger files that can be read the moment they open). The parts are described in [FORMAT3-PARTS.md](FORMAT3-PARTS.md).
+
+From 1.0.0 to 1.8.9 tables used **format 2**. A table saved from columns (`packColumnsParallel`, or the new `LfcPack.tables`) is stored in it. It has these properties:
 - **Metadata first.** Every file and stream starts with its metadata: exact column types, nulls, min and max, distinct counts, sort flags and the app's own state. A reader knows the table from the first bytes.
 - **Smaller.** Text is stored as one sorted word list plus small codes. A column that follows another column (a city that follows a zip code) is stored as a lookup table plus the few rows that break the rule.
 - **Editable while packed.** Changed cells save as small patches.
@@ -45,13 +49,14 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 - `lfc-pack.js` is larger: 1.86 MB, against 1.00 MB for 0.27.2. It now carries memory-compression, which format 2 uses for number columns.
 - Folded in from 0.27.3 (never released): if the optional M number encoding fails on a column, the save keeps the layout it already had instead of throwing.
 
-## Tables (format 2, since 1.0.0)
+## Tables (format 3 since 2.0.0; format 2 in 1.0.0 to 1.8.9)
 Call `await LfcPack.init()` first. With several workers of your own, call `LfcPack.modules()` on the page once and post the result to each worker, which calls `LfcPack.init({ modules })`: the workers then share the page's compiled WebAssembly instead of each compiling its own (since 1.8.0; much faster first packs in WebKitGTK). Then, once per page at startup and in one worker (not on the page thread), `await LfcPack.warmShared()` packs a small made-up table so that shared WebAssembly is also warmed up for every worker (since 1.8.2; about 50 ms once; Chromium and WebKitGTK share it, Firefox needs no warm-up). Call it at page load, not just before a save. All of these take and return plain `Uint8Array` files.
 
 - **Save:** `await LfcPack.tables.packParallel(cols, { plan, app })` saves `{ name: Float64Array | Array }` on helper threads. Numbers use NaN for empty; text uses null.
   - Keep one `plan` object per table between saves, so re-saves only check the column links found before.
   - `app` is any JSON (view, sort, column widths). It is stored in the start head.
   - `{ pairs: true }` also searches two-column links. It is slower, so run it as an idle repack: SBA awards drop from 0.72 to 0.66 of Parquet's size.
+  - `{ quickOpen: true }` (2.0) stores columns unlinked, in layouts where any row is read on its own, for files whose scattered rows are read the moment they open. Text is squeezed value by value. Files are 1.8 to 4 times bigger on the test tables. Repack with `{ pairs: true }` to get the small file back. Its Save works in short turns, so do not change the columns until it is done.
   - Since 1.2.4 that idle repack also compresses at Zstandard level 9 (a normal Save keeps level 3): files 3 to 9% smaller on six tables, the repack 1.3 to 1.7 times longer, reads unchanged.
   - Since 1.2.0 a column that follows another one (the same value for every row of a group) stays linked when a few cells break the rule, even when such a cell is the first row of its group (before, 100 edited cells in 400,000 rows could make a file 43% bigger), and of two columns that could each follow the other, the one that saves more is linked.
   - Since 1.1.0 the same idle repack also looks for row templates: a text column built from other text columns plus fixed text (such as a link holding an id) is stored as a few patterns and one small code per row. SBA awards files are 33% smaller; two tables it was never tuned on are 18% and 30% smaller (0.64 and 0.52 of Parquet's size). Reads take about the same time. `{ templates: true }` searches in every Save (10 to 38% slower Save), `{ templates: false }` turns it off. Files with templates need 1.1.0 or later.
@@ -64,7 +69,7 @@ Call `await LfcPack.init()` first. With several workers of your own, call `LfcPa
   - Since 1.5.3 the link search compares text columns by the word codes the helpers already made, not by the text itself (as text given as bytes already was): SBA Save 11% and e-commerce 6% faster in WebKitGTK, same file bytes.
   - Since 1.5.4 a Save hands each job at once to the ready helper with the least work, even a busy one; before, a helper that finished early waited until the page thread was free to give it more. Quick-to-hand-over jobs go first (mostly distinct text, numbers), repeating text last. Fast gate v2 vs 1.5.3, Chromium / Firefox / WebKitGTK: e-commerce -20.5 / -20.7 / -20.2%, SBA -15.4 / -10.2 / -15.6%, SEC numbers -13.0 / +3.3 / -19.4%, SEC presentation -0.2 / -4.9 / -7.0%. Same file bytes.
   - Since 1.5.5 more of the work on big text columns runs in wasm: front-coding of the word list, the word sort's small runs, and the ASCII check. Taxi (1.5 million rows, two date-time columns of about 830,000 distinct values each) Save 16-19% faster in all 3 browsers; SEC presentation 12-15% faster. Same file bytes.
-  - Since 1.6.0 a text column whose values are all one date-time form (YYYY-MM-DD, T or a space, HH:MM:SS, then no fraction, 3 or 6 digits; years 1970 on) and mostly different (more than 40% of its first 4,096 values) is stored as numbers and read back as the same text: taxi Save about 30% faster in all 3 test browsers and its file 22% smaller. Reading those columns makes one string per distinct value; a whole-table read of taxi is 7-20% slower in Chromium and WebKitGTK and faster in Firefox. Such files say format 2.2: older copies of lfc-pack refuse them with a message to update. Dates given as timestamp holders ({ kind: 'ts', ... }) that meet the same rule are saved straight from their numbers (their text is made only if the link search needs it): taxi Save 1.66-1.96 s down to 0.68-0.87 s, the same file as their text given as strings.
+  - Since 1.6.0 a text column whose values are all one date-time form (YYYY-MM-DD, T or a space, HH:MM:SS, then no fraction, 3 or 6 digits; years 1970 on; format 3 also takes a Z at the end and years 1 to 1969) and mostly different (more than 40% of its first 4,096 values) is stored as numbers and read back as the same text: taxi Save about 30% faster in all 3 test browsers and its file 22% smaller. Reading those columns makes one string per distinct value; a whole-table read of taxi is 7-20% slower in Chromium and WebKitGTK and faster in Firefox. Such files say format 2.2: older copies of lfc-pack refuse them with a message to update. Dates given as timestamp holders ({ kind: 'ts', ... }) that meet the same rule are saved straight from their numbers (their text is made only if the link search needs it): taxi Save 1.66-1.96 s down to 0.68-0.87 s, the same file as their text given as strings.
   - Since 1.5.6 number columns share their null mask, values and finished pages between the trial encodings and the final one, instead of redoing them: taxi Save another 4-7% faster. Same file bytes.
 - **Open and read:**
   - `open(file)` reads only the index.
@@ -88,7 +93,8 @@ Call `await LfcPack.init()` first. With several workers of your own, call `LfcPa
   - Read as bytes arrive: `LfcPack.tables.reader(onGroup).feed(bytes)` calls `onGroup(cols, rowStart, facts)` once per page group.
   - Read a whole stream file: `readStream(file)`. `isStream(file)` tells the two kinds apart.
 - **Several tables, documents and files in one file:** `packFile({ tables, docs, blobs }, opts)` writes them, and `openFile(file)` reads them back.
-- `isTableFile(bytes)` is true for any format 2 file.
+- `isTableFile(bytes)` is true for any format 2 or format 3 file (a format 2 file is then refused when opened).
+- The Save option `oldestReader` takes `'2.0'` (the default). `'1.x'` used to write format 2 and now throws the plain retired message.
 
 On four tables it was never tuned on (below), format 2 files are 0.61 to 0.68 of the Parquet zstd 3 size; format 1 files are 0.93 to 0.96. All 48 speed measures (4 tables; save, open, read one column, read every column; 3 browsers) are faster than or even with 0.27 (details under "How it compares").
 
@@ -317,6 +323,7 @@ First call after warm(), compared with no warm-up (fresh browser per run, median
 - **Nested blocks** (any JSON): each row is split into a *shape* (its keys, nesting and value kinds) and its values. Rows with the same shape share one entry. Strings of the block go into one dictionary (each distinct string once, rows hold small codes); numbers and booleans go into one column per path (`.actor.id`, `.payload.commits[].sha`), stored at the narrowest width that holds every value (8, 16, 32 bits or a 64-bit float). A WebAssembly tokenizer does the splitting and the dictionary.
 - **Flat blocks** (every row an object): one column per key plus one presence bit per row and key, so missing keys cost almost nothing. Columns pick their own coding: delta or zig-zag varints (also for numbers with two decimals), bit-packed offsets, floats, booleans as bits, hex ids and UUIDs as raw bytes, IPv4 as four bytes, a block dictionary, plain strings, or JSON text for anything else. A string column that looks like log lines (long, mostly unique) is also tried as **log templates**: runs of digits and long hex numbers become slots, the rest becomes a template list, and the writer keeps it only when that is at least 5% smaller.
 - **Footer**: the block table (offset, length, CRC32, rows, layout), per-block number ranges, flags and an optional raw-line store, itself zstd-compressed, then a 16-byte trailer (footer length, footer CRC32, version, `LFC1`). A reader fetches the last 16 bytes, then the footer, then only the blocks it needs. Unknown optional footer sections are skipped; an unknown *required* one is refused.
+- **Format 3 (lfc-pack 2.0, work in progress, not released)**: every stored piece carries an Adler-32 damage check; big tables also keep their first 64 rows and each column's sorted top 64 rows as small parts, so a first page or a sorted first page shows without unpacking whole columns; long text is squeezed in parts so a first screen unsqueezes only what it shows; number pages keep jump points so a few scattered rows read without unpacking whole pages. Byte layout: [FORMAT3-PARTS.md](FORMAT3-PARTS.md).
 - **Worker pool**: a helper does CRC32, zstd and the number columns for a block and sends typed arrays back (transferred, not copied); strings and row objects are made on the calling thread because objects cannot cross threads cheaply. Full row objects are built on the calling thread, so on a 106 MB events file 1 to 4 helpers all took about the same time (laptop: 704, 948, 923 ms; container: about 500 ms each); helpers pay off for packing and for reading only some keys.
 
 ## How it compares
@@ -465,6 +472,7 @@ Zstandard (Yann Collet and Meta Platforms, BSD-3-Clause) does the compression; t
 - Nested-data shredding: Melnik et al., ["Dremel: Interactive Analysis of Web-Scale Datasets"](https://research.google/pubs/dremel-interactive-analysis-of-web-scale-datasets-2/), Google, 2010
 - Branchless select for skipping empty values (B48): Daniel Lemire, ["Mispredicted branches can multiply your running times"](https://lemire.me/blog/2019/10/15/mispredicted-branches-can-multiply-your-running-times/), 2019
 - Warming WebAssembly kernels before the first long call (B50): the V8 team, ["WebAssembly Dynamic Tiering ready to try in Chrome 96"](https://v8.dev/blog/wasm-dynamic-tiering), 2021
+- Text of quick open files squeezed value by value (2.0): Boncz, Neumann and Leis, ["FSST: Fast Random Access String Compression"](https://doi.org/10.14778/3407790.3407851), VLDB 2020 ([code](https://github.com/cwida/fsst); written new here, none of that code included)
 - Log templates: He, Zhu, Zheng and Lyu, ["Drain: An Online Log Parsing Approach with Fixed Depth Tree"](https://doi.org/10.1109/ICWS.2017.13), ICWS 2017; test samples from LogHub by the Logpai group ([github.com/logpai/loghub](https://github.com/logpai/loghub))
 
 ## For AI agents

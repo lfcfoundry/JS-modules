@@ -8,7 +8,7 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   assert.ok(LP.tables.isTableFile(f2) && !LP.tables.isStream(f2), 'plain save is format 2');
   const f1 = await LP.packColumnsParallel(src, { format: 1 });
   assert.ok(!LP.tables.isTableFile(f1), 'format: 1 keeps format 1');
-  const fs1 = await LP.packColumnsParallel(src, { sortBy: 'n' });
+  const fs1 = await LP.packColumnsParallel(src, { pyramids: true });   // 2.0: sortBy is a format 3 option; pyramids stays format 1
   assert.ok(!LP.tables.isTableFile(fs1), 'a format 1 option keeps format 1');
   // other typed number arrays are saved as numbers; bad inputs are rejected as before; text given as bytes keeps format 1
   const fi = await LP.packColumnsParallel({ a: Int32Array.from([3, -4, 5]) }); assert.ok(LP.tables.isTableFile(fi)); assert.deepStrictEqual(Array.from(LP.tables.read(fi, 'a')), [3, -4, 5]);
@@ -37,7 +37,7 @@ const assert = require('assert'), LP = require('../../lfc-pack.js');
   // refusals: a format 1 body marked major 2, and an unknown major
   const m2 = f1.slice(); new DataView(m2.buffer).setUint16(m2.length - 8, 2, true);
   assert.throws(() => LP.unpackColumns(m2), /LFCP|damaged|head/i);
-  const m3 = f1.slice(); new DataView(m3.buffer).setUint16(m3.length - 8, 3, true);
+  const m3 = f1.slice(); new DataView(m3.buffer).setUint16(m3.length - 8, 4, true);   // 2.0: major 3 is format 3; 4 is unknown
   assert.throws(() => LP.unpackColumns(m3), /major|version|unsupported/i);
   // 1.2.0 links: a column that follows another stays linked when the first row of a group is an odd one (a copied cell)
   const T = LP.tables, tryLink = T._core._i.tryLink, ln = 40000, gA = new Uint32Array(ln), colB = [];

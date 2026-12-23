@@ -132,9 +132,40 @@ function streamFile(cols, spec) {
     // 4) a stream file (pages written as they fill)
     const d = table(70000), spec = { columns: [{ name: 'id', type: 'whole', bits: 53 }, { name: 'price', type: 'decimal', scale: 2 }, { name: 'city', type: 'label' }, { name: 'note', kind: 'text' }, { name: 'temp', kind: 'num' }], app: { stream: true } };
     const dc = { id: d.id, price: d.price, city: d.city, note: d.note, temp: d.temp }; files.stream = [streamFile(dc, spec), dc];
+    // 4b) (2.0) a format 3 stream with a link (text that follows a word-list column, a few rows breaking it), word codes as
+    //     steps (labels in runs), sorted new words (many on page 1), a few-word label and numbers
+    { const sn = 140000, s3 = { grp: [], gname: [], small: [], v: new Float64Array(sn) };
+      for (let i = 0; i < sn; i++) { const g = i >> 8; s3.grp.push(i % 997 === 3 ? null : 'g' + g); s3.gname.push(i % 509 === 0 ? 'odd ' + i : 'Name \u00e9 ' + (g * 7919 % 100003)); s3.small.push(['a', 'b', 'c', 'd', 'e'][i % 5]); s3.v[i] = i % 211 === 0 ? NaN : i * 0.5; }
+      const sp3 = { columns: [{ name: 'grp', kind: 'text' }, { name: 'gname', kind: 'text' }, { name: 'small', type: 'label' }, { name: 'v', kind: 'num' }], app: { stream: true } };
+      files.stream3 = [streamFile(s3, sp3), s3]; }
     // 5) one file, several parts
     const e = { a: Float64Array.from([1, 2, 3]), t: ['x', null, '\u00e9'] }, e2 = { b: ['p', 'q', 'p'], n: Float64Array.from([NaN, -0, 5]) };
     files.parts = [T.packFile({ tables: { main: e, extra: e2 }, docs: { cfg: { zoom: 2, names: ['a', '\u00e9'], nested: { ok: true, n: null } } }, blobs: { raw: new Uint8Array([9, 8, 7, 0, 255]) } }), e];
+    // 6) (2.0) long text stored as it is at Save (300+ characters a value: non-ASCII, a pair of surrogates, nulls, a repeat)
+    //    and the same table after the idle repack (squeezed)
+    { const lt = { id: new Float64Array(3000), body: [] };
+      for (let i = 0; i < 3000; i++) { lt.id[i] = i * 3; lt.body.push(i % 113 === 7 ? null : i % 500 === 9 ? lt.body[0] : 'Article ' + i + ' \u00e9t\u00e9 \ud83d\ude00 ' + 'lorem ipsum dolor sit amet '.repeat(12 + i % 5) + (i % 2 ? '\u4e2d\u6587' : '')); }
+      const lr = T.pack(lt), lq = T.pack(lt, { pairs: true });
+      if (!(lr.length > lq.length * 2)) throw new Error('vectors: long text was not stored as it is at Save');
+      files.longraw = [lr, lt]; files.longrepack = [lq, lt]; }
+    // 7) (2.0) rows inserted and deleted while packed (row order, feature 21), over two pages
+    { const ro = table(70000), ed = T.edit(T.pack(ro)), rw = {}; for (const k in ro) rw[k] = Array.from(ro[k]);
+      const ins = (at, m) => { const add = {}; for (const k in ro) { add[k] = []; for (let q = 0; q < m; q++) { const v = ro[k][(at * 7 + q * 13) % 70000]; add[k].push(v === undefined ? null : v); } } ed.insertRows(at, add); for (const k in ro) rw[k].splice(at, 0, ...add[k]); };
+      const del = (at, m) => { ed.deleteRows(at, m); for (const k in ro) rw[k].splice(at, m); };
+      ins(0, 3); del(10, 40); ins(65530, 20); del(69000, 500); ins(rw.id.length, 7);
+      const want = {}; for (const k in rw) want[k] = ArrayBuffer.isView(ro[k]) ? Float64Array.from(rw[k], (v) => v === null ? NaN : v) : rw[k];
+      files.roworder = [ed.save(), want]; }
+    // 8) (2.0) quickOpen: numbers any row of which is read alone, text and word codes squeezed value by value (features 23, 24), two pages
+    { const qt = table(70000); qt.talk = []; qt.place = []; const w = ['bright', 'light', 'moving', 'slowly', 'over', 'the', 'lake', '\u00e9t\u00e9', 'orbs', '\ud83d\ude80'];
+      for (let i = 0; i < 70000; i++) { let t = ''; for (let q = (r() * 9) | 0; q >= 0; q--) t += w[(r() * 10) | 0] + ' '; qt.talk.push(i % 61 === 3 ? null : i % 5000 === 9 ? t.repeat(40) : t); qt.place.push('town ' + ((r() * 700) | 0)); }
+      const fq = T.pack(qt, { quickOpen: true }), hq = T._core.open(fq), tag = (k) => hq.cols.find((c) => c.name === k).e.refs.map((x) => String.fromCharCode(...fq.subarray(x[0], x[0] + 4))).join();
+      if (!/SQT1/.test(tag('talk')) || !/SQC1/.test(tag('place'))) throw new Error('vectors: quickOpen text or codes were not squeezed');
+      files.quickopen = [fq, qt]; }
+    // (2.0, feature 25) date-times that end in Z or lie before 1970, every form, ordinary and quickOpen
+    { const nz = 6000, dz = {}, day = 86400000, F = { sec: (t) => t.slice(0, 19), ms: (t) => t, us: (t, i) => t + String(i * 37 % 1000).padStart(3, '0'), whole: (t) => t.slice(0, 19) + '.000000' };
+      for (const k in F) for (const z of ['', 'Z']) for (const old of [0, 1]) dz[k + z + old] = Array.from({ length: nz }, (_, i) => i % 97 === 5 ? null : (() => { const t = new Date((old ? k === 'us' || k === 'whole' ? -9e12 : -62135596800000 + (i === 0 ? 0 : day) : 0) + (i === 0 ? 0 : Math.floor(r() * (k === 'us' || k === 'whole' ? old ? 1.7e13 : 9e12 : 2.5e14)))).toISOString().slice(0, 23); return F[k](t, i) + z; })());
+      dz.space = dz.msZ1.map((x) => x && x.replace('T', ' ')); dz.spaceUs = dz.usZ1.map((x) => x && x.replace('T', ' '));
+      files.datez = [T.pack(dz), dz]; files['datez-quick'] = [await T.packParallel(dz, { quickOpen: true }), dz]; }
     fs.mkdirSync(DIR, { recursive: true });
     for (const k in files) {
       fs.writeFileSync(path.join(DIR, k + '.lfc'), files[k][0]);

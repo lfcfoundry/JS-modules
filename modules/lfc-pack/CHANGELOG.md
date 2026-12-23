@@ -2,6 +2,50 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.0 · API 1 · 2026-12-23 (format 3)
+- Tables now save in format 3 by default. Every 1.x reader refuses a format 3 file with a plain message.
+- Format 2 is retired: 2.0.0 no longer saves or opens it, and the Python and Go readers refuse it too. A format 2 file gets one plain sentence naming lfc-pack 1.8.9, the last version that opens it.
+- To keep a format 2 file, open it in lfc-pack 1.8.9 and save it again. `oldestReader: '1.x'` now throws the same message. Format 1 is unchanged.
+- Every stored piece now has a damage check, so a damaged file stops with a clear error instead of reading wrong values.
+- Big tables keep their first 64 rows as a small part, so the first page of a big file shows at once.
+- Big tables also keep each column's top 64 rows sorted both ways, so a sorted first page shows at once. Files grow 0.7% (taxi) to 13% (wide grants table).
+- Long text is squeezed in parts, so the first screen of a big text file unsqueezes only what it shows.
+- Big number columns keep jump points, so reading a few scattered rows skips most of each page (taxi 2.2-2.7x faster; files up to 1.1% bigger).
+- Reading a few scattered rows of linked, plain text and template columns no longer builds every row in between (grants about 2x faster, same files).
+- A sorted first page of a wide table shows 11 to 21% sooner (grants file 0.6% bigger).
+- Linked columns that follow a word list are numbered by that list's own codes, so reading scattered rows looks each row up directly (grants 9-12% faster in Chromium and Firefox, files about 0.5% smaller).
+- Scattered-row reads keep the pieces they unpack while the file is open in the page, so later scattered reads of the same file are 30-40% faster (grants holds about 23 MB; whole-column reads keep nothing).
+- Right after a file opens, the helpers build a row view (every column once, as flat lists), so scattered reads from an open file are faster than Apache Arrow in the test browsers. Same files.
+- The row view holds under half of Arrow's memory (grants 18.9 vs 52.3 MB). Date-times are held as seconds (taxi 47.5 -> 20.3 MB vs Arrow 86.8), shared starts and one-value columns are held once.
+- The row view is built as one job per helper; on a phone, a sort or filter started right after open can take a few milliseconds longer.
+- The row view keeps up to 512 words per text column once they are made, so later scattered reads are quicker on tables with repeated text (at most about 1 MB more on the test tables).
+- The row view is ready sooner on tables with long text (wine reviews: 0.7 to 1.1 seconds before, about 0.4 to 0.45 now).
+- Save is 22 to 39% faster on tables with many columns, with the same files: the search for columns that follow one another now runs while the helpers pack.
+- New Save option `quickOpen: true`: columns are stored unlinked, in layouts where any row is read on its own, so scattered rows can be read the moment a file opens. Off by default; any format 3 reader reads them.
+- `quickOpen` files are 1.8 to 4 times bigger than a normal repack on the test tables, still smaller than Apache Arrow. Their damage check runs right after a scattered read (`tables._core.checked(h)` says when).
+- Short tables with many columns also keep their first 64 rows, so their first page opens fast (a 356-column table: about 100 ms before, 6 to 9 ms now; the file is about 2% bigger).
+- Right after a file opens, its squeezed pieces and link row numbers are prepared on the helpers, so the first scattered read is 1.6 to 4.7 times faster (grants holds about 18.5 MB; Arrow holds 52 MB). Link numbers wait while a Save runs.
+- Reading scattered rows of plain text with empty rows, and of templates built from other columns, skips work it did before (grants 9-21% faster, taxi 12-14%, same files).
+- Date and time columns keep jump points too, so scattered rows of the taxi table read about 25% faster (file 0.24% bigger).
+- Health records saved as JSON rows open 14 to 22% faster than plain rows in Chromium and WebKitGTK, even right after Save.
+- Saving a table with 64 or more columns takes about half the time; the file is about 1.5 to 1.7 times bigger until the background squeeze, which writes the same file as before.
+- Reading a few scattered rows of number columns with empty rows right after opening no longer builds the whole column (up to about a third sooner, same files).
+- A few scattered rows read right after opening take less time on tables with many columns, because each stored piece is unsqueezed into the same memory (same files; about 1 MB of memory kept).
+- Saving right after opening a file takes up to 40% less time, because the helpers prepare the opened file in small steps and let a Save go first. Preparing takes 0 to 30 ms longer.
+- A few scattered rows of long or varied text columns are found without listing the length of every row above them (text-heavy quickOpen files read 26 to 49% sooner right after opening, same files).
+- `quickOpen` files keep most number columns in a layout where any row is read directly: scattered reads of wide tables are 2 to 3 times faster right after opening, and that Save is 12 to 41% faster.
+- Those files are 11 to 135% bigger than before and still smaller than Apache Arrow. JavaScript, Python and Go read the new layout.
+- The first scattered read after a page loads is faster (up to about two thirds on the test tables): the reading code starts at page load and `warm()` ends with a short practice read.
+- `warm()` takes 20 to 125 ms longer in the background.
+- `quickOpen: true` files: text columns are read from saved starting points, and number columns with a few odd values are read directly too. Files are 0.5 to 4% bigger on the test tables.
+- Text columns with empty rows read faster, and the first file opened after a page loads opens faster.
+- `quickOpen: true` files are 6 to 47% smaller: text and word codes are squeezed value by value, so any value is still read on its own. Copies from before this change skip those columns and name them.
+- Saving a table with one long text column and other text beside it takes 18 to 27% less time (UFO sightings), because the helpers now share the text columns by size (same file).
+- Saving with `quickOpen: true` takes 9 to 69% less time on five test tables, the same file, and holds the page 2 to 8 times shorter. Keep the columns unchanged until the Save is done.
+- Date-times that end in Z, or lie before 1970, are now stored as dates and read back exactly as written (UFO sightings: quick open file 12% smaller).
+- A copy of lfc-pack from before this change skips those columns and names them.
+- Saving with `quickOpen: true` no longer holds the page for long: long text goes to the helpers in slices and the file is put together a little at a time.
+- Fixed: a plain text column whose first value starts with a byte order mark (U+FEFF) read back with every value moved by one letter.
 ## 1.8.9 · API 1 · 2026-12-22
 - Fixed: text starting with the hidden byte order mark (U+FEFF) read back wrong. In table files a whole block could come back shifted by one letter; those files are fine and now read right.
 - Fixed: saving records with accents or escapes, or linked text columns given as bytes, dropped that hidden mark from the file. No visible text was lost.
