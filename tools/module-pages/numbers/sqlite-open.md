@@ -10,3 +10,13 @@ Compared: sqlite-open against sql.js 1.17.0 and the official SQLite WebAssembly 
 | Airports (86,585 rows) | 70 / 70 / 106 | 391 / 370 / 306 | 838 / 1,014 / 1,136 |
 | SEC numbers (1 million rows) | 677 / 604 / 602 | 2,108 / 2,102 / 2,210 | 5,309 / 5,548 / 6,656 |
 | All 4 SEC tables | 1,302 / 945 / 1,014 | 3,716 / 2,933 / 4,264 | 9,302 / 9,477 / 11,824 |
+
+**Read ahead since 0.1.1.** Each helper reads its next part of the file while it works on the current one. Middle of 7 runs (airports 12), ms, same machine and browsers:
+
+| job | sqlite-open 0.1.1 | sqlite-open 0.1.0 |
+|---|---:|---:|
+| SEC numbers (1 million rows) | 757 / 601 / 528 | 819 / 651 / 583 |
+| SEC presentation (500,000 rows) | 372 / 282 / 276 | 426 / 299 / 304 |
+| Airports (86,585 rows) | 89 / 83 / 102 | 87 / 79 / 105 |
+
+Airports is level: a second pair of runs gave 89 / 82 / 104 against 88 / 81 / 110.

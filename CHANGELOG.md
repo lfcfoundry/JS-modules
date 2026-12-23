@@ -36,8 +36,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.10.1 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
-| [sqlite-open](modules/sqlite-open/README.md) | 0.1.0 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
-| [json-open](modules/json-open/README.md) | 0.1.0 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
+| [sqlite-open](modules/sqlite-open/README.md) | 0.1.1 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
+| [json-open](modules/json-open/README.md) | 0.1.1 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
 | [parquet-open](modules/parquet-open/README.md) | 0.1.0 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
@@ -72,9 +72,11 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 - 2026-12-23 · **text-columns** 0.10.1 · API 0: Faster: big CSV files with accented text are read in about half the time with helpers (33 to 54% sooner on two real files). Fix: text could be cut a few letters off when a part of the file began with a byte order mark. Fix: columns picked by number out of file order could keep numbers among their text.
 - 2026-12-23 · **text-columns** 0.10.0 · API 0: Files with stray quote marks (12" pizza) or line breaks inside quotes are now read by the background helpers, so the page freezes far less: 0.16 instead of 0.70 seconds on a real 41 MB file in Chromium.
+- 2026-12-23 · **sqlite-open** 0.1.1 · API 0: Faster: big tables are read 6 to 13% sooner. Small and middle-size tables are level.
 - 2026-12-23 · **sqlite-open** 0.1.0 · API 0: New: reads the tables of an SQLite file into columns, no SQLite engine needed. 1 million rows in 0.6 to 0.7 seconds, 3.1 to 3.7 times faster than sql.js in the three test browsers.
 - 2026-12-23 · **parquet-open** 0.1.0 · API 0: New: reads a Parquet file into columns, no database engine needed. 1.3 to 4.7 times faster than the fastest other reader on six files in the three test browsers.
 - 2026-12-23 · **lfc-pack** 2.0.0 · API 2: Tables now save in format 3 by default. Every 1.x reader refuses a format 3 file with a plain message. Format 3 adds a damage check on every piece, a first page that shows at once, fast scattered reads, dates kept as dates and the opt-in Save option quickOpen: true. See the README. Format 2 is retired: 2.0.0 no longer saves or opens it, and the Python and Go readers refuse it too. A format 2 file gets one plain sentence naming lfc-pack 1.8.9, the last version that opens it. To keep a format 2 file, open it in lfc-pack 1.8.9 and save it again. oldestReader: '1.x' now throws the same message. Format 1 is unchanged.
+- 2026-12-23 · **json-open** 0.1.1 · API 0: Faster: zipped .gz files are read 10 to 29% sooner. Fix: in a damaged file, two column names with different broken letters that look the same could lose values.
 - 2026-12-23 · **json-open** 0.1.0 · API 0: New: reads JSON lines or a list of objects straight into columns, no object per row. 1.1 to 4.4 times faster than JSON.parse in the three test browsers.
 - 2026-12-22 · **lfc-pack** 1.8.9 · API 1: Fixed: text starting with the hidden byte order mark (U+FEFF) read back wrong. In table files a whole block could come back shifted by one letter; those files are fine and now read right. Fixed: saving records with accents or escapes, or linked text columns given as bytes, dropped that hidden mark from the file. No visible text was lost.
 - 2026-12-19 · **webkit-driver** 1.4.2 · API 1: The reducedMotion option now works in WebKitGTK 2.54.5 too: the driver writes the setting for GTK 3 and GTK 4.

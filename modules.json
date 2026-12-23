@@ -429,7 +429,7 @@
     },
     {
       "id": "sqlite-open",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "api": 0,
       "global": "SqliteOpen",
       "summary": "Reads the tables of an SQLite database file into typed columns, in the page, without the SQLite engine: number columns as Float64Array, text as strings, with keys and declared links. Big tables are read by background helpers. Reading only, no SQL.",
@@ -443,7 +443,7 @@
     },
     {
       "id": "json-open",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "api": 0,
       "global": "JsonOpen",
       "summary": "Reads JSON rows (JSON lines, a list of objects, or a list inside an object, also as .gz) straight into typed columns, in the page, without making an object for each row: number columns as Float64Array, inner objects as dotted columns. Big files are read by background helpers. WebAssembly with a plain JavaScript twin.",

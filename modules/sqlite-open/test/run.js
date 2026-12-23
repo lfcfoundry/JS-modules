@@ -56,6 +56,10 @@ function diff(r, w) {
   }
   ok('240 damaged files', !wrong, Object.keys(kinds).slice(0, 4).map(function (k) { return k + ' ' + kinds[k]; }).join('\n')); ok('damage was met', errs > 50, String(errs));
   Q.closeHelpers();
+  // a file over 8 MB is read in stretches, the next one while the last is worked on (since 0.1.1)
+  cp.execFileSync('python3', ['-c', "import sqlite3,sys\nc=sqlite3.connect(sys.argv[1]);c.execute('create table t(id integer primary key,s text,x real)');c.executemany('insert into t values(?,?,?)',((i,'row %d '%i+'y'*(i%200),i/8) for i in range(130000)));c.commit()", path.join(DIR, 'big.db')]);
+  var big = fs.readFileSync(path.join(DIR, 'big.db')); for (m of [{ workers: 1 }, { workers: 1, plain: true }, { workers: 2, spawn: spawn }, { workers: 1, limit: 70000 }]) { r = await (await Q.open(new Blob([big]))).read('t', m); x = 0; for (i = 0; i < r.count; i++) if (r.columns[0].values[i] !== i || r.columns[2].values[i] !== i / 8 || r.columns[1].values[i] !== 'row ' + i + ' ' + 'y'.repeat(i % 200)) x++; ok('big table from a Blob ' + JSON.stringify([r.workers, m.plain, m.limit]), big.length > 8388608 && r.count === (m.limit || 130000) && !x, x); }
+  Q.closeHelpers();
   // a helper that dies: the page reads the table itself
   db = await Q.open(b); r = await db.read('mix', { workers: 2, minBytes: 0, spawn: function () { var h = { postMessage: function () { setTimeout(function () { h.onerror({}); }, 1); }, terminate: function () {} }; return h; } }); ok('dead helpers', r.workers === 0 && !diff(r, want.mix)); Q.closeHelpers();
   ok('no character above U+00FF', !/[^\x00-\xff]/.test(fs.readFileSync(path.join(__dirname, '..', 'sqlite-open.js'), 'utf8')));
