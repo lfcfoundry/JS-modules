@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.10.1 · API 0 · 2026-12-23
+
+### Quick
+Accented text with helpers: all field positions of a piece are turned into UTF-16 positions in one WebAssembly walk (the existing u16map) instead of one plain JavaScript walk over the whole piece per text column.
+
+### Deep
+Accented text with helpers: all field positions of a piece are turned into UTF-16 positions in one WebAssembly walk (the existing u16map) instead of one plain JavaScript walk over the whole piece per text column. ms, Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, middle of 8 (0.10.0: 16): wine reviews 53 MB 329 / 252 / 257 against 0.10.0 685 / 507 / 556 and Papa Parse 5.7.2 634 / 578 / 712; airports 13 MB (held out) 157 / 119 / 152 against 278 / 230 / 228 and 504 / 602 / 536. Closes the wine loss to Papa Parse named in 0.10.0 (PR 1118). Files without accents level: SEC tags WebKitGTK 30 rounds with two copies each 71/76 against 73/74; collisions Firefox 648/654 against 673/644 in random order (an earlier fixed-order set read 733 against 694). 0.10.0 against 0.9.0 repeated: no real slowdown. Old bugs fixed: a piece or window whose first cell starts with a byte order mark cut that stretch's text a few letters off; columns picked by number out of file order kept numbers among text in a mixed column. Checks: 200 of 200 hard CSV checks and 482 reads (about 9 million cells) right in each browser. Open: a cell that starts with a byte order mark keeps it with helpers and loses it on one thread.
+
 ## 0.10.0 · API 0 · 2026-12-23
 
 ### Quick

@@ -1,8 +1,8 @@
 # text-columns
 
-**Version 0.10.0 · API 0**
+**Version 0.10.1 · API 0**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.54.5 (200 hard CSV cases right in each, and a race on real files). Not run: a phone, an 8-thread or larger machine
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry.
 
@@ -92,6 +92,13 @@ Three real tables, the first 8 MB of each, from bytes, medians of 5 runs in a fr
 | SBA, 116 columns | 43 / 28 / 51 | 156 / 82 / 106 | 3.60 / 2.93 / 2.08 |
 
 Papa Parse and d3-dsv are fuller parsers (type guessing for dates and booleans, streaming, error recovery, other delimiters); text-columns does less on purpose. Version 0.7.1 was only 1.0 to 1.5x ahead on the retail and SBA files (0.94x in Firefox on SBA) because text that is not plain ASCII was decoded one field at a time; 0.8.0 decodes it once. Four public files kept apart from these (NFL play by play, airport codes, world cities in UTF-8 and Latin-1) give 2.4 to 5.5x in the same three browsers. d3-dsv, the plain-JavaScript path, the WebAssembly share and `toRows()` were measured on generated 200,000-row tables earlier and have not been re-measured on real files; those figures were removed from this page. The harness and raw results are in `tools/real-corpus`.
+
+**Accented text with helpers (0.10.1).** Two whole files read with `parseParallel` from a picked file, middle of 8 runs (16 for 0.10.0), milliseconds, lower is better, 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5.
+
+| File | text-columns 0.10.1 | text-columns 0.10.0 | Papa Parse 5.7.2 |
+|---|---:|---:|---:|
+| Wine reviews, 53 MB | 329 / 252 / 257 | 685 / 507 / 556 | 634 / 578 / 712 |
+| Airports, 13 MB | 157 / 119 / 152 | 278 / 230 / 228 | 504 / 602 / 536 |
 
 ## Limits
 - One-character delimiter below 128 other than a quote or a line break.
