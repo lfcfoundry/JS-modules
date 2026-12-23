@@ -2,6 +2,25 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.0 · API 2 · 2026-12-23
+
+### Quick
+LFCP format 3 is the table format; format 2 is retired (refused with a plain message). API 2: code that saved or opened format 2 must move to format 3 or stay on 1.8.9.
+
+### Details
+Removed: oldestReader '1.x' for tables, reading format 2 in JavaScript, Python and Go.
+Same bytes as the raced build for every format 3 and format 1 file (150 of 150).
+SEC Save 155/129/152 ms vs Arrow 260/249/179 and Parquet 679/608/937 (Chromium/Firefox/WebKitGTK).
+
+### Deep
+Requested by the owner. PR 1112, merged on the owner's tap 12.23 8:21 AM Eastern as 6d27cac; tester version 2026.12.23.0017 (PR 1113). Pinned as the live format 3 that format 4 races against: /mnt/project-files/lfcp-next-major-design-2026.12.11/build/PIN-lfc-pack-2.0.0-format3.md.
+- Format 3 is the default for tables (feature list per column, damage check per piece, first-rows part, jump points, row view, dates as dates, opt-in quickOpen). Built over 12.11-12.22 in the "Build LFCP format 3" threads, parts 1-10.
+- Format 2 retired (owner's tap "Remove it completely", 12.22 11:58 PM): JS, Python and Go refuse it with one sentence naming lfc-pack 1.8.9 (main 72c67b2, SHA-256 2390a123...1007). Format 1 unchanged.
+- Same bytes as the raced build d0d1201 for 150 of 150 format 3 and format 1 files. Node checks 113/113, Python 44/44, Go 44/44, browser test passes in Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5.
+- Ship race t-ship10 (ms, Chromium/Firefox/WebKitGTK; vs 1.8.9, Arrow 21.2.0, Parquet DuckDB-Wasm 1.33.1): SEC Save 155/129/152 (1.8.9 186/124/153, Arrow 260/249/179, Parquet 679/608/937); SEC open 34/40/27 (27/37/27, 143/107/113, 202/160/158); grants Save 288/275/335 (393/404/467, 1204/940/868, 2547/2102/3057); grants open 92/103/80 (92/104/92, 625/388/440, 617/396/447). Quick open Save SEC 99/77/83.
+- SEC open vs 1.8.9 rechecked with a second copy of 1.8.9 (4 loads): Chromium 37.1 vs 28.4 and 36.1; Firefox 42.5 vs 38.5 and 50.8 ms: within the copy-to-copy swing.
+- Set-aside losses: idle repack 5-23% slower; grants files +24% after Save, +14% after squeeze (under Parquet); first reads about 1 ms behind Arrow; fresh-page first read on wide tables; Covid whole job. Ship summary: build/SHIP-SUMMARY-lfc-pack-2.0-part10.md.
+
 ## 1.8.9 · API 1 · 2026-12-22
 
 ### Quick

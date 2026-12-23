@@ -21,5 +21,5 @@
       api[nm] = function (bytes) { if (isV2(bytes)) throw new Error('LfcPack: this is a format 2 table file and lfc-pack-format1.js reads format 1 only. Load lfc-pack.js to read it.'); return f.apply(this, arguments); };
     });
     api.isTableFile = isV2; api.format1Only = true;
-    api.apiVersion = 1;
+    api.apiVersion = 2;
   })();

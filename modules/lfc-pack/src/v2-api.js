@@ -716,5 +716,5 @@
     };
     Object.defineProperty(api.tables, '_core', { get: v2, enumerable: true });
     Object.defineProperty(api, '_rowsI', { value: { shredRows: shredRows, buildRows: buildRows, mode: function (m) { RB_MODE = m; } } });   // internals for tests
-    api.apiVersion = 1;
+    api.apiVersion = 2;
   })();
