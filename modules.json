@@ -442,6 +442,20 @@
       "category": "efficiency"
     },
     {
+      "id": "json-open",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "JsonOpen",
+      "summary": "Reads JSON rows (JSON lines, a list of objects, or a list inside an object, also as .gz) straight into typed columns, in the page, without making an object for each row: number columns as Float64Array, inner objects as dotted columns. Big files are read by background helpers. WebAssembly with a plain JavaScript twin.",
+      "short": "Reads JSON rows into number and text columns, 1.1 to 4.4 times faster than JSON.parse.",
+      "file": "modules/json-open/json-open.js",
+      "readme": "modules/json-open/README.md",
+      "demo": "modules/json-open/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "efficiency"
+    },
+    {
       "id": "io-bench",
       "version": "1.0.1",
       "api": 1,
