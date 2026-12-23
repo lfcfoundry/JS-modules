@@ -65,15 +65,21 @@ summary{cursor:pointer;font-weight:600;padding:6px 0}
 pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:8px 0 0;max-height:60vh;overflow:auto}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
 .key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.float{position:sticky;top:0;z-index:20;background:var(--bg);margin:0 -16px 14px;padding:8px 16px 2px;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.55)}
+.float .card{padding:8px 12px;margin:0 0 8px}.float .prog{height:8px;margin:6px 0 4px}.float #sub{font-size:13px;min-height:0}
+.float .score{grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}.float .score div{padding:6px 10px;border-radius:10px}.float .score b{font-size:22px}.float .score span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.25}
+@media(max-width:640px){.float{margin:0 -12px 10px;padding:4px 12px 0}.float .card{padding:5px 10px;margin:0 0 5px}.float #st{font-size:14px;line-height:1.25}.float .prog{height:6px;margin:4px 0 2px}.float #sub{display:none}.float .score{gap:4px;margin:0 0 5px}.float .score div{padding:4px 6px;border-radius:8px}.float .score b{font-size:16px}.float .score span{font-size:9.5px;line-height:1.2;-webkit-line-clamp:3}}
+.devline{font-size:13px;color:var(--muted);margin:0 0 10px}.devline #plan,.devline #prev{display:inline;margin:0}
 </style></head>
 <body>
 <header><div class="in"><div class="tag">LFC Foundry tester &middot; tester version 2026.12.18.1813</div><h1>Unpacking a big .gz file with several helpers</h1>
 <p>Races zip-open's new pieces setting (several helpers unpack one file at once) against one helper and the browser's own reader, on a CSV file made on this device. Measure only; nothing is sent anywhere.</p></div></header>
 <main><div class="in">
 <div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 3 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
-<div class="card"><div id="plan" style="font-weight:600">Reading this device...</div><div class="note" style="margin:0">The helper counts tried depend on how many threads this device reports.</div></div>
-<div class="card"><div id="st">Ready. Close other tabs, plug in and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
+<div class="devline"><div id="plan" style="font-weight:600">Reading this device...</div></div>
+<div class="float" id="float"><div class="card"><div id="st">Ready. Close other tabs, plug in and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
 <div class="score"><div><b id="s1">-</b><span>races where pieces beat the browser's reader</span></div><div><b id="s2">-</b><span>best pieces time, share of the browser's</span></div><div><b id="s3">-</b><span>one helper, share of the browser's (do-nothing reader)</span></div><div><b id="s4">-</b><span>best helper count</span></div></div>
+</div>
 <div class="card"><h2 id="head">Share of the browser's own reader's time</h2><p class="note">Shorter is better. The grey line is the browser's own reader.</p>
 <div class="key"><span><i style="background:var(--us)"></i>middle round</span><span><i style="background:var(--us-pale)"></i>slowest round</span><span><i style="background:var(--dot);width:10px;border-radius:5px"></i>each round</span><span><i style="background:var(--rival);width:4px;height:14px"></i>browser's own reader</span></div>
 <div class="panels" id="panels"></div></div>
@@ -97,7 +103,7 @@ function draw(){
  var host=$('panels'),html='',all=[];RES.forEach(function(r){all=all.concat(r.ratios);});var top=Math.max(1.12,all.length?Math.max.apply(null,all)*1.06:0);
  JOBS.forEach(function(job){var rs=RES.filter(function(r){return r.job===job;});if(!rs.length)return;
   var W=360,L=128,R=46,rh=34,H=rs.length*rh+34,pw=W-L-R,X=function(v){return L+v/top*pw;},s='<div><h3>'+job+'</h3><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Share of the browser reader time, '+job+'">';
-  [0,0.25,0.5,0.75].forEach(function(g){s+='<line x1="'+X(g)+'" y1="4" x2="'+X(g)+'" y2="'+(rs.length*rh+4)+'" stroke="var(--line)"/><text x="'+X(g)+'" y="'+(rs.length*rh+20)+'" font-size="10" fill="var(--muted)" text-anchor="middle">'+g+'</text>';});
+  [0,0.25,0.5,0.75].forEach(function(g){s+='<line x1="'+X(g)+'" y1="4" x2="'+X(g)+'" y2="'+(rs.length*rh+4)+'" stroke="var(--line)"/><text x="'+X(g)+'" y="'+(rs.length*rh+20)+'" font-size="10" fill="var(--muted)" text-anchor="middle">'+(g===1?'':g)+'</text>';});
   rs.forEach(function(r,li){var y=8+li*rh,so=r.ratios.slice().sort(function(a,b){return a-b;}),mid=so[so.length>>1],hi=so[so.length-1];
    s+='<text x="'+(L-8)+'" y="'+(y+15)+'" font-size="11.5" fill="var(--fg)" text-anchor="end">'+r.arm+'</text>';
    s+='<rect x="'+L+'" y="'+y+'" width="'+(X(hi)-L)+'" height="20" rx="2" fill="var(--us-pale)"/><rect x="'+L+'" y="'+y+'" width="'+(X(mid)-L)+'" height="20" rx="2" fill="var(--us)"/>';
@@ -152,4 +158,5 @@ $('stop').onclick=function(){stopped=true;st.textContent='Stopping after this ro
 $('copy').onclick=function(){var t=document.createElement('textarea');t.value=report.join('\n');document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(report.join('\n'));document.body.removeChild(t);this.firstChild.nodeValue='Copied';};
 draw();
 if(/[?&]auto=quick/.test(location.search))$('quick').click();   /* lets a test harness start a run without a tap */
-</script></body></html>
+</script><script>(function(){var s=document.querySelectorAll('.float .score span');for(var i=0;i<s.length;i++)s[i].title=s[i].textContent;})();</script>
+</body></html>

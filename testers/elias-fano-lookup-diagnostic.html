@@ -65,12 +65,19 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 .stamp{font:12px var(--mono);opacity:.75;margin:6px 0 0}
 .key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
 .key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.float{position:sticky;top:0;z-index:20;background:var(--bg);margin:0 -16px 14px;padding:8px 16px 2px;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.55)}
+.float .card{padding:8px 12px;margin:0 0 8px}.float .prog{height:8px;margin:6px 0 4px}.float #sub{font-size:13px;min-height:0}
+.float .score{grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}.float .score div{padding:6px 10px;border-radius:10px}.float .score b{font-size:22px}.float .score span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.25}
+@media(max-width:640px){.float{margin:0 -12px 10px;padding:4px 12px 0}.float .card{padding:5px 10px;margin:0 0 5px}.float #st{font-size:14px;line-height:1.25}.float .prog{height:6px;margin:4px 0 2px}.float #sub{display:none}.float .score{gap:4px;margin:0 0 5px}.float .score div{padding:4px 6px;border-radius:8px}.float .score b{font-size:16px}.float .score span{font-size:9.5px;line-height:1.2;-webkit-line-clamp:3}}
+.devline{font-size:13px;color:var(--muted);margin:0 0 10px}.devline #plan,.devline #prev{display:inline;margin:0}
 </style></head><body>
 <header><div class="in"><div class="tag">LFC Foundry diagnostic</div><h1>Elias-Fano lookups: where the time goes</h1>
 <p>Times one lookup job (50 lookups per list) several ways on real lists, to find why lookups on mid-length lists lose on phones. About 1 minute. Measure only; nothing is sent anywhere.</p><p class="stamp">Diagnostic version 2026.11.28.1358</p></div></header>
 <main><div class="in">
 <div class="bar"><button id="go" class="primary">Run<small>about 1 minute</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
-<div class="card"><div id="st">Ready. Close other tabs, keep the screen on, then tap Run.</div><div class="prog"><i id="pb"></i></div></div>
+<div class="float" id="float"><div class="card"><div id="st">Ready. Close other tabs, keep the screen on, then tap Run.</div><div class="prog"><i id="pb"></i></div></div>
+<div class="score"><div><b id="s1">-</b><span>lines where batch lookups beat the plain array</span></div><div><b id="s2">-</b><span>typical share of the plain array time</span></div><div><b id="s3">-</b><span>worst line</span></div><div><b id="s4">-</b><span>best line</span></div></div>
+</div>
 <details id="rawd" open><summary>Results as text</summary><pre id="out"></pre></details>
 <details><summary>What is measured</summary><p class="note">Each line is one set and length bucket; every number is time divided by a plain array binary search over the same lists and queries (under 1.00 = faster than the plain array). many = elias-fano 3.1.0 nextGEQMany (WebAssembly batch), as the main tester races it; old = 2.4.1 nextGEQMany; js = 3.1.0 nextGEQ one by one in JavaScript; call = the batch with 1 query per call, 50 calls (call overhead); dec = decode the list into your own array, then binary search; plain = the plain array (1.00). Median of 9 rounds, order rotated each round.</p></details>
 </div></main>
@@ -116,5 +123,10 @@ async function run(){
  out.textContent=report.join('\n');pb.style.width='100%';$('copy').disabled=false;$('go').disabled=false;window.__res={done:true,text:report.join('\n')};}
 $('go').onclick=run;
 $('copy').onclick=function(){var t=document.createElement('textarea');t.value=report.join('\n');document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(report.join('\n'));document.body.removeChild(t);this.firstChild.nodeValue='Copied';};
+(function(){var K=/\| many ([0-9.]+)/,o=document.getElementById('out');function put(i,t,c){var e=document.getElementById(i);e.textContent=t;e.style.color=c||'';}
+function upd(){var v=[];o.textContent.split('\n').forEach(function(l){var m=K.exec(l);if(m)v.push(+m[1]);});if(!v.length)return;var s=v.slice().sort(function(a,b){return a-b;}),w=v.filter(function(x){return x<1;}).length;
+put('s1',w+' of '+v.length,w===v.length?'var(--good)':'var(--bad)');put('s2',s[s.length>>1].toFixed(2),s[s.length>>1]<1?'var(--good)':'var(--bad)');put('s3',s[s.length-1].toFixed(2),s[s.length-1]<1?'var(--good)':'var(--bad)');put('s4',s[0].toFixed(2),s[0]<1?'var(--good)':'var(--bad)');}
+new MutationObserver(upd).observe(o,{childList:true,characterData:true,subtree:true});})();
 if(/[?&]auto=1/.test(location.search))run();
-</script></body></html>
+</script><script>(function(){var s=document.querySelectorAll('.float .score span');for(var i=0;i<s.length;i++)s[i].title=s[i].textContent;})();</script>
+</body></html>
