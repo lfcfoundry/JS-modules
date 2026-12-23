@@ -52,7 +52,7 @@ Call `await LfcPack.init()` first. With several workers of your own, call `LfcPa
   - Keep one `plan` object per table between saves, so re-saves only check the column links found before.
   - `app` is any JSON (view, sort, column widths). It is stored in the start head.
   - `{ pairs: true }` also searches two-column links. It is slower, so run it as an idle repack: SBA awards drop from 0.72 to 0.66 of Parquet's size.
-  - `{ quickOpen: true }` (2.0) stores every column as it is, unsqueezed and unlinked, for files whose scattered rows are read the moment they open. Files are 2 to 6 times bigger. Repack with `{ pairs: true }` to get the small file back.
+  - `{ quickOpen: true }` (2.0) stores columns unlinked, in layouts where any row is read on its own, for files whose scattered rows are read the moment they open. Files are QOX bigger. Repack with `{ pairs: true }` to get the small file back.
   - Since 1.2.4 that idle repack also compresses at Zstandard level 9 (a normal Save keeps level 3): files 3 to 9% smaller on six tables, the repack 1.3 to 1.7 times longer, reads unchanged.
   - Since 1.2.0 a column that follows another one (the same value for every row of a group) stays linked when a few cells break the rule, even when such a cell is the first row of its group (before, 100 edited cells in 400,000 rows could make a file 43% bigger), and of two columns that could each follow the other, the one that saves more is linked.
   - Since 1.1.0 the same idle repack also looks for row templates: a text column built from other text columns plus fixed text (such as a link holding an id) is stored as a few patterns and one small code per row. SBA awards files are 33% smaller; two tables it was never tuned on are 18% and 30% smaller (0.64 and 0.52 of Parquet's size). Reads take about the same time. `{ templates: true }` searches in every Save (10 to 38% slower Save), `{ templates: false }` turns it off. Files with templates need 1.1.0 or later.
@@ -467,6 +467,7 @@ Zstandard (Yann Collet and Meta Platforms, BSD-3-Clause) does the compression; t
 - Nested-data shredding: Melnik et al., ["Dremel: Interactive Analysis of Web-Scale Datasets"](https://research.google/pubs/dremel-interactive-analysis-of-web-scale-datasets-2/), Google, 2010
 - Branchless select for skipping empty values (B48): Daniel Lemire, ["Mispredicted branches can multiply your running times"](https://lemire.me/blog/2019/10/15/mispredicted-branches-can-multiply-your-running-times/), 2019
 - Warming WebAssembly kernels before the first long call (B50): the V8 team, ["WebAssembly Dynamic Tiering ready to try in Chrome 96"](https://v8.dev/blog/wasm-dynamic-tiering), 2021
+- Text of quick open files squeezed value by value (2.0): Boncz, Neumann and Leis, ["FSST: Fast Random Access String Compression"](https://doi.org/10.14778/3407790.3407851), VLDB 2020 ([code](https://github.com/cwida/fsst); written new here, none of that code included)
 - Log templates: He, Zhu, Zheng and Lyu, ["Drain: An Online Log Parsing Approach with Fixed Depth Tree"](https://doi.org/10.1109/ICWS.2017.13), ICWS 2017; test samples from LogHub by the Logpai group ([github.com/logpai/loghub](https://github.com/logpai/loghub))
 
 ## For AI agents

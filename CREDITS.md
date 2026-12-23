@@ -42,7 +42,7 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | ALP decimals | Afroozeh, Kuffo and Boncz, [SIGMOD 2024](https://doi.org/10.1145/3626717) ([code](https://github.com/cwida/ALP)) | memory-compression |
 | Text patterns plus number columns | CLP, [OSDI 2021](https://www.usenix.org/conference/osdi21/presentation/rodrigues); Denum, [ASE 2024](https://arxiv.org/abs/2408.05760); LogPrism, [2026](https://arxiv.org/abs/2601.17482) | memory-compression |
 | Encoding per column from a sample | BtrBlocks, [SIGMOD 2023](https://doi.org/10.1145/3589263); [Vortex](https://github.com/vortex-data/vortex) | memory-compression |
-| FSST text codes | Boncz, Neumann and Leis, [VLDB 2020](https://doi.org/10.14778/3407790.3407851) ([code](https://github.com/cwida/fsst)) | memory-compression |
+| FSST text codes | Boncz, Neumann and Leis, [VLDB 2020](https://doi.org/10.14778/3407790.3407851) ([code](https://github.com/cwida/fsst)) | memory-compression, lfc-pack |
 | Byte shuffle | [Blosc](https://www.blosc.org/) | memory-compression |
 | LZ4 block format | Yann Collet, [lz4.org](https://lz4.org/) | memory-compression |
 | Deflate | [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951) | memory-compression, zip-open, save-kit |

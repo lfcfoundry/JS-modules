@@ -158,6 +158,30 @@ X int unsqueeze(const u8 *s, const u8 *e, const u8 *ln, const u64 *sy, u8 *o, u3
   }
   return o > z ? -1 : (int)(o - o0);
 }
+// where the lengths of values 64, 128, ... start in a length list l to e of n values: o gets two numbers for each, the second unused
+// (the layout of the starting points kept in files). Answers 1, or 0 when the list is too short
+X int marks(const u8 *l, const u8 *e, u32 n, u32 *o) {
+  const u8 *l0 = l; u32 r; for (r = 0; r < n; r++) { if (r && !(r & 63)) { *o = (u32)(l - l0); o += 2; } while (l < e && *l & 128) l++; if (l++ >= e) return 0; } return 1;
+}
+// chosen values: d holds four numbers for each of m values: where its lengths are read from, how many values come before it there (low
+// 16 bits) and how many of those are before its group (high bits), where the group's codes start and end. Their text goes to o, one after
+// another, and each value's start and end in o go to its first two numbers. Answers the length of the text, -1 when the codes are
+// damaged, -2 when there is no room
+static inline u32 vu(const u8 **p) { u32 v = 0, s = 0, c; do { c = *(*p)++; v |= (c & 127) << s; s += 7; } while (c & 128 && s < 35); return v; }
+X int some(u32 *d, u32 m, const u8 *ln, const u64 *sy, u8 *o, const u8 *cap) {
+  u8 *o0 = o;
+  for (u32 i = 0; i < m; i++, d += 4) {
+    const u8 *l = (const u8 *)d[0], *u = (const u8 *)d[2], *e = (const u8 *)d[3]; int x = 0; u32 c, k, n = d[1] & 65535, f = d[1] >> 16;
+    for (k = 0; k < f; k++) while (*l++ & 128);
+    for (; k < n; k++) x += (int)vu(&l);
+    k = vu(&l); if (k > (u32)(cap - o)) return -2;
+    while (x > 0) { if (u >= e) return -1; c = *u++; if (c == 255) { u++; x--; } else x -= ln[c]; }
+    u8 *z = o + k; if (x) return -1; d[0] = (u32)(o - o0);
+    while (o < z) { if (u >= e) return -1; c = *u++; if (c == 255) { *o++ = *u++; continue; } k = ln[c]; if (!k || k > 8) return -1; __builtin_memcpy(o, sy + c, 8); o += k; }
+    if (o != z) return -1; d[1] = (u32)(o - o0);
+  }
+  return (int)(o - o0);
+}
 // word codes packed to the bits they need (n codes of w bytes at p, bits each) and back; 4 spare zero bytes follow the packed codes
 X u32 pack(const u8 *p, u32 w, u32 n, u32 bits, u8 *o) {
   u64 a = 0; u32 f = 0, i; u8 *o0 = o;

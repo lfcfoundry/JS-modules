@@ -102,6 +102,51 @@ A value is `(smallest + code) / 10^places`. In a block with 128 added, the code 
 
 A reader without feature 23 skips the column and names it. JavaScript, Go and Python readers read it. `__NOFIX` turns the writer off.
 
+### Text and word codes any value of which is read alone (column feature 24)
+
+Only `quickOpen: true` files use it. It is another way to squeeze a piece, not another encoding: the piece's entry gives the raw
+size as for a Zstandard piece, and the first four bytes say which kind it is. A reader that wants the whole piece unsqueezes it
+and goes on as before. A Zstandard piece starts 28 B5 2F FD, so the kinds never look alike. All numbers are little-endian.
+
+**"SQT1": the text of a plain text column's page, or of a plain-order word list.** The method is FSST (Boncz, Neumann, Leis,
+"FSST: Fast Random Access String Compression", VLDB 2020, https://github.com/cwida/fsst), written new here (`wasm/squeeze.c`). A table of up to 255
+pieces of text, 1 to 8 bytes each, is learned from about 32 KB of the page. Each code byte stands for one piece; 255 means the next
+byte stands as it is. No piece runs over the end of a value, so a value is read from its own codes alone.
+
+| Bytes | What |
+|---|---|
+| 4 | "SQT1" |
+| 1 | pieces in the table, S |
+| 1 | shift: a starting point every 2^shift values (0 to 6) |
+| 1 | 1 when every value is under 128 bytes, so each takes one byte in the length list |
+| 1 | 0 |
+| 4 | number of values, N |
+| 4 | bytes of codes |
+| 256 | length of each table piece, 0 where there is none |
+| 8 x S | the table pieces, zeros after their end |
+| 4 x ((N - 1) >> shift) | where the codes of values 2^shift, 2 x 2^shift, ... start |
+| rest | the codes |
+
+The writer uses it for 1,024 or more values and 8,192 or more bytes, when it saves at least 15%. It puts a starting point about every
+128 raw bytes (`__SQGAP`). On UFO, 64, 256 and 512 read within half a millisecond of 128 in two browsers and within one in WebKitGTK; the file is 3% bigger at 64 and
+6% smaller at 512.
+
+**"SQC1": a page of word codes packed to the bits they need.**
+
+| Bytes | What |
+|---|---|
+| 4 | "SQC1" |
+| 1 | bits a code, 0 to 24 (0: every code is 0) |
+| 1 | bytes a code takes unpacked: 1, 2 or 4 |
+| 2 | 0 |
+| 4 | number of codes |
+| 4 | 0 |
+| (codes x bits, rounded up to a byte) | the codes, lowest bit first |
+| 4 | 0, so a code can be read with one 4-byte load |
+
+Used when it saves at least 10%. JavaScript, Python and Go read both. A reader without feature 24 skips the column and names it.
+Switches for timing: `__NOSQ` (writer), `__NOSQAT` (scattered reads unsqueeze the whole piece), `__NOSQW` (no WebAssembly), `__NOSQSOME` (chosen values read by plain JavaScript), `__NOCUT`.
+
 ### Links numbered by word codes (column feature 22)
 
 A one-source link whose source is a word list, or a chain of such links ending in a word list, can number its groups by
