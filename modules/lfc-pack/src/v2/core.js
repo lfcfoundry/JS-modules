@@ -119,6 +119,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (opts.quickOpen && !root.__NOTXTIX) for (i = 0; i < names.length; i++) {   // (2.0) quickOpen files: starting points in the length lists of text columns and plain word lists
       var et = enc[i]; if (link[i] || tmpl[i] || !et || !et.ps) continue;
       var nt = et.enc === E_TEXT ? (et.params[0] ? et.params[1] : n) : et.enc === E_DICT && !et.params[3] ? et.params[0] : 0, t0 = et.enc === E_TEXT && et.params[0] ? 1 : 0, one = et.enc === E_DICT;
+      var np = et.enc === E_TEXT && et.params[0] && nt ? et.ps[0] : null;   // empty rows: filled rows before rows 1024, 2048, ...
+      if (np && !np.raw) { var rk = new Uint32Array((n - 1) >> 10), z = 0, y; for (y = 0; y < rk.length * 128; y++) { z += 8 - POP8[np.b[y]]; if ((y & 127) === 127) rk[y >> 7] = z; }
+        var rb = new Uint8Array(rk.buffer); (ix[names[i]] || (ix[names[i]] = {})).n = [off, rb.length, (adler32(rb) + 1) | 0]; parts.push(rb); off += rb.length; any = true; }
       for (j = 0; j * PAGE < nt && !(one && j); j++) {
         var ct = one ? nt : Math.min(nt, j * PAGE + PAGE) - j * PAGE, lp = et.ps[t0 + 2 * j]; if (ct < 1024 || !lp || lp.raw) continue;
         var tb = textPoints(lp.b, ct); if (!tb) continue;
@@ -141,9 +144,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return new Uint8Array(o.buffer);
   }
   // the starting points of column name's list j (4-byte numbers), checked once per open file; null when there are none
-  function textIx(h, name, j, n) {
+  function textIx(h, name, j, n, sh) {
     if (root.__NOTXTIX) return null;
-    var P = jumpPart(h), E = P && P.ix[name] && P.ix[name][j]; if (!E || E[1] !== 8 * ((n - 1) >> 6)) return null;
+    var P = jumpPart(h), E = P && P.ix[name] && P.ix[name][j]; if (!E || E[1] !== (sh ? 4 * ((n - 1) >> sh) : 8 * ((n - 1) >> 6))) return null;
     var got = h._tix || (h._tix = {}); if (got[E[0]]) return got[E[0]];
     var b = P.w.subarray(E[0], E[0] + E[1]); if (((adler32(b) + 1) | 0) !== E[2]) throw new Error('LFCP: piece check failed (damaged file)');
     return got[E[0]] = (b.byteOffset & 3) === 0 ? new Uint32Array(b.buffer, b.byteOffset, E[1] >> 2) : new Uint32Array(b.slice().buffer);
@@ -2182,7 +2185,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       ['a0', 'b0', 'c0', 'd0', 'e0'].forEach(function (k) { few[k] = cols[k]; }); few.x7 = x7; few.x8 = x8;
       return packParallel(few, { workers: opts && opts.workers, _low: true, quickOpen: true }).then(function (b) {
         var t = 0, at = new Int32Array(60), j; for (j = 0; j < 60; j++) at[j] = j * 273;
-        var turn = function () { if (WARM_STOP || !b || t++ >= 6) return null; NOKEEP && NOKEEP.add(b.buffer); var h = open(b); h.cols.forEach(function (c) { readRowsAt(b, c.name, at, h); }); b = b.slice(); return later().then(turn); };
+        var turn = function () { if (WARM_STOP || !b || t++ >= 6) return null; NOKEEP && NOKEEP.add(b.buffer); var h, o = 0; do h = open(b); while (++o < 10); h.cols.forEach(function (c) { readRowsAt(b, c.name, at, h); }); b = b.slice(); return later().then(turn); };
         return turn();
       });
     });
@@ -3348,8 +3351,9 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     if (!c.link && !c.np && e.enc === E_FIX) return fixRows(h, e, at, out);   // (2.0) each row on its own
     if (!c.link && !c.np && e.enc === E_IDELTA && !h._full) { onceStart(); var ldI = { kind: e.kind, enc: e.enc, params: e.params, ps: e.refs.map(function (rf) { return pieceOnce(h, rf); }) }; if (root.__IDIX && PCM && ldI.ps.length > (ldI.params[0] ? 2 : 1)) idAtIx(ldI, at, out); else idAt(ldI, at, out); return out; }   // running differences: decoded up to the last row asked, nothing stored
     if (!c.link && !c.np && e.enc === E_TEXT && e.params[0] === 1 && !root.__NOTXTN) {   // (2.0) plain text with empty rows: the empty-row marks, then each asked row's bytes (no whole column)
-      onceStart(); var pn = function (j) { return pieceOnce(h, e.refs[j]); }, nb = pn(0), nn4 = e.params[1], vi = new Float64Array(m), r4 = 0, z4 = 0, x4, b4;
-      for (i = 0; i < m; i++) { x4 = at[i]; while (r4 < x4) { b4 = nb[r4 >> 3]; if ((r4 & 7) === 0 && r4 + 8 <= x4) { z4 += 8 - POP8[b4]; r4 += 8; } else { if (!(b4 >> (r4 & 7) & 1)) z4++; r4++; } }   // z4 = filled rows before x4
+      onceStart(); var pn = function (j) { return pieceOnce(h, e.refs[j]); }, nn4 = e.params[1]; if (!nn4) { for (i = 0; i < m; i++) out[i] = null; return out; }   // every row empty
+      var nb = pn(0), vi = new Float64Array(m), r4 = 0, z4 = 0, x4, b4, rx = textIx(h, name, 'n', h.rows, 10);
+      for (i = 0; i < m; i++) { x4 = at[i]; if (rx && (x4 >> 10) > (r4 >> 10)) { r4 = x4 >> 10 << 10; z4 = rx[(r4 >> 10) - 1]; } while (r4 < x4) { b4 = nb[r4 >> 3]; if ((r4 & 7) === 0 && r4 + 8 <= x4) { z4 += 8 - POP8[b4]; r4 += 8; } else { if (!(b4 >> (r4 & 7) & 1)) z4++; r4++; } }   // z4 = filled rows before x4
         vi[i] = nb[x4 >> 3] >> (x4 & 7) & 1 ? -1 : z4; }
       for (i = 0; i < m;) {
         if (vi[i] < 0) { out[i++] = null; continue; }

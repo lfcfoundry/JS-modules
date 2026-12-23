@@ -199,3 +199,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - First read on a fresh page against Arrow given the same practice, 12 cells: 7 wins, 2 level, 3 losses (Covid Chromium 3.6 vs 2.6, airports Chromium 4.4 vs 3.1 and Firefox 4.4 vs 3.7 ms). Reads 4 to 6 ahead of Arrow in 12 of 12.
 - Costs: files 0.5 to 3.7% bigger; filter on UFO 0.5 to 0.8 ms slower in Chromium and Firefox; row view ready up to 24 ms later; quick open Save level.
 - Layout: FORMAT3-PARTS.md. Tests: test/v2/fixnum.test.js, test/v2/textpoints.test.js.
+
+## First open and text columns with empty rows (7:26 PM Detroit (Tue Dec 22))
+- The practice read in `warm()` opens its small file 10 times a turn, so the first real open is not cold. A text column with no values returns at once. Text columns with empty rows have filled-row counts every 1,024 rows in the jump part (entry `n`), read by `textIx` with shift 10.
+- First read on a fresh page, 12 cells, against Arrow with the same practice: 8 wins, 3 level, 1 loss (airports Chromium 4.3 vs 3.7 ms). Before: airports 5.9 to 4.3 (Chromium), 5.9 to 3.9 (Firefox), 6.2 to 5.3 (WebKitGTK); Covid 3.2 to 2.8, 3.1 to 3.0, 4.4 to 3.9.
+- No cost seen in warm(). Quick open Save of UFO read 10 to 13% slower in two browsers and faster in one, with the same file bytes and overlapping rounds.
+- Tried and dropped: a longer practice read (600 rows), wide numbers in the practice table, `shortText` for text columns (slower in Firefox).
+- The second read in WebKitGTK is slow inside `open` of the second copy; Arrow's second read slows too on UFO and airports. Cause not proven.
