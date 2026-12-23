@@ -1,6 +1,6 @@
 # LFCP format 3: file parts and piece checks (lfc-pack 2.0 work)
 
-This note describes the format 3 pieces added in the 2.0 build, in the order a reader meets them. Format 3 is not shipped yet. Files written by earlier 2.0 work builds may not open with this one.
+This note describes the format 3 pieces added in the 2.0 build, in the order a reader meets them. Format 3 shipped in lfc-pack 2.0.0. Files written by earlier 2.0 work builds may not open with it. Format 2 is retired in 2.0.0 (lfc-pack 1.8.9 is the last version that opens it).
 
 ## Piece references and the damage check
 

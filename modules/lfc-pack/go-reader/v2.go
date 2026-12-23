@@ -443,7 +443,10 @@ func tableHead(b []byte) *V2Head {
 	}
 	major, flags := binary.LittleEndian.Uint16(b[4:]), binary.LittleEndian.Uint16(b[6:])
 	hl, crc, area := int(binary.LittleEndian.Uint32(b[8:])), binary.LittleEndian.Uint32(b[12:]), int(binary.LittleEndian.Uint32(b[16:]))
-	if major != 2 && major != 3 {
+	if major == 2 {
+		fail("LFCP: this is a format 2 file; %s", retired)
+	}
+	if major != 3 {
 		fail("LFCP: unsupported format major %d", major)
 	}
 	if hl < 0 || len(b) < 24+hl {
@@ -499,6 +502,9 @@ type v2RowMap struct {
 	ord, xt [4]int
 }
 
+// retired: the plain sentence for a format 2 file (format 2 is retired in 2.0).
+const retired = "format 2 is retired: this reader opens format 3 only. lfc-pack 1.8.9 is the last version that opens a format 2 file; open it there and save it again to make a format 3 file"
+
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
 var v3Features = map[int]bool{25: true, 24: true, 23: true, 22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
 
@@ -512,8 +518,11 @@ func v2Open(b []byte) *v2File {
 		fail("LFCP: this is a stream file")
 	}
 	major := int(binary.LittleEndian.Uint16(b[n-8:]))
-	if minor := int(binary.LittleEndian.Uint16(b[n-6:])); major == 2 && minor > 2 {
-		fail("LFCP: this file uses format 2.%d features; update the reader", minor)
+	if major == 2 {
+		fail("LFCP: this is a format 2 file; %s", retired)
+	}
+	if major != 3 {
+		fail("LFCP: unsupported format major %d", major)
 	}
 	if ilen > n-24 {
 		fail("LFCP: damaged file (index out of range)")

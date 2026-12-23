@@ -7,7 +7,7 @@
 // pass 20% of the file, needsRepack() says so, and save({ compact: true }) repacks the whole file at full size.
 function v2Edit(C) {
   'use strict';
-  var I = C._i, KIND_NUM = 0, MAJOR = 2, MAGIC = 0x3143464c, LIMIT = 0.2;
+  var I = C._i, KIND_NUM = 0, MAGIC = 0x3143464c, LIMIT = 0.2;
 
   // a patched column's head entry: the old facts, kept only where the patches cannot have made them wrong
   // (sorted order, distinct count and top words are dropped; min, max, nulls, longest, types are updated)

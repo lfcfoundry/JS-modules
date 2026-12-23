@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 1.8.9 · API 1**
+**Version 2.0.0 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -16,7 +16,11 @@ LFC-pack is a compact file format for rows of JSON (logs, events, API exports), 
 
 Reading gives back what `JSON.parse` would, or the exact original bytes with `exact: true`. Readers in Python and Go open the same files.
 
-Since 1.0.0 it has a second layout for tables, **format 2**. A table saved from columns (`packColumnsParallel`, or the new `LfcPack.tables`) is stored in it. It has these properties:
+Tables saved from columns use **format 3** (since 2.0.0). Format 2 is retired: 2.0.0 neither writes nor opens it. Opening a format 2 file gives one plain error that names **lfc-pack 1.8.9**, the last version that opens format 2; open the file there and save it again to get a format 3 file. The Python and Go readers do the same. Format 1 (JSON rows, `pack`, `packBlock`, `packStream`, `open`, `unpackColumns`) is unchanged and still read and written.
+
+What format 3 adds over format 2: a damage check on every stored piece; per-column feature lists, so a reader skips and names a column it cannot read instead of failing; the first 64 rows kept as a small part, so a first page shows at once; jump points in big number columns and a row view built after opening, so scattered reads are fast; dates kept as dates; and the Save option `quickOpen: true` (bigger files that can be read the moment they open). The parts are described in [FORMAT3-PARTS.md](FORMAT3-PARTS.md).
+
+From 1.0.0 to 1.8.9 tables used **format 2**. A table saved from columns (`packColumnsParallel`, or the new `LfcPack.tables`) is stored in it. It has these properties:
 - **Metadata first.** Every file and stream starts with its metadata: exact column types, nulls, min and max, distinct counts, sort flags and the app's own state. A reader knows the table from the first bytes.
 - **Smaller.** Text is stored as one sorted word list plus small codes. A column that follows another column (a city that follows a zip code) is stored as a lookup table plus the few rows that break the rule.
 - **Editable while packed.** Changed cells save as small patches.
@@ -45,7 +49,7 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 - `lfc-pack.js` is larger: 1.86 MB, against 1.00 MB for 0.27.2. It now carries memory-compression, which format 2 uses for number columns.
 - Folded in from 0.27.3 (never released): if the optional M number encoding fails on a column, the save keeps the layout it already had instead of throwing.
 
-## Tables (format 2, since 1.0.0)
+## Tables (format 3 since 2.0.0; format 2 in 1.0.0 to 1.8.9)
 Call `await LfcPack.init()` first. With several workers of your own, call `LfcPack.modules()` on the page once and post the result to each worker, which calls `LfcPack.init({ modules })`: the workers then share the page's compiled WebAssembly instead of each compiling its own (since 1.8.0; much faster first packs in WebKitGTK). Then, once per page at startup and in one worker (not on the page thread), `await LfcPack.warmShared()` packs a small made-up table so that shared WebAssembly is also warmed up for every worker (since 1.8.2; about 50 ms once; Chromium and WebKitGTK share it, Firefox needs no warm-up). Call it at page load, not just before a save. All of these take and return plain `Uint8Array` files.
 
 - **Save:** `await LfcPack.tables.packParallel(cols, { plan, app })` saves `{ name: Float64Array | Array }` on helper threads. Numbers use NaN for empty; text uses null.
@@ -89,7 +93,8 @@ Call `await LfcPack.init()` first. With several workers of your own, call `LfcPa
   - Read as bytes arrive: `LfcPack.tables.reader(onGroup).feed(bytes)` calls `onGroup(cols, rowStart, facts)` once per page group.
   - Read a whole stream file: `readStream(file)`. `isStream(file)` tells the two kinds apart.
 - **Several tables, documents and files in one file:** `packFile({ tables, docs, blobs }, opts)` writes them, and `openFile(file)` reads them back.
-- `isTableFile(bytes)` is true for any format 2 file.
+- `isTableFile(bytes)` is true for any format 2 or format 3 file (a format 2 file is then refused when opened).
+- The Save option `oldestReader` takes `'2.0'` (the default). `'1.x'` used to write format 2 and now throws the plain retired message.
 
 On four tables it was never tuned on (below), format 2 files are 0.61 to 0.68 of the Parquet zstd 3 size; format 1 files are 0.93 to 0.96. All 48 speed measures (4 tables; save, open, read one column, read every column; 3 browsers) are faster than or even with 0.27 (details under "How it compares").
 

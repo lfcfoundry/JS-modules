@@ -145,7 +145,8 @@ def _respell(canon, spells):
 def read_footer(data):
     if len(data) < 17 or data[-4:] != MAGIC: raise ValueError('not an LFC-pack file')
     flen, fcrc, major, minor = struct.unpack('<IIHH', data[-16:-4])
-    if major in (2, 3): raise ValueError('this is a format %d table file (lfc-pack %s or later): use read_table(), read() or table_head()' % (major, '1.0.0' if major == 2 else '2.0.0'))
+    if major == 2: raise ValueError('LFCP: this is a format 2 file; ' + _RETIRED)
+    if major == 3: raise ValueError('this is a format 3 table file (lfc-pack 2.0.0 or later): use read_table(), read() or table_head()')
     if major > 1: raise ValueError('unsupported format major %d' % major)
     if flen > len(data) - 16: raise ValueError('footer length out of range')
     f = data[len(data) - 16 - flen:len(data) - 16]
@@ -1351,7 +1352,8 @@ def table_head(path_or_bytes):
     b = _load(path_or_bytes)
     if len(b) < 24 or b[:4] != _V2_HEAD: raise ValueError('LFCP: no format 2 head at the start')
     major, flags, hl, crc, area = struct.unpack_from('<HHIII', b, 4)
-    if major not in (2, 3): raise ValueError('LFCP: unsupported format major %d' % major)
+    if major == 2: raise ValueError('LFCP: this is a format 2 file; ' + _RETIRED)
+    if major != 3: raise ValueError('LFCP: unsupported format major %d' % major)
     if len(b) < 24 + hl: raise ValueError('LFCP: head cut off')
     body = b[24:24 + hl]
     if zlib.crc32(body) != crc: raise ValueError('LFCP: head check failed (damaged file)')
@@ -1361,6 +1363,7 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
+_RETIRED = 'format 2 is retired: this reader (lfc-pack 2.0) opens format 3 only. lfc-pack 1.8.9 is the last version that opens a format 2 file; open it there and save it again to make a format 3 file'
 _V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24, 25}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
 
 
@@ -1370,7 +1373,8 @@ def _v2_open(b):
     ilen, iraw, crc, tfl = struct.unpack_from('<IIII', b, n - 24)
     if tfl & 1: raise ValueError('LFCP: this is a stream file')
     minor = struct.unpack_from('<H', b, n - 6)[0]; major = struct.unpack_from('<H', b, n - 8)[0]
-    if major == 2 and minor > 2: raise ValueError('LFCP: this file uses format 2.%d features; update lfc_pack.py to read it' % minor)
+    if major == 2: raise ValueError('LFCP: this is a format 2 file; ' + _RETIRED)
+    if major != 3: raise ValueError('LFCP: unsupported format major %d' % major)
     if ilen > n - 24: raise ValueError('LFCP: damaged file (index out of range)')
     ib = b[n - 24 - ilen:n - 24]
     if zlib.crc32(ib) != crc: raise ValueError('LFCP: index check failed (damaged file)')

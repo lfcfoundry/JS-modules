@@ -326,13 +326,11 @@
   }
   // options only the format 1 table writer has; a save that uses one keeps writing format 1 until 1.1 moves it over
   var V1_ONLY = ['pyramids', 'base'];   // 2.0: sortBy, keepOrder, scramble and summary are format 3 options
-  var V3_TOO = ['views', 'graph', 'geo'];   // 2.0: format 3 keeps these (as a part of the file); a format 2 Save (oldestReader '1.x') still writes format 1 for them
   function oldReaders(opts) { return !!opts && opts.oldestReader != null && /^\s*[01](\.|\s*$)/.test(String(opts.oldestReader)); }
   function wantsV1(opts) {
     if (!opts) return false;
     if (opts.format === 1) return true;
     for (var i = 0; i < V1_ONLY.length; i++) if (opts[V1_ONLY[i]] != null && opts[V1_ONLY[i]] !== false) return true;
-    if (oldReaders(opts)) for (i = 0; i < V3_TOO.length; i++) if (opts[V3_TOO[i]] != null && opts[V3_TOO[i]] !== false) return true;
     return false;
   }
   // 2.0: two-way views in a format 3 file: the same JSON as format 1's section 22, kept as the document part '$views'
@@ -460,7 +458,6 @@
   }
   function v3Opts(cols, opts) {   // tables.pack options: views become the '$views' part (format 3 only)
     if (!opts || ((opts.views == null || opts.views === false) && !opts.graph && !opts.geo)) return opts;
-    if (oldReaders(opts)) throw new Error("LfcPack: views, graph and geo need format 3; leave out oldestReader '1.x' or use packColumnsParallel");
     var o = {}, k; for (k in opts) if (k !== 'views' && k !== 'graph' && k !== 'geo') o[k] = opts[k]; o.parts = v3Parts(cols, opts); return o;
   }
   function v3Geo2(cols, o, opts) {   // tables.pack: geo sorts the rows and adds its part

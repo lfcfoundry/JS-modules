@@ -2,7 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
-## 2.0 work in progress (format 3, not released)
+## 2.0.0 · API 1 · 2026-12-23 (format 3)
+- Tables now save in format 3 by default. Every 1.x reader refuses a format 3 file with a plain message.
+- Format 2 is retired: 2.0.0 no longer saves or opens it, and the Python and Go readers refuse it too. Opening a format 2 file gives one plain sentence that names lfc-pack 1.8.9, the last version that opens it; open the file there and save it again. `oldestReader: '1.x'` now throws the same message. Format 1 is unchanged.
 - Every stored piece now has a damage check, so a damaged file stops with a clear error instead of reading wrong values.
 - Big tables keep their first 64 rows as a small part, so the first page of a big file shows at once.
 - Big tables also keep each column's top 64 rows sorted both ways, so a sorted first page shows at once. Files grow 0.7% (taxi) to 13% (wide grants table).

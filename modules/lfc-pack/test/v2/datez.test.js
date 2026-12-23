@@ -32,7 +32,6 @@ const enc = (f) => T.describe(f)[0].enc, feats = (f) => T.open(f).cols[0].featur
       }
       assert.strictEqual(T.head(f).cols[0].type, 4, tag); if (quickOpen && FORMS[name].fr !== 6) assert.strictEqual(T.open(f).cols[0].e.params[1], 23, tag + ': rows read directly');
     }
-    if (z || old) { const f2 = T.pack({ d }, { oldestReader: '1.8' }); assert.notStrictEqual(enc(f2), 'date-time', 'a format 2 file keeps text'); assert.deepStrictEqual(T.read(f2, 'd'), d); }
     // text given as bytes
     const live = d.filter((x) => x !== null), B = Buffer.from(live.join('')), st = new Int32Array(live.length), en = new Int32Array(live.length); let o = 0; live.forEach((v, i) => { st[i] = o; o += v.length; en[i] = o; });
     const fb = T.pack({ d: { bytes: new Uint8Array(B), start: st, end: en } }); assert.strictEqual(enc(fb), 'date-time'); assert.deepStrictEqual(T.read(fb, 'd'), live);
