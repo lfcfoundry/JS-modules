@@ -68,6 +68,9 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | LZW and median cut | Welch, [1984](https://doi.org/10.1109/MC.1984.1659158); Heckbert, [1982](https://doi.org/10.1145/800064.801294); [GIF89a](https://www.w3.org/Graphics/GIF/spec-gif89a.txt) | gif-writer |
 | SQLite file format | SQLite authors, [Database File Format](https://www.sqlite.org/fileformat2.html) (public domain) | sqlite-open |
 | JSON format, JSON lines | IETF, [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259); [jsonlines.org](https://jsonlines.org/) | json-open |
+| Parquet format and its test files | Apache Parquet, [parquet-format](https://github.com/apache/parquet-format), [parquet-testing](https://github.com/apache/parquet-testing) (Apache 2.0) | parquet-open |
+| Snappy and LZ4 block formats (notes only, own code) | Google, [Snappy](https://github.com/google/snappy/blob/main/format_description.txt); Yann Collet, [LZ4](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md) | parquet-open |
+| zstd 1.5.7 and libdeflate 1.25 (unpacking parts compiled in) | Meta, [zstd](https://github.com/facebook/zstd) (BSD); Eric Biggers, [libdeflate](https://github.com/ebiggers/libdeflate) (MIT) | parquet-open |
 | Zip format | PKWARE [APPNOTE](https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.9.TXT) | zip-open |
 | Three box blurs as a Gaussian | Kutskir, [2013](http://blog.ivank.net/fastest-gaussian-blur.html); Jarosz (no online copy found) | gpu-blur |
 
