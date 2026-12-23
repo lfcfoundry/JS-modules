@@ -3,7 +3,7 @@
  * The field scan runs in WebAssembly (SIMD when the browser has it, 16 bytes at a time); plain JavaScript gives the same answers when it does not. No dependencies, no network.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.10.0 (API 0)
+ * Version 0.10.1 (API 0)
  *
  *   var t = TextColumns.parse(bytesOrString, { delimiter: ',', header: true });   // delimiter '\t' for TSV
  *   t.names;  t.count;                                                              // column names, number of data rows
@@ -150,6 +150,8 @@
   }
   function stripBom(u) { return u.length >= 3 && u[0] === 0xEF && u[1] === 0xBB && u[2] === 0xBF ? u.subarray(3) : u; }
 
+  function stripBoms(u) { while (u.length >= 3 && u[0] === 0xEF && u[1] === 0xBB && u[2] === 0xBF) u = u.subarray(3); return u; }   // for a piece of a file, on the helper and on the page alike: both must count positions from the same byte
+
   var ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
   /** Opt-in types (since 0.5.0): turns the named text columns into 'date' (YYYY-MM-DD as milliseconds since 1970 UTC, Float64Array) or 'boolean' (true/false, TRUE/FALSE, True/False as an array of booleans). A column that has any other field stays text. */
   function applyTypes(t, types) {
@@ -214,6 +216,7 @@
      scanner's WebAssembly memory grows to about 3.7 x the window instead of 3.7 x the whole input. Same answers: a column that is numbers in one piece and text in another
      is read again as text in the number pieces. Not used for lazy tables or columns chosen by name. */
   var WIN = 4194304;   // _win(bytes) changes it; 0 = read the whole input at once (0.6.1)
+  function fileOrder(list) { return list.slice().sort(function (a, b) { return a - b; }).filter(function (v, i, a) { return !i || v !== a[i - 1]; }); }   // column numbers as the table has them: in file order, each once
   function parseWindows(input, opts) {
     var win = opts && opts._win !== undefined ? opts._win : WIN;
     if (!(win > 0) || !W || (opts && (opts.lazy || opts.plain || (opts.columns && !(Array.isArray(opts.columns) && opts.columns.every(function (c) { return typeof c === 'number'; })))))) return null;
@@ -232,18 +235,20 @@
       cuts.push(nl + 1);
     }
     if (cuts.length < 2) return null;
-    var header = !(opts && opts.header === false), parts = [], k, j, i, total = 0, t, ft = opts && opts._text;
+    var header = !(opts && opts.header === false), parts = [], base = [0], lead = [], k, j, i, total = 0, t, ft = opts && opts._text;
     function one(k, text) { var o2 = Object.assign({}, opts || {}); o2.header = header && k === 0; delete o2.types; if (text) o2._text = text; return parseCore(u.subarray(cuts[k], k + 1 < cuts.length ? cuts[k + 1] : len), o2); }
     for (k = 0; k < cuts.length; k++) {
       t = one(k, null);
       if (k > 0 && t.names.length !== parts[0].names.length && t.count > 0) throw new Error(RC[1]);
-      parts.push(t); total += t.count;
+      parts.push(t); total += t.count; i = k + 1 < cuts.length ? cuts[k + 1] : len;
+      var mark = i - cuts[k] - stripBom(u.subarray(cuts[k], i)).length, un = opts && opts._units && mark ? 1 : mark;   // parseCore leaves out a byte order mark the window starts with (3 bytes, one UTF-16 unit)
+      lead.push(un); base.push(base[k] + (i - cuts[k]) - (mark - un) - (t.shift || 0));
     }
     var names = parts[0].names, nc = names.length, columns = [], again = [], v, at, a, kind;
     function kindOf(c) { return c.type === 'number' ? 'n' : c.off ? 'o' : 'v'; }
     for (j = 0; j < nc; j++) { var nNum = 0, nLive = 0; for (k = 0; k < parts.length; k++) if (parts[k].count > 0) { nLive++; if (parts[k].columns[j].type === 'number') nNum++; } if (nNum && nNum < nLive) again.push(j); }
     if (again.length) {   // numbers here, text elsewhere: read those pieces again with those columns as text (column numbers in the file, as _text takes them)
-      var sel = opts && opts.columns ? opts.columns : null, fileCols = again.map(function (jj) { return sel ? sel[jj] : jj; }), txt = ft === true ? true : (ft || []).concat(fileCols);
+      var sel = opts && opts.columns ? fileOrder(opts.columns) : null, fileCols = again.map(function (jj) { return sel ? sel[jj] : jj; }), txt = ft === true ? true : (ft || []).concat(fileCols);
       for (k = 0; k < parts.length; k++) {
         if (!parts[k].count || !again.some(function (jj) { return parts[k].columns[jj].type === 'number'; })) continue;
         t = one(k, txt); again.forEach(function (jj) { parts[k].columns[jj] = t.columns[jj]; });
@@ -255,7 +260,7 @@
       var col = { name: names[j], type: kind === 'n' ? 'number' : 'text', values: null, get: getAt };
       if (kind === 'o') {
         var os = new Uint32Array(total), oe = new Uint32Array(total), oq = new Uint8Array(total), asc = true, sh;
-        for (at = 0, k = 0; k < parts.length; k++) { if (!parts[k].count) continue; a = parts[k].columns[j]; sh = cuts[k]; if (!a.offAscii) asc = false; for (i = 0; i < a.off[0].length; i++) { os[at + i] = a.off[0][i] + sh; oe[at + i] = a.off[1][i] + sh; } oq.set(a.off[2], at); at += a.off[0].length; }
+        for (at = 0, k = 0; k < parts.length; k++) { if (!parts[k].count) continue; a = parts[k].columns[j]; sh = base[k] + lead[k]; if (!a.offAscii) asc = false; for (i = 0; i < a.off[0].length; i++) { os[at + i] = a.off[0][i] + sh; oe[at + i] = a.off[1][i] + sh; } oq.set(a.off[2], at); at += a.off[0].length; }
         col.off = [os, oe, oq]; col.offAscii = asc;
       } else {
         v = kind === 'n' ? spareF64(total) : new Array(total); at = 0;
@@ -353,9 +358,13 @@
       return q ? s.split('""').join('"') : s;
     }
     var nrows = header ? Math.max(nrowsAll - 1, 0) : nrowsAll, firstRow = header ? 1 : 0;
+    function gather(j, os, oe, oq) {
+      if (gatherFn) return gatherFn(j, os, oe, oq, nrows, firstRow);
+      for (var i = 0, kk; i < nrows; i++) { kk = (i + firstRow) * ncols + j; os[i] = starts[kk]; oe[i] = ends[kk]; oq[i] = qflag[kk]; }
+    }
     for (j = 0; j < ncols; j++) names.push(header && nrowsAll > 0 ? fix(td.decode(inp.subarray(starts[j], ends[j])), qflag[j]) : 'c' + (j + 1));   // the header alone, so a lazy table never decodes the whole text for it
     var sel = pickColumns(o && o.columns, names, ncols), lazy = !!(o && o.lazy), si, outNames = [];
-    var columns = [], eager = [], nn = sel ? sel.length : ncols;
+    var columns = [], eager = [], nn = sel ? sel.length : ncols, wait = [], units = !!(o && o._units && wantOff === 2 && !ascii && mapFn), shift = 0, lastEnd;
     // first every column's kind (a number column reads the byte positions), then the text columns that become strings
     for (si = 0; si < nn; si++) {
       j = sel ? sel[si] : si; outNames.push(names[j]);
@@ -363,13 +372,17 @@
       if (nrows > 0 && !(forceText && (forceText === true || forceText.indexOf(j) >= 0))) { nums = spareF64(nrows); if (!numFn(j, nums, nrows, firstRow)) nums = null; }
       if (nums) { col.type = 'number'; col.values = nums; }
       else if ((wantOff && (ascii || wantOff === 2)) || (lazy && nrows > 0)) {   // field positions instead of strings: a helper hands these back (strings cost more to send than to cut on the other side), and lazy columns keep them until read
-        var os = new Uint32Array(nrows), oe = new Uint32Array(nrows), oq = new Uint8Array(nrows), kk;
-        if (gatherFn) gatherFn(j, os, oe, oq, nrows, firstRow);
-        else for (i = 0; i < nrows; i++) { kk = (i + firstRow) * ncols + j; os[i] = starts[kk]; oe[i] = ends[kk]; oq[i] = qflag[kk]; }
+        var os = new Uint32Array(nrows), oe = new Uint32Array(nrows), oq = new Uint8Array(nrows);
+        if (units) wait.push([j, os, oe, oq]); else gather(j, os, oe, oq);
         if (wantOff && (ascii || wantOff === 2)) { col.values = null; col.off = [os, oe, oq]; col.offAscii = ascii; }
         else col = lazyColumn(names[j], os, oe, oq, u, ascii, sh);
       } else eager.push(si);
       columns.push(col);
+    }
+    // Since 0.10.1: a helper's piece with non-ASCII text has all its field positions turned into UTF-16 positions here in one walk (before, one walk over the whole piece for every text column).
+    if (units && nrowsAll > 0) {
+      lastEnd = ends[nrowsAll * ncols - 1]; mapFn(); shift = lastEnd - ends[nrowsAll * ncols - 1];   // after the last field there is only a quote mark or line ends, so this is what the whole input shrinks by
+      wait.forEach(function (w) { gather(w[0], w[1], w[2], w[3]); });
     }
     // Since 0.8.0: text that is not plain ASCII is decoded once and the fields are cut from it as substrings (the field positions are turned into UTF-16 positions first),
     // instead of one decoder call a field (about 0.3 microseconds each). Skipped for a handful of fields in a big input, a field that starts with a byte order mark loses it, as before.
@@ -384,7 +397,8 @@
       else for (r = 0; r < nrows; r++) { k = (r + firstRow) * ncols + j; vals[r] = str(starts[k], ends[k], qflag[k]); }
       columns[si].values = vals;
     }
-    return makeTable(outNames, nrows, columns);
+    var out = makeTable(outNames, nrows, columns); if (o && o._units) out.shift = shift;
+    return out;
   }
 
   function makeTable(names, nrows, columns) {
@@ -422,23 +436,18 @@
   /* ---- parallel parse (since 0.2.0): a big file is cut at line ends, each helper reads its piece with this same code, and the typed columns are joined ---- */
   function workerBody() {   // runs inside a helper; `TextColumns` is this file's code loaded there
     var held = null, kept = null, strict = null;
-    function toUnits(u, os, oe) {   // byte positions -> UTF-16 positions, in place (both rise row by row and oe[z] <= os[z + 1])
-      var p = 0, q = 0, n = os.length, z, t, c;
-      for (z = 0; z < n; z++) {
-        for (t = os[z]; p < t; p++) { c = u[p]; if ((c & 0xC0) !== 0x80) q += c >= 0xF0 ? 2 : 1; } os[z] = q;
-        for (t = oe[z]; p < t; p++) { c = u[p]; if ((c & 0xC0) !== 0x80) q += c >= 0xF0 ? 2 : 1; } oe[z] = q;
-      }
-    }
     // Since 0.6.0, for a piece with non-ASCII text: the piece's text is decoded once here (strictly, so positions stay exact) and sent as one string, with every text column's positions in that string;
     // the page then only cuts substrings, instead of decoding the piece itself or (non-ASCII text) every field one by one. A piece that is not valid UTF-8 keeps the byte positions.
     function withText(out, h, again) {
       var j, any = false;
       for (j = 0; j < out.types.length; j++) if (out.types[j] === 3) any = true;   // plain-ASCII pieces keep 0.5.1's way (the page decodes the piece once): sending their text was slower
-      if (!any || h.bad) return;
+      if (!any || h.bad) return true;
+      if (h.text === undefined) { try { strict = strict || new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); h.text = strict.decode(h.bytes); } catch (x) { h.bad = true; return false; } }
       if (h.text === undefined) { try { strict = strict || new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); h.text = strict.decode(h.bytes); } catch (x) { h.bad = true; return; } }
-      for (j = 0; j < out.types.length; j++) if (out.types[j] === 3) { toUnits(h.bytes, out.cols[j][0], out.cols[j][1]); out.types[j] = 2; }
+      for (j = 0; j < out.types.length; j++) if (out.types[j] === 3) out.types[j] = 2;
       if (!again || !h.sent) out.text = h.text;
       h.sent = true;
+      return true;
     }
     // Since 0.6.0, for a File or Blob: this helper reads its own piece of the file (the page never reads or copies it). The piece starts after the first line end at or after
     // byte a - 1 (the start of the file for the first piece, after a byte order mark) and ends after the first line end at or after byte b - 1, so the pieces meet exactly.
@@ -475,11 +484,12 @@
         if (m.op === 'fill') { for (j = 0; j < m.cols.length; j++) new Float64Array(m.bufs[j]).set(kept[m.cols[j]], m.at); if (!m.keep) kept = null; postMessage({ id: m.id, bufs: m.bufs }, m.bufs); return; }
         if (m.op !== 'text') kept = null;
         if (m.op === 'hold') { held = { bytes: m.bytes }; q = TextColumns._qscan(m.bytes, m.delim.charCodeAt(0)); postMessage({ id: m.id, fit: q[1] ? !q[0] : TextColumns._qend(m.bytes, m.delim.charCodeAt(0)) }); return; }
-        if (m.op === 'parse') { if (m.bytes) held = { bytes: m.bytes }; held.delim = m.delim; held.header = m.header; held.sel = m.sel; held.lazy = m.lazy; }
+        if (m.op === 'parse') { if (m.bytes) held = { bytes: m.bytes, bad: m.bad }; held.delim = m.delim; held.header = m.header; held.sel = m.sel; held.lazy = m.lazy; }
         isText = m.op === 'text';
         if (isText && m.bytes) held.bytes = m.bytes;   // a piece read from a file whose bytes went to the page
         if (isText) ft = m.cols.map(function (p) { return held.sel ? held.sel[p] : p; });
-        t = TextColumns.parse(held.bytes, { _shareLater: false, spare: false, delimiter: held.delim, header: held.header, columns: held.sel, _text: ft, _off: m.utf16 !== false || (!isText && held.lazy) ? 2 : 1 });   // 2: positions for every text column (non-ASCII too), turned into UTF-16 positions by withText
+        held.bytes = TextColumns._stripBoms(held.bytes);   // since 0.10.1: a piece whose first cell starts with a byte order mark had its text cut a few letters off
+        t = TextColumns.parse(held.bytes, { _units: m.utf16 !== false && !held.bad, _shareLater: false, spare: false, delimiter: held.delim, header: held.header, columns: held.sel, _text: ft, _off: m.utf16 !== false || (!isText && held.lazy) ? 2 : 1 });   // 2: positions for every text column (non-ASCII too), turned into UTF-16 positions by withText
         only = isText ? m.cols : null;
         for (j = 0; j < t.columns.length; j++) {
           if (only && only.indexOf(j) < 0) continue;
@@ -487,7 +497,7 @@
           if (c.type === 'number') { if (m.join && !isText) { (kept = kept || [])[j] = c.values; if (m.peek) { cols[cols.length - 1] = c.values.slice(); tr.push(cols[cols.length - 1].buffer); } else cols[cols.length - 1] = null; } else tr.push(c.values.buffer); } else if (c.off) tr.push(c.off[0].buffer, c.off[1].buffer, c.off[2].buffer);
         }
         var out = { id: m.id, names: t.names, count: t.count, types: types, cols: cols };
-        if (m.utf16 !== false) withText(out, held, isText);
+        if (m.utf16 !== false && !withText(out, held, isText)) { m.bad = true; run(m); return; }   // not valid UTF-8 (found just now): read the piece again with byte positions
         if (m.op === 'read' || m.giveBytes) {
           if (m.q) out.fit = m.fit;
           if (held.bytes) for (j = 0; j < types.length; j++) if (m.bytes || types[j] === 3 || (types[j] === 2 && out.text === undefined)) { out.bytes = held.bytes; tr.push(held.bytes.buffer); held.bytes = null; break; }   // bytes the page sent always go back   // the page cuts this piece's strings itself: it gets the bytes (moved, not copied)
@@ -557,7 +567,7 @@
   /** Column numbers for a `columns` option that has names: reads just the first line (as many lines as a quoted header needs). null when the first line cannot be read on its own. */
   function selectColumns(u, delim, header, want) {
     var list = Array.isArray(want) ? want : [want], e = -1, tries, end, t, names, j;
-    if (typeof want !== 'function' && list.every(function (w) { return typeof w === 'number'; })) return list;
+    if (typeof want !== 'function' && list.every(function (w) { return typeof w === 'number'; })) return fileOrder(list);   // since 0.10.1 in file order: a mixed column asked for out of order kept numbers among its text
     for (tries = 0; tries < 50; tries++) {
       e = u.indexOf(10, e + 1); end = e < 0 ? u.length : e; if (end > 0 && u[end - 1] === 13) end--;
       try {
@@ -645,7 +655,7 @@
     // A piece is a first guess: a column that is numbers here and text in another piece, or a file read again, is settled in the returned table ({ reset: true } says to drop what you were given).
     function tap(k) { return function (m) { if (onPiece && m && !m.err && m.count > 0) { emitted = true; onPiece(pieceOf(m, k)); } return m; }; }
     function pieceOf(m, k) {
-      var cols = [], j, bytes = m.bytes || (pb ? pb[k] : (u ? u.subarray(cuts[k], pieceEnd(cuts, k)) : null)), text = m.text;
+      var cols = [], j, bytes = m.bytes || (pb ? pb[k] : (u ? stripBoms(u.subarray(cuts[k], pieceEnd(cuts, k))) : null)), text = m.text;
       function make(j) {
         var t = m.types[j], d = m.cols[j], vals = null, col = { type: t === 1 ? 'number' : 'text', values: null };
         if (t === 1) { col.values = d; return col; }
@@ -717,7 +727,7 @@
     var pieceText = {};
     for (k = 0; k < res.length; k++) if (res[k].text !== undefined) pieceText[k] = res[k].text;
     extra.forEach(function (x) { if (x.m.text !== undefined) pieceText[x.k] = x.m.text; });
-    function pieceBytes(k) { return pb ? pb[k] : u.subarray(cuts[k], pieceEnd(cuts, k)); }
+    function pieceBytes(k) { return pb ? pb[k] : stripBoms(u.subarray(cuts[k], pieceEnd(cuts, k))); }
     function pieceStr(k) { if (pieceText[k] === undefined) pieceText[k] = td.decode(pieceBytes(k)); return pieceText[k]; }
     // A text column's strings, piece by piece. fillPart does rows [z0, z1) of one piece; fillText does a whole column at once (a lazy column's first read),
     // fillSliced (since 0.6.2) does it in slices of about 4 ms with a yield between them, so building millions of strings never holds the page for long.
@@ -783,5 +793,5 @@
     return col;
   }
 
-  return { _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.10.0', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
+  return { _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.10.1', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
 }));

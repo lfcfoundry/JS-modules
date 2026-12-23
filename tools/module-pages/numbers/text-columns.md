@@ -83,3 +83,11 @@ The page's own work falls to 17 to 142 ms, from 108 to 240 ms.
 | 45 MB with helpers | 0.92 | 0.84 | 0.94 | 0.91 | 0.82 |
 
 Small files get no spare arrays: a 5 MB parse took 12 ms before and after on the laptop in both browsers.
+
+
+**New in 0.10.1: accented text about twice as fast with helpers.** Whole files from a picked file, middle of 8 runs (0.10.0: 16), ms, lower is better, one browser at a time on a 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5. Files without accents are level.
+
+| file | 0.10.1 | 0.10.0 | Papa Parse 5.7.2 |
+|---|---:|---:|---:|
+| Wine reviews, 53 MB | 329 / 252 / 257 | 685 / 507 / 556 | 634 / 578 / 712 |
+| Airports, 13 MB | 157 / 119 / 152 | 278 / 230 / 228 | 504 / 602 / 536 |

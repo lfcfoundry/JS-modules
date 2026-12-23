@@ -199,6 +199,17 @@ let used = 0;
     }
     for (const badTx of ['a,b\n' + '1,"x"y\n'.repeat(900), 'a,b\n' + '1,x"\n'.repeat(900) + '2,"open\n' + '1,x\n'.repeat(900)]) { let e1, e2; try { F.parse(badTx); } catch (e) { e1 = e.message; } for (const input of [badTx, new Blob([badTx])]) { e2 = null; try { await F.parseParallel(input, { spawn, minBytes: 0, workers: 3 }); } catch (e) { e2 = e.message; } assert.ok(e1 && e1 === e2, 'same error: ' + e1 + ' / ' + e2); } }
   }
+  // 0.10.1: one position walk a piece. Accented text, broken UTF-8 (with and without quotes: two ways to the helper), a byte order mark at the start of every row (so of every piece and window), picked columns out of file order
+  { const enc = new TextEncoder(), noMark = (v) => typeof v === 'string' && v.charCodeAt(0) === 0xFEFF ? v.slice(1) : v;
+    for (let it = 0; it < 24; it++) {
+      const parts = [enc.encode('a,b,c,d\n')], rows = 1500, mark = it % 4 === 1, broken = it % 4 === 2, quoted = it % 8 >= 4;
+      for (let r = 0; r < rows; r++) { parts.push(enc.encode((mark ? '\uFEFFm' : 'Vulkà ') + r + ',' + (r < rows * 0.7 ? r : 'é' + r) + ',' + (quoted ? '"say ""日本"", 😀"' : 'Kerin O’Keefe') + ',')); if (broken && r % 50 === 0) parts.push(Uint8Array.from([[0xC3], [0xE2, 0x82], [0xFF], [0xF0, 0x9F, 0x98]][ri(0, 3)])); parts.push(enc.encode('x\n')); }
+      const u = new Uint8Array(Buffer.concat(parts)), o = it % 3 === 2 ? { columns: [3, 1, 0] } : {}, w0 = F._win(), a = F.parse(u, Object.assign({ plain: true }, o)); F._win([0, 3000, 4194304][it % 3]);
+      let limit; const late = new Promise((_, no) => { limit = setTimeout(() => no(new Error('a helper never answered, file ' + it)), 20000); });
+      for (const input of [u, new Blob([u])]) { const b = await Promise.race([late, F.parseParallel(input, Object.assign({ spawn, minBytes: 0, workers: 3 }, o))]); assert.ok(b.workers > 1);
+        a.columns.forEach((c, j) => { assert.strictEqual(b.columns[j].type, c.type); for (let r = 0; r < rows; r++) assert.strictEqual(noMark(b.columns[j].values[r]), noMark(c.values[r]), 'file ' + it + ' row ' + r + ' column ' + j); }); }
+      clearTimeout(limit); F._win(w0);
+    } }
   assert.ok((await F.parseParallel('a\n1\n2\n', { spawn, workers: 4 })).count === 2, 'small input is read directly');
   { // sharing repeats after the parse (0.6.3): values stay the same, the queue empties, few-repeat and number columns are left alone
     const W = ['north', 'south', 'east', 'west'], rows = Array.from({ length: 9000 }, (_, i) => i + ',' + W[i % 4] + ',u' + i + ',"q""' + (i % 3) + '"');

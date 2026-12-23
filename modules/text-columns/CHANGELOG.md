@@ -2,6 +2,11 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.10.1 · API 0 · 2026-12-23
+- Faster: big CSV files with accented text are read in about half the time with helpers (33 to 54% sooner on two real files).
+- Fix: text could be cut a few letters off when a part of the file began with a byte order mark.
+- Fix: columns picked by number out of file order could keep numbers among their text.
+
 ## 0.10.0 · API 0 · 2026-12-23
 - Files with stray quote marks (12" pizza) or line breaks inside quotes are now read by the background helpers, so the page freezes far less: 0.16 instead of 0.70 seconds on a real 41 MB file in Chromium.
 
