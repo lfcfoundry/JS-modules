@@ -11725,7 +11725,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       ['a0', 'b0', 'c0', 'd0', 'e0'].forEach(function (k) { few[k] = cols[k]; }); few.x7 = x7; few.x8 = x8;
       return packParallel(few, { workers: opts && opts.workers, _low: true, quickOpen: true }).then(function (b) {
         var t = 0, at = new Int32Array(60), j; for (j = 0; j < 60; j++) at[j] = j * 273;
-        var turn = function () { if (WARM_STOP || !b || t++ >= 6) return null; NOKEEP && NOKEEP.add(b.buffer); var h, o = 0; do h = open(b); while (++o < 10); h.cols.forEach(function (c) { readRowsAt(b, c.name, at, h); }); b = b.slice(); return later().then(turn); };
+        var OPENS = typeof navigator === 'object' && navigator !== null && /Firefox\//.test(navigator.userAgent) ? 1 : 10;   // Firefox: more opens made the second read of a wide file 2 to 4 ms slower
+        var turn = function () { if (WARM_STOP || !b || t++ >= 6) return null; NOKEEP && NOKEEP.add(b.buffer); var h, o = 0; do h = open(b); while (++o < OPENS); h.cols.forEach(function (c) { readRowsAt(b, c.name, at, h); }); b = b.slice(); return later().then(turn); };
         return turn();
       });
     });

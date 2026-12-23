@@ -206,3 +206,8 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - No cost seen in warm(). Quick open Save of UFO read 10 to 13% slower in two browsers and faster in one, with the same file bytes and overlapping rounds.
 - Tried and dropped: a longer practice read (600 rows), wide numbers in the practice table, `shortText` for text columns (slower in Firefox).
 - The second read in WebKitGTK is slow inside `open` of the second copy; Arrow's second read slows too on UFO and airports. Cause not proven.
+
+## Repeats after acf64e6 (7:38 PM Detroit (Tue Dec 22))
+- Second read of the quick open exoplanets file, Firefox, ms, before and after acf64e6 in 5 races: 9.3/11.8, 11.6/13.8, 11.9/13.5, 11/12.8, 11.3/15.2. Real. Cause: the 10 practice opens a turn in `warm()` (1 open: 10.7). Firefox now does 1 open (`OPENS`); its first Covid read is then 3.5 instead of 3.0 ms, airports 3.9 instead of 4.1. WebKitGTK second read: level over 3 races.
+- Quick open Save of UFO: level (Chromium 157/160 and 160/164, WebKitGTK 121/123 and 127/130; the old version against its own copy differed by 0 to 3 ms).
+- Size estimate only (tools/p7/fsst.cjs): word codes packed by bits and text squeezed value by value with a table of short pieces would make quick open files 5.6 instead of 11.4 MB (UFO), 2.5 of 2.7 (Covid 67), 4.7 of 7.2 (airports), 9.2 of 17.0 (exoplanets). Ordinary just-saved files are 3.4, 0.9, 2.9 and 5.2 MB. Nothing built yet.
