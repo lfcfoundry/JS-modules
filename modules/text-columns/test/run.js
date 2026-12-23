@@ -189,6 +189,16 @@ let used = 0;
     await assert.rejects(F.parseParallel(tx, { spawn, minBytes: 0, onPiece: 5 }), /onPiece must be a function/);
     await assert.rejects(F.parseParallel(tx, { spawn, minBytes: 0, workers: 3, onPiece: () => { throw new Error('stop here'); } }), /stop here/);
   }
+  {   // quote marks in the middle of plain fields (0.10.0): same answers as parse(), read by the helpers, from bytes and from a Blob, also mixed with quoted line breaks and "" pairs
+    const cells = ['12" pizza', 'pipe 3/4" wide 2"', 'a""b', 'end"', 'plain', '"q, ""x""\nnext, 5"', '""', '"""start"', '7'];
+    for (let it = 0; it < 24; it++) {
+      const rows = 1500 + it * 37, l = ['id,name,n'];
+      for (let i = 0; i < rows; i++) { const c = it < 8 ? cells[i % 5] : cells[ri(0, 8)]; l.push(i + ',' + c + ',' + i % 97); }
+      const tx = l.join(it % 2 ? '\r\n' : '\n') + (it % 3 ? '\n' : ''), a = asTable(F.parse(tx));
+      for (const input of [tx, new Blob([tx])]) { const pt = await F.parseParallel(input, { spawn, minBytes: 0, workers: 2 + it % 3 }); assert.deepStrictEqual(asTable(pt), a, 'stray quotes ' + it); assert.ok(pt.workers > 1, 'stray quotes use the helpers ' + it); }
+    }
+    for (const badTx of ['a,b\n' + '1,"x"y\n'.repeat(900), 'a,b\n' + '1,x"\n'.repeat(900) + '2,"open\n' + '1,x\n'.repeat(900)]) { let e1, e2; try { F.parse(badTx); } catch (e) { e1 = e.message; } for (const input of [badTx, new Blob([badTx])]) { e2 = null; try { await F.parseParallel(input, { spawn, minBytes: 0, workers: 3 }); } catch (e) { e2 = e.message; } assert.ok(e1 && e1 === e2, 'same error: ' + e1 + ' / ' + e2); } }
+  }
   assert.ok((await F.parseParallel('a\n1\n2\n', { spawn, workers: 4 })).count === 2, 'small input is read directly');
   { // sharing repeats after the parse (0.6.3): values stay the same, the queue empties, few-repeat and number columns are left alone
     const W = ['north', 'south', 'east', 'west'], rows = Array.from({ length: 9000 }, (_, i) => i + ',' + W[i % 4] + ',u' + i + ',"q""' + (i % 3) + '"');

@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.10.0 · API 0 · 2026-12-23
+- Files with stray quote marks (12" pizza) or line breaks inside quotes are now read by the background helpers, so the page freezes far less: 0.16 instead of 0.70 seconds on a real 41 MB file in Chromium.
+
 ## 0.9.0 · API 0 · 2026-11-26
 - The default number of helper workers now follows the shared core-plan rule: one per real core (threads / 2 from 8 threads up), at most 8, fewer on low memory.
 
