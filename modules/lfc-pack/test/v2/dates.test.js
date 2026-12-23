@@ -33,7 +33,7 @@ function col(n, form, nul) {
   assert.notStrictEqual(T.describe(f1)[0].enc, 'date-time'); assert.ok(minor(f1) < 2);
   const odd = col(n, 'ms', false); odd[500] = '2024-02-30T00:00:00.000'; const f2 = T.pack({ d: odd });
   assert.notStrictEqual(T.describe(f2)[0].enc, 'date-time'); assert.deepStrictEqual(T.read(f2, 'd'), odd);
-  const pre = col(n, 'ms', false); pre[9] = '1969-12-31T23:59:59.999'; assert.notStrictEqual(T.describe(T.pack({ d: pre }))[0].enc, 'date-time', 'years before 1970 stay text');
+  const pre = col(n, 'ms', false); pre[9] = '1969-12-31T23:59:59.999'; assert.notStrictEqual(T.describe(T.pack({ d: pre }, { oldestReader: '1.8' }))[0].enc, 'date-time', 'years before 1970 stay text in format 2 files'); assert.deepStrictEqual(T.read(T.pack({ d: pre }), 'd'), pre);
   // text given as bytes
   const s = col(n, 'space', false), bs = Buffer.from(s.join('')), st = new Int32Array(n), en = new Int32Array(n); let o = 0; s.forEach((v, i) => { st[i] = o; o += v.length; en[i] = o; });
   const fb = await T.packParallel({ d: { bytes: new Uint8Array(bs), start: st, end: en }, k: new Float64Array(n) });

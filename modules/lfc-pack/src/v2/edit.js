@@ -153,7 +153,7 @@ function v2Edit(C) {
       }
       var enc = new Array(nc), dead = h.dead, tailFlags;
       for (i = 0; i < nc; i++) if (redo[i]) {
-        enc[i] = I.encodeColumn(column(h.cols[i].name), h.cols[i].kind === KIND_NUM, n).e;
+        enc[i] = I.encodeColumn(column(h.cols[i].name), h.cols[i].kind === KIND_NUM, n, h.major === 3).e;
         var c2 = h.cols[i]; (c2.link ? [c2.t, c2.ei, c2.ev, c2.pl] : [c2.e]).concat(c2.np ? [c2.pp, c2.pv] : []).forEach(function (x) { if (x) x.refs.forEach(function (rf) { dead += rf[1]; }); });
       }
       for (i = 0; i < nc; i++) if (patch[i] && h.cols[i].np) [h.cols[i].pp, h.cols[i].pv].forEach(function (x) { x.refs.forEach(function (rf) { dead += rf[1]; }); });
@@ -196,8 +196,8 @@ function v2Edit(C) {
       function put(p) { var pad = (8 - (off & 7)) & 7; if (pad) { parts.push(new Uint8Array(pad)); off += pad; } parts.push(p.b); var o = off; off += p.b.length; return o; }
       var hasDt = 0;
       var f3 = h.major === 3, idx3 = ix, feat = null;   // format 3: each column's entry goes in with its feature list and length (I.putEntry)
-      function oldEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0] + shift); ix.vu(rf[1]); ix.vu(rf[2]); if (f3) ix.vu((rf[3] || 0) >>> 0); }); }
-      function newEnc(e) { if (e.enc === I.E_DATE) hasDt = 1; if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.ps.length); e.ps.forEach(function (p) { var o = put(p); ix.vu(o); ix.vu(p.b.length); ix.vu(p.raw); if (f3) ix.vu(I.pieceCheck(p)); }); }
+      function oldEnc(e) { if (e.enc === I.E_DATE) { hasDt = 1; if (feat) I.dateFeats(e, feat); } if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params.length); e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.refs.length); e.refs.forEach(function (rf) { ix.vu(rf[0] + shift); ix.vu(rf[1]); ix.vu(rf[2]); if (f3) ix.vu((rf[3] || 0) >>> 0); }); }
+      function newEnc(e) { if (e.enc === I.E_DATE) { hasDt = 1; if (feat) I.dateFeats(e, feat); } if (feat && e.enc) feat[e.enc] = 1; ix.vu(e.kind); ix.vu(e.enc); ix.vu(e.params ? e.params.length : 0); if (e.params) e.params.forEach(function (q) { ix.vu(q); }); ix.vu(e.ps.length); e.ps.forEach(function (p) { var o = put(p); ix.vu(o); ix.vu(p.b.length); ix.vu(p.raw); if (f3) ix.vu(I.pieceCheck(p)); }); }
       if (rowMode && !f3) throw new Error('LFCP: inserting or deleting rows needs a format 3 file (repack with oldestReader 2.0)');
       ix.vu(rowMode ? nBase : n); ix.vu(nc); if (f3) { ix.vu(2); ix.vu(0); }
       function endCol() { if (f3) { I.putEntry(idx3, feat, ix.out()); ix = idx3; feat = null; } }
@@ -216,7 +216,7 @@ function v2Edit(C) {
           var rowsP = Array.from(patch[i].keys()).sort(function (x, y) { return x - y; }), np = rowsP.length, gaps = new Float64Array(np), last = 0, num = c3.kind === KIND_NUM;
           var vals = num ? new Float64Array(np) : new Array(np);
           for (var j = 0; j < np; j++) { gaps[j] = rowsP[j] - last; last = rowsP[j]; var v = patch[i].get(rowsP[j]); vals[j] = num && v === null ? NaN : v; }
-          ix.vu(np); newEnc({ kind: 0, enc: 0, params: [], ps: [I.zpiece(I.varints(gaps, np))] }); newEnc(I.encodeColumn(vals, num, np).e); if (feat) feat[20] = 1;
+          ix.vu(np); newEnc({ kind: 0, enc: 0, params: [], ps: [I.zpiece(I.varints(gaps, np))] }); newEnc(I.encodeColumn(vals, num, np, f3).e); if (feat) feat[20] = 1;
         } else if (c3.np) { ix.vu(c3.np); oldEnc(c3.pp); oldEnc(c3.pv); if (feat) feat[20] = 1; }
         else ix.vu(0);
         endCol();

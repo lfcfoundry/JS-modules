@@ -1361,7 +1361,7 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
-_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24, 25}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
 
 
 def _v2_open(b):
@@ -1561,15 +1561,20 @@ def _v2_dec(h, e, n):
         return out
     if enc == _E_DATE:   # date-time text (format 2.2): params [form, inner number encoding, inner params...]; the numbers are epoch ms (us for form bit 4), whole seconds with form bit 8
         if len(P) < 2: raise ValueError('LFCP: damaged encoding')
-        wf = P[0]; sc = (1000000 if wf & 4 else 1000) if wf & 8 else 1; wf &= 7
+        wf = P[0]; sc = (1000000 if wf & 4 else 1000) if wf & 8 else 1; tail = 'Z' if wf & 16 else ''; old = wf & 32   # (2.0, feature 25) bit 16: the text ends in Z, bit 32: years 1 to 1969 too
+        if wf > 63: raise ValueError('unknown date format')
+        wf &= 7
         if wf not in (0, 1, 2, 3, 4, 6): raise ValueError('unknown date format')
         lim = 9007199254740991 if wf & 4 else 253402300799999
         out = []
         for x in _v2_dec(h, dict(e, kind=0, enc=P[1], params=P[2:]), n):
             if x != x: out.append(None); continue
             t = int(x) * sc
-            if x != int(x) or t < 0 or t > lim: raise ValueError('damaged block: date out of range')
-            out.append(_date_text(t, wf))
+            if x != int(x) or t > lim or t < (-9007199254740991 if wf & 4 else -62135596800000) * (1 if old else 0): raise ValueError('damaged block: date out of range')
+            if t >= 0: out.append(_date_text(t, wf) + tail); continue
+            u = t % 1000 if wf & 4 else 0; ms = (t - u) // 1000 if wf & 4 else t   # the calendar repeats: worked out 2,000 years later
+            s = _date_text(ms + 63113904000000, wf & 2); s = '%04d' % (int(s[:4]) - 2000) + s[4:]
+            out.append((s[:19] if wf & 1 else s + '%03d' % u if wf & 4 else s) + tail)
         return out
     if enc == 16:   # UUID text (format 3): params [nulls, upper case]; per page the 16 bytes of each value, byte 0 of all first
         has, up = P[0], P[1]; nm = ps[0] if has else None; pi = 1 if has else 0; out = []

@@ -157,6 +157,11 @@ function streamFile(cols, spec) {
       const fq = T.pack(qt, { quickOpen: true }), hq = T._core.open(fq), tag = (k) => hq.cols.find((c) => c.name === k).e.refs.map((x) => String.fromCharCode(...fq.subarray(x[0], x[0] + 4))).join();
       if (!/SQT1/.test(tag('talk')) || !/SQC1/.test(tag('place'))) throw new Error('vectors: quickOpen text or codes were not squeezed');
       files.quickopen = [fq, qt]; }
+    // (2.0, feature 25) date-times that end in Z or lie before 1970, every form, ordinary and quickOpen
+    { const nz = 6000, dz = {}, day = 86400000, F = { sec: (t) => t.slice(0, 19), ms: (t) => t, us: (t, i) => t + String(i * 37 % 1000).padStart(3, '0'), whole: (t) => t.slice(0, 19) + '.000000' };
+      for (const k in F) for (const z of ['', 'Z']) for (const old of [0, 1]) dz[k + z + old] = Array.from({ length: nz }, (_, i) => i % 97 === 5 ? null : (() => { const t = new Date((old ? k === 'us' || k === 'whole' ? -9e12 : -62135596800000 + (i === 0 ? 0 : day) : 0) + (i === 0 ? 0 : Math.floor(r() * (k === 'us' || k === 'whole' ? old ? 1.7e13 : 9e12 : 2.5e14)))).toISOString().slice(0, 23); return F[k](t, i) + z; })());
+      dz.space = dz.msZ1.map((x) => x && x.replace('T', ' ')); dz.spaceUs = dz.usZ1.map((x) => x && x.replace('T', ' '));
+      files.datez = [T.pack(dz), dz]; files['datez-quick'] = [await T.packParallel(dz, { quickOpen: true }), dz]; }
     fs.mkdirSync(DIR, { recursive: true });
     for (const k in files) {
       fs.writeFileSync(path.join(DIR, k + '.lfc'), files[k][0]);

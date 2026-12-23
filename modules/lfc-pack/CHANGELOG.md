@@ -33,6 +33,9 @@ What changed in each version, newest first, in plain words. The full details (nu
 - `quickOpen: true` files are 6 to 47% smaller: text and word codes are squeezed value by value, so any value is still read on its own. Copies from before this change skip those columns and name them.
 - Saving a table with one long text column and other text beside it takes 18 to 27% less time (UFO sightings), because the helpers now share the text columns by size (same file).
 - Saving with `quickOpen: true` takes 9 to 69% less time on five test tables, the same file, and holds the page 2 to 8 times shorter. Keep the columns unchanged until the Save is done.
+- Date-times that end in Z, or lie before 1970, are now stored as dates instead of text, and read back exactly as written (UFO sightings: quick open file 12% smaller). A copy of lfc-pack from before this change skips those columns and names them.
+- Saving with `quickOpen: true` no longer holds the page for long: long text goes to the helpers in slices and the file is put together a little at a time.
+- Fixed: a plain text column whose first value starts with a byte order mark (U+FEFF) read back with every value moved by one letter.
 
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.

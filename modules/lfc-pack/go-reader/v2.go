@@ -500,7 +500,7 @@ type v2RowMap struct {
 }
 
 // v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
-var v3Features = map[int]bool{24: true, 23: true, 22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
+var v3Features = map[int]bool{25: true, 24: true, 23: true, 22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -1044,13 +1044,27 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 			fail("LFCP: damaged encoding")
 		}
 		wf, sc := P[0], int64(1)
+		if wf > 63 {
+			fail("unknown date format")
+		}
 		if wf&8 != 0 {
 			sc = 1000
 			if wf&4 != 0 {
 				sc = 1000000
 			}
-			wf &= 7
 		}
+		// (2.0, feature 25) form bit 16: the text ends in Z; bit 32: years 1 to 1969 too (negative numbers)
+		tail, low := "", int64(0)
+		if wf&16 != 0 {
+			tail = "Z"
+		}
+		if wf&32 != 0 {
+			low = -62135596800000
+			if wf&4 != 0 {
+				low = -9007199254740991
+			}
+		}
+		wf &= 7
 		if wf != 0 && wf != 1 && wf != 2 && wf != 3 && wf != 4 && wf != 6 {
 			fail("unknown date format")
 		}
@@ -1065,7 +1079,7 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 				continue
 			}
 			t := int64(v) * sc
-			if float64(int64(v)) != v || t < 0 || t > lim {
+			if float64(int64(v)) != v || t < low || t > lim {
 				fail("damaged block: date out of range")
 			}
 			var s string
@@ -1074,6 +1088,7 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 			} else {
 				s = time.UnixMilli(t).UTC().Format(layout)
 			}
+			s += tail
 			out = append(out, &s)
 		}
 	default:

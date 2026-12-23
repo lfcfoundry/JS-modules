@@ -229,3 +229,12 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Words were put in order for nothing: quick open files never use a sorted word list, and mostly different text has no word list. Both sorts are gone.
 - Save ms before / now / Arrow, and longest page hold before / now, in Chromium, Firefox, WebKitGTK: see the full changelog and build/quick-open-save-part9-raw-2026.12.22.txt.
 - Tests: test/v2/fixwasm.test.js (both packings, byte for byte, 20 kinds of numbers). Tools: build/tools/p9 (inst.py + tl.html = timeline of one Save, hold.html = Save and longest hold, sb.html = same bytes).
+
+## Dates ending in Z, and a Save that never holds the page long (part 9, 12.22)
+- Column feature 25: a date-time column's form has bit 16 (every text ends in Z) and bit 32 (years 1 to 1969, negative numbers). Layout in FORMAT3-PARTS.md. Writer and reader: `dateForm2`, `dateW2`, `dayMs`, `dateTexts`, `dateTextX` (plain JavaScript), `dates()` and `dtext()` in wasm/v2-text.c. Python and Go read both. One value of any other form keeps the whole column as text. Format 2 files (oldestReader) never use the bits. `__NOTEXTW` runs the plain JavaScript paths.
+- In quick open files the date numbers now use the blocks of feature 23, so rows are read directly (`datePart`). An edit of a format 3 file packs changed columns with format 3 encodings too (`encodeColumn(col, isNum, n, f3)`); before, UUID and date columns could fall back to text.
+- `warm()` practices on a small date column too (`__NOWARMD` turns it off).
+- Quick open Save in short turns: the word search of a text column stops and goes on (`findWords`, `analyzeMap` with a state), a long text column goes to one helper in slices that the helper turns into UTF-8 as each arrives (`sendSlices`, pool `parts`, `Slices`; joining them there first cost 17 ms on UFO in Firefox), the damage checks are summed where each piece is made (`checkNow`), and the file is put together 1 MB at a time (`putTogether`). Same bytes. Off: `__NOSLICE`.
+- Tests: test/v2/datez.test.js, vectors.cjs `datez` and `datez-quick`. Tools: build/tools/p9/gap.html with inst2.py names the steps inside every page hold over 5 ms.
+- Fixed: the reader's TextDecoder dropped a U+FEFF at the start of a text page, which moved every value of the page by one letter. `td` now has ignoreBOM. The released 1.8.4 (src/v2/core.js line 21) has the same line and needs the same fix.
+- tests/lfc-pack-v2-browser.js now checks quick open Saves with helpers: ten kinds of columns, same column bytes as one thread, every value back.

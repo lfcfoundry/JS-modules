@@ -149,6 +149,19 @@ The writer uses it for 1,024 or more values and 8,192 or more bytes, when it sav
 Used when it saves at least 10%. JavaScript, Python and Go read both. A reader without feature 24 skips the column and names it.
 Switches for timing: `__NOSQ` (writer), `__NOSQAT` (scattered reads unsqueeze the whole piece), `__NOSQW` (no WebAssembly), `__NOSQSOME` (chosen values read by plain JavaScript), `__NOCUT`.
 
+### Date-times that end in Z or lie before 1970 (column feature 25)
+
+A date-time column (encoding 14) starts with its form. Two more form bits exist in format 3:
+
+- bit 16: every text ends in `Z` (`2022-08-29T06:03:00Z`), after the fraction if there is one.
+- bit 32: the column holds date-times of the years 1 to 1969. Their numbers are negative (seconds, milliseconds or microseconds before 1970, as for the other forms).
+
+Nothing else changes: a column is stored this way only when every value is exactly one form and a real date-time, and it reads back as the same text. One value of another form (no `Z`, a small `z`, `+00:00`, another number of fraction digits, February 30) leaves the whole column as text.
+
+A column with either bit lists feature 25. A reader without feature 25 skips the column and names it. JavaScript, Go and Python readers read it.
+
+In a quickOpen file the numbers of any date-time column are stored in the blocks of feature 23 where they fit, so its rows are read directly. Such a column lists feature 23 too.
+
 ### Links numbered by word codes (column feature 22)
 
 A one-source link whose source is a word list, or a chain of such links ending in a word list, can number its groups by
