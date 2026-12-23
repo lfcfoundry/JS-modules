@@ -1,0 +1,84 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : sqlite-open demo
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and 
+    associated project identities are reserved. If you fork, significantly modify, 
+    or commercially redistribute this software, you must change the external public 
+    product name and branding.
+    ===================================================================================
+    -->
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>sqlite-open demo</title>
+<style>body{font:16px/1.45 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}.row{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0;align-items:center}.out{margin:1rem 0}.wrap{overflow:auto;max-height:26rem;border:1px solid var(--lfc-line);border-radius:6px}table{border-collapse:collapse;font-size:.9rem}th,td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--lfc-line);white-space:nowrap;max-width:22rem;overflow:hidden;text-overflow:ellipsis}th{position:sticky;top:0;background:var(--lfc-soft)}td.n{text-align:right;font-variant-numeric:tabular-nums}td.e{color:var(--lfc-muted)}.bad{color:#b3261e;font-weight:600}@media (prefers-color-scheme:dark){.bad{color:#ffb4ab}}.drag{outline:3px dashed var(--lfc-accent);outline-offset:-6px}</style>
+<!-- lfc-theme:start --><style>/* Copyright (c) 2026 LFC Foundry. MIT License. The shared look of the JS-modules pages (the landing's design), inlined into every demo page by tools/theme/apply-theme.py. */
+:root{--lfc-bg:#fff;--lfc-fg:#1b2433;--lfc-muted:#566277;--lfc-soft:#f1f4f9;--lfc-line:#dde3ee;--lfc-hero:#0f2a47;--lfc-hero-fg:#f3f7fc;--lfc-hero-muted:#a9bdd6;--lfc-accent:#1f7ae0;--lfc-accent-fg:#fff;--lfc-font:'Segoe UI',system-ui,sans-serif;--lfc-mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--lfc-bg:#0b1522;--lfc-fg:#e4ebf5;--lfc-muted:#9db0c8;--lfc-soft:#13233a;--lfc-line:#25364f;--lfc-hero:#08111d;--lfc-accent:#4c9bf5}}
+.lfc-band{background:var(--lfc-hero);color:var(--lfc-hero-fg);font:15px/1.4 var(--lfc-font);margin:0 0 1rem;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;max-width:none;width:100%}
+.lfc-band .lfc-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.lfc-band a{color:var(--lfc-hero-muted);text-decoration:none}.lfc-band a:hover{color:var(--lfc-hero-fg)}
+.lfc-band a:focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band .lfc-brand{font:700 18px var(--lfc-font);color:var(--lfc-hero-fg)}
+.lfc-band .lfc-here{font:600 13px var(--lfc-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--lfc-hero-muted)}
+.lfc-band nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px 18px}
+/* lfc-page: the page's own typography and controls (pages that style their own body keep their look and get the band only) */
+html body{background:var(--lfc-bg);color:var(--lfc-fg);font-family:var(--lfc-font);line-height:1.55}
+html h1,html h2,html h3{font-family:var(--lfc-font);line-height:1.15}
+html h1{font-size:clamp(26px,4vw,38px);font-weight:800;letter-spacing:-.01em}
+html a{color:var(--lfc-accent)}
+html button:not([class]),html input[type=button],html input[type=submit]{font:inherit;font-weight:600;padding:.45rem .9rem;border-radius:6px;border:1px solid var(--lfc-line);background:var(--lfc-soft);color:var(--lfc-fg);cursor:pointer}
+html button:not([class]):hover{border-color:var(--lfc-accent)}
+html textarea,html input[type=text],html input[type=number],html select{font:inherit;color:var(--lfc-fg);background:var(--lfc-bg);border:1px solid var(--lfc-line);border-radius:6px;padding:.4rem .6rem;box-sizing:border-box}
+html pre,html code,html kbd,html samp{font-family:var(--lfc-mono)}
+html pre{background:var(--lfc-soft);border-radius:6px;padding:.75rem;overflow-x:auto}
+html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band a.lfc-brand{color:var(--lfc-hero-fg)}</style><!-- lfc-theme:end -->
+<!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">sqlite-open</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
+<h1>sqlite-open demo</h1>
+<p>Pick or drop an SQLite database (.sqlite, .db). It never leaves your device. Every table is listed; press one to read it into columns.</p>
+<div class="row"><input id="f" type="file" aria-label="SQLite database"><button id="s">Sample database</button></div>
+<div id="tabs" class="row" role="group" aria-label="Tables"></div>
+<div class="out" id="out" aria-live="polite">Nothing opened yet.</div>
+<script src="sqlite-open.js"></script>
+<script>
+var $ = function (id) { return document.getElementById(id); }, SAMPLE = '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', db = null, turn = 0;
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function fail(e) { $('out').innerHTML = '<span class="bad">' + esc(e && e.message || e) + '</span>'; }
+function cell(v) { return v === null || v === undefined ? '<td class="e">empty</td>' : typeof v === 'number' ? '<td class="n">' + v + '</td>' : v instanceof Uint8Array ? '<td class="e">' + v.length + ' bytes</td>' : '<td>' + esc(v.slice(0, 200)) + '</td>'; }
+async function show(t) {
+  var me = ++turn, t0 = performance.now(), r, h, i; $('out').textContent = 'Reading ' + t.name + '\u2026';
+  try { r = await db.read(t.name); r.columns.forEach(function (c) { return c.values; }); } catch (e) { if (me === turn) fail(e); return; } if (me !== turn) return;
+  h = '<p><b>' + esc(t.name) + '</b>: ' + r.count.toLocaleString('en-US') + ' rows, ' + r.names.length + ' columns in ' + (performance.now() - t0).toFixed(0) + ' ms' + (r.workers ? ' with ' + r.workers + ' helpers' : '') + (r.count > 100 ? '. First 100 rows:' : '') + '</p>';
+  t.links.forEach(function (l) { h += '<p>Link: ' + esc(l.from.join(', ')) + ' points at ' + esc(l.to) + (l.toColumns ? ' (' + esc(l.toColumns.join(', ')) + ')' : '') + '</p>'; });
+  h += '<div class="wrap" tabindex="0"><table><thead><tr>' + r.columns.map(function (c) { return '<th scope="col" title="' + esc(c.type) + '">' + esc(c.name) + '</th>'; }).join('') + '</tr></thead><tbody>';
+  for (i = 0; i < Math.min(100, r.count); i++) h += '<tr>' + r.columns.map(function (c) { return cell(c.get(i)); }).join('') + '</tr>';
+  $('out').innerHTML = h + '</tbody></table></div>';
+}
+async function openFile(x) {
+  var me = ++turn; $('tabs').textContent = ''; $('out').textContent = 'Opening\u2026';
+  try { var d = await SqliteOpen.open(x); } catch (e) { if (me === turn) fail(e); return; } if (me !== turn) return; db = d;
+  db.tables.forEach(function (t) { var b = document.createElement('button'); b.textContent = t.name; b.onclick = function () { show(t); }; $('tabs').appendChild(b); });
+  if (db.tables.length) show(db.tables[0]); else $('out').textContent = 'This database has no tables.';
+}
+$('f').onchange = function () { if (this.files[0]) openFile(this.files[0]); };
+$('s').onclick = function () { var b = atob(SAMPLE), u = new Uint8Array(b.length), i; for (i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); openFile(u); };
+document.addEventListener('dragover', function (e) { e.preventDefault(); document.body.classList.add('drag'); });
+document.addEventListener('dragleave', function () { document.body.classList.remove('drag'); });
+document.addEventListener('drop', function (e) { e.preventDefault(); document.body.classList.remove('drag'); if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]); });
+</script>
+<footer style="margin:1.5rem 0 .5rem;text-align:center;font:12px/1.3 system-ui,sans-serif;opacity:.7">Forged by <a href="https://github.com/lfcfoundry" target="_blank" rel="noopener noreferrer" style="color:inherit">LFC Foundry</a> &#x2022; MIT Licensed</footer>

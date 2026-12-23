@@ -72,6 +72,7 @@ var steps = [
   ['gif-writer filters, WebAssembly twin', 'node', ['modules/gif-writer/test/fx-wasm.js']],
   ['zip-open', 'node', ['modules/zip-open/test/run.js']],
   ['text-columns', 'node', ['modules/text-columns/test/run.js']],
+  ['sqlite-open', 'node', ['modules/sqlite-open/test/run.js']],   // needs python3, whose own sqlite3 gives the expected answers
   ['io-bench', 'node', ['modules/io-bench/test/run.js']],
   ['lz4-kit', 'node', ['modules/lz4-kit/test/run.js']],
   ['netflow-circular', 'node', ['modules/netflow-circular/test/run.js']],

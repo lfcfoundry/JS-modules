@@ -1,0 +1,63 @@
+#!/usr/bin/env node
+/* Copyright (c) 2026 LFC Foundry. MIT License.
+   Checks for sqlite-open: every cell against Python's own sqlite3, in WebAssembly, in plain JavaScript, with helpers and from a Blob; then options, links, damaged files.
+   Needs python3 (its standard sqlite3 module). Run: node modules/sqlite-open/test/run.js   Exit code 1 on any failure. */
+'use strict';
+var fs = require('fs'), os = require('os'), path = require('path'), cp = require('child_process'), WT = require('worker_threads');
+var Q = require('../sqlite-open.js'), DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'sqlite-open-')), pass = 0, fail = 0;
+process.on('exit', function () { fs.rmSync(DIR, { recursive: true, force: true }); });
+function ok(name, cond, why) { if (cond) { pass++; } else { fail++; console.log('FAIL ' + name + (why ? ': ' + why : '')); } }
+async function throws(name, f, re) { try { await f(); ok(name, false, 'no error'); } catch (e) { ok(name, re.test(e.message) && /^sqlite-open: /.test(e.message), e.message); } }
+function spawn(code) {
+  var w = new WT.Worker('const {parentPort}=require("worker_threads");globalThis.postMessage=(m,t)=>parentPort.postMessage(m,t);parentPort.on("message",m=>onmessage({data:m}));' + code.replace('onmessage = ', 'globalThis.onmessage = '), { eval: true });
+  var h = { postMessage: function (m, t) { w.postMessage(m, t); }, terminate: function () { w.terminate(); } }; w.on('message', function (m) { h.onmessage({ data: m }); }); w.on('error', function () { h.onerror({}); }); return h;
+}
+function sameCell(v, x) { return x === null ? v === null || v !== v : typeof x === 'string' ? v === x : x.n !== undefined ? Object.is(v + 0, Number(x.n) + 0) : Buffer.from(v || []).toString('hex') === x.b; }
+function diff(r, w) {
+  var i, j, c; if (r.names.join() !== w.cols.join()) return 'names ' + r.names; if (r.count !== w.rows.length) return 'rows ' + r.count + ', want ' + w.rows.length;
+  for (j = 0; j < r.names.length; j++) { c = r.columns[j]; if (r.count && !sameCell(c.get(r.count >> 1), w.rows[r.count >> 1][j])) return c.name + ' get()'; for (i = 0; i < r.count; i++) if (!sameCell(c.values[i], w.rows[i][j])) return c.name + ' row ' + i + ': got ' + String(c.values[i]).slice(0, 40) + ', want ' + JSON.stringify(w.rows[i][j]).slice(0, 60); }
+  return '';
+}
+(async function () {
+  cp.execFileSync('python3', [path.join(__dirname, 'mk.py'), DIR]);
+  ok('WebAssembly starts', Q._hasWasm());
+  var files = ['t512.db', 't4096.db', 't65536.db', 't1024.db'], modes = [['wasm', {}], ['plain', { plain: true }], ['helpers', { spawn: spawn, workers: 3, minBytes: 0 }], ['blob', {}]], f, m, t, b, want, db, r, i, x, bad, q;
+  for (f of files) {
+    b = fs.readFileSync(path.join(DIR, f)); want = JSON.parse(fs.readFileSync(path.join(DIR, f + '.json')));
+    for (m of modes) { db = await Q.open(m[0] === 'blob' ? new Blob([b]) : b); for (t in want) { try { x = diff(await db.read(t, m[1]), want[t]); } catch (e) { x = e.stack.slice(0, 300); } ok(f + ' ' + t + ' ' + m[0], !x, x); } }
+  }
+  b = fs.readFileSync(path.join(DIR, 't4096.db')); want = JSON.parse(fs.readFileSync(path.join(DIR, 't4096.db.json'))); db = await Q.open(b);
+  // options
+  r = await db.read('mix', { columns: ['e', 'a'] }); ok('columns by name keep the table order', r.names.join() === 'a,e' && sameCell(r.columns[1].values[7], want.mix.rows[7][4]));
+  r = await db.read('wr', { columns: [0, 'b'] }); ok('columns of a table without row numbers', r.names.join() === 'v,b' && sameCell(r.columns[1].values[9], want.wr.rows[9][2]));
+  r = await db.read('mix', { columns: function (n) { return n === 'd'; } }); ok('columns by function', r.names.join() === 'd');
+  for (i of [0, 1, 7, 2999, 3000, 9999]) for (t of ['mix', 'wr']) { r = await db.read(t, { limit: i }); ok('limit ' + i + ' of ' + t, !diff(r, { cols: want[t].cols, rows: want[t].rows.slice(0, i) })); }
+  r = (await db.read('ad')).toRows(); ok('toRows', r.length === 305 && r[0].t === '5' && r[0].n === 12 && r[0].z === null && r[304].t === 'u' && r[304].m === 5, JSON.stringify(r[0]));
+  r = await db.read('k1', { limit: 5 }); ok('get outside the table is undefined', r.columns[1].get(-1) === undefined && r.columns[1].get(5) === undefined && r.columns[0].get(5) === undefined);
+  ok('table names in any case', (await db.read('K1', { limit: 1 })).name === 'k1');
+  await throws('unknown table', function () { return db.read('nope'); }, /no table named nope/); await throws('unknown column', function () { return db.read('k1', { columns: ['zz'] }); }, /no column named zz/);
+  x = Buffer.from(b).toString('hex'); r = await db.read('mix', { spawn: spawn, workers: 2, minBytes: 0 }); ok('helpers leave the caller\'s bytes alone', r.workers === 2 && b.length > 0 && b.toString('hex') === x);
+  // links
+  t = db.tables.filter(function (x) { return x.name === 'fk'; })[0]; ok('declared links', t.links.length === 2 && t.links[0].to === 'k1' && t.links[1].from.join() === 'p,id' && t.links[1].toColumns.join() === 'a,b', JSON.stringify(t.links));
+  r = Q.guessLinks([{ name: 'customers', key: ['id'], links: [], columns: ['id', 'name'] }, { name: 'orders', key: ['id'], links: [], columns: ['id', 'customer_id', 'sku'] }, { name: 'items', key: ['sku'], links: [], columns: ['sku', 'price'] }]);
+  ok('guessed links', r.length === 2 && r[0].from[0] === 'customer_id' && r[1].to === 'items' && r[1].guess, JSON.stringify(r));
+  // files that are not databases
+  await throws('empty file', function () { return Q.open(new Uint8Array(0)); }, /empty/); await throws('text', function () { return Q.open(Buffer.from('a,b\n1,2\n'.repeat(40))); }, /not an SQLite database/);
+  await throws('zip', function () { return Q.open(Buffer.from('PK\x03\x04' + 'x'.repeat(200))); }, /this is a zip file/); await throws('gzip', function () { return Q.open(new Uint8Array([31, 139, 8].concat(new Array(200).fill(0)))); }, /gzip file/);
+  ok('sniff', (await Q.sniff(b)) === 'sqlite' && (await Q.sniff(Buffer.from('PAR1xxxx'))) === 'Parquet file');
+  await throws('cut at 60 bytes', function () { return Q.open(b.subarray(0, 60)); }, /damaged|cut short/);
+  // damage: cut short or with changed bytes, a read ends with a plain error or an answer, never a hang or a crash, and wasm and plain JavaScript agree
+  var seed = 9, wrong = 0, errs = 0, kinds = {}; function rnd(n) { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >>> 8) % n; }
+  async function all(u, o) { var out = [], d = await Q.open(u), t, r, j; for (t of d.tables) { try { r = await d.read(t.name, o); out.push(t.name + r.count + r.columns.map(function (c) { return c.type + String(c.get(0)) + String(c.get(r.count - 1)); }).join('|')); } catch (e) { errs++; if (!/^sqlite-open: /.test(e.message)) { wrong++; kinds[e.message] = e.stack; } out.push('error'); } } return out.join('\n'); }
+  for (i = 0; i < 240; i++) {
+    x = Uint8Array.from(i % 2 ? b : fs.readFileSync(path.join(DIR, 't512.db'))); if (i % 8 === 0) x = x.slice(0, 512 + rnd(x.length)); else for (q = 0; q < 40; q++) x[100 + rnd(x.length - 100)] = rnd(4) ? rnd(256) : 255;
+    var one = '', two = ''; try { one = await all(x, {}); } catch (e) { one = 'open ' + e.message; if (!/^sqlite-open: /.test(e.message)) { wrong++; kinds[e.message] = e.stack; } } try { two = await all(x, { plain: true }); } catch (e) { two = 'open ' + e.message; }
+    if (one !== two) { wrong++; kinds['wasm and plain differ, case ' + i] = one.slice(0, 200) + ' <> ' + two.slice(0, 200); }
+  }
+  ok('240 damaged files', !wrong, Object.keys(kinds).slice(0, 4).map(function (k) { return k + ' ' + kinds[k]; }).join('\n')); ok('damage was met', errs > 50, String(errs));
+  Q.closeHelpers();
+  // a helper that dies: the page reads the table itself
+  db = await Q.open(b); r = await db.read('mix', { workers: 2, minBytes: 0, spawn: function () { var h = { postMessage: function () { setTimeout(function () { h.onerror({}); }, 1); }, terminate: function () {} }; return h; } }); ok('dead helpers', r.workers === 0 && !diff(r, want.mix)); Q.closeHelpers();
+  ok('no character above U+00FF', !/[^\x00-\xff]/.test(fs.readFileSync(path.join(__dirname, '..', 'sqlite-open.js'), 'utf8')));
+  console.log('sqlite-open ' + Q.version + ': ' + pass + ' checks passed' + (fail ? ', ' + fail + ' FAILED' : '')); process.exit(fail ? 1 : 0);
+})().catch(function (e) { console.log('FAIL', e); process.exit(1); });
