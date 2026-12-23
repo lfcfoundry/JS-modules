@@ -32,6 +32,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 - `quickOpen: true` files: text columns are read from saved starting points, and a number column with a few odd values is now read directly too. Text columns with empty rows are read faster, and the first file opened after a page loads opens faster. Files are 0.5 to 4% bigger on the test tables.
 - `quickOpen: true` files are 6 to 47% smaller: text and word codes are squeezed value by value, so any value is still read on its own. Copies from before this change skip those columns and name them.
 - Saving a table with one long text column and other text beside it takes 18 to 27% less time (UFO sightings), because the helpers now share the text columns by size (same file).
+- Saving with `quickOpen: true` takes 9 to 69% less time on five test tables, the same file, and holds the page 2 to 6 times shorter. Keep the columns unchanged until the Save is done.
 
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.

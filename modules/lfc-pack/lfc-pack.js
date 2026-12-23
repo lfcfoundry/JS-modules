@@ -10120,13 +10120,13 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < H.xk; i++) { a = H.dv.getUint32(H.end + 8 + i * 4, true); if (a < n) out[a] = H.dv.getFloat64(H.end + 8 + H.xk * 4 + i * 8, true); }
     return out;
   }
-  function encFix(f, n) {
-    var ps = [], fx = [], s, b, z, g, w; for (s = 0; s < n; s += PAGE) { z = Math.min(n, s + PAGE); g = f.subarray(s, z); w = fixPageW(g, z - s); if (w) { b = w.b; fx.push(w.st); } else b = fixPage(g, z - s); if (!b) return null; ps.push(plainPiece(b)); }
+  function encFix(f, n, st) {   // st: { s, ps, fx, stop }: goes on from page row s, and stops (answers st) after a page when stop() says so
+    var ps = st ? st.ps : [], fx = st ? st.fx : [], s, b, z, g, w; for (s = st ? st.s : 0; s < n; s += PAGE) { z = Math.min(n, s + PAGE); g = f.subarray(s, z); w = fixPageW(g, z - s); if (w) { b = w.b; fx.push(w.st); } else b = fixPage(g, z - s); if (!b) return null; ps.push(plainPiece(b)); if (st && s + PAGE < n && st.stop()) { st.s = s + PAGE; return st; } }
     return { kind: KIND_NUM, enc: E_FIX, ps: ps, params: [], fx: fx.length === ps.length ? fx : null };
   }
   // a number column of a quickOpen file packed on the calling thread, or null where the layout does not fit
-  function numHere(f, n) {
-    var e = encFix(f, n); if (!e) return null;
+  function numHere(f, n, st) {   // st as for encFix
+    var e = encFix(f, n, st); if (!e || e === st) return e;
     e.meta = e.fx && fixMeta(e.fx, n) || numMeta(f, n); delete e.fx; e.size = sizeOf(e.ps); return e;
   }
   // numMeta from the facts the packing worked out (one per page), or null where only the numbers themselves can tell
@@ -10493,10 +10493,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }
     }
     var k = x.dedup(n, oAll, oOff, oLen, oCodes, oWOff, oWLen, oWh, oTab, cap);
-    x.sortw2(k, oAll, oWOff, oWLen, oIds, oTmp, oK1, oK2);   // 1.5.2: sorts 8 bytes at a time (the merge sort it replaces took 32 ms on 66,596 SEC labels, this 12)
+    var so = LEVEL !== 0 && k < (n - nulls) * 0.9;   // (2.0) the words' order is used only for a sorted word list
+    if (so) x.sortw2(k, oAll, oWOff, oWLen, oIds, oTmp, oK1, oK2);   // 1.5.2: sorts 8 bytes at a time (the merge sort it replaces took 32 ms on 66,596 SEC labels, this 12)
     mem = x.memory.buffer;
     return { codes: new Uint32Array(mem, oCodes, n).slice(), k: k, nulls: nulls, wOff: new Uint32Array(mem, oWOff, k).slice(), wLen: new Uint32Array(mem, oWLen, k).slice(),
-      all: new Uint8Array(mem, oAll, wrote).slice(), ord: new Uint32Array(mem, oIds, k).slice(), off: new Uint32Array(mem, oOff, n).slice(), len: new Uint32Array(mem, oLen, n).slice(), ascii: wrote === jl };
+      all: new Uint8Array(mem, oAll, wrote).slice(), ord: so ? new Uint32Array(mem, oIds, k).slice() : null, off: new Uint32Array(mem, oOff, n).slice(), len: new Uint32Array(mem, oLen, n).slice(), ascii: wrote === jl };
   }
   var TEXT_MODE = 'map';
   function longVals(col, n) {   // long (256+ characters on average) and mostly different values on the first 64: repeating long
@@ -10571,6 +10572,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // first appearance (codes as they come), or sorted and front-coded (shared starts cut; codes become ranks).
       var K = A.k + (A.nulls ? 1 : 0), w = codeWidth(K), e1 = Math.min(n, PAGE);
       var c1 = zpiece(codeBytes(A.codes, 0, e1, w)), wl = null;
+      if (LEVEL === 0) {   // (2.0) quickOpen: words as they first appear, nothing to price
+        wl = wordBytes(A, null); ps.push(wl[0], wl[1], sqCodes(c1.b, w, e1, K) || c1);
+        for (s = PAGE; s < n; s += PAGE) { var e0 = Math.min(n, s + PAGE), cq = codeBytes(A.codes, s, e0, w); ps.push(sqCodes(cq, w, e0 - s, K) || zpiece(cq)); }
+        delete A._fwm; return { kind: KIND_TEXT, enc: E_DICT, ps: ps, params: [A.k, A.nulls ? 1 : 0, w, 0], A: A, rc: A.codes };
+      }
       var ord = new Uint32Array(A.k); for (i = 0; i < A.k; i++) ord[i] = i;
       if (A.ord) ord = A.ord;
       else if (A.words) { var sw = A.words.slice().sort(); for (i = 0; i < A.k; i++) ord[i] = A.map.get(sw[i]); }   // the engine's own string sort
@@ -11544,12 +11550,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // cross to the helper, which does the encoding (helpers would otherwise hash every string again, about 2x slower)
   // Columns with many distinct words (over 40% of the first 4,096 rows) stay on the helper's byte path, and big word
   // lists (over 16,384) are sorted on the helper, so this thread's share stays small.
-  function preText(col, n) {
+  function preText(col, n, quick) {   // quick: a quickOpen Save, no word order needed
     var m = Math.min(n, 4096), seen = new Set(), i; for (i = 0; i < m; i++) seen.add(col[i]);
     if (seen.size > m * 0.4) return null;
     var A = analyzeMap(col, n); if (A.k >= (n - A.nulls) * 0.9) return null;
     var pre = { codes: A.codes, k: A.k, nulls: A.nulls, wOff: A.wOff, wLen: A.wLen, all: A.all, ascii: A.ascii };
-    if (A.k <= 16384) { var sw = A.words.slice().sort(), ord = new Uint32Array(A.k); for (i = 0; i < A.k; i++) ord[i] = A.map.get(sw[i]); pre.ord = ord; }
+    if (A.k <= 16384 && !quick) { var sw = A.words.slice().sort(), ord = new Uint32Array(A.k); for (i = 0; i < A.k; i++) ord[i] = A.map.get(sw[i]); pre.ord = ord; }
     return { pre: pre, isNum: false, n: n };
   }
   function encodeColumn(col, isNum, n) {
@@ -11707,8 +11713,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // 1.5.4: jobs that are quick to hand over go first, so helpers start while this thread prepares the rest: mostly distinct
     // text (sent joined, the biggest helper jobs) and text given as bytes, then numbers, then repeating text (word codes made
     // here first), biggest first. cost = a rough helper time per row (a number column = 1), used to share jobs out
-    var order = P.names.map(function (k, i2) { return i2; }), cost = [];
-    var rank = order.map(function (c) {
+    var order = P.names.map(function (k, i2) { return i2; }), cost = [], rank = [];
+    // (2.0) a quickOpen Save hands its columns out in turns of about 5 ms, so the page is not held (its columns are read until the Save is done)
+    var turns = lv === 0 && !low && !root.__NOTURNS;
+    function inTurns(k, f, j) { var t = now(); for (j = j || 0; j < k; j++) { f(j); if (now() - t > 5 && j + 1 < k) return later().then(function () { return inTurns(k, f, j + 1); }); } return later(); }
+    function rankOne(c) {
       if (P.isNum[c]) { cost[c] = 1; return 1; }
       var x = cols[P.names[c]]; if (isDT(x)) { cost[c] = 1; return 1; }   // a quick job, quick to hand over
       // text as bytes: helper time grows with the bytes per row (1.5.7; a flat 3 put every number column on one helper behind
@@ -11723,8 +11732,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         cost[c] = root.__FLATCOST ? 5 : 0.6 + ch / Math.max(1, m) / 14; return 3;   // (2.0) by the letters in it: a flat 5 put a second text column behind the longest one while other helpers sat idle
       }
       cost[c] = 0.3 + 3 * seen.size / Math.max(1, m); return P.nc >= 64 ? 2 : 0;   // (2.0) with many columns, before the numbers: other columns are checked against these (linkAhead)
-    });
-    order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; });
+    }
+    function byRank() { order.sort(function (a, b) { return rank[b] - rank[a] || cost[b] - cost[a] || b - a; }); }
     // (2.0) short number columns in batches (numBatch): about 4 batches a helper, 65,536 numbers or more each
     var nums = 0, per = 0, bat = null; for (i = 0; i < P.nc; i++) if (P.isNum[i]) nums++;
     if (!low && fileMajor(opts) === MAJOR3 && P.n >= 64 && P.n <= PAGE && nums >= 16 && !root.__NOBATCH) per = Math.max(2, Math.ceil(65536 / P.n), Math.ceil(nums / ((pl.size || 3) * 4)));
@@ -11737,20 +11746,29 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         for (var q = 0, at = 0, c, z; q < cs.length; q++) { c = cs[q]; z = batchColumn(r, q, at); at = z.at; enc[c] = z.e; groups[c] = null; if (ahead) ahead.add(c); }
       }));
     }
-    // (2.0) quickOpen: this thread packs the number columns itself (numHere), in turns of about 6 ms: that takes less time than copying
+    // (2.0) quickOpen: this thread packs the number columns itself (numHere), in turns of about 5 ms: that takes less time than copying
     // them to the helpers did (Covid by country, 29 MB of numbers: about 15 ms against 25). A column that does not fit goes to a helper
     var mine = [], own = !low && lv === 0 && fileMajor(opts) === MAJOR3 && !opts.summary && P.n > 0 && !root.__NOHERE && !root.__NOFIX && !!fxw();
     function packMine() {
-      var t = now(), c, e;
-      while (mine.length) { c = mine.shift(); e = numHere(toF64(cols[P.names[c]], P.n), P.n); if (e) { enc[c] = e; groups[c] = null; } else jobs2.push(sendOne(c)); if (now() - t > 6 && mine.length) return later().then(packMine); }
-      return Promise.all(jobs2);
+      var t = now(), c, e, part = { stop: function () { return now() - t > 5; } };
+      function go() {
+        t = now();
+        while (mine.length) {
+          c = mine[0]; if (!part.ps) { part.ps = []; part.fx = []; part.s = 0; part.f = toF64(cols[P.names[c]], P.n); }
+          e = numHere(part.f, P.n, part); if (e === part) return later().then(go);
+          mine.shift(); part.ps = part.f = null; if (e) { enc[c] = e; groups[c] = null; } else jobs2.push(sendOne(c));
+          if (mine.length && part.stop()) return later().then(go);
+        }
+        return Promise.all(jobs2);
+      }
+      return later().then(go);
     }
     var jobs2 = [];
     function sendOne(c) { var job = { col: cols[P.names[c]], isNum: true, n: P.n, level: lv, f3: 1 }; return pl.run(job, low, cost[c]).then(function (r) { if (!r) { dropped = true; return; } enc[c] = r.e; groups[c] = r.g; }); }
-    for (i = 0; i < order.length; i++) (function (ci) {
+    function handOne(ci) {
       if (own && P.isNum[ci]) { mine.push(ci); return; }
       if (per && P.isNum[ci]) { (bat = bat || []).push(ci); if (bat.length >= per) sendBatch(); return; }
-      var c0 = cols[P.names[ci]], lg = !low && !P.isNum[ci] && !isDT(c0) && !isBC(c0) && longVals(c0, P.n), job = lg ? { col: c0, isNum: false, n: P.n } : P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n) || flatText(c0, P.n));
+      var c0 = cols[P.names[ci]], lg = !low && !P.isNum[ci] && !isDT(c0) && !isBC(c0) && longVals(c0, P.n), job = lg ? { col: c0, isNum: false, n: P.n } : P.isNum[ci] ? { col: c0, isNum: true, n: P.n } : isDT(c0) ? { dtj: true, v: c0.v, unit: c0.unit, f: c0.f, isNum: false, n: P.n } : isBC(c0) ? bcCompact(c0) : (preText(c0, P.n, lv === 0) || flatText(c0, P.n));
       if (job.pre) P.tk[ci] = job.pre.k + (job.pre.nulls ? 1 : 0);
       if (job.bc && job.all.byteLength !== job.all.buffer.byteLength) job.all = job.all.slice();   // a view into a bigger buffer would copy all of it to the helper
       if (lv !== 3) job.level = lv;
@@ -11759,7 +11777,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       // (2.0) long values stay on this thread: handing a long joined string to a helper cost about 50 ms on Wikipedia in Chromium
       if (lg) { here.push(function () { var r; DEFER = lv !== 3; try { r = jobEncode(job); } finally { DEFER = false; } enc[ci] = r.e; groups[ci] = r.g; }); return; }
       jobs.push(pl.run(job, low, cost[ci]).then(function (r) { if (!r) { dropped = true; return; } enc[ci] = r.e; groups[ci] = r.g; if (ahead) ahead.add(ci); }));
-    })(order[i]);
+    }
+    if (turns) return inTurns(P.nc, function (c) { rank[c] = rankOne(c); }).then(function () { byRank(); return inTurns(P.nc, function (q) { handOne(order[q]); }); }).then(rest);
+    for (i = 0; i < P.nc; i++) rank[i] = rankOne(i);
+    byRank(); for (i = 0; i < P.nc; i++) handOne(order[i]);
+    return rest();
+    function rest() {
     if (bat) sendBatch();
     if (mine.length) jobs.push(packMine());
     ahead = linkAhead(cols, P, enc, groups, opts, pl, low, lv);
@@ -11787,6 +11810,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       }));
     }
     return Promise.all(jobs).then(function () { return ahead && !dropped ? ahead.done() : null; }).then(function () { if (dropped) return null; return atLevel(lv, function () { return finish(cols, P, enc, groups, fo, T); }); });
+    }
   }
 
   // ---------- helper threads ----------

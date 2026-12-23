@@ -79,6 +79,8 @@ Switches for timing: `__NOCHAIN`, `__NOTXTAT`, `__NOTPLAT`, `__CHAINFULL`, `__SO
 
 ### Numbers whose rows are read directly (column feature 23)
 
+(Written by `wasm/fix.c`, or by `fixPage` in plain JavaScript where WebAssembly SIMD is missing; both write the same bytes.)
+
 Encoding 23, no parameters, one piece per page of 65,536 rows. The writer uses it only for `quickOpen: true`, and only for a
 column where nearly every value is a whole number divided by the same power of ten (0 to 9 places) in each page, with whole
 numbers under 2^52 in size and no negative zero. The few odd values are kept apart (up to 65,535 a page, and only while the page

@@ -222,3 +222,10 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Chosen values are read in one WebAssembly call (`some`), except in WebKit where plain JavaScript was 10 to 13% quicker on the first read. Off: `__NOSQSOME`.
 - Tests: test/v2/squeezed.test.js (new), textpoints.test.js runs with and without squeezing, vectors.cjs `quickopen` for Python and Go.
 - Raw numbers: project files, build/smaller-quick-open-part8-raw-2026.12.22.txt.
+
+## Quicker quick open Save (part 9, 12.22)
+- Covid lost to Arrow because `fixPage` packed 3.6 million numbers in plain JavaScript (about 80% of the helpers' work) and because copying 29 MB of numbers into fresh memory for the helpers took longer than packing them. Now `wasm/fix.c` packs a page and works out its facts in one pass (`fixPageW`, `fixMeta`; `numMeta` stays for odd values and more than 6 decimals), and the calling thread packs the number columns itself, no copy (`numHere`, `packMine`). Same bytes as before. Off: `__NOFIXW`, `__NOHERE`.
+- A quick open Save hands its columns out in turns of about 5 ms (`inTurns`, off: `__NOTURNS`). What still holds the page longer is one long text column at a time (joining it and sending it) and the last copy of the file. Next idea: send a long text column in slices.
+- Words were put in order for nothing: quick open files never use a sorted word list, and mostly different text has no word list. Both sorts are gone.
+- Save ms before / now / Arrow, and longest page hold before / now, in Chromium, Firefox, WebKitGTK: see the full changelog and build/quick-open-save-part9-raw-2026.12.22.txt.
+- Tests: test/v2/fixwasm.test.js (both packings, byte for byte, 20 kinds of numbers). Tools: build/tools/p9 (inst.py + tl.html = timeline of one Save, hold.html = Save and longest hold, sb.html = same bytes).
