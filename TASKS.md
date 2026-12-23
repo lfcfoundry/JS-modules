@@ -4,7 +4,7 @@ One row per module or piece of work. Update your row in its own small commit bef
 
 | Module / task | Status | Owner (session or person) | Notes |
 |---|---|---|---|
-| `modules/io-bench` browser-native storage workload engine | in progress 2026-12-13 | Codex | New independent workload engine and browser storage adapters; feature branch `codex/lfc-io-bench-2026-12-13`; keep separate from Disk Bench PR #10. |
+| `modules/io-bench` browser-native storage workload engine | in progress 2026-12-13 | Codex | New independent workload engine and browser storage adapters; feature branch `codex/lfc-io-bench-2026-12-13`. |
 | JS-modules status reconciliation (lfc-pack and memory-compression briefs) | done 2026-11-30 | Codex, 2026-11-30 | Documentation-only reconciliation is open for review in PR #979. |
 | `modules/lzma-decode` + `tools/lzma-pack` | done | first session | decoder, packer, 140 decoder checks against Python's lzma, 14 browser checks |
 | `modules/lzma-decode` WebAssembly add-on + `tools/lzma-pack --wasm` | done 2026-10-17 | JS-modules thread | optional lzma-decode-wasm.js (4,087 bytes, 2.0x as fast in Chromium and Firefox, 1.5x in WebKit), pack.py --wasm (off by default, +4.5 KB), 340 + 23 Node checks, 4-browser timing test |
