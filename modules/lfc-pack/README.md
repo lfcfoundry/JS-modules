@@ -327,6 +327,27 @@ First call after warm(), compared with no warm-up (fresh browser per run, median
 - **Worker pool**: a helper does CRC32, zstd and the number columns for a block and sends typed arrays back (transferred, not copied); strings and row objects are made on the calling thread because objects cannot cross threads cheaply. Full row objects are built on the calling thread, so on a 106 MB events file 1 to 4 helpers all took about the same time (laptop: 704, 948, 923 ms; container: about 500 ms each); helpers pay off for packing and for reading only some keys.
 
 ## How it compares
+**Format 3 (2.0.0), the pinned version later formats are compared against** (race t-ship10, measured 2026-12-22 11:26 to 11:47 PM Eastern on a 4-core cloud test machine, one browser at a time: Chromium 156, Firefox 158, WebKitGTK 2.54.5; 3 page loads x 3 rounds per cell; two tables the code was never tuned on: SEC financial statement numbers, 200,000 rows, and a grants table, 60,000 rows x 116 columns). Milliseconds, Chromium / Firefox / WebKitGTK, smaller is faster. Arrow is Arrow JS 21.2.0; Parquet is DuckDB-Wasm 1.33.1 (reading uses hyparquet 1.35.1). The release build writes the same bytes as the raced build (150 of 150 files checked).
+
+| | Format 3 | Format 3, quick open Save | 1.8.9 (last format 2) | Arrow | Parquet |
+|---|---|---|---|---|---|
+| SEC Save | 155 / 129 / 152 | 99 / 77 / 83 | 186 / 124 / 153 | 260 / 249 / 179 | 679 / 608 / 937 |
+| SEC open, every value read | 34 / 40 / 27 | 24 / 32 / 23 | 27 / 37 / 27 | 143 / 107 / 113 | 202 / 160 / 158 |
+| Grants Save | 288 / 275 / 335 | 309 / 280 / 267 | 393 / 404 / 467 | 1204 / 940 / 868 | 2547 / 2102 / 3057 |
+| Grants open, every value read | 92 / 103 / 80 | 69 / 82 / 84 | 92 / 104 / 92 | 625 / 388 / 440 | 617 / 396 / 447 |
+
+File sizes in MB. SEC: format 3 1.47 (4.14 quick open, 1.31 after the idle repack), 1.8.9 1.47, Arrow 16.06, Parquet 2.18. Grants: format 3 4.75 (9.93 quick open, 2.67 after the idle repack), 1.8.9 3.82, Arrow 52.33, Parquet 5.24.
+
+**Where format 3 loses:**
+- SEC open right after a normal Save is slower than 1.8.9 in Chromium (34 vs 27 ms) and Firefox (40 vs 37 ms); a same-file recheck put it inside the normal swing.
+- The idle repack takes longer than 1.8.9 (SEC 5 to 12%, grants 14 to 23%); the repacked grants file is 2.67 MB against 2.35 MB, still under Parquet.
+- The grants file from a normal Save is 4.75 MB against 3.82 MB for 1.8.9, still under Parquet's 5.24.
+- Quick open files are larger than Parquet (SEC 4.14 vs 2.18 MB, grants 9.93 vs 5.24); they are opt in.
+- A first read is about 1 ms behind Arrow on small tables (airports, exoplanets), and behind it on very wide tables (25 to 356 columns) in a fresh page. Whole job on number-heavy Covid data is behind Arrow. Covid Save is 9 to 26% slower than 1.8.9.
+- Not raced: Pcodec (it packs numbers only) and DuckDB's own file (it cannot be copied out of DuckDB-Wasm).
+
+Older results below are labeled with the version and date they were measured on; they describe those versions, not 2.0.0.
+
 **Text columns (0.10.30):** in Chromium and WebKitGTK, a text column whose values are all ASCII (no 0 chars) is written straight to bytes, with no joined string and no TextEncoder pass. Saving a log table took 0.90 of the 0.10.29 time in Chromium 156 and 0.94 in WebKitGTK 2.52.6 (same-page A/B). Firefox keeps the old path, because its TextEncoder is fast. The bytes are identical.
 
 **Against Parquet readers in the browser** (lfc-pack 0.10.35, measured 2026-11-14 on a shared 4-core cloud machine in Chromium 156, Firefox 158 and WebKitGTK 2.52.6; gaps under about 15% are noise). Parquet files are written by pyarrow 26.0.1 with zstd level 3 (whole numbers as int32, so every reader returns plain numbers), and every reader opens that same file. The readers are parquet-wasm 0.9.0 with Arrow JS 21.2.0 and hyparquet 1.33.0 with hyparquet-compressors 1.1.3. The data sets are 100,000 rows each from a fixed seed. DuckDB-WASM was not re-run (it loads a 36 MB WebAssembly file); its 0.10.1 numbers are kept below, marked as such. Every reader returned the same row count and first row. Raw data and the harness: `js-modules-research/readme-reruns-2026.11.14`.
