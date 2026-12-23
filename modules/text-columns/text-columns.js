@@ -3,7 +3,7 @@
  * The field scan runs in WebAssembly (SIMD when the browser has it, 16 bytes at a time); plain JavaScript gives the same answers when it does not. No dependencies, no network.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.10.1 (API 0)
+ * Version 0.10.2 (API 0)
  *
  *   var t = TextColumns.parse(bytesOrString, { delimiter: ',', header: true });   // delimiter '\t' for TSV
  *   t.names;  t.count;                                                              // column names, number of data rows
@@ -40,11 +40,12 @@
     TRIM.timer = setTimeout(function () { TRIM.timer = 0; try { var x = new WebAssembly.Instance(W.m, {}).exports; if (TRIM.keep > x.memory.buffer.byteLength) x.memory.grow(Math.ceil((TRIM.keep - x.memory.buffer.byteLength) / 65536)); W.x = x; W.heap = x.__heap_base.value; TRIM.count++; } catch (e) { /* keep the old one */ } }, TRIM.ms);
   }
   function fromB64(s) { if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(s); if (typeof Buffer !== 'undefined') return new Uint8Array(Buffer.from(s, 'base64')); var bin = atob(s), u = new Uint8Array(bin.length), i; for (i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
-  function start() {
+  function start(given) {
     if (W || loading || typeof WebAssembly !== 'object') return;
+    if (!given && typeof self === 'object' && self && self.__tcWait) return;   // a helper: the page hands it the compiled scanner
     loading = true;
     try {
-      var simd = WebAssembly.validate(SIMD_PROBE), m = new WebAssembly.Module(fromB64(simd ? WASM_SIMD_B64 : WASM_B64)), x = new WebAssembly.Instance(m, {}).exports;
+      var simd = WebAssembly.validate(SIMD_PROBE), m = given || new WebAssembly.Module(fromB64(simd ? WASM_SIMD_B64 : WASM_B64)), x = new WebAssembly.Instance(m, {}).exports;
       W = { x: x, m: m, heap: x.__heap_base.value, simd: simd };
     } catch (e) { W = null; }
   }
@@ -472,8 +473,21 @@
     }
     onmessage = function (e) {
       var m = e.data;
+      if (self.__tcWait) { self.__tcWait = 0; TextColumns._start(m.op === 'mod' ? m.m : null); if (m.op === 'mod') return; }
+      if (m.op === 'head') {   // this piece starts inside a quoted cell: its first bytes, up to the first line end outside quotes, belong to the piece before
+        var hb = m.bytes || held.bytes, qa = hb.indexOf(34), qb, ln = -1; held.bytes = hb;
+        while (qa >= 0) { qb = hb.indexOf(34, qa + 1); ln = hb.indexOf(10, qa + 1); if (ln < 0 || qb < 0 || ln < qb) break; qa = hb.indexOf(34, qb + 1); ln = -1; }
+        if (ln < 0) { postMessage({ id: m.id, err: 'no line end outside quotes' }); return; }
+        hb = hb.slice(0, ln + 1); held.bytes = held.bytes.subarray(ln + 1); postMessage({ id: m.id, head: hb }, [hb.buffer]); return;
+      }
+      if (m.op === 'again') {   // the piece once more, with the bytes that belong to it at its end
+        hb = m.bytes || held.bytes; if (m.tail) { qa = new Uint8Array(hb.length + m.tail.length); qa.set(hb); qa.set(m.tail, hb.length); hb = qa; }
+        held = { bytes: hb, delim: m.delim, header: m.header, sel: m.sel, lazy: m.lazy }; m.op = 'read'; m.bytes = undefined;
+        m.q = hb.indexOf(34) >= 0 ? TextColumns._qscan(hb, m.delim.charCodeAt(0)) : null; if (m.q) m.fit = m.q[1] ? !m.q[0] : TextColumns._qend(hb, m.delim.charCodeAt(0));
+        if (m.fit === false) { postMessage({ id: m.id, fit: false, err: 'cut inside quotes' }); return; } return run(m);
+      }
       if (m.op !== 'read') return run(m);
-      readPiece(m).then(function (u) { held = { bytes: u, delim: m.delim, header: m.header, sel: m.sel, lazy: m.lazy }; m.q = u.indexOf(34) >= 0 ? TextColumns._qscan(u, m.delim.charCodeAt(0)) : null; if (m.q) m.fit = m.q[1] ? !m.q[0] : TextColumns._qend(u, m.delim.charCodeAt(0)); if (m.fit === false) { postMessage({ id: m.id, fit: false, err: 'cut inside quotes' }); return; } run(m); },
+      readPiece(m).then(function (u) { held = { bytes: u, delim: m.delim, header: m.header, sel: m.sel, lazy: m.lazy }; m.q = u.indexOf(34) >= 0 ? TextColumns._qscan(u, m.delim.charCodeAt(0)) : null; if (m.q) m.fit = m.q[1] ? !m.q[0] : TextColumns._qend(u, m.delim.charCodeAt(0)); if (m.fit === false) { postMessage({ id: m.id, fit: false, par: m.q[0], err: 'cut inside quotes' }); return; } run(m); },
         function (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); });
     };
     function run(m) {
@@ -499,11 +513,11 @@
         var out = { id: m.id, names: t.names, count: t.count, types: types, cols: cols };
         if (m.utf16 !== false && !withText(out, held, isText)) { m.bad = true; run(m); return; }   // not valid UTF-8 (found just now): read the piece again with byte positions
         if (m.op === 'read' || m.giveBytes) {
-          if (m.q) out.fit = m.fit;
+          if (m.q) { out.fit = m.fit; out.par = m.q[0]; }
           if (held.bytes) for (j = 0; j < types.length; j++) if (m.bytes || types[j] === 3 || (types[j] === 2 && out.text === undefined)) { out.bytes = held.bytes; tr.push(held.bytes.buffer); held.bytes = null; break; }   // bytes the page sent always go back   // the page cuts this piece's strings itself: it gets the bytes (moved, not copied)
         }
         postMessage(out, tr);
-      } catch (err) { postMessage({ id: m.id, err: String(err && err.message || err), fit: m.fit }); }
+      } catch (err) { postMessage({ id: m.id, err: String(err && err.message || err), fit: m.fit, par: m.q ? m.q[0] : 0 }); }
     }
   }
   var POOL = [], nextId = 1, PAR_MIN = 32000000, WARM_MIN = 4000000;   // floors: helpers still to start (about 30 to 130 ms) / helpers already running
@@ -512,14 +526,18 @@
     var nav = typeof navigator === 'object' && navigator || {}, t = Math.floor(+nav.hardwareConcurrency) || 4, c = t >= 8 ? Math.ceil(t / 2) : t, m = +nav.deviceMemory || 4;
     return Math.max(1, Math.min(c - (keep || 0), Math.floor(m * 2), cap || 8));
   }
+  // WebKit only (since 0.10.2): the helpers share the page's compiled scanner, so the browser tunes its code once and not once per helper (no gain in Chromium and Firefox); and until it has read
+  // a first big input, two helpers finish sooner than all of them. After that all are used.
+  var ONESCAN = typeof navigator === 'object' && !!navigator && /^Apple/.test(navigator.vendor || ''), TUNED = !ONESCAN;
   function helperCount(opts) {
-    return Math.max(1, Math.min(opts && opts.workers > 0 ? Math.floor(opts.workers) : planHelpers(0, 8), 64));   // the page waits while the helpers parse, so none is kept free for it
+    return Math.max(1, Math.min(opts && opts.workers > 0 ? Math.floor(opts.workers) : planHelpers(TUNED ? 0 : 2, 8), 64));   // the page waits while the helpers parse, so none is kept free for it
   }
   function makeHelper(opts) {
-    var code = 'var TextColumns=(' + SELF_SRC + ')();(' + workerBody.toString() + ')();', w, h;
+    var give = ONESCAN && W && W.m, code = (give ? 'self.__tcWait=1;' : '') + 'var TextColumns=(' + SELF_SRC + ')();(' + workerBody.toString() + ')();', w, h;
     if (opts && typeof opts.spawn === 'function') w = opts.spawn(code);
     else { var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); w = new Worker(url); URL.revokeObjectURL(url); }
     h = { w: w, wait: {} };
+    if (give) try { w.postMessage({ op: 'mod', m: W.m }); } catch (e) { /* the helper compiles its own */ }
     w.onmessage = function (e) { var m = e.data, r = h.wait[m.id]; if (r) { delete h.wait[m.id]; r(m); } };
     w.onerror = function (ev) { var ids = Object.keys(h.wait); ids.forEach(function (id) { var r = h.wait[id]; delete h.wait[id]; r({ err: 'helper failed' }); }); if (ev && ev.preventDefault) ev.preventDefault(); h.dead = true; };
     return h;
@@ -673,11 +691,23 @@
     var slice = opts._slice || 0;   // private: read in slices of this many bytes (tested 2026.10.31: it never lowered the longest page stop, the string build did)
     if (blob) {   // every helper reads its own piece and parses it; the quote check comes after, and a file whose cuts fall inside quotes is read again the 0.5.2 way
       warm(n, opts);
-      for (k = 0; k < n; k++) jobs.push(ask(POOL[k], { op: 'read', blob: blob, a: Math.floor(len / n * k), b: Math.floor(len / n * (k + 1)), last: k === n - 1, delim: dch, header: header && k === 0, sel: sel, lazy: lazy, utf16: opts._utf16, join: join, peek: !!onPiece, slice: slice, trim: TRIM.ms, keep: TRIM.keep, win: WIN }).then(tap(k)));
+      var pieceMsg = function (op, k) { return { op: op, delim: dch, header: header && k === 0, sel: sel, lazy: lazy, utf16: opts._utf16, join: join, peek: !!onPiece, slice: slice, trim: TRIM.ms, keep: TRIM.keep, win: WIN }; };
+      for (k = 0; k < n; k++) jobs.push(ask(POOL[k], Object.assign({ blob: blob, a: Math.floor(len / n * k), b: Math.floor(len / n * (k + 1)), last: k === n - 1 }, pieceMsg('read', k))).then(tap(k)));
       if (T) T.post = performance.now() - t0;
       res = await Promise.all(jobs); jobs = [];
       var qerr = false;
       for (k = 0; k < res.length; k++) if (res[k].err) qerr = true;
+      if (qerr && !onPiece && opts._mend !== false && res.some(function (x) { return x.par !== undefined; })) {   // since 0.10.2: a cut fell inside a quoted cell (one with line breaks): only the pieces beside that cut are put right and read again
+        var inside = [0], heads, mend = []; for (k = 0; k < n; k++) inside.push(inside[k] ^ (res[k].par ? 1 : 0));
+        if (!inside[n] && inside.indexOf(1) > 0) {
+          heads = await Promise.all(res.map(function (x, k) { return inside[k] ? ask(POOL[k], { op: 'head', bytes: x.bytes }, x.bytes ? [x.bytes.buffer] : []) : null; }));
+          if (!heads.some(function (h) { return h && h.err; })) {
+            for (k = 0; k < n; k++) if (inside[k] || inside[k + 1] || res[k].err) mend.push(k);
+            var redone = await Promise.all(mend.map(function (k) { var x = res[k], t = inside[k + 1] ? heads[k + 1].head : undefined, b = inside[k] ? undefined : x.bytes, tl = []; if (t) tl.push(t.buffer); if (b) tl.push(b.buffer); return ask(POOL[k], Object.assign(pieceMsg('again', k), { bytes: b, tail: t }), tl); }));
+            if (!redone.some(function (x) { return x.err; })) { mend.forEach(function (k, i) { res[k] = redone[i]; }); qerr = false; if (T) T.mended = mend.length; }
+          }
+        }
+      }
       if (!quotesFit(res)) { if (emitted) { emitted = false; onPiece({ reset: true }); } opts = Object.assign({}, opts, { _file: false, _cut: true });   // _cut: the plain line ends are known to be wrong, go straight to the ones outside quotes
         return parseParallelCore(new Uint8Array(await blob.arrayBuffer()), opts); }
       if (qerr) return serial();
@@ -703,6 +733,7 @@
     if (T) T.post = performance.now() - t0;
     res = await Promise.all(jobs);
     }
+    TUNED = TUNED || len >= 1048576;
     if (T) T.wait = performance.now() - t0;
     for (k = 0; k < res.length; k++) if (res[k].err) return serial();
     var names = res[0].names, ncols = 0, total = 0, live = [], cnt = [];
@@ -793,5 +824,5 @@
     return col;
   }
 
-  return { _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.10.1', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
+  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.10.2', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
 }));

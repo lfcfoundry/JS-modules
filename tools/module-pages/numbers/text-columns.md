@@ -91,3 +91,14 @@ Small files get no spare arrays: a 5 MB parse took 12 ms before and after on the
 |---|---:|---:|---:|
 | Wine reviews, 53 MB | 329 / 252 / 257 | 685 / 507 / 556 | 634 / 578 / 712 |
 | Airports, 13 MB | 157 / 119 / 152 | 278 / 230 / 228 | 504 / 602 / 536 |
+
+
+**New in 0.10.2: a quicker first read in WebKitGTK, and files with line breaks inside cells.** Whole files, each on a brand-new page, middle of 4 pages for 0.10.2 and 8 for 0.10.1 (Firefox on exoplanets: 22 and 22 first reads), ms, lower is better, one browser at a time on a 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5.
+
+| File | First read, 0.10.2 | First read, 0.10.1 | Later reads, 0.10.2 | Later reads, 0.10.1 | Papa Parse 5.7.2, first read |
+|---|---:|---:|---:|---:|---:|
+| Crash reports, 41 MB, line breaks inside cells | 672 / 713 / 487 | 924 / 809 / 938 | 691 / 571 / 507 | 921 / 777 / 727 | 1,093 / 1,561 / 1,174 |
+| Wine reviews, 53 MB | 333 / 275 / 302 | 325 / 305 / 548 | 344 / 560 / 253 | 329 / 589 / 265 | 574 / 909 / 597 |
+| Airports, 13 MB | 144 / 154 / 160 | 144 / 149 / 336 | 140 / 139 / 113 | 148 / 141 / 114 | 478 / 598 / 460 |
+| Exoplanets, 35 MB, 356 columns | 444 / 601 / 399 | 423 / 586 / 663 | 382 / 605 / 345 | 381 / 629 / 327 | 891 / 1,387 / 827 |
+| Online shop, 46 MB | 1,195 / 791 / 1,399 | 1,186 / 913 / 1,800 | 1,148 / 757 / 1,309 | 1,117 / 826 / 1,223 | 1,443 / 1,457 / 1,143 |
