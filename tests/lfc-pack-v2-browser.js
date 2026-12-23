@@ -85,8 +85,9 @@ T.main(async (b, which, outFile) => {
             // one file, several parts
       const pf = Tb.packFile({ tables: { main: { a: Float64Array.from([1, 2, 3]), t: ['x', null, 'z'] }, extra: { b: ['p', 'q'] } }, docs: { cfg: { zoom: 2, names: ['a', 'é'] } }, blobs: { raw: new Uint8Array([9, 8, 7]) } });
       const of = Tb.openFile(pf); if (JSON.stringify(of.tables()) !== '["extra"]' || of.doc('cfg').names[1] !== 'é' || of.blob('raw')[2] !== 7 || Tb.readAll(of.table('extra')).b[1] !== 'q' || Tb.readAll(pf).t[2] !== 'z') bad.push('packFile / openFile');
-      // format 1 readers refuse a format 2 file with a plain message; format 1 still works
-      for (const fn of ['open', 'unpack', 'info', 'summary']) { try { J[fn](f1); bad.push(fn + '() did not refuse a format 2 file'); } catch (e) { if (!/format 2/.test(e.message)) bad.push(fn + '() refused with: ' + e.message); } }
+      // open() reads both formats since 2.0; the other format 1 readers refuse a format 2 file with a plain message; format 1 still works
+      { const h = J.open(f1); if (!h || typeof h !== 'object') bad.push('open() gave nothing for a format 2 file'); }
+      for (const fn of ['unpack', 'info', 'summary']) { try { J[fn](f1); bad.push(fn + '() did not refuse a format 2 file'); } catch (e) { if (!/format 2/.test(e.message)) bad.push(fn + '() refused with: ' + e.message); } }
       const v1 = await J.packColumnsParallel({ a: Float64Array.from([1, 2, 3]) }, { format: 1 }); if (Tb.isTableFile(v1) || J.unpackColumns(v1)[0].cols.a[2] !== 3) bad.push('format: 1 save');
       // damaged files are refused
       const dmg = f1.slice(); dmg[dmg.length - 30] ^= 0xff; try { Tb.readAll(dmg); bad.push('damaged index read without error'); } catch (e) { /* refused */ }

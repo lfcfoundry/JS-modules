@@ -30,7 +30,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 - `quickOpen` files keep most number columns in a simpler layout where any row is read directly, so scattered rows of tables with many columns read about 2 to 3 times faster right after opening, and that Save is 12 to 41% faster on the test tables. Those files are 11 to 135% bigger than before and still smaller than Apache Arrow. JavaScript, Python and Go read the new layout.
 - The first scattered read after a page loads is faster (up to about two thirds on the test tables), because the reading code is started when the page loads and `warm()` now ends with a short practice read. `warm()` takes 20 to 125 ms longer in the background.
 - `quickOpen: true` files: text columns are read from saved starting points, and a number column with a few odd values is now read directly too. Text columns with empty rows are read faster, and the first file opened after a page loads opens faster. Files are 0.5 to 4% bigger on the test tables.
-- `quickOpen: true` files are smaller: text is squeezed value by value and word codes take only the bits they need, so any value is still read on its own. UFO sightings 47% smaller, exoplanets 40%, airports 33%, Covid 6%. JavaScript, Python and Go read them; copies from before this change skip those columns and name them.
+- `quickOpen: true` files are 6 to 47% smaller: text and word codes are squeezed value by value, so any value is still read on its own. Copies from before this change skip those columns and name them.
 - Saving a table with one long text column and other text beside it takes 18 to 27% less time (UFO sightings), because the helpers now share the text columns by size (same file).
 
 ## 1.8.4 · API 1 · 2026-12-11
