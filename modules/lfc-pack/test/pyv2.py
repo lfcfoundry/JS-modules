@@ -1,6 +1,6 @@
 # Copyright (c) 2026 LFC Foundry. MIT License.
 # Reads the format 2 and 3 test files (made by test/v2/vectors.cjs into <dir>) with python/lfc_pack.py and compares every value.
-# usage: python3 -I pyv2.py <dir>
+# usage: python3 -I pyv2.py <dir> [K/N]   (K/N: only every Nth file starting at K, so N copies can share the work; the damaged-file checks run in copy 0)
 import sys, os, glob, json, struct, time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'python'))
 try: import lfc_pack
@@ -18,8 +18,8 @@ def same(got, want):
             if not ok: return 'column %s row %d: %r, want %r' % (k, i, a, b)
     if list(got) != list(want): return 'column order %s' % list(got)
     return None
-d = sys.argv[1]; bad = n = 0
-for f in sorted(glob.glob(os.path.join(d, '*.lfc'))):
+d = sys.argv[1]; bad = n = 0; K, N = map(int, sys.argv[2].split('/')) if len(sys.argv) > 2 else (0, 1)
+for f in sorted(glob.glob(os.path.join(d, '*.lfc')))[K::N]:
     want = json.load(open(f[:-4] + '.want.json')); n += 1; t = time.time()
     try:
         err = same(lfc_pack.read_table(f), want['columns'])
@@ -34,7 +34,7 @@ for f in sorted(glob.glob(os.path.join(d, '*.lfc'))):
             if not err and not lfc_pack.read_text(f).startswith(b'{'): err = 'read_text'
     except Exception as e: err = '%s: %s' % (type(e).__name__, str(e)[:120])
     print('ok  ' if not err else 'FAIL', os.path.basename(f), '%.1f s' % (time.time() - t), err or ''); bad += bool(err)
-for f in sorted(glob.glob(os.path.join(d, 'mj-*.bin'))):
+for f in sorted(glob.glob(os.path.join(d, 'mj-*.bin')))[K::N]:
     want = json.load(open(f[:-4] + '.want.json'))['v']; n += 1
     try:
         raw = open(f, 'rb').read()   # mj-pk-*: a bare memory-compression 2.x picker column (count first); the rest are containers
@@ -43,14 +43,15 @@ for f in sorted(glob.glob(os.path.join(d, 'mj-*.bin'))):
     except Exception as e: err = '%s: %s' % (type(e).__name__, str(e)[:120])
     print('ok  ' if not err else 'FAIL', os.path.basename(f), err or ''); bad += bool(err)
 # damaged files are refused with a ValueError, never another error
-src = open(os.path.join(d, 'basic.lfc'), 'rb').read(); n += 1; odd = 0
-for pos in list(range(0, 60, 7)) + list(range(len(src) - 60, len(src), 5)) + list(range(100, len(src) - 100, len(src) // 40)):
-    x = bytearray(src); x[pos] ^= 0x5a
-    try: lfc_pack.read_table(bytes(x))
+if K == 0:
+    src = open(os.path.join(d, 'basic.lfc'), 'rb').read(); n += 1; odd = 0
+    for pos in list(range(0, 60, 7)) + list(range(len(src) - 60, len(src), 5)) + list(range(100, len(src) - 100, len(src) // 40)):
+        x = bytearray(src); x[pos] ^= 0x5a
+        try: lfc_pack.read_table(bytes(x))
+        except ValueError: pass
+        except Exception as e: odd += 1; print('damaged byte %d: %s %s' % (pos, type(e).__name__, str(e)[:80]))
+    if odd: bad += 1
+    try: lfc_pack.read_table(src[:len(src) // 2]); bad += 1; print('FAIL cut-off file read')
     except ValueError: pass
-    except Exception as e: odd += 1; print('damaged byte %d: %s %s' % (pos, type(e).__name__, str(e)[:80]))
-if odd: bad += 1
-try: lfc_pack.read_table(src[:len(src) // 2]); bad += 1; print('FAIL cut-off file read')
-except ValueError: pass
 print('python format 2 reader: checked', n, 'files, bad', bad)
 sys.exit(1 if bad else 0)

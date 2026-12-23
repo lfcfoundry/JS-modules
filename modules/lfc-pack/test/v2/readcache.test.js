@@ -1,10 +1,13 @@
 // Pass/fail checks for the 1.8.5 reader cache (no timing): single values, short ranges and page-crossing ranges read in
 // random order, with and without a handle, after clearCache(), on edited files (patches), and over more files than the
-// cache keeps. Every value must equal a whole read. node modules/lfc-pack/test/v2/readcache.test.js
+// cache keeps. Every value must equal a whole read. node modules/lfc-pack/test/v2/readcache.test.js [cache|templates|edited|files]
+// With no word it runs all four parts in one process; run.js gives each part its own process so they can run side by side.
 const assert = require('assert');
 const LP = require('../../lfc-pack.js'), T = LP.tables;
 const same = (a, b) => a === b || ((a == null || a !== a) && (b == null || b !== b));
 let seed = 12345; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
+const ONLY = process.argv[2], part = (p) => !ONLY || ONLY === p;
+if (ONLY && !['cache', 'templates', 'edited', 'files'].includes(ONLY)) { console.error('unknown part ' + ONLY); process.exit(1); }
 (async () => {
   await LP.init();
   const n = 150000, C = { walk: new Float64Array(n), price: new Float64Array(n), gaps: [], label: [], word: [], note: [], zip: [], city: [], st: [], pair: [], tid: [], when: [], temp: new Float64Array(n), url: [], code: [] };
@@ -36,22 +39,28 @@ let seed = 12345; const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345
       assert.strictEqual(T.readRows(file, k, 10, 10, h).length, 0);
     }
   }
-  sweep(f, C, 'no handle', false); sweep(f, C, 'no handle again', false); sweep(f, C, 'handle', true);
-  LP.clearCache(); sweep(f, C, 'after clearCache', false);
+  if (part('cache')) {
+    sweep(f, C, 'no handle', false); sweep(f, C, 'no handle again', false); sweep(f, C, 'handle', true);
+    LP.clearCache(); sweep(f, C, 'after clearCache', false);
+  } else if (ONLY !== 'templates') sweep(f, C, 'fill the cache', false);   // the parts below need the base file's pages in the cache
   // templates (text built from other columns, with own-text rows) and memory-compression number pages
-  { const m = 140000, A = [], B = [], D = { a: A, b: B, t: [], r: new Float64Array(m), big: [] };
+  if (part('templates')) { const m = 140000, A = [], B = [], D = { a: A, b: B, t: [], r: new Float64Array(m), big: [] };
     for (let i = 0; i < m; i++) { A.push('A' + Math.floor(rnd() * 90000)); B.push('B' + Math.floor(rnd() * 90000)); D.t.push(i % 700 === 3 ? 'own ' + i : i % 900 === 5 ? null : 'x/' + A[i] + '/' + B[i] + '.json'); D.r[i] = rnd() * 1000; D.big.push('word' + String(Math.floor(rnd() * 60000)).padStart(6, '0')); }
     const ft = T.pack(D, { templates: true }); const ds = T._core.describe(ft).map(d => d.name + ':' + d.enc).join(' '); console.log(ds);
     assert.ok(/t:template/.test(ds) && /r:mc/.test(ds), 'template and mc columns present');
     const sv = n; sweep(ft, D, 'templates', false); sweep(ft, D, 'templates handle', true); }
   // edited file: patches on top of cached base pages; the old file still reads its own values
+  if (part('edited')) {
   const ed = T.edit(f), want = {}; for (const k in C) want[k] = Array.from(C[k]);
   for (const i of idx.slice(0, 30)) { ed.set('city', i, 'Moved ' + i); want.city[i] = 'Moved ' + i; ed.set('walk', i, -i); want.walk[i] = -i; ed.set('zip', i, '99999'); want.zip[i] = '99999'; ed.set('note', i, null); want.note[i] = null; }
   const f2 = ed.save(); sweep(f2, want, 'edited', false); sweep(f, C, 'original after edit', false);
+  }
+  if (part('files')) {
   // more files than the cache keeps
   const files = [f]; for (let q = 0; q < 5; q++) { const cc = { walk: C.walk.map(x => x + q), word: C.word.map(w => w + q) }; files.push([T.pack(cc), cc]); }
   for (let r = 0; r < 2; r++) for (const x of files.slice(1)) for (const i of idx.slice(0, 50)) for (const k of ['walk', 'word']) if (!same(T.readRows(x[0], k, i, i + 1)[0], x[1][k][i])) throw new Error('many files ' + k);
   // a copy of the same bytes, and changed bytes in the same array, are not served from another file's cache
   const cp = f.slice(); sweep(cp, C, 'copy', false);
-  console.log('ok readcache: ' + Object.keys(C).length + ' columns, ' + n + ' rows');
+  }
+  console.log('ok readcache' + (ONLY ? ' (' + ONLY + ')' : '') + ': ' + Object.keys(C).length + ' columns, ' + n + ' rows');
 })().catch(e => { console.error(e); process.exit(1); });

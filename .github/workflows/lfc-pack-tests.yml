@@ -1,18 +1,27 @@
 # Runs the zstd-kit and lfc-pack Node pass/fail suites when either changes (lfc-pack embeds zstd-kit's WebAssembly). No speed numbers, no browsers.
 # The lfc-pack suite includes the Python reader and writer checks: Python 3.12 with the zstandard package is installed, and the job fails if any check reports itself skipped (owner rule: no skipped tests).
-# Cost: about 30 seconds per run (the suite takes under a minute; most of the rest is runner start and checkout).
+# The suite's steps run side by side, one per processor (modules/lfc-pack/test/run.js). A step that fails beside others is run once more alone and shown as pass* if it then passes.
+# A change that touches only .md or .html files does not start this workflow.
 name: lfc-pack-tests
 on:
   pull_request:
     paths:
       - 'modules/lfc-pack/**'
       - 'modules/zstd-kit/**'
+      - '!modules/lfc-pack/**/*.md'      # notes and pages: no check in this suite reads them
+      - '!modules/lfc-pack/**/*.html'
+      - '!modules/zstd-kit/**/*.md'
+      - '!modules/zstd-kit/**/*.html'
       - '.github/workflows/lfc-pack-tests.yml'
   push:
     branches: [main]
     paths:
       - 'modules/lfc-pack/**'
       - 'modules/zstd-kit/**'
+      - '!modules/lfc-pack/**/*.md'      # notes and pages: no check in this suite reads them
+      - '!modules/lfc-pack/**/*.html'
+      - '!modules/zstd-kit/**/*.md'
+      - '!modules/zstd-kit/**/*.html'
       - '.github/workflows/lfc-pack-tests.yml'
 permissions:
   contents: read
