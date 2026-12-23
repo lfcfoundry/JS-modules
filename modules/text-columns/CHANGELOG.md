@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.11.0 · API 0 · 2026-12-23
+- Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.
+
 ## 0.10.2 · API 0 · 2026-12-23
 - Faster: the first big CSV file read on a page finishes 22 to 52% sooner in WebKitGTK.
 - Faster: files with line breaks inside cells are read about a quarter sooner with helpers.

@@ -1,6 +1,6 @@
 # text-columns
 
-**Version 0.10.2 · API 0**
+**Version 0.11.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -56,6 +56,8 @@ Since 0.6.0, `parseParallel` also takes a File or Blob, such as one picked with 
 Since 0.6.1, the helpers also join the number columns: the page makes each full-length column once and the columns travel through the helpers in groups (each helper copies its own rows into a different group at each turn), so the page no longer copies tens of megabytes in one block. Same answers as `parse()` in 576 cases per browser.
 
 Since 0.6.2, the page builds the text columns in short steps of about 4 ms with a break between them, so a big text file no longer holds the page in one long block. Inputs of 8 MB or more are read in pieces of about 4 MB (cut after a line end outside quote marks), so the scanner's WebAssembly memory stays near 10 MB instead of about 3.7 times the file. Same answers: a column that is numbers in one piece and text in another is read again as text. `TextColumns.idleTrim(ms, keep)` (off by default) gives grown memory back after a quiet spell, keeping `keep` bytes ready.
+
+Since 0.11.0, a zipped CSV (`.csv.gz`) can be handed over as it is, as a File, a Blob or bytes: `await TextColumns.parseParallel(file)`. The page looks at the first two bytes, one helper unpacks the file, and the others read the finished parts while it is still unpacking. The answer is the same as for the unpacked file. A damaged or cut-off file stops with a plain error. `parse()` still takes unpacked text only.
 
 Since 0.10.2, when a cut of a File lands inside a quoted cell with line breaks, only the pieces beside that cut are put right and read again, in the helpers; before, the whole file was cut again on the page. In WebKit the helpers now share the page's compiled scanner, and the first big read uses two helpers fewer than there are cores (later reads use all of them); a `workers` count you give is always kept.
 
@@ -113,6 +115,18 @@ Papa Parse and d3-dsv are fuller parsers (type guessing for dates and booleans, 
 | Online shop, 46 MB | 1,195 / 791 / 1,399 | 1,186 / 913 / 1,800 | 1,148 / 757 / 1,309 | 1,117 / 826 / 1,223 | 1,443 / 1,457 / 1,143 |
 
 In WebKitGTK the first read is 22 to 52% sooner on every file. In Chromium and Firefox only files with line breaks inside cells change; the other differences there are run-to-run spread. Where it loses: Papa Parse reads the online shop file sooner on the first read in WebKitGTK (1,143 against 1,399 ms). Where it does not help: later reads of the online shop file in WebKitGTK are level at best (1,336 against 1,297 ms in a repeat of 14 pages each).
+
+**Zipped CSV files (0.11.0).** The `.gz` file given straight to `parseParallel`, against a page that unpacks it first with the browser's own `DecompressionStream` and then calls `parseParallel` (0.10.2). Unpacking time is included everywhere. Each read is on a brand-new page, middle of 8 pages (Airports in Chromium: 28; Papa Parse: 4), milliseconds, lower is better, 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5.
+
+| File | First read, .gz given | First read, unpacked by the page | Later reads, .gz given | Later reads, unpacked by the page | Papa Parse 5.7.2, first read |
+|---|---:|---:|---:|---:|---:|
+| Wine reviews, 17 MB zipped, 53 MB open | 474 / 355 / 499 | 550 / 536 / 649 | 459 / 357 / 480 | 534 / 632 / 589 | 768 / 895 / 852 |
+| Crash reports, 10 / 41 MB, line breaks inside cells | 737 / 611 / 605 | 959 / 824 / 662 | 765 / 603 / 561 | 916 / 779 / 809 | 1,288 / 1,477 / 1,402 |
+| Airports, 4 / 13 MB | 191 / 169 / 201 | 182 / 201 / 251 | 162 / 147 / 180 | 177 / 243 / 190 | 562 / 597 / 468 |
+| Exoplanets, 7 / 35 MB, 356 columns (not tuned on) | 520 / 562 / 446 | 546 / 682 / 573 | 508 / 616 / 436 | 520 / 797 / 533 | 1,004 / 1,329 / 1,014 |
+| Online shop, 8 / 46 MB (not tuned on) | 1,239 / 819 / 1,480 | 1,297 / 966 / 1,631 | 1,263 / 843 / 1,348 | 1,204 / 870 / 1,626 | 1,530 / 1,334 / 1,406 |
+
+The first read is 9 to 34% sooner in 12 of the 15 cases and level (4 to 5%) on exoplanets and the online shop file in Chromium. Where it loses: Airports in Chromium, the smallest file, is about 5% slower on the first read (191 against 182 ms; two earlier races of a nearly identical build had it 17 and 25% slower), and Papa Parse reads the online shop file a little sooner in WebKitGTK (1,406 against 1,480 ms). Later reads of the online shop file in Chromium are about 5% slower. All cases but Airports in Chromium were timed just before a last small change that starts the helpers a moment earlier. Files that are not zipped were level in all three browsers.
 
 ## Limits
 - One-character delimiter below 128 other than a quote or a line break.

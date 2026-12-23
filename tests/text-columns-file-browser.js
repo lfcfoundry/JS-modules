@@ -52,23 +52,35 @@ T.main(async (b, which, outFile) => {
       ascii: enc.encode('a,b\n' + rows((i) => i + ',plain' + i, 4000)),
       numbers: enc.encode('a,b\n' + rows((i) => i + ',' + i * 0.5, 4000))
     };
-    for (const [name, u] of Object.entries(cases)) for (const o of [{}, { columns: ['b'] }, { columns: [1] }, { lazy: true }, { header: false }, { types: { a: 'boolean' } }]) {
+    const zip = async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());   // since 0.11.0: .gz files
+    for (const [name, u] of Object.entries(cases)) { const z = await zip(u); for (const o of [{}, { columns: ['b'] }, { columns: [1] }, { lazy: true }, { header: false }, { types: { a: 'boolean' } }]) {
       let ref; try { ref = TextColumns.parse(u, o); } catch (e) { ref = 'error: ' + e.message; }
-      for (const m of [{}, { _utf16: false }, { workers: 3 }, { workers: 7 }, { _join: false }, { _slice: 4096 }]) {
-        let r, ok; try { r = await TextColumns.parseParallel(new Blob([u]), Object.assign({ minBytes: 0 }, o, m)); ok = typeof ref === 'string' ? 'no error, expected ' + ref : same(r, ref); } catch (e) { r = { workers: '?' }; ok = typeof ref === 'string' && ref === 'error: ' + e.message ? true : 'error: ' + e.message; }
+      for (const m of [{}, { _utf16: false }, { workers: 3 }, { workers: 7 }, { _join: false }, { _slice: 4096 }, { gz: 1 }, { gz: 1, workers: 2 }, { gz: 1, workers: 7 }, { gz: 1, plain: true }, { gz: 2 }]) {
+        let r, ok; try { r = await TextColumns.parseParallel(m.gz === 2 ? z : new Blob([m.gz ? z : u]), Object.assign({ minBytes: 0 }, o, m)); ok = typeof ref === 'string' ? 'no error, expected ' + ref : same(r, ref); } catch (e) { r = { workers: '?' }; ok = typeof ref === 'string' && ref === 'error: ' + e.message ? true : 'error: ' + e.message; }
         if (ok === true && r && r.columns && o.lazy) { ok = same(r, ref); }
         out[name + ' ' + JSON.stringify(o) + ' ' + JSON.stringify(m) + ' (' + r.workers + ' helpers)'] = ok;
       }
-    }
+    } }
     // since 0.10.2 (cuts inside quoted cells are put right piece by piece): made-up files of many shapes, picked by a fixed seed
     let s = 11, mended = 0; const rnd = (n) => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) % 65521 % n, bits = ['a', 'Zoë', '""', '\n', ',', '\r\n', ' ', '7', '\n\n', '🌞', '"",""'];
     for (let f = 0; f < 60; f++) {
       const share = rnd(100), eol = rnd(4) ? '\n' : '\r\n', lines = ['a,b,c'];
       for (let i = 0; i < 700; i++) { let q = ''; for (let k = rnd(9); k >= 0; k--) q += bits[rnd(bits.length)]; const cell = () => rnd(100) < share ? '"' + q + '"' : ['x' + i, f % 2 ? '5" pipe' : 'pipe', '', 'w'][rnd(4)]; lines.push(i + ',' + cell() + ',' + cell()); }
       const u = enc.encode(lines.join(eol) + eol); let ref; try { ref = TextColumns.parse(u); } catch (e) { ref = 'error: ' + e.message; }
+      if (typeof ref !== 'string') { const r = await TextColumns.parseParallel(await zip(u), { minBytes: 0, workers: 2 + f % 6 }); out['made-up file ' + f + ' as .gz, ' + r.workers + ' helpers'] = same(r, ref); }
       for (const w of [2, 3, 4, 7]) { let ok; const Tm = {}; try { const r = await TextColumns.parseParallel(new Blob([u]), { minBytes: 0, workers: w, _timing: Tm }); ok = typeof ref === 'string' ? 'no error, expected ' + ref : same(r, ref); } catch (e) { ok = ref === 'error: ' + e.message ? true : 'error: ' + e.message; } if (Tm.mended) mended++; out['made-up file ' + f + ', ' + w + ' helpers'] = ok; }
     }
     out['the repair of cuts inside quoted cells was used (' + mended + ' times)'] = mended > 40 ? true : 'only ' + mended + ' times';
+    { // .gz files that are not what they seem, and pieces handed over early
+      const t = 'a,b\n' + rows((i) => i + ',"x\ny ' + i + '"', 9000), u = enc.encode(t), ref = TextColumns.parse(u), z = await zip(u), half = u.length >> 1, two = new Uint8Array(await new Blob([await zip(u.slice(0, half)), await zip(u.slice(half))]).arrayBuffer());
+      const lie = z.slice(); lie[lie.length - 3] ^= 1; const bent = z.slice(); bent[bent.length >> 1] ^= 0x55;
+      const go = async (x, o) => { try { return await TextColumns.parseParallel(new Blob([x]), Object.assign({ minBytes: 0 }, o)); } catch (e) { return 'error: ' + e.message; } };
+      const joined = await go(two), bad = 'error: TextColumns: this .gz file is damaged or cut off';
+      out['two .gz files in one: all rows or a clear refusal'] = joined === bad || same(joined, ref);   // Chromium and Firefox read on or refuse, by their own rules
+      out['.gz with a wrong length'] = await go(lie) === bad ? true : 'read anyway'; out['.gz cut off'] = await go(z.slice(0, z.length - 900)) === bad ? true : 'read anyway'; out['.gz with a bent byte'] = await go(bent) === bad ? true : 'read anyway';
+      let seen = 0, resets = 0; const plainText = enc.encode('a,b\n' + rows((i) => i + ',w' + i, 60000)), p = await go(await zip(plainText), { onPiece: (x) => { if (x.reset) { resets++; seen = 0; } else seen += x.count; } });
+      out['.gz: every row also comes as a piece'] = seen === p.count && same(p, TextColumns.parse(plainText)) === true ? true : seen + ' of ' + p.count + ', ' + resets + ' resets';
+    }
     const apple = /^Apple/.test(navigator.vendor), d = await TextColumns.parseParallel(new Blob([cases.ascii]), { minBytes: 0 }), hc = navigator.hardwareConcurrency, real = hc >= 8 ? Math.ceil(hc / 2) : hc, want = Math.max(1, Math.min(8, Math.floor((navigator.deviceMemory || 4) * 2), real - (apple ? 2 : 0)));
     out['helpers when none are asked for: ' + d.workers + ' of ' + navigator.hardwareConcurrency] = d.workers === want ? true : 'expected ' + want;
     const big = enc.encode('a,b\n' + rows((i) => i + ',plain' + i, 120000)), one = await TextColumns.parseParallel(new Blob([big]), { minBytes: 0 }), two = await TextColumns.parseParallel(new Blob([big]), { minBytes: 0 }), all = Math.max(1, Math.min(8, Math.floor((navigator.deviceMemory || 4) * 2), real));

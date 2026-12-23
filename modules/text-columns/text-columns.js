@@ -3,7 +3,7 @@
  * The field scan runs in WebAssembly (SIMD when the browser has it, 16 bytes at a time); plain JavaScript gives the same answers when it does not. No dependencies, no network.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.10.2 (API 0)
+ * Version 0.11.0 (API 0)
  *
  *   var t = TextColumns.parse(bytesOrString, { delimiter: ',', header: true });   // delimiter '\t' for TSV
  *   t.names;  t.count;                                                              // column names, number of data rows
@@ -12,7 +12,7 @@
  *   TextColumns.parse(bytes, { columns: ['price', 'city'] });                       // only these columns (names or 0-based numbers), in file order; the rest are never converted
  *   TextColumns.parse(bytes, { columns: function (name, index) { return name !== 'notes'; } });   // or a function that says yes or no for each column
  *   TextColumns.parse(bytes, { types: { when: 'date', ok: 'boolean' } });          // opt in: YYYY-MM-DD becomes milliseconds (Float64Array), true/false becomes booleans; other columns unchanged
- *   await TextColumns.parseParallel(file, opts);                                    // a big file read by helpers at once; file may be a picked File (each helper reads its own piece)
+ *   await TextColumns.parseParallel(file, opts);                                    // a big file read by helpers at once; file may be a picked File (each helper reads its own piece), also a zipped .csv.gz
  *   TextColumns.parse(bytes, { lazy: true });                                       // text columns build their strings when .values is first read (or one cell with .get(i)); keep the input bytes unchanged until then
  *
  * A column is a number column when every field is a plain decimal (-12, 3.25) of at most 15 digits without a leading zero; anything else (empty fields, 007, 1e5, text) keeps that column as text.
@@ -457,6 +457,30 @@
       function next() { if (at >= b.size) return Promise.resolve(out.buffer); var e = Math.min(b.size, at + step); return b.slice(at, e).arrayBuffer().then(function (x) { out.set(new Uint8Array(x), at); at = e; return next(); }); }
       return next();
     }
+    function fed(blob, step) {   // WebKit hands over everything at the very end unless the unpacker is given the file in slices
+      var ds = new DecompressionStream('gzip'), w = ds.writable.getWriter();
+      (async function () { var at = 0, next = blob.slice(0, step).arrayBuffer(), c; while (at < blob.size) { c = await next; at += step; if (at < blob.size) { next = blob.slice(at, at + step).arrayBuffer(); next.catch(function () {}); } await w.write(new Uint8Array(c)); } await w.close(); }()).catch(function (e) { w.abort(e).catch(function () {}); });
+      return ds.readable;
+    }
+    /* A .gz file (since 0.11.0): this helper unpacks it and gives each piece away as soon as it is there, cut after a line end near the marks (bytes of the unpacked text); the last piece stays here. */
+    async function unzipCut(m) {
+      var rd = (m.feed ? fed(m.blob, m.feed) : m.blob.stream().pipeThrough(new DecompressionStream('gzip'))).getReader(), k = 0, base = 0, M = m.marks, buf, n = 0, r, c, nl, nb, s;
+      function room(k) { return Math.max(0, (k < M.length ? M[k] : m.size) - base) + 262144; }
+      buf = new Uint8Array(room(0));
+      for (;;) {
+        r = await rd.read(); if (r.done) break; c = r.value;
+        if (base + n + c.length > m.size) { rd.cancel().catch(function () {}); throw new Error('more than the file says'); }
+        if (n + c.length > buf.length) { nb = new Uint8Array(n + c.length + 1048576); nb.set(buf.subarray(0, n)); buf = nb; }
+        buf.set(c, n); n += c.length;
+        while (k < M.length && base + n >= M[k]) {
+          nl = buf.subarray(0, n).indexOf(10, Math.max(0, M[k] - base - 1)); if (nl < 0) break;
+          nl++; base += nl; k++; nb = new Uint8Array(Math.max(room(k), n - nl + 262144)); nb.set(buf.subarray(nl, n));
+          s = k === 1 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF ? 3 : 0; postMessage({ id: m.id, piece: k - 1, bytes: buf.subarray(s, nl) }, [buf.buffer]); buf = nb; n -= nl;
+        }
+      }
+      if (k < M.length || base + n !== m.size) throw new Error('not cut');
+      return buf.subarray(0, n);
+    }
     function readPiece(m) {
       var size = m.blob.size, a = m.a, from = a === 0 ? 0 : a - 1, pad = 65536, s, end, nl;
       function more() {
@@ -486,8 +510,8 @@
         m.q = hb.indexOf(34) >= 0 ? TextColumns._qscan(hb, m.delim.charCodeAt(0)) : null; if (m.q) m.fit = m.q[1] ? !m.q[0] : TextColumns._qend(hb, m.delim.charCodeAt(0));
         if (m.fit === false) { postMessage({ id: m.id, fit: false, err: 'cut inside quotes' }); return; } return run(m);
       }
-      if (m.op !== 'read') return run(m);
-      readPiece(m).then(function (u) { held = { bytes: u, delim: m.delim, header: m.header, sel: m.sel, lazy: m.lazy }; m.q = u.indexOf(34) >= 0 ? TextColumns._qscan(u, m.delim.charCodeAt(0)) : null; if (m.q) m.fit = m.q[1] ? !m.q[0] : TextColumns._qend(u, m.delim.charCodeAt(0)); if (m.fit === false) { postMessage({ id: m.id, fit: false, par: m.q[0], err: 'cut inside quotes' }); return; } run(m); },
+      if (m.op !== 'read' && m.op !== 'unzip') return run(m);
+      (m.given ? Promise.resolve(m.given) : m.op === 'unzip' ? unzipCut(m) : readPiece(m)).then(function (u) { held = { bytes: u, delim: m.delim, header: m.header, sel: m.sel, lazy: m.lazy }; m.q = u.indexOf(34) >= 0 ? TextColumns._qscan(u, m.delim.charCodeAt(0)) : null; if (m.q) m.fit = m.q[1] ? !m.q[0] : TextColumns._qend(u, m.delim.charCodeAt(0)); if (m.fit === false) { postMessage({ id: m.id, fit: false, par: m.q[0], err: 'cut inside quotes' }); return; } run(m); },
         function (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); });
     };
     function run(m) {
@@ -512,7 +536,7 @@
         }
         var out = { id: m.id, names: t.names, count: t.count, types: types, cols: cols };
         if (m.utf16 !== false && !withText(out, held, isText)) { m.bad = true; run(m); return; }   // not valid UTF-8 (found just now): read the piece again with byte positions
-        if (m.op === 'read' || m.giveBytes) {
+        if (m.op === 'read' || m.op === 'unzip' || m.giveBytes) {
           if (m.q) { out.fit = m.fit; out.par = m.q[0]; }
           if (held.bytes) for (j = 0; j < types.length; j++) if (m.bytes || types[j] === 3 || (types[j] === 2 && out.text === undefined)) { out.bytes = held.bytes; tr.push(held.bytes.buffer); held.bytes = null; break; }   // bytes the page sent always go back   // the page cuts this piece's strings itself: it gets the bytes (moved, not copied)
         }
@@ -650,19 +674,38 @@
   /* The cuts are good when every piece that starts outside a quoted cell also ends outside one (a piece with no quote marks always does). */
   function quotesFit(res) { return res.every(function (r) { return r.fit !== false; }); }
   function isBlob(x) { return typeof Blob === 'function' && x instanceof Blob; }
+  /* .gz files (since 0.11.0) */
+  async function unzipAll(blob, most) {   // the whole text, or about its first `most` bytes
+    if (typeof DecompressionStream !== 'function') throw new Error('TextColumns: this browser cannot unpack .gz files');
+    try {
+      var st = blob.stream().pipeThrough(new DecompressionStream('gzip'));
+      if (!most) return new Uint8Array(await new Response(st).arrayBuffer());
+      var rd = st.getReader(), got = [], n = 0, r, u, at = 0; while (n < most) { r = await rd.read(); if (r.done) break; got.push(r.value); n += r.value.length; } rd.cancel().catch(function () {});
+      u = new Uint8Array(n); got.forEach(function (c) { u.set(c, at); at += c.length; }); return u;
+    } catch (e) { throw new Error('TextColumns: this .gz file is damaged or cut off'); }
+  }
   async function parseParallelCore(input, opts) {
     opts = opts || {};
     var blob = isBlob(input) ? input : null, n = helperCount(opts), T = opts._timing, t0 = T ? performance.now() : 0, len = blob ? blob.size : 0;
     var noHelpers = opts.plain || n < 2 || (!opts.spawn && (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL !== 'function' || !URL.createObjectURL));
     var delim = (opts.delimiter || ',').charCodeAt(0), header = opts.header !== false, badDelim = opts.delimiter && opts.delimiter.length !== 1 || delim > 127 || delim === 10 || delim === 13 || delim === 34;
     var floor = opts.minBytes === undefined ? (POOL.length >= n ? WARM_MIN : PAR_MIN) : opts.minBytes, u = null, sel, lazy = !!opts.lazy, dch = String.fromCharCode(delim), k, i, j, r, jobs = [], res;
-    if (blob && (noHelpers || badDelim || len < floor || opts._file === false)) { input = new Uint8Array(await blob.arrayBuffer()); blob = null; }   // _file: false = read the whole file on the page, the 0.5.2 way (test switch)
+    var gz = false, bh = blob ? blob.slice(0, 2).arrayBuffer() : input;
+    if (blob && !noHelpers && !badDelim && len >= floor && opts._file !== false) warm(n, opts);   // the helpers start while the first two bytes come in
+    if (blob) bh = new Uint8Array(await bh);
+    if (typeof bh === 'object' && bh && bh[0] === 0x1F && bh[1] === 0x8B) {   // since 0.11.0: a .gz file. Its last 4 bytes say how long the text is
+      gz = true; if (!blob) blob = new Blob([input]); len = blob.size > 18 ? new DataView(await blob.slice(blob.size - 4).arrayBuffer()).getUint32(0, true) : 0;
+      if (len < blob.size || len > blob.size * 1040) len = 0;   // several .gz files in one, over 4 GB, or damaged: unpacked in one go below
+      if (!(opts.workers > 0) && ONESCAN) n = planHelpers(1, 8);   // the unpacking helper mostly waits there, so one more is worth it
+    }
+    var whole = function () { return gz ? unzipAll(blob) : blob.arrayBuffer(); };
+    if (blob && (noHelpers || badDelim || len < floor || gz && len < 2 || opts._file === false)) { input = new Uint8Array(await whole()); blob = null; gz = false; }   // _file: false = read the whole file on the page, the 0.5.2 way (test switch)
     if (!blob) { u = stripBom(toBytes(input)); len = u.length; }
-    var serial = async function () { if (emitted) { emitted = false; onPiece({ reset: true }); } if (!u) u = stripBom(new Uint8Array(await blob.arrayBuffer())); var t = parse(u, opts); t.workers = 0; return t; };
+    var serial = async function () { if (emitted) { emitted = false; onPiece({ reset: true }); } if (!u) u = stripBom(new Uint8Array(await whole())); var t = parse(u, opts); t.workers = 0; return t; };
     if (noHelpers || len < floor || badDelim) return serial();
     if (opts.columns !== undefined && opts.columns !== null) {
       var head = u;
-      if (blob) { head = stripBom(new Uint8Array(await blob.slice(0, Math.min(len, 1048576)).arrayBuffer())); if (len > 1048576) head = head.subarray(0, head.lastIndexOf(10) + 1); }   // the column names from the first megabyte, cut at its last line end
+      if (blob) { head = stripBom(gz ? await unzipAll(blob, 1048576) : new Uint8Array(await blob.slice(0, Math.min(len, 1048576)).arrayBuffer())); if (len > 1048576) head = head.subarray(0, head.lastIndexOf(10) + 1); }   // the column names from the first megabyte, cut at its last line end
       sel = selectColumns(head, delim, header, opts.columns); if (!sel) return serial();
     }
     var onPiece = opts.onPiece, emitted = false;
@@ -692,9 +735,19 @@
     if (blob) {   // every helper reads its own piece and parses it; the quote check comes after, and a file whose cuts fall inside quotes is read again the 0.5.2 way
       warm(n, opts);
       var pieceMsg = function (op, k) { return { op: op, delim: dch, header: header && k === 0, sel: sel, lazy: lazy, utf16: opts._utf16, join: join, peek: !!onPiece, slice: slice, trim: TRIM.ms, keep: TRIM.keep, win: WIN }; };
-      for (k = 0; k < n; k++) jobs.push(ask(POOL[k], Object.assign({ blob: blob, a: Math.floor(len / n * k), b: Math.floor(len / n * (k + 1)), last: k === n - 1 }, pieceMsg('read', k))).then(tap(k)));
+      if (gz) res = await new Promise(function (ok) {   // the last helper unpacks and gives the pieces to the others through the page, unread and not copied; it parses a smaller last piece itself
+        var share = n > 3 ? 0.8 / n : 0.3, marks = [], id = nextId++, h = POOL[n - 1], out = new Array(n), left = n, on;
+        for (k = 1; k < n; k++) marks.push(Math.floor(len * (1 - share) / (n - 1) * k));
+        h.wait[id] = on = function (m) {
+          if (m.piece === undefined) { if (m.err && m.par === undefined && m.fit === undefined) return ok(null); out[n - 1] = tap(n - 1)(m); if (!--left) ok(out); return; }
+          h.wait[id] = on; ask(POOL[m.piece], Object.assign({ given: m.bytes }, pieceMsg('read', m.piece)), [m.bytes.buffer]).then(tap(m.piece)).then(function (r) { out[m.piece] = r; if (!--left) ok(out); });
+        };
+        try { h.w.postMessage(Object.assign({ id: id, blob: blob, marks: marks, size: len, feed: ONESCAN ? 262144 : 0 }, pieceMsg('unzip', n - 1))); } catch (e) { delete h.wait[id]; ok(null); }
+      });
+      if (gz && !res) { if (emitted) { emitted = false; onPiece({ reset: true }); } return parseParallelCore(new Uint8Array(await whole()), opts); }   // not cut as planned: unpacked here, then read as bytes
+      if (!gz) for (k = 0; k < n; k++) jobs.push(ask(POOL[k], Object.assign({ blob: blob, a: Math.floor(len / n * k), b: Math.floor(len / n * (k + 1)), last: k === n - 1 }, pieceMsg('read', k))).then(tap(k)));
       if (T) T.post = performance.now() - t0;
-      res = await Promise.all(jobs); jobs = [];
+      if (!gz) res = await Promise.all(jobs); jobs = [];
       var qerr = false;
       for (k = 0; k < res.length; k++) if (res[k].err) qerr = true;
       if (qerr && !onPiece && opts._mend !== false && res.some(function (x) { return x.par !== undefined; })) {   // since 0.10.2: a cut fell inside a quoted cell (one with line breaks): only the pieces beside that cut are put right and read again
@@ -709,7 +762,7 @@
         }
       }
       if (!quotesFit(res)) { if (emitted) { emitted = false; onPiece({ reset: true }); } opts = Object.assign({}, opts, { _file: false, _cut: true });   // _cut: the plain line ends are known to be wrong, go straight to the ones outside quotes
-        return parseParallelCore(new Uint8Array(await blob.arrayBuffer()), opts); }
+        return parseParallelCore(new Uint8Array(await whole()), opts); }
       if (qerr) return serial();
       pb = res.map(function (x) { return x.bytes || null; });
       cuts = res.map(function () { return 0; });
@@ -824,5 +877,5 @@
     return col;
   }
 
-  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.10.2', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
+  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.11.0', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
 }));

@@ -35,7 +35,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.0 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
-| [text-columns](modules/text-columns/README.md) | 0.10.2 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [text-columns](modules/text-columns/README.md) | 0.11.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.1 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
 | [json-open](modules/json-open/README.md) | 0.1.2 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
 | [parquet-open](modules/parquet-open/README.md) | 0.1.0 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
@@ -71,6 +71,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-23 · **text-columns** 0.11.0 · API 0: Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.
 - 2026-12-23 · **text-columns** 0.10.2 · API 0: Faster: the first big CSV file read on a page finishes 22 to 52% sooner in WebKitGTK. Faster: files with line breaks inside cells are read about a quarter sooner with helpers.
 - 2026-12-23 · **text-columns** 0.10.1 · API 0: Faster: big CSV files with accented text are read in about half the time with helpers (33 to 54% sooner on two real files). Fix: text could be cut a few letters off when a part of the file began with a byte order mark. Fix: columns picked by number out of file order could keep numbers among their text.
 - 2026-12-23 · **text-columns** 0.10.0 · API 0: Files with stray quote marks (12" pizza) or line breaks inside quotes are now read by the background helpers, so the page freezes far less: 0.16 instead of 0.70 seconds on a real 41 MB file in Chromium.
