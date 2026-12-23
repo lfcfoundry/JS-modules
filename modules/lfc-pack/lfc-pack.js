@@ -9675,11 +9675,11 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function sqSome(b, lb, w, m, jx) {
     var H = sqHead(b), s = H.s, mk = (1 << s) - 1, one = b[6] === 1, of = new Float64Array(2 * m), r = 0, q = 0, p = 0, at = 0, i, t, x, mm, g = 0, y = 0, u, pt = null, at0 = b.byteOffset + H.p, e = H.e, o = SQO || (SQO = new Uint8Array(65536)), big;
     if ((at0 & 3) === 0) pt = new Uint32Array(b.buffer, at0, (H.c - H.p) >> 2);
-    if (!one && !jx && pt && !root.__NOSQSOME && !root.__NOMARKS && lb.length < 1048576 && (x = sq())) {   // a short column keeps no starting points in its length list: found here in one pass
+    if (!one && !jx && pt && SQ_CALL && !root.__NOSQSOME && !root.__NOMARKS && lb.length < 1048576 && (x = sq())) {   // a short column keeps no starting points in its length list: found here in one pass
       t = x.heap(); u = (t + lb.length + 15) & ~15; q = 2 * ((H.n - 1) >> 6); if (!x.ensure(u + 4 * q + 16)) throw new Error('LFCP: out of memory');
       new Uint8Array(x.memory.buffer).set(lb, t); if (!x.marks(t, t + lb.length, H.n, u)) throw new Error('LFCP: damaged text piece'); jx = new Uint32Array(x.memory.buffer, u, q).slice(); q = 0;
     }
-    if ((one || jx) && pt && !root.__NOSQSOME && (x = sq())) {   // each value's lengths and its group's codes copied out, then one call (the loops below ran cold on a page's first read)
+    if ((one || jx) && pt && SQ_CALL && !root.__NOSQSOME && (x = sq())) {   // each value's lengths and its group's codes copied out, then one call (the loops below ran cold on a page's first read)
       var A = x.heap(), D = new Uint32Array(4 * m), np = pt.length, gm = 0, gn = 0, cs = 0, S2, U8, z0, ds, st, ob, cap = Math.max(65536, 128 * m), bad = 'LFCP: damaged text piece';
       for (i = 0; i < m; i++) {
         t = w[i]; if (i && t === w[i - 1]) continue; if (t >= H.n) throw new Error(bad); u = t >> s; q = H.c + (u ? pt[u - 1] : 0); r = u < np ? H.c + pt[u] : e; if (!(q <= r && r <= e)) throw new Error(bad);
@@ -9717,6 +9717,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return { b: o.subarray(0, y), of: of };
   }
+  // chosen squeezed values in one WebAssembly call; plain JavaScript in WebKit, 10 to 13% quicker there on the first read (grants, UFO)
+  var SQ_CALL = !(typeof navigator === 'object' && navigator !== null && /AppleWebKit/.test(navigator.userAgent) && !/Chrome\//.test(navigator.userAgent));
   var SQO = null;   // the last sqSome's bytes (made into text before the next one)
   // the squeezed text piece rf points at, when it is one and has not been unsqueezed already (then answer null: use the whole bytes)
   function sqAt(h, rf, m, n) {
@@ -12378,7 +12380,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
         for (var q5 = 0; q5 < srcs.length; q5++) if (cols[srcs[q5]].missing) { cc.missing = cols[srcs[q5]].missing; cc.via = cols[srcs[q5]].name; skipped.push(cc.name); more = true; break; } }
     }
     // (2.0) a quickOpen file: every piece stored as it is (nothing written says so)
-    if (QO && major === MAJOR3 && file.length > 65536 && !qoOf(file) && !rmap && cols.every(function (c) { return !c.link && !c.np && !c.missing && c.e.refs.every(function (rf) { return !rf[2] || isSq(file.subarray(rf[0], rf[0] + 300)); }); })) {
+    if (QO && major === MAJOR3 && file.length > 65536 && !qoOf(file) && !rmap && cols.every(function (c) { if (c.link || c.np || c.missing) return false; if (c.features && c.features.indexOf(FEAT_SQ) >= 0) return true; for (var i = 0, R = c.e.refs; i < R.length; i++) if (R[i][2]) return false; return true; })) {
       var qm = QO.get(file.buffer); if (!qm) QO.set(file.buffer, qm = {}); qm[file.byteOffset] = { q: [], seen: {}, bad: {}, waits: [], on: false, hurt: false };
     }
     return { file: file, major: major, oldestReader: oldest[0] + '.' + oldest[1], rows: rows, cols: cols, byName: byName, isSrc: isSrc, dead: dead, parts: parts, headArea: headArea, indexStart: n - 24 - ilen, flags: tflags, skipped: skipped, factsRef: factsRef, stale: stale, rmap: rmap };

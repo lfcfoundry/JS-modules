@@ -211,3 +211,14 @@ Requested by the owner. Read this before touching `modules/lfc-pack`. Branch: `c
 - Second read of the quick open exoplanets file, Firefox, ms, before and after acf64e6 in 5 races: 9.3/11.8, 11.6/13.8, 11.9/13.5, 11/12.8, 11.3/15.2. Real. Cause: the 10 practice opens a turn in `warm()` (1 open: 10.7). Firefox now does 1 open (`OPENS`); its first Covid read is then 3.5 instead of 3.0 ms, airports 3.9 instead of 4.1. WebKitGTK second read: level over 3 races.
 - Quick open Save of UFO: level (Chromium 157/160 and 160/164, WebKitGTK 121/123 and 127/130; the old version against its own copy differed by 0 to 3 ms).
 - Size estimate only (tools/p7/fsst.cjs): word codes packed by bits and text squeezed value by value with a table of short pieces would make quick open files 5.6 instead of 11.4 MB (UFO), 2.5 of 2.7 (Covid 67), 4.7 of 7.2 (airports), 9.2 of 17.0 (exoplanets). Ordinary just-saved files are 3.4, 0.9, 2.9 and 5.2 MB. Nothing built yet.
+
+## Smaller quick open files (part 8, 12.22)
+- Column feature 24: text (piece "SQT1", the FSST method) and word codes (piece "SQC1") squeezed value by value. Layout in FORMAT3-PARTS.md. Writer: `sqPiece`, `sqCodes`. Reader: `sqAt` (is it squeezed and few rows asked?), `sqSome` (chosen values), `pickCodes`, `unsq` (whole piece). Python `_v2_sq`, `_v2_sc`; Go `unsqueeze`, `unpackCodes`.
+- MB, before / now / Arrow: UFO 11.45 / 6.07 / 14.7, exoplanets 17.0 / 10.27 / 35.2, airports 7.22 / 4.87 / 14.1, Covid 2.68 / 2.53 / 31.0.
+- Starting points every 128 raw bytes, chosen on UFO only. 64, 256 and 512 read within half a millisecond (WebKitGTK: within one).
+- squeeze.c works on three parts of a stretch at once (each step waits on the one before it, so one part at a time leaves the processor idle): 35 to 40% quicker on UFO's summary column, same bytes. Four parts were no quicker; a smaller hash slot and a shorter training were no better.
+- `packParallel` gives text jobs a cost by their letters. A flat cost put a second text column behind the longest one while other helpers sat idle. UFO ordinary Save 214 / 205 / 231 to 175 / 154 / 168 ms (Chromium / Firefox / WebKitGTK), same file. Eight other tables level against copies of themselves. `__FLATCOST` turns it off.
+- Quick open damage checks run after the read, so a reader must survive wrong numbers until then. Damaged empty-row counts made the read loop forever; it now throws at once. test/v2/textpoints.test.js covers it.
+- Chosen values are read in one WebAssembly call (`some`), except in WebKit where plain JavaScript was 10 to 13% quicker on the first read. Off: `__NOSQSOME`.
+- Tests: test/v2/squeezed.test.js (new), textpoints.test.js runs with and without squeezing, vectors.cjs `quickopen` for Python and Go.
+- Raw numbers: project files, build/smaller-quick-open-part8-raw-2026.12.22.txt.
