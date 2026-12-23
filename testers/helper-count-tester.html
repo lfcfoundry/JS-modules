@@ -118,7 +118,7 @@ var RACES=[
   reset:function(){GraphWalk.closePool();},
   run:function(k){return GraphWalk.betweennessAsync(this.g,{workers:k,minWork:0}).then(function(a){return a.length;});}}];
 function draw(){
- var W=360,L=150,R=46,rh=34,n=RACES.length,H=n*rh+34,all=RES.map(function(r){return r.hi;}),top=Math.max(1.12,all.length?Math.max.apply(null,all)*1.06:0),pw=W-L-R,X=function(v){return L+v/top*pw;};
+ var W=410,L=200,R=46,rh=34,n=RACES.length,H=n*rh+34,all=RES.map(function(r){return r.hi;}),top=Math.max(1.12,all.length?Math.max.apply(null,all)*1.06:0),pw=W-L-R,X=function(v){return L+v/top*pw;};
  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="New count time as a share of the old count time">';
  [0,0.5].forEach(function(g){s+='<line x1="'+X(g)+'" y1="4" x2="'+X(g)+'" y2="'+(n*rh+4)+'" stroke="var(--line)"/><text x="'+X(g)+'" y="'+(n*rh+20)+'" font-size="10" fill="var(--muted)" text-anchor="middle">'+(g===1?'':g)+'</text>';});
  RACES.forEach(function(rc,i){var y=8+i*rh,r=RES.filter(function(x){return x.i===i;})[0];
