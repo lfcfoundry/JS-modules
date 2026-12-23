@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.8.9 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 2.0.0 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -67,8 +67,9 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-23 · **lfc-pack** 2.0.0 · API 2: Tables now save in format 3 by default. Every 1.x reader refuses a format 3 file with a plain message. Format 3 adds a damage check on every piece, a first page that shows at once, fast scattered reads, dates kept as dates and the opt-in Save option quickOpen: true. See the README. Format 2 is retired: 2.0.0 no longer saves or opens it, and the Python and Go readers refuse it too. A format 2 file gets one plain sentence naming lfc-pack 1.8.9, the last version that opens it. To keep a format 2 file, open it in lfc-pack 1.8.9 and save it again. oldestReader: '1.x' now throws the same message. Format 1 is unchanged.
 - 2026-12-22 · **lfc-pack** 1.8.9 · API 1: Fixed: text starting with the hidden byte order mark (U+FEFF) read back wrong. In table files a whole block could come back shifted by one letter; those files are fine and now read right. Fixed: saving records with accents or escapes, or linked text columns given as bytes, dropped that hidden mark from the file. No visible text was lost.
-- 2026-12-19 · **webkit-driver** 1.4.2 · API 1: The reducedMotion option now works in WebKitGTK 2.54.5 too (it reads the GTK 4 setting file, which the driver now also writes).
+- 2026-12-19 · **webkit-driver** 1.4.2 · API 1: The reducedMotion option now works in WebKitGTK 2.54.5 too: the driver writes the setting for GTK 3 and GTK 4.
 - 2026-12-18 · **zip-open** 1.25.1 · API 1: Big .gz files and zip entries read on a second thread are faster in Firefox and Chromium (Firefox .gz with a light reader 399 to 372 ms, now level with the browser's own reader).
 - 2026-12-18 · **zip-open** 1.25.0 · API 1: New opt-in pieces setting: several helpers unpack one big .gz file or zip entry at once (4 helpers: 21 to 41% faster than one helper with a reader that does little, in Firefox and WebKit; slower with a parser, so it is off unless asked).
 - 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.

@@ -22,7 +22,7 @@ T.main(async (b, which, outFile) => {
     }
     try {
       await J.init();
-      if (J.apiVersion !== 1) bad.push('apiVersion is ' + J.apiVersion);
+      if (J.apiVersion !== 2) bad.push('apiVersion is ' + J.apiVersion);
       // a made-up table: 140,000 rows (3 pages)
       let s = 11; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
       const n = 140000, CITY = ['Detroit', 'Lansing', 'Flint', 'Grand Rapids', 'Ann Arbor', 'Traverse City', 'Kalamazoo', 'Marquette'], ST = ['MI', 'OH', 'IN'];
