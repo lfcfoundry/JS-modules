@@ -66,7 +66,7 @@ MIT License. Copyright (c) 2026 LFC Foundry. Use, change and sell anything built
 
 Every piece in one place, by name. The tables below give the version, the sizes (readable and gzipped) and what each piece does.
 
-**Modules & Tools (59)**
+**Modules & Tools (60)**
 
 - Device and browser adaptation: [core-plan](modules/core-plan/README.md), [env-probes](modules/env-probes/README.md), [field-report](modules/field-report/README.md), [frame-kit](modules/frame-kit/README.md), [fx-governor](modules/fx-governor/README.md), [image-decode](modules/image-decode/README.md), [slow-note](modules/slow-note/README.md)
 - Saving and data safety: [save-kit](modules/save-kit/README.md), [tab-guard](modules/tab-guard/README.md)
@@ -75,7 +75,7 @@ Every piece in one place, by name. The tables below give the version, the sizes 
 - Games - Assist: [grown-ups-door](modules/grown-ups-door/README.md), [spotlight-tour](modules/spotlight-tour/README.md)
 - Games - Math: [idle-core](modules/idle-core/README.md)
 - Games - Testing: [canvas-probe](tools/canvas-probe/README.md), [firefox-stand-in](tools/firefox-stand-in/README.md), [fuzz-kit](tools/fuzz-kit/README.md), [speed-guard](tools/speed-guard/README.md), [speed-lab](tools/speed-lab/README.md), [steady-race](tools/steady-race/README.md), [storage-probe](tools/storage-probe/README.md), [test-isolation](tools/test-isolation/README.md), [test-runner](tools/test-runner/README.md), [webkit-driver](tools/webkit-driver/README.md)
-- App - Efficiency: [elias-fano](modules/elias-fano/README.md), [guess-gate](modules/guess-gate/README.md), [io-bench](modules/io-bench/README.md), [lfc-pack](modules/lfc-pack/README.md), [lz4-kit](modules/lz4-kit/README.md), [memory-compression](modules/memory-compression/README.md), [single-file-tools](tools/single-file-tools/README.md), [sqlite-open](modules/sqlite-open/README.md), [text-columns](modules/text-columns/README.md), [zstd-kit](modules/zstd-kit/README.md)
+- App - Efficiency: [elias-fano](modules/elias-fano/README.md), [guess-gate](modules/guess-gate/README.md), [io-bench](modules/io-bench/README.md), [json-open](modules/json-open/README.md), [lfc-pack](modules/lfc-pack/README.md), [lz4-kit](modules/lz4-kit/README.md), [memory-compression](modules/memory-compression/README.md), [single-file-tools](tools/single-file-tools/README.md), [sqlite-open](modules/sqlite-open/README.md), [text-columns](modules/text-columns/README.md), [zstd-kit](modules/zstd-kit/README.md)
 - Graphs and simulation: [graph-walk](modules/graph-walk/README.md), [walker-sim](modules/walker-sim/README.md)
 - Visualization: [clip-writer](modules/clip-writer/README.md), [gif-writer](modules/gif-writer/README.md), [netflow-chord](modules/netflow-chord/README.md), [netflow-circular](modules/netflow-circular/README.md), [netflow-engine](modules/netflow-engine/README.md), [netflow-hierarchy](modules/netflow-hierarchy/README.md), [netflow-layers](modules/netflow-layers/README.md), [netflow-plot](modules/netflow-plot/README.md), [netflow-sankey](modules/netflow-sankey/README.md), [netflow-scene](modules/netflow-scene/README.md)
 - Size and packaging: [lzma-decode](modules/lzma-decode/README.md), [lzma-pack](tools/lzma-pack/README.md), [pcodec-js](modules/pcodec-js/README.md), [ppmd-decode](modules/ppmd-decode/README.md), [ppmd-pack](tools/ppmd-pack/README.md), [zip-open](modules/zip-open/README.md)
@@ -103,7 +103,7 @@ Grouped by what a piece does. The live page, with demos and a quick finder, is *
 **How to read the tables.** *Version* is the label of the newest release; its first number is the API number, so the same first number means a drop-in copy. *Size* is the file as it sits in the repository (readable, with comments); *Gzipped* is that file compressed. A piece marked *(tool)* is for building and testing: it is not shipped inside a game or story. Story Editor packages are measured on their built `global` file. Every table has the same columns. Minified sizes and lean builds are in each piece's own README. Written by `python3 tools/versions/versions.py sizes`.
 Every piece has a size.
 
-### Modules & Tools (59)
+### Modules & Tools (60)
 
 #### Device and browser adaptation
 
@@ -194,6 +194,7 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 | 245.2 | 87.0 | Packs sorted number lists small and searches them without unpacking. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/elias-fano/demo.html) |
 | [guess-gate](modules/guess-gate/README.md) | 1.0.2 | 3.4 | 1.4 | Lets a page draw first guesses during an import without slowing it. | — |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 | 72.6 | 16.8 | Browser-native storage workloads with integrity checks and clearly labelled API timings. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/io-bench/demo.html) |
+| [json-open](modules/json-open/README.md) | 0.1.0 | 44.2 | 17.9 | Reads JSON rows into number and text columns, 1.1 to 4.4 times faster than JSON.parse. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/json-open/demo.html) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.0 | 2008.2 | 739.2 | Packs NDJSON into small column files and reads the rows back, exactly if you ask. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-pack/demo.html) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 | 137.3 | 50.1 | LZ4 blocks and frames in WebAssembly, built from fixed release 1.11.1. | — |
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 | 809.1 | 256.3 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |

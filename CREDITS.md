@@ -67,6 +67,7 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | SCC, topological order, shortest paths, spanning tree, max flow, PageRank | Tarjan [1972](https://doi.org/10.1137/0201010); Kahn [1962](https://doi.org/10.1145/368996.369025); Dijkstra [1959](https://doi.org/10.1007/BF01386390); Kruskal [1956](https://doi.org/10.1090/S0002-9939-1956-0078686-7); Dinic 1970 (no online copy found; see [Cormen et al.](https://mitpress.mit.edu/9780262046305/introduction-to-algorithms/)); Brin and Page, [1998](https://doi.org/10.1016/S0169-7552(98)00110-X) | graph-walk |
 | LZW and median cut | Welch, [1984](https://doi.org/10.1109/MC.1984.1659158); Heckbert, [1982](https://doi.org/10.1145/800064.801294); [GIF89a](https://www.w3.org/Graphics/GIF/spec-gif89a.txt) | gif-writer |
 | SQLite file format | SQLite authors, [Database File Format](https://www.sqlite.org/fileformat2.html) (public domain) | sqlite-open |
+| JSON format, JSON lines | IETF, [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259); [jsonlines.org](https://jsonlines.org/) | json-open |
 | Zip format | PKWARE [APPNOTE](https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.9.TXT) | zip-open |
 | Three box blurs as a Gaussian | Kutskir, [2013](http://blog.ivank.net/fastest-gaussian-blur.html); Jarosz (no online copy found) | gpu-blur |
 
