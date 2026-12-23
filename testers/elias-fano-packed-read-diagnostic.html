@@ -68,7 +68,7 @@ pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padd
 .float{position:sticky;top:0;z-index:20;background:var(--bg);margin:0 -16px 14px;padding:8px 16px 2px;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.55)}
 .float .card{padding:8px 12px;margin:0 0 8px}.float .prog{height:8px;margin:6px 0 4px}.float #sub{font-size:13px;min-height:0}
 .float .score{grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 8px}.float .score div{padding:6px 10px;border-radius:10px}.float .score b{font-size:22px}.float .score span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:11.5px;line-height:1.25}
-@media(max-width:640px){.float .score{grid-template-columns:repeat(2,1fr)}.float .score b{font-size:19px}.float{margin:0 -12px 12px;padding:6px 12px 0}}
+@media(max-width:640px){.float{margin:0 -12px 10px;padding:4px 12px 0}.float .card{padding:5px 10px;margin:0 0 5px}.float #st{font-size:14px;line-height:1.25}.float .prog{height:6px;margin:4px 0 2px}.float #sub{display:none}.float .score{gap:4px;margin:0 0 5px}.float .score div{padding:4px 6px;border-radius:8px}.float .score b{font-size:16px}.float .score span{font-size:9.5px;line-height:1.2;-webkit-line-clamp:3}}
 .devline{font-size:13px;color:var(--muted);margin:0 0 10px}.devline #plan,.devline #prev{display:inline;margin:0}
 </style></head><body>
 <header><div class="in"><div class="tag">LFC Foundry diagnostic</div><h1>Elias-Fano packed reads: where the time goes</h1>
@@ -132,4 +132,5 @@ function upd(){var v=[];o.textContent.split('\n').forEach(function(l){var m=K.ex
 put('s1',w+' of '+v.length,w===v.length?'var(--good)':'var(--bad)');put('s2',s[s.length>>1].toFixed(2),s[s.length>>1]<1?'var(--good)':'var(--bad)');put('s3',s[s.length-1].toFixed(2),s[s.length-1]<1?'var(--good)':'var(--bad)');put('s4',s[0].toFixed(2),s[0]<1?'var(--good)':'var(--bad)');}
 new MutationObserver(upd).observe(o,{childList:true,characterData:true,subtree:true});})();
 if(/[?&]auto=1/.test(location.search))run();
-</script></body></html>
+</script><script>(function(){var s=document.querySelectorAll('.float .score span');for(var i=0;i<s.length;i++)s[i].title=s[i].textContent;})();</script>
+</body></html>
