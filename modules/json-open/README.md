@@ -1,6 +1,6 @@
 # json-open
 
-**Version 0.1.1 · API 0**
+**Version 0.1.2 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -66,16 +66,20 @@ Time to read a whole file, in ms (Chromium 156 / Firefox 158 / WebKitGTK 2.54.5;
 | Exoplanets, 356 columns (87 MB) | 327 / 282 / 300 | 1,233 / 1,021 / 1,228 | 2,651 / 3,036 / 3,677 | 3,236 / 3,611 / 4,434 |
 | Health records, nested (51 MB) | 193 / 174 / 206 | 463 / 760 / 498 | 619 / 682 / 995 | 838 / 989 / 1,114 |
 
-That is 1.1 to 4.4 times faster than `JSON.parse` followed by a loop that fills the same columns, 1.4 to 12 times faster than DuckDB-Wasm loading the file into its own table, and 3.1 to 15 times faster when DuckDB has to hand the columns over to JavaScript. The narrowest win was the `.gz` file in Chromium (320 against 347 ms); 0.1.1 reads that one quicker, see below. On the health records DuckDB keeps inner objects as objects while json-open flattens them, so that row is not quite the same job. Every cell of these files, and of two more health record files, was compared with `JSON.parse` in all three browsers.
+That is 1.1 to 4.4 times faster than `JSON.parse` followed by a loop that fills the same columns, 1.4 to 12 times faster than DuckDB-Wasm loading the file into its own table, and 3.1 to 15 times faster when DuckDB has to hand the columns over to JavaScript. The narrowest win was the `.gz` file in Chromium (320 against 347 ms); newer versions read that one quicker, see below. On the health records DuckDB keeps inner objects as objects while json-open flattens them, so that row is not quite the same job. Every cell of these files, and of two more health record files, was compared with `JSON.parse` in all three browsers.
 
-**Zipped files since 0.1.1.** A `.gz` file is now unpacked and read at the same time in one helper. Middle of 7 runs, ms, same machine and browsers:
+**Zipped files since 0.1.2.** One helper unpacks a `.gz` file and cuts it between rows while the other helpers read the pieces. Middle of 7 runs (14 for 0.1.1), ms, same machine and browsers:
 
-| file | json-open 0.1.1 | json-open 0.1.0 |
-|---|---:|---:|
-| Airports .gz (5 MB, 35 MB unpacked) | 239 / 204 / 270 | 301 / 261 / 359 |
-| Wine reviews .gz (77 MB unpacked) | 495 / 574 / 596 | 632 / 634 / 838 |
+| file, as .gz | json-open 0.1.2 | json-open 0.1.1 | JSON.parse, then columns |
+|---|---:|---:|---:|
+| Airports, JSON lines (35 MB unpacked) | 131 / 136 / 190 | 222 / 239 / 271 | 367 / 403 / 533 |
+| Airports, indented list (46 MB) | 133 / 126 / 174 | 243 / 210 / 259 | not run |
+| Weather (32 MB) | 111 / 131 / 148 | 193 / 215 / 173 | 237 / 329 / 238 |
+| Wine reviews (77 MB) | 406 / 445 / 417 | 503 / 607 / 555 | 690 / 902 / 934 |
+| Exoplanets, 356 columns (87 MB) | 374 / 365 / 360 | 519 / 578 / 479 | 1,195 / 1,188 / 1,158 |
+| Health records, nested (51 MB) | 191 / 237 / 213 | 240 / 295 / 290 | 495 / 787 / 484 |
 
-Files that are not zipped are level.
+Files that are not zipped read the same way as in 0.1.1.
 
 What the others do that this does not: `JSON.parse` reads any JSON, not only rows. DuckDB reads dates as dates, keeps whole numbers beyond 2^53 exact, and runs SQL.
 
@@ -83,7 +87,7 @@ What the others do that this does not: `JSON.parse` reads any JSON, not only row
 - Rows only: each row has to be an object. A list of lists or of plain numbers is refused with a plain-words error.
 - Dates stay text, as they are in JSON.
 - A list inside a row is not taken apart; it comes as its JSON text.
-- A `.gz` file is unpacked and read in one helper, whatever the number of cores. One made of several packed parts is refused with a clear error; [zip-open](../zip-open/README.md) reads those.
+- A `.gz` file is unpacked by one helper, so more than a few helpers do not make it quicker. Up to 32 MB of unpacked text can be on its way between helpers. Text in UTF-16, or rows the module cannot find a cut between, is read by one helper. A file made of several packed parts is refused with a clear error; [zip-open](../zip-open/README.md) reads those.
 - Two keys that give the same dotted name (`{"a.b":1,"a":{"b":2}}`) become `a.b` and `a.b_2`.
 - A damaged or cut-off file ends in a plain-words error, not in half a table.
 - A page with a strict policy needs `'wasm-unsafe-eval'` in `script-src` and `worker-src blob:`. Without them it still works, in plain JavaScript on the page.

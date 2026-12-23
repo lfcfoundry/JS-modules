@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.2 · API 0 · 2026-12-23
+
+### Quick
+A .gz file is unpacked and cut between rows in one helper while the others read the pieces (2 MB each, at most 16 on their way), handed over through the page without copying.
+
+### Deep
+A .gz file is unpacked and cut between rows in one helper while the others read the pieces (2 MB each, at most 16 on their way), handed over through the page without copying. In WebKit the browser's unpacker is fed 256 KB at a time, because it gives everything at the very end otherwise. ms, Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, middle of 7, new against 0.1.1: airports .gz 131 / 136 / 190 against 222 / 239 / 271; indented list 133 / 126 / 174 against 243 / 210 / 259; weather 111 / 131 / 148 against 193 / 215 / 173; wine 406 / 445 / 417 against 503 / 607 / 555; exoplanets 374 / 365 / 360 against 519 / 578 / 479; health records 191 / 237 / 213 against 240 / 295 / 290. Each part alone did little in WebKit: feeding 0 to 13%, splitting -17 to 11%, together 21 to 31%. Small files (0.7 MB packed): level or sooner. Falls back to one helper for UTF-16, no cut, a wrong cut or closed helpers. Dropped: a BYOB stream reader for picked files (level, and it hung in Chromium).
+
 ## 0.1.1 · API 0 · 2026-12-23
 
 ### Quick

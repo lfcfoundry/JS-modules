@@ -443,7 +443,7 @@
     },
     {
       "id": "json-open",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "api": 0,
       "global": "JsonOpen",
       "summary": "Reads JSON rows (JSON lines, a list of objects, or a list inside an object, also as .gz) straight into typed columns, in the page, without making an object for each row: number columns as Float64Array, inner objects as dotted columns. Big files are read by background helpers. WebAssembly with a plain JavaScript twin.",
