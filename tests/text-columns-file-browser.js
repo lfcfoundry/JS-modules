@@ -36,6 +36,9 @@ T.main(async (b, which, outFile) => {
       emoji: enc.encode('a,b,c\n' + rows((i) => i + ',x🌞y' + i + ',é' + (i % 7), 4000)),
       quotes: enc.encode('a,b,c\n' + rows((i) => i + ',"Zoë, ""the"" ' + i + '",' + (i % 3 ? 'plain' : '"q🌞"'), 4000)),
       quotedLineBreaks: enc.encode('a,b\n' + rows((i) => i + ',"line one\nline two ' + i + '\nthree"', 4000)),   // most cuts fall inside a quoted field: read again the 0.5.2 way
+      breaksHere: enc.encode('a,b\n' + rows((i) => i + (i > 1300 && i < 2700 ? ',"one, ""two""\n,\n' + i + '\n"' : ',plain "' + i), 4000)),   // line breaks inside cells in the middle only, single quote marks elsewhere
+      breaksCrlf: enc.encode('a,b\r\n' + rows((i) => i + ',"é\r\n\r\n' + i + ',x"\r', 4000)),
+      breaksUnclosed: enc.encode('a,b\n' + rows((i) => i + ',"x\ny' + i + '"', 4000) + '1,"never closed\n2,z\n'),
       unclosedQuote: enc.encode('a,b\n' + rows((i) => i + ',x' + i, 3000) + '1,"never closed\n' + rows((i) => i + ',y', 1000)),
       crlf: enc.encode('a,b\r\n' + Array.from({ length: 4000 }, (_, i) => i + ',ñ' + i).join('\r\n') + '\r\n'),
       bom: enc.encode('﻿a,b\n' + rows((i) => i + ',Zoë' + i, 4000)),
@@ -57,6 +60,19 @@ T.main(async (b, which, outFile) => {
         out[name + ' ' + JSON.stringify(o) + ' ' + JSON.stringify(m) + ' (' + r.workers + ' helpers)'] = ok;
       }
     }
+    // since 0.10.2 (cuts inside quoted cells are put right piece by piece): made-up files of many shapes, picked by a fixed seed
+    let s = 11, mended = 0; const rnd = (n) => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) % 65521 % n, bits = ['a', 'Zoë', '""', '\n', ',', '\r\n', ' ', '7', '\n\n', '🌞', '"",""'];
+    for (let f = 0; f < 60; f++) {
+      const share = rnd(100), eol = rnd(4) ? '\n' : '\r\n', lines = ['a,b,c'];
+      for (let i = 0; i < 700; i++) { let q = ''; for (let k = rnd(9); k >= 0; k--) q += bits[rnd(bits.length)]; const cell = () => rnd(100) < share ? '"' + q + '"' : ['x' + i, f % 2 ? '5" pipe' : 'pipe', '', 'w'][rnd(4)]; lines.push(i + ',' + cell() + ',' + cell()); }
+      const u = enc.encode(lines.join(eol) + eol); let ref; try { ref = TextColumns.parse(u); } catch (e) { ref = 'error: ' + e.message; }
+      for (const w of [2, 3, 4, 7]) { let ok; const Tm = {}; try { const r = await TextColumns.parseParallel(new Blob([u]), { minBytes: 0, workers: w, _timing: Tm }); ok = typeof ref === 'string' ? 'no error, expected ' + ref : same(r, ref); } catch (e) { ok = ref === 'error: ' + e.message ? true : 'error: ' + e.message; } if (Tm.mended) mended++; out['made-up file ' + f + ', ' + w + ' helpers'] = ok; }
+    }
+    out['the repair of cuts inside quoted cells was used (' + mended + ' times)'] = mended > 40 ? true : 'only ' + mended + ' times';
+    const apple = /^Apple/.test(navigator.vendor), d = await TextColumns.parseParallel(new Blob([cases.ascii]), { minBytes: 0 }), hc = navigator.hardwareConcurrency, real = hc >= 8 ? Math.ceil(hc / 2) : hc, want = Math.max(1, Math.min(8, Math.floor((navigator.deviceMemory || 4) * 2), real - (apple ? 2 : 0)));
+    out['helpers when none are asked for: ' + d.workers + ' of ' + navigator.hardwareConcurrency] = d.workers === want ? true : 'expected ' + want;
+    const big = enc.encode('a,b\n' + rows((i) => i + ',plain' + i, 120000)), one = await TextColumns.parseParallel(new Blob([big]), { minBytes: 0 }), two = await TextColumns.parseParallel(new Blob([big]), { minBytes: 0 }), all = Math.max(1, Math.min(8, Math.floor((navigator.deviceMemory || 4) * 2), real));
+    out['WebKit: fewer helpers for the first big read, all of them after it: ' + one.workers + ' then ' + two.workers] = one.workers === want && two.workers === all && same(one, two) === true ? true : 'expected ' + want + ' then ' + all;
     return out;
   });
   const bad = Object.entries(same).filter(([, v]) => v !== true);

@@ -88,6 +88,21 @@ X("match") void match(const u8 *a, u32 na, const u8 *b, u32 nb, u32 st, u32 *tab
     else { u32 *o = ob + lb++ * 3; if (st == 24) { o[0] = *(const u32 *)(r + 16); o[1] = *(const u32 *)(r + 20); } else o[0] = o[1] = 0; o[2] = *(const u32 *)(r + 12); } }
   for (u32 i = 0; i < na; i++) if (nx[i] != 0xffffffffu) { const u8 *r = a + i * st; u32 *o = oa + la++ * 3; if (st == 24) { o[0] = *(const u32 *)(r + 16); o[1] = *(const u32 *)(r + 20); } else o[0] = o[1] = 0; o[2] = *(const u32 *)(r + 12); }
   res[0] = la; res[1] = lb; res[2] = mt; res[3] = td; }
+// matchk: the ID is known, records are (K, W, row, V), split into parts by K. Equal records are matched first (by V and W), then what is left is paired by K. left: rows only. res as in match, res[4] = pairs.
+X("matchk") void matchk(const u8 *a, u32 na, const u8 *b, u32 nb, u32 *tab, u32 mask, u32 *nx, u32 *oa, u32 *ob, u32 *pr, u32 *res){ const u32 st = 24, GONE = 0xffffffffu;
+#define EA(i) (*(const u64 *)(a + (i) * st + 16))
+  __builtin_memset(tab, 0, ((u64)mask + 1) * 4); u32 la = 0, lb = 0, mt = 0, td = 0, np = 0, nr = 0;
+  for (u32 i = na; i-- > 0;) { const u64 v = EA(i); const u32 w = WA(i) >> 8; u32 t = (u32)(v >> 8) & mask; while (tab[t] && !(EA(tab[t] - 1) == v && WA(tab[t] - 1) >> 8 == w)) t = (t + 1) & mask; nx[i] = tab[t]; tab[t] = i + 1; }
+  for (u32 j = 0; j < nb; j++) { const u8 *r = b + j * st; const u64 v = *(const u64 *)(r + 16); const u32 w = *(const u32 *)(r + 8); u32 t = (u32)(v >> 8) & mask, c;
+    while ((c = tab[t]) && !(EA((c & 0x7fffffffu) - 1) == v && WA((c & 0x7fffffffu) - 1) >> 8 == w >> 8)) t = (t + 1) & mask;
+    if (c && !(c >> 31)) { const u32 i = c - 1; tab[t] = nx[i] ? nx[i] : (c | 0x80000000u); nx[i] = GONE; mt++; td += (u8)WA(i) != (u8)w; } else ob[nr++] = j; }
+  if (nr && mt < na) { __builtin_memset(tab, 0, ((u64)mask + 1) * 4);
+    for (u32 i = na; i-- > 0;) if (nx[i] != GONE) { const u64 h = VA(i); nx[i] = 0; if (!h) continue; u32 t = (u32)(h >> 8) & mask; while (tab[t] && VA(tab[t] - 1) != h) t = (t + 1) & mask; nx[i] = tab[t]; tab[t] = i + 1; }
+    for (u32 q = 0; q < nr; q++) { const u8 *r = b + ob[q] * st; const u64 h = *(const u64 *)r; u32 c = 0, t = (u32)(h >> 8) & mask; if (h) while ((c = tab[t]) && VA((c & 0x7fffffffu) - 1) != h) t = (t + 1) & mask;
+      if (c && !(c >> 31)) { const u32 i = c - 1; tab[t] = nx[i] ? nx[i] : (c | 0x80000000u); nx[i] = GONE; pr[np * 2] = *(const u32 *)(a + i * st + 12); pr[np * 2 + 1] = *(const u32 *)(r + 12); np++; } else ob[lb++] = *(const u32 *)(r + 12); } }
+  else for (u32 q = 0; q < nr; q++) ob[lb++] = *(const u32 *)(b + ob[q] * st + 12);
+  for (u32 i = 0; i < na; i++) if (nx[i] != GONE) oa[la++] = *(const u32 *)(a + i * st + 12);
+  res[0] = la; res[1] = lb; res[2] = mt; res[3] = td; res[4] = np; }
 // cells of the records that start at off[0..n) (bytes from the piece's first byte)
 X("cellsat") void cellsat(const u8 *p, u32 end, u32 eof, const u32 *off, u32 n, u32 *out, u32 nout){ for (u32 i = 0; i < n; i++) { u32 s = off[i]; walk(p, s, s + 1, end, eof, 1, 1, 0, 0, 0, 0, out + (u64)i * nout, nout); } }
 // ID fingerprints whose low bits are 0: a small, fair slice of all IDs, to see whether they repeat
@@ -110,10 +125,11 @@ X("fpat") void fpat(const u8 *p, u32 end, const u32 *off, u32 n, u32 *RS, u64 *V
 
 // but1: for each record, its fingerprint WITHOUT each one of its cells (0 for an empty cell). Two records that differ in one cell share that number.
 X("but1") void but1(const u8 *p, u32 end, const u32 *off, u32 n, u64 *out, u32 nout){ for (u32 i = 0; i < n; i++) { u64 v = 0, *o = out + (u64)i * nout; walk(p, off[i], off[i] + 1, end, 1, 3, 1, 0, &v, 0, 0, (u32 *)o, nout); for (u32 c = 0; c < nout; c++) o[c] = o[c] ? v - o[c] : 0; } }
-// hits[c]: how many of b's records equal one of a's but for column c
+// hits[c]: how many of b's records equal one of a's but for column c; hits[nout]: how many are equal altogether
 X("but1hits") void but1hits(const u64 *a, u32 na, const u64 *b, u32 nb, u32 nout, u64 *tab, u32 mask, u32 *hits){ __builtin_memset(tab, 0, ((u64)mask + 1) * 8); for (u32 c = 0; c < nout; c++) hits[c] = 0;
   for (u64 i = 0; i < (u64)na * nout; i++) if (a[i]) { u32 t = (u32)(a[i] >> 20) & mask; while (tab[t] && tab[t] != a[i]) t = (t + 1) & mask; tab[t] = a[i]; }
-  for (u32 r = 0; r < nb; r++) for (u32 c = 0; c < nout; c++) { const u64 h = b[(u64)r * nout + c]; if (!h) continue; u32 t = (u32)(h >> 20) & mask; while (tab[t] && tab[t] != h) t = (t + 1) & mask; if (tab[t]) { hits[c]++; } } }
+  hits[nout] = 0; for (u32 r = 0; r < nb; r++) { u32 full = 0, hit = 0; const u64 *q = b + (u64)r * nout; for (u32 c = 0; c < nout; c++) { const u64 h = q[c]; if (!h) continue; full++; u32 t = (u32)(h >> 20) & mask; while (tab[t] && tab[t] != h) t = (t + 1) & mask; if (tab[t]) { hits[c]++; hit++; } }
+    if (hit && hit == full && full > 1) { hits[nout]++; for (u32 c = 0; c < nout; c++) if (q[c]) hits[c]--; } } }   // equal in every cell: not a changed record
 // near: no ID. A removed and an added record are one changed record when at least 60% of what is SPECIAL about them agrees: a value shared by many records says little, a rare one a lot.
 // x, y: 32-bit cells; w[k] = weight of a value found k times. cand gets (score 0-65535, i, j); returns how many. Sorting and taking the best first is the caller's.
 static inline u32 slot(u32 c, u32 h, u32 bits){ return ((h ^ ((c + 1) * 0x9E3779B1u)) * 0x85EBCA6Bu) >> (32 - bits); }

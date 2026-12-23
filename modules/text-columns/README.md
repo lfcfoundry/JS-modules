@@ -1,6 +1,6 @@
 # text-columns
 
-**Version 0.10.1 · API 0**
+**Version 0.10.2 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -57,6 +57,8 @@ Since 0.6.1, the helpers also join the number columns: the page makes each full-
 
 Since 0.6.2, the page builds the text columns in short steps of about 4 ms with a break between them, so a big text file no longer holds the page in one long block. Inputs of 8 MB or more are read in pieces of about 4 MB (cut after a line end outside quote marks), so the scanner's WebAssembly memory stays near 10 MB instead of about 3.7 times the file. Same answers: a column that is numbers in one piece and text in another is read again as text. `TextColumns.idleTrim(ms, keep)` (off by default) gives grown memory back after a quiet spell, keeping `keep` bytes ready.
 
+Since 0.10.2, when a cut of a File lands inside a quoted cell with line breaks, only the pieces beside that cut are put right and read again, in the helpers; before, the whole file was cut again on the page. In WebKit the helpers now share the page's compiled scanner, and the first big read uses two helpers fewer than there are cores (later reads use all of them); a `workers` count you give is always kept.
+
 Since 0.10.0, a quote mark in the middle of a plain field (`12" pizza`) is read as the letter it is when the file is cut for the helpers, and a File whose cuts land inside quoted line breaks is cut again at the right places. Both kinds of file used to be read on the page in one long block. The idea of following the quote rules from each cut comes from the LFCP Workbench. Where it loses: on a 53 MB wine reviews file (mostly long text) Papa Parse 5.7.2 finishes about 10% sooner in Chromium and Firefox, though it freezes the page for about half a second.
 
 
@@ -99,6 +101,18 @@ Papa Parse and d3-dsv are fuller parsers (type guessing for dates and booleans, 
 |---|---:|---:|---:|
 | Wine reviews, 53 MB | 329 / 252 / 257 | 685 / 507 / 556 | 634 / 578 / 712 |
 | Airports, 13 MB | 157 / 119 / 152 | 278 / 230 / 228 | 504 / 602 / 536 |
+
+**The first big read on a page (0.10.2).** Whole files read with `parseParallel` from a Blob, each on a brand-new page, middle of 4 pages for 0.10.2 and 8 for 0.10.1 (Firefox on exoplanets: 22 and 22 first reads), milliseconds, lower is better, 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5.
+
+| File | First read, 0.10.2 | First read, 0.10.1 | Later reads, 0.10.2 | Later reads, 0.10.1 | Papa Parse 5.7.2, first read |
+|---|---:|---:|---:|---:|---:|
+| Crash reports, 41 MB, line breaks inside cells | 672 / 713 / 487 | 924 / 809 / 938 | 691 / 571 / 507 | 921 / 777 / 727 | 1,093 / 1,561 / 1,174 |
+| Wine reviews, 53 MB | 333 / 275 / 302 | 325 / 305 / 548 | 344 / 560 / 253 | 329 / 589 / 265 | 574 / 909 / 597 |
+| Airports, 13 MB | 144 / 154 / 160 | 144 / 149 / 336 | 140 / 139 / 113 | 148 / 141 / 114 | 478 / 598 / 460 |
+| Exoplanets, 35 MB, 356 columns | 444 / 601 / 399 | 423 / 586 / 663 | 382 / 605 / 345 | 381 / 629 / 327 | 891 / 1,387 / 827 |
+| Online shop, 46 MB | 1,195 / 791 / 1,399 | 1,186 / 913 / 1,800 | 1,148 / 757 / 1,309 | 1,117 / 826 / 1,223 | 1,443 / 1,457 / 1,143 |
+
+In WebKitGTK the first read is 22 to 52% sooner on every file. In Chromium and Firefox only files with line breaks inside cells change; the other differences there are run-to-run spread. Where it loses: Papa Parse reads the online shop file sooner on the first read in WebKitGTK (1,143 against 1,399 ms). Where it does not help: later reads of the online shop file in WebKitGTK are level at best (1,336 against 1,297 ms in a repeat of 14 pages each).
 
 ## Limits
 - One-character delimiter below 128 other than a quote or a line break.

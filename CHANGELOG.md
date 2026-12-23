@@ -35,11 +35,11 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.0 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
-| [text-columns](modules/text-columns/README.md) | 0.10.1 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [text-columns](modules/text-columns/README.md) | 0.10.2 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.1 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
 | [json-open](modules/json-open/README.md) | 0.1.2 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
 | [parquet-open](modules/parquet-open/README.md) | 0.1.0 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
-| [table-compare](modules/table-compare/README.md) | 0.1.0 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
+| [table-compare](modules/table-compare/README.md) | 0.1.1 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
 | [netflow-sankey](modules/netflow-sankey/README.md) | 2.16.0 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
@@ -71,8 +71,10 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-23 · **text-columns** 0.10.2 · API 0: Faster: the first big CSV file read on a page finishes 22 to 52% sooner in WebKitGTK. Faster: files with line breaks inside cells are read about a quarter sooner with helpers.
 - 2026-12-23 · **text-columns** 0.10.1 · API 0: Faster: big CSV files with accented text are read in about half the time with helpers (33 to 54% sooner on two real files). Fix: text could be cut a few letters off when a part of the file began with a byte order mark. Fix: columns picked by number out of file order could keep numbers among their text.
 - 2026-12-23 · **text-columns** 0.10.0 · API 0: Files with stray quote marks (12" pizza) or line breaks inside quotes are now read by the background helpers, so the page freezes far less: 0.16 instead of 0.70 seconds on a real 41 MB file in Chromium.
+- 2026-12-23 · **table-compare** 0.1.1 · API 0: Faster: files where about half the rows changed compare up to twice as fast, now also sooner than DuckDB-Wasm.
 - 2026-12-23 · **table-compare** 0.1.0 · API 0: New: shows which rows and cells changed between two versions of a CSV file. 1.5 to 6.8 times faster than DuckDB-Wasm on four of six file pairs; slower when about half the rows changed.
 - 2026-12-23 · **sqlite-open** 0.1.1 · API 0: Faster: big tables are read 6 to 13% sooner. Small and middle-size tables are level.
 - 2026-12-23 · **sqlite-open** 0.1.0 · API 0: New: reads the tables of an SQLite file into columns, no SQLite engine needed. 1 million rows in 0.6 to 0.7 seconds, 3.1 to 3.7 times faster than sql.js in the three test browsers.

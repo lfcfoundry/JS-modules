@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.10.2 · API 0 · 2026-12-23
+
+### Quick
+WebKit: helpers share the page's compiled scanner, and the first big read uses two helpers fewer than there are cores. Cuts that land inside quoted cells are put right in the helpers.
+
+### Deep
+WebKit: helpers share the page's compiled scanner, and the first big read uses two helpers fewer than there are cores; later reads use all. Cuts of a File that land inside quoted cells are put right in the helpers (ops head and again) and only the pieces beside such a cut are read twice; the whole file used to be cut again on the page. ms, new against 0.10.1, first read on a brand-new page, Chromium 156 / Firefox 158 / WebKitGTK 2.54.5: crash reports (line breaks in cells) 672 / 713 / 487 against 924 / 809 / 938; wine 333 / 275 / 302 against 325 / 305 / 548; airports 144 / 154 / 160 against 144 / 149 / 336; exoplanets (held out) 444 / 601 / 399 against 423 / 586 / 663; online shop (held out) 1,195 / 791 / 1,399 against 1,186 / 913 / 1,800 (Papa Parse 5.7.2 1,143 in WebKitGTK: a loss). Each part alone in WebKitGTK: sharing gives wine 478 and airports nothing; two helpers always gives the first read but wine later reads 361 against 283. Sharing is WebKit only: no gain elsewhere. Same cells as parse() in all three browsers.
+
 ## 0.10.1 · API 0 · 2026-12-23
 
 ### Quick

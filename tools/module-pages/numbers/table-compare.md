@@ -2,18 +2,18 @@
 
 Compared: table-compare against DuckDB-Wasm 1.33.1-dev136.0 (ms; Chromium / Firefox / WebKitGTK).
 
-<!-- title: table-compare finds what changed 1.5 to 6.8 times faster than DuckDB-Wasm on four of six file pairs -->
+<!-- title: table-compare finds what changed sooner than DuckDB-Wasm in 35 of 36 races -->
 | two files | table-compare, first | table-compare, next | DuckDB-Wasm, first | DuckDB-Wasm, next |
 |---|---:|---:|---:|---:|
-| Airports, 86,585 rows (2 x 13 MB) | 170 / 135 / 255 | 88 / 85 / 124 | 273 / 124 / 298 | 91 / 99 / 167 |
-| Wine reviews, 129,971 rows (2 x 53 MB) | 232 / 207 / 351 | 139 / 174 / 182 | 467 / 416 / 526 | 217 / 298 / 329 |
-| Crash reports, 418,812 rows (2 x 41 MB) | 273 / 254 / 415 | 151 / 204 / 213 | 771 / 716 / 1,114 | 468 / 603 / 831 |
-| Taxi trips, 1.5 million rows (2 x 163 MB) | 465 / 578 / 817 | 370 / 523 / 475 | 1,055 / 1,172 / 1,982 | 714 / 1,008 / 1,752 |
-| The same, columns in another order | 730 / 766 / 991 | 534 / 754 / 695 | 2,292 / 2,574 / 5,004 | 1,822 / 2,572 / 4,694 |
-| The same, about half the rows changed | 1,290 / 1,337 / 1,641 | 1,258 / 1,311 / 1,670 | 1,164 / 1,354 / 2,121 | 811 / 1,117 / 1,939 |
+| Airports, 86,585 rows (2 x 13 MB) | 215 / 154 / 334 | 104 / 104 / 142 | 302 / 148 / 364 | 117 / 118 / 183 |
+| Wine reviews, 129,971 rows (2 x 53 MB) | 281 / 287 / 422 | 177 / 227 / 233 | 614 / 489 / 658 | 276 / 400 / 407 |
+| Crash reports, 418,812 rows (2 x 41 MB) | 405 / 308 / 489 | 216 / 248 / 269 | 1,090 / 879 / 1,244 | 593 / 729 / 936 |
+| Taxi trips, 1.5 million rows (2 x 163 MB) | 616 / 728 / 969 | 454 / 619 / 580 | 1,446 / 1,450 / 2,615 | 920 / 1,278 / 2,244 |
+| The same, columns in another order | 1,054 / 889 / 1,171 | 677 / 838 / 810 | 3,109 / 3,516 / 6,066 | 2,543 / 2,880 / 5,508 |
+| The same, about half the rows changed | 971 / 976 / 1,299 | 894 / 941 / 1,205 | 1,402 / 1,551 / 2,578 | 982 / 1,601 / 2,254 |
 
-On four of the six pairs table-compare is 1.5 to 5.1 times faster than DuckDB-Wasm the first time and 1.6 to 6.8 times faster the next time.
+table-compare is sooner than DuckDB-Wasm in 35 of these 36 races: up to 5.2 times as fast the first time and 1.1 to 6.8 times the next time. The smallest leads are on airports, and in Chromium when about half of all rows changed (894 against 982 ms on the next compare).
 
-**Where it is level or slower:** airports are about level, and DuckDB is a little sooner there the first time in Firefox (124 against 135 ms). When about half of all rows changed, DuckDB answers its smaller question sooner in Chromium both times (811 against 1,258 ms on the next compare) and in Firefox on the next compare (1,117 against 1,311 ms). In WebKit, DuckDB runs its build without threads.
+**Where it is level:** airports, the first time in Firefox (154 against DuckDB's 148 ms). In WebKit, DuckDB runs its build without threads.
 
-Against [daff](https://github.com/paulfitz/daff) 1.4.2 on the airports pair, with `id` as its key and splitting the text into cells included: daff 985 / 1,304 / 1,786 ms the first time and 834 / 1,246 / 1,665 the next. That is 5.8 to 9.7 times and 9.5 to 15 times as long. Both found the same 1,000 changed, 500 added and 500 removed rows.
+Against [daff](https://github.com/paulfitz/daff) 1.4.2 on the airports pair, with `id` as its key and splitting the text into cells included: daff 1,225 / 1,703 / 2,196 ms the first time and 1,124 / 1,371 / 1,914 the next. That is 5.7 to 11.1 times and 10.8 to 13.5 times as long. Both found the same 1,000 changed, 500 added and 500 removed rows.

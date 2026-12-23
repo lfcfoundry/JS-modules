@@ -2,10 +2,17 @@
 // lfc-pack checks, pass/fail only (Node 22): value-exact and byte-exact round trips, key and range reads, helper workers, and the Python reader on files this build wrote.
 // Uses made-up data only. Run: node modules/lfc-pack/test/run.js
 'use strict';
-const { spawnSync } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
+const { spawn } = require('child_process'), fs = require('fs'), os = require('os'), path = require('path');
 const JF = require('../lfc-pack.js'), cases = require('./cases.js');
 let fail = 0;
-const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8', cwd: __dirname }); const out = (r.stdout + r.stderr).trim().split('\n').slice(-3).join(' | '); console.log((r.status === 0 ? 'ok   ' : 'FAIL ') + name + ': ' + out.slice(0, 200)); if (r.status !== 0) fail++; };
+// Steps run side by side, one per processor (LFC_PACK_JOBS=1 runs them one at a time). Every step is its own process.
+// step() returns a promise, for the two steps that read files another step writes.
+// A step that fails beside others is run once more alone; if it passes alone it is printed as pass* with its first output, so it stays visible.
+const JOBS = Math.max(1, +process.env.LFC_PACK_JOBS || os.availableParallelism()), queue = [], times = []; let busy = 0;
+const run1 = (cmd, args) => new Promise((done) => { const t0 = Date.now(), p = spawn(cmd, args, { cwd: __dirname, stdio: ['ignore', 'pipe', 'pipe'] }); let o = '', e = ''; p.stdout.on('data', (d) => o += d); p.stderr.on('data', (d) => e += d); p.on('error', (x) => done({ status: 1, out: String(x), s: 0 })); p.on('close', (status) => done({ status, out: (o + e).trim().split('\n').slice(-3).join(' | '), s: (Date.now() - t0) / 1000 })); });
+const pump = () => { while (busy < JOBS && queue.length) { busy++; queue.shift()().then(() => { busy--; pump(); }); } };
+const retry = [];
+const step = (name, cmd, args, next) => new Promise((done) => { queue[next ? 'unshift' : 'push'](async () => { const r = await run1(cmd, args); times.push([r.s, name]); if (r.status === 0) console.log('ok   ' + name + ': ' + r.out.slice(0, 200)); else retry.push({ name, cmd, args, first: r.out }); done(); }); pump(); });
 (async () => {
   await JF.init();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jf-py-')); let i = 0;
@@ -17,6 +24,11 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   const canonicalText = '{"b":0,"١":1,"2":2}\n';
   fs.writeFileSync(path.join(dir, 'canonical.lfc'), JF.pack(canonicalText));
   fs.writeFileSync(path.join(dir, 'canonical.src'), canonicalText);
+  // the long ones first, so the short ones fill in beside them
+  const v2dir = path.join(dir, 'v2'); fs.mkdirSync(v2dir);
+  const made = step('format 2 test files (made fresh, read back here)', 'node', ['v2/vectors.cjs', v2dir]);
+  made.then(() => { for (const p of ['0/2', '1/2']) step('python reader, format 2 tables, part ' + p, 'python3', ['-I', 'pyv2.py', v2dir, p], true); });
+  for (const p of ['cache', 'templates', 'edited', 'files']) step('format 2 tables: reader cache, values one at a time (1.8.5), ' + p, 'node', ['v2/readcache.test.js', p]);
   step('round trips (auto, nested, flat)', 'node', ['roundtrip.cjs']);
   step('metadata section', 'node', ['meta.cjs']);
   step('column summaries (section 20)', 'node', ['summary.cjs']);
@@ -94,7 +106,6 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('format 2 tables: streams', 'node', ['v2/stream.test.js']);
   step('format 2 tables: text as bytes, warm() (1.5.0)', 'node', ['v2/textbytes.test.js']);
   step('format 2 tables: date-time columns (1.6.0, format 2.2)', 'node', ['v2/dates.test.js']);
-  step('format 2 tables: reader cache, values one at a time (1.8.5)', 'node', ['v2/readcache.test.js']);
   step('text that starts with U+FEFF comes back as written (1.8.9)', 'node', ['marks.cjs']);
   step('packColumnsParallel (B34)', 'node', ['b34.cjs']);
   step('numberTrial: false (1.4.0)', 'node', ['numbertrial.cjs']);
@@ -126,11 +137,11 @@ const step = (name, cmd, args) => { const r = spawnSync(cmd, args, { encoding: '
   step('text as bytes read option', 'node', ['textbytes.cjs']);
   step('sparse tables (rows with missing keys)', 'node', ['sparseread.cjs']);
   step('python reader', 'python3', ['-I', 'pycases.py', dir]);
-  step('python writer', 'python3', ['-I', 'pywriter.py', dir]);
-  step('python writer files in JS', 'node', ['pywriter.cjs', dir]);
-  const v2dir = path.join(dir, 'v2'); fs.mkdirSync(v2dir);
-  step('format 2 test files (made fresh, read back here)', 'node', ['v2/vectors.cjs', v2dir]);
-  step('python reader, format 2 tables', 'python3', ['-I', 'pyv2.py', v2dir]);
+  const written = step('python writer', 'python3', ['-I', 'pywriter.py', dir]);
+  written.then(() => step('python writer files in JS', 'node', ['pywriter.cjs', dir], true));
+  while (busy || queue.length) await new Promise((r) => setTimeout(r, 20));
+  for (const f of retry) { const r = await run1(f.cmd, f.args); if (r.status) fail++; console.log((r.status ? 'FAIL ' : 'pass* ') + f.name + ': ' + (r.status ? r.out : 'passed alone, failed beside others: ' + f.first).slice(0, 400)); }
+  console.log('slowest: ' + times.sort((a, b) => b[0] - a[0]).slice(0, 6).map(([t, n]) => n.slice(0, 40) + ' ' + t.toFixed(1) + ' s').join(', '));
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(fail ? fail + ' step(s) failed' : 'all lfc-pack checks passed'); process.exit(fail ? 1 : 0);
 })();
