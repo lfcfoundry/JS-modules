@@ -428,6 +428,20 @@
       "category": "efficiency"
     },
     {
+      "id": "sqlite-open",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "SqliteOpen",
+      "summary": "Reads the tables of an SQLite database file into typed columns, in the page, without the SQLite engine: number columns as Float64Array, text as strings, with keys and declared links. Big tables are read by background helpers. Reading only, no SQL.",
+      "short": "Reads SQLite tables into number and text columns, 1.6 to 59 times faster than sql.js.",
+      "file": "modules/sqlite-open/sqlite-open.js",
+      "readme": "modules/sqlite-open/README.md",
+      "demo": "modules/sqlite-open/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "efficiency"
+    },
+    {
       "id": "io-bench",
       "version": "1.0.1",
       "api": 1,
