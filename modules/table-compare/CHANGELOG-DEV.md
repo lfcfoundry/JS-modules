@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.1 · API 0 · 2026-12-23
+
+### Quick
+Files without an ID column where many rows changed are read once instead of twice. No API change; old code keeps working.
+
+### Deep
+A few thousand records from the start of both files now tell which columns change (only when the first 200 records are not found among the other file's first 400), so the files are read once with that ID. Rows known by ID are matched and paired in one step (matchk in tc.c). Row lists are put in order by place instead of by sorting. With over 20,000 changed rows the first cell count covers 2,000 pairs; the rest still arrives through onCells. ms on the half-changed taxi pair, 0.1.0 against 0.1.1 side by side, middle of 3: Chromium 1,656 to 857, Firefox 1,585 to 956, WebKitGTK 1,988 to 1,224. New option for tests: early.
+
 ## 0.1.0 · API 0 · 2026-12-23
 
 ### Quick

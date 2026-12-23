@@ -471,7 +471,7 @@
     },
     {
       "id": "table-compare",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "api": 0,
       "global": "TableCompare",
       "summary": "Compares two versions of a table file (CSV, TSV or other plain text, also as .gz) and tells which rows were added, removed or changed, and which cells. Finds the ID column by itself, or pairs look-alike rows when there is none. Moved columns and 1 against 1.0 do not count as changes. Works in background helpers with WebAssembly.",
