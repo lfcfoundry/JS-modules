@@ -1,6 +1,6 @@
 # sqlite-open
 
-**Version 0.1.0 · API 0**
+**Version 0.1.1 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -26,7 +26,7 @@ The usual way to open a database in a page is to load all of SQLite (about 650 t
 **Not for:** SQL, joins, filters on an index, or writing. Use sql.js or the official SQLite build for those.
 
 ## Try it and test it
-**Try it:** `demo.html` (drop a database or press the sample button). **Test it:** `node modules/sqlite-open/test/run.js` (178 checks; needs python3, whose own sqlite3 gives the expected answers), and `node tests/sqlite-open-browser.js firefox` for the same tables in a real browser.
+**Try it:** `demo.html` (drop a database or press the sample button). **Test it:** `node modules/sqlite-open/test/run.js` (182 checks; needs python3, whose own sqlite3 gives the expected answers), and `node tests/sqlite-open-browser.js firefox` for the same tables in a real browser.
 
 ## Use
 ```js
@@ -49,7 +49,7 @@ t.columns[1].values;                               // a Float64Array, or an arra
 |---|---|---|
 | `columns` | all | names, numbers or a yes/no function `(name, number)`; the answer keeps the table's order |
 | `limit` | none | only the first rows |
-| `workers` | one per real core but one, at most 8, fewer on low memory | `1` reads on the page |
+| `workers` | one per real core but one (but two in Safari and other WebKit browsers), at most 8, fewer on low memory | `1` reads on the page |
 | `minBytes` | 2 MB | smaller tables are read on the page |
 | `idleMs` | 5000 | how long unused helpers stay |
 | `plain` | false | skip WebAssembly |
@@ -69,6 +69,16 @@ Time to read whole tables into columns with every value taken out, in ms (Chromi
 | All 4 SEC tables | 1,302 / 945 / 1,014 | 3,716 / 2,933 / 4,264 | 9,302 / 9,477 / 11,824 |
 
 Against sql.js that is 2.4 to 5.6 times faster on whole tables in all but one case (1.6 times on the small Chinook file in WebKitGTK), and 24 to 59 times faster when one small table is taken from a big file, because the rest of the file is not read. Against the official build it is 7 to 55 times faster; that build hands values over one call at a time.
+
+**Read ahead since 0.1.1.** Each helper reads its next part of the file while it works on the current one. Middle of 7 runs (airports 12), ms, same machine and browsers:
+
+| job | sqlite-open 0.1.1 | sqlite-open 0.1.0 |
+|---|---:|---:|
+| SEC numbers (1 million rows) | 757 / 601 / 528 | 819 / 651 / 583 |
+| SEC presentation (500,000 rows) | 372 / 282 / 276 | 426 / 299 / 304 |
+| Airports (86,585 rows) | 89 / 83 / 102 | 87 / 79 / 105 |
+
+Airports is level: a second pair of runs gave 89 / 82 / 104 against 88 / 81 / 110.
 
 What the others do that this does not: SQL, views, indexes, writing, and files with an unmerged `-wal` part.
 

@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * sqlite-open.js: read the tables of an SQLite database file into typed columns, in the page, without the SQLite engine. Reading only; no SQL.
- * Version 0.1.0 (API 0)
+ * Version 0.1.1 (API 0)
  *
  *   var db = await SqliteOpen.open(file);                          // a picked File, a Blob or bytes
  *   db.tables;                                                     // [{ name, columns, types, key, links, bytes, sql, ... }]
@@ -236,7 +236,7 @@
   function engine(plain) { if (!plain) { if (!ENG.wasm) ENG.wasm = wasmEngine(); if (ENG.wasm) return ENG.wasm; } return ENG.plain || (ENG.plain = plainEngine()); }
   /** job: { G, root, leaves | null (WITHOUT ROWID), nc, alias, want: [column numbers in stored order], limit, plain }. -> [{ n, cols: [{ f, num, kinds, text, ends, blob, blobEnds }] }] */
   async function readPart(S, job) {
-    var G = job.G, E = engine(job.plain), nc = job.nc, cap = Math.max(256, Math.min(65536, Math.floor(24 * MB / (nc * 17)))), pg = E.setup(G.ps, G.U, nc, job.alias < 0 ? 0xffffffff : job.alias, 1, E.base), out = [], left = job.limit, ov = 0, BP = Math.max(1, Math.floor(4 * MB / G.ps)), at, n, page, i, st, p0, c0, list, first, mem, pl, whole;
+    var G = job.G, E = engine(job.plain), nc = job.nc, cap = Math.max(256, Math.min(65536, Math.floor(24 * MB / (nc * 17)))), pg = E.setup(G.ps, G.U, nc, job.alias < 0 ? 0xffffffff : job.alias, 1, E.base), out = [], left = job.limit, ov = 0, BP = Math.max(1, Math.floor(4 * MB / G.ps)), at, n, page, i, st, p0, c0, list, first, mem, pl, whole, next = null;
     pg = E.base + nc * cap * 17 + nc * 12 + 64; E.need(pg); pg = E.setup(G.ps, G.U, nc, job.alias < 0 ? 0xffffffff : job.alias, cap, E.base);
     function flush() {
       var n = Math.min(E.rows(), left), piece = { n: n, cols: [] }; if (!n) { E.reset(); return; }
@@ -261,7 +261,9 @@
     }
     if (left < Infinity) BP = Math.min(BP, 16);
     for (at = 0; at < job.leaves.length && left > 0; at += n) {
-      n = Math.min(BP, job.leaves.length - at); list = job.leaves.slice(at, at + n); page = await readMany(S, G, list); ov = pg + n * G.ps; E.need(ov + 64); mem = new Uint8Array(E.buf()); first = n;
+      n = Math.min(BP, job.leaves.length - at); list = job.leaves.slice(at, at + n); page = await (next || readMany(S, G, list)); next = null;
+      if (S.blob && left === Infinity && at + n < job.leaves.length) { next = readMany(S, G, job.leaves.slice(at + n, at + n + BP)); next.catch(function () {}); }   // the next stretch is read while this one is worked on
+      ov = pg + n * G.ps; E.need(ov + 64); mem = new Uint8Array(E.buf()); first = n;
       for (i = 0; i < n; i++) { mem.set(page(i), pg + i * G.ps); if (list[i] === 1) first = i; }
       page = null; p0 = c0 = 0;
       for (;;) {
@@ -290,7 +292,7 @@
     var nav = typeof navigator === 'object' && navigator || {}, t = Math.floor(+nav.hardwareConcurrency) || 4, c = t >= 8 ? Math.ceil(t / 2) : t, m = +nav.deviceMemory || 4;
     return Math.max(1, Math.min(c - (keep || 0), Math.floor(m * 2), cap || 8));
   }
-  function helperCount(o) { return Math.max(1, Math.min(o && o.workers >= 0 && o.workers !== undefined && o.workers !== null ? Math.floor(o.workers) : planHelpers(1, 8), 64)); }   // one core stays free: the browser's own file reading and the page need it (WebKitGTK: 506 ms with 3 helpers, 746 with 4, on 4 cores)
+  function helperCount(o) { return Math.max(1, Math.min(o && o.workers >= 0 && o.workers !== undefined && o.workers !== null ? Math.floor(o.workers) : planHelpers(typeof navigator === 'object' && navigator && /^Apple/.test(navigator.vendor || '') ? 2 : 1, 8), 64)); }   // one core stays free: the browser's own file reading and the page need it (WebKitGTK: 506 ms with 3 helpers, 746 with 4, on 4 cores)
   var IDLE = { ms: 5000, timer: 0, busy: 0 };
   function idleClose() { if (IDLE.timer) clearTimeout(IDLE.timer); IDLE.timer = 0; if (IDLE.busy || !POOL.length || !(IDLE.ms < Infinity)) return; IDLE.timer = setTimeout(closeHelpers, IDLE.ms); if (IDLE.timer && IDLE.timer.unref) IDLE.timer.unref(); }   // a helper left idle lets its memory go
   function canHelp(o) { return !!(o && o.spawn) || typeof Worker === 'function' && typeof URL === 'function' && !!URL.createObjectURL; }
@@ -399,5 +401,5 @@
     return db;
   }
 
-  return { version: '0.1.0', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
+  return { version: '0.1.1', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
 }));

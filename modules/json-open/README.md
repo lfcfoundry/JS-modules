@@ -1,6 +1,6 @@
 # json-open
 
-**Version 0.1.0 · API 0**
+**Version 0.1.1 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -26,7 +26,7 @@ Reads JSON rows (JSON lines, or a list of objects) straight into typed columns, 
 **Not for:** JSON settings, trees or single documents: `JSON.parse` is right for those. It reads rows only.
 
 ## Try it and test it
-**Try it:** `demo.html` (drop a file or press a sample button). **Test it:** `node modules/json-open/test/run.js` (459 checks against `JSON.parse`, 3,000 damaged files among them), and `node tests/json-open-browser.js firefox` in a real browser.
+**Try it:** `demo.html` (drop a file or press a sample button). **Test it:** `node modules/json-open/test/run.js` (485 checks against `JSON.parse`, 3,000 damaged files among them), and `node tests/json-open-browser.js firefox` in a real browser.
 
 ## Use
 ```js
@@ -66,7 +66,16 @@ Time to read a whole file, in ms (Chromium 156 / Firefox 158 / WebKitGTK 2.54.5;
 | Exoplanets, 356 columns (87 MB) | 327 / 282 / 300 | 1,233 / 1,021 / 1,228 | 2,651 / 3,036 / 3,677 | 3,236 / 3,611 / 4,434 |
 | Health records, nested (51 MB) | 193 / 174 / 206 | 463 / 760 / 498 | 619 / 682 / 995 | 838 / 989 / 1,114 |
 
-That is 1.1 to 4.4 times faster than `JSON.parse` followed by a loop that fills the same columns, 1.4 to 12 times faster than DuckDB-Wasm loading the file into its own table, and 3.1 to 15 times faster when DuckDB has to hand the columns over to JavaScript. The narrowest win is the `.gz` file in Chromium (320 against 347 ms), because the browser unpacks it on one thread before the reading starts. On the health records DuckDB keeps inner objects as objects while json-open flattens them, so that row is not quite the same job. Every cell of these files, and of two more health record files, was compared with `JSON.parse` in all three browsers.
+That is 1.1 to 4.4 times faster than `JSON.parse` followed by a loop that fills the same columns, 1.4 to 12 times faster than DuckDB-Wasm loading the file into its own table, and 3.1 to 15 times faster when DuckDB has to hand the columns over to JavaScript. The narrowest win was the `.gz` file in Chromium (320 against 347 ms); 0.1.1 reads that one quicker, see below. On the health records DuckDB keeps inner objects as objects while json-open flattens them, so that row is not quite the same job. Every cell of these files, and of two more health record files, was compared with `JSON.parse` in all three browsers.
+
+**Zipped files since 0.1.1.** A `.gz` file is now unpacked and read at the same time in one helper. Middle of 7 runs, ms, same machine and browsers:
+
+| file | json-open 0.1.1 | json-open 0.1.0 |
+|---|---:|---:|
+| Airports .gz (5 MB, 35 MB unpacked) | 239 / 204 / 270 | 301 / 261 / 359 |
+| Wine reviews .gz (77 MB unpacked) | 495 / 574 / 596 | 632 / 634 / 838 |
+
+Files that are not zipped are level.
 
 What the others do that this does not: `JSON.parse` reads any JSON, not only rows. DuckDB reads dates as dates, keeps whole numbers beyond 2^53 exact, and runs SQL.
 
@@ -74,7 +83,7 @@ What the others do that this does not: `JSON.parse` reads any JSON, not only row
 - Rows only: each row has to be an object. A list of lists or of plain numbers is refused with a plain-words error.
 - Dates stay text, as they are in JSON.
 - A list inside a row is not taken apart; it comes as its JSON text.
-- A `.gz` file is unpacked by the browser on one thread first. One made of several packed parts is refused with a clear error; [zip-open](../zip-open/README.md) reads those.
+- A `.gz` file is unpacked and read in one helper, whatever the number of cores. One made of several packed parts is refused with a clear error; [zip-open](../zip-open/README.md) reads those.
 - Two keys that give the same dotted name (`{"a.b":1,"a":{"b":2}}`) become `a.b` and `a.b_2`.
 - A damaged or cut-off file ends in a plain-words error, not in half a table.
 - A page with a strict policy needs `'wasm-unsafe-eval'` in `script-src` and `worker-src blob:`. Without them it still works, in plain JavaScript on the page.

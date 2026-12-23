@@ -12,3 +12,12 @@ Compared: json-open against the browser's own JSON.parse and DuckDB-Wasm (ms; Ch
 | Wine reviews, 129,971 rows (77 MB) | 298 / 284 / 297 | 609 / 734 / 798 | 432 / 577 / 735 | 1,311 / 1,011 / 1,341 |
 | Exoplanets, 356 columns (87 MB) | 327 / 282 / 300 | 1,233 / 1,021 / 1,228 | 2,651 / 3,036 / 3,677 | 3,236 / 3,611 / 4,434 |
 | Health records, nested (51 MB) | 193 / 174 / 206 | 463 / 760 / 498 | 619 / 682 / 995 | 838 / 989 / 1,114 |
+
+**Zipped files since 0.1.1.** A `.gz` file is now unpacked and read at the same time in one helper. Middle of 7 runs, ms, same machine and browsers:
+
+| file | json-open 0.1.1 | json-open 0.1.0 |
+|---|---:|---:|
+| Airports .gz (5 MB, 35 MB unpacked) | 239 / 204 / 270 | 301 / 261 / 359 |
+| Wine reviews .gz (77 MB unpacked) | 495 / 574 / 596 | 632 / 634 / 838 |
+
+Files that are not zipped are level.

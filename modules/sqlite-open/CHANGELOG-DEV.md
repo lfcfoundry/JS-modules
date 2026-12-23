@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.1 · API 0 · 2026-12-23
+
+### Quick
+Each helper (and the page) reads the next 4 MB of leaf pages while it works on the current ones; two cores stay free in WebKit, where a third helper costs more than it gives.
+
+### Deep
+Each helper (and the page) reads the next 4 MB of leaf pages while it works on the current ones; two cores stay free in WebKit, where a third helper costs more than it gives. ms, Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, middle of 7, new against 0.1.0: SEC numbers 1 million rows 757 / 601 / 528 against 819 / 651 / 583; SEC presentation 500,000 rows 372 / 282 / 276 against 426 / 299 / 304; airports (middle of 12, two copies each) 89 / 83 / 102 and 89 / 82 / 104 against 87 / 79 / 105 and 88 / 81 / 110: level. Every value of four SEC tables (15.9 million cells) equal to 0.1.0 with helpers and on the page in each browser; 182 checks; browser test 180 of 180 in each browser.
+
 ## 0.1.0 · API 0 · 2026-12-23
 
 ### Quick

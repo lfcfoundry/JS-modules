@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.1 · API 0 · 2026-12-23
+
+### Quick
+A .gz file is unpacked and read as one stream in one helper instead of being unpacked on the page, copied and split between helpers.
+
+### Deep
+A .gz file is unpacked and read as one stream in one helper instead of being unpacked on the page, copied and split between helpers. ms, Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, middle of 7, new against 0.1.0: airports .gz 239 / 204 / 270 against 301 / 261 / 359; wine .gz 495 / 574 / 596 against 632 / 634 / 838. Not zipped: airports 113 / 123 / 163 against 114 / 117 / 160, health records 157 / 172 / 195 against 150 / 169 / 190: level (largest difference 5%, spreads overlap). Fix: two keys whose broken UTF-8 bytes differ but read the same were two columns in WebAssembly and the later one replaced the earlier; they are now joined, as in plain JavaScript. 485 checks; browser test 46 of 46 in each browser, now with .gz.
+
 ## 0.1.0 · API 0 · 2026-12-23
 
 ### Quick
