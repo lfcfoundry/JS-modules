@@ -19,13 +19,15 @@ button{font:inherit;padding:10px 18px;margin:4px 8px 4px 0;border:1px solid var(
 button[disabled]{opacity:.45;cursor:default}button{min-height:48px}button small{display:block;font-size:12px;opacity:.85}button.alt{background:transparent;color:var(--acc)}
 progress{width:100%;height:14px;margin:8px 0}
 pre,textarea{width:100%;box-sizing:border-box;font:13px/1.4 ui-monospace,Consolas,monospace;border:1px solid var(--line);background:transparent;color:var(--fg);padding:10px;border-radius:6px;white-space:pre;overflow:auto}
-textarea{height:220px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+textarea{height:220px}
+.float{position:sticky;top:0;z-index:20;background:var(--bg);margin:0 -16px 10px;padding:6px 16px 2px;border-bottom:1px solid var(--line);box-shadow:0 8px 14px -12px rgba(0,0,0,.55)}.float progress{margin:4px 0}.float p{margin:2px 0}.ok{color:var(--ok)}.bad{color:var(--bad)}
 </style></head><body>
 <h1>lz4-kit tester</h1>
 <p>Runs lz4-kit, the browser's gzip and four other LZ4 libraries on the same 4 MB of generated log lines, then checks that they read each other's output. Leave the tab in front and close heavy tabs first. Measure only; nothing is sent anywhere.</p>
 <p id="plan" style="font-weight:600">Reading this device...</p><p id="prev" class="bad" style="display:none"></p>
-<p><button id="quick">Quick run<small>about 1 minute</small></button><button id="go" class="alt">Full run<small>about 3 minutes</small></button><button id="stop" class="alt" disabled>Stop<small>keeps results</small></button><button id="copy" class="alt" disabled>Copy results<small>as text</small></button><span id="msg" class="mut"></span></p>
-<progress id="pg" value="0" max="1"></progress>
+<p><button id="quick">Quick run<small>about 1 minute</small></button><button id="go" class="alt">Full run<small>about 3 minutes</small></button><button id="stop" class="alt" disabled>Stop<small>keeps results</small></button><button id="copy" class="alt" disabled>Copy results<small>as text</small></button></p>
+<div class="float" id="float"><p><span id="msg" class="mut"></span></p>
+<progress id="pg" value="0" max="1"></progress></div>
 <pre id="out">Press "Run the test".</pre>
 <p class="mut">If Copy results does nothing, select the box below with a long press or Ctrl+A, copy it, and paste it into the chat.</p>
 <textarea id="ta" readonly placeholder="Results appear here"></textarea>
