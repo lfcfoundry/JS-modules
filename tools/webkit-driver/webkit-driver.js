@@ -2,7 +2,7 @@
  * webkit-driver.js: drive WebKitGTK (or GNOME Web) from Node with the same small page controls Playwright and Puppeteer give.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.4.1 (API 1)
+ * Version 1.4.2 (API 1)
  *
  * Why: Playwright and Puppeteer cannot drive WebKitGTK (Playwright only drives its own patched WebKit build). WebKitGTK ships its own
  * WebDriver (`WebKitWebDriver`). This file speaks the W3C WebDriver protocol to it over plain HTTP, with no packages.
@@ -222,7 +222,7 @@ async function launch(opts) {
   var env = Object.assign({}, process.env, { GTK_A11Y: 'none', WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1' });
   if (opts.deviceScaleFactor) env.GDK_SCALE = String(Math.round(opts.deviceScaleFactor));          // whole numbers only: 1, 2, 3
   if (opts.colorScheme === 'dark') env.GTK_THEME = 'Adwaita:dark';
-  if (opts.reducedMotion) { var cfg = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wkd-')); fs.mkdirSync(cfg + '/gtk-3.0'); fs.writeFileSync(cfg + '/gtk-3.0/settings.ini', '[Settings]\ngtk-enable-animations=false\n'); env.XDG_CONFIG_HOME = cfg; }
+  if (opts.reducedMotion) { var cfg = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wkd-')); ['gtk-3.0', 'gtk-4.0'].forEach(function (d) { fs.mkdirSync(cfg + '/' + d); fs.writeFileSync(cfg + '/' + d + '/settings.ini', '[Settings]\ngtk-enable-animations=false\n'); }); env.XDG_CONFIG_HOME = cfg; }   // GTK 3 builds (2.52.6) read gtk-3.0, the GTK 4 build (2.54.5) reads gtk-4.0
   var proc = cp.spawn(cmd, argv, { env: env, detached: true, stdio: 'ignore' }), closed = false, exited = false;
   proc.on('exit', function () { exited = true; });
   var killAll = function () { if (!closed) { closed = true; try { process.kill(-proc.pid, 'SIGKILL'); } catch (e) { /* gone */ } } };
@@ -257,4 +257,4 @@ async function attach(info, opts) {
   return { page: page, port: info.port, sessionId: info.sessionId, version: info.version, close: async function () { if (site) site.close(); } };
 }
 
-module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.4.1' };
+module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.4.2' };

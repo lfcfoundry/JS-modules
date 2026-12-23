@@ -3,8 +3,8 @@
 // Same format and same answers as the plain JavaScript in the module; wasm/build.sh makes ef.wasm (plain) and ef-simd.wasm (this file with -msimd128).
 // Format (all little endian; offsets are from the start of the blob; every section starts on an 8 byte boundary):
 //   0 magic 45 46 01 00 | 4 n | 8 maxv | 12 l (low bits per value) | 16 s (one sample per 2^s) | 20 nbits (n + (maxv >> l) + 1) | 24 lowOff | 28 highOff | 32 s1Off | 36 s0Off | 40 total length
-//   44 bias (2.5.0: 0 to 2 more low bits than the smallest layout) | 48 dense (2.5.0: 1 = plain bitmap) | 52 base (dense: the first value) | 56-63 zero
-//   low: n values of l bits, packed from bit 0 (plus 8 spare bytes) | high: nbits bits, bit (v >> l) + i is set for value i | s1: bit position of every 2^s-th one (u32) | s0: bit position of every 2^(s - bias)-th zero (u32)
+//   44 bias (2.5.0: 0 to 2 more low bits than the smallest layout) | 48 dense (2.5.0: 1 = plain bitmap) | 52 base (dense: the first value) | 56 zs (3.1.8: 0, or 1 + the zero-sample shift when it is not s - bias; lists with many repeats) | 60 k0 (3.1.8: zero samples start at sample k0)
+//   low: n values of l bits, packed from bit 0 (plus 8 spare bytes) | high: nbits bits, bit (v >> l) + i is set for value i | s1: bit position of every 2^s-th one (u32) | s0: bit position of every 2^(s - bias)-th zero (u32), or every 2^(zs - 1)-th when zs > 0, from sample k0 on
 //   run lists (dense = 2, strictly increasing with long runs of consecutive values): nbits = R runs; lowOff (64): a classic list of the R run starts; highOff: a classic list of
 //   how many values come before each run (0 first); s1Off = s0Off = total = the end. Value i is start[k] + i - before[k] for the last run k with before[k] <= i
 //   dense lists (strictly increasing, l = 0, nbits = maxv - base + 1): high bit v - base is set for each value | s1 as above | s0: how many values lie below bit k * 512, for every k
@@ -38,15 +38,17 @@ static inline u32 select1(const u64 *H, const u32 *s1, u32 s, u32 i) {
   while (rem >= (c = POP(cur))) { rem -= c; cur = H[++w]; }
   return w * 64 + sel64(cur, rem);
 }
-static inline u32 select0(const u64 *H, const u32 *s0, u32 s, u32 j) {
-  u32 k = j >> s, pos = s0[k], rem = j - (k << s), w = pos >> 6, c;
+// zero sample k: lists with a zero-sample start k0 (3.1.8) store samples from k0 on; zero j < (k0 << s) sits at bit j (no values before it)
+#define S0AT(k) ((k) < k0 ? (k) << s0s : s0[(k) - k0])
+static inline u32 select0(const u64 *H, const u32 *s0, u32 s0s, u32 j, u32 k0) {
+  u32 k = j >> s0s, pos = S0AT(k), rem = j - (k << s0s), w = pos >> 6, c;
   u64 cur = ~H[w] & (~0ULL << (pos & 63));
   while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; }
   return w * 64 + sel64(cur, rem);
 }
 #define OPEN(B) u32 n = rd32(b, 4), maxv = rd32(b, 8), l = rd32(b, 12), s = rd32(b, 16), nbits = rd32(b, 20); \
   const u8 *low = b + rd32(b, 24); const u64 *H = (const u64 *)(b + rd32(b, 28)); const u32 *s1 = (const u32 *)(b + rd32(b, 32)), *s0 = (const u32 *)(b + rd32(b, 36)); (void)nbits; (void)maxv; (void)s0; (void)s1; (void)H; (void)low; (void)n; (void)l; (void)s; \
-  u32 dense = rd32(b, 48), base = rd32(b, 52), s0s = dense ? DENSE_T : s - rd32(b, 44), dm = dense ? 0u : ~0u; (void)dense; (void)base; (void)s0s; (void)dm;
+  u32 dense = rd32(b, 48), base = rd32(b, 52), s0s = dense ? DENSE_T : rd32(b, 56) ? rd32(b, 56) - 1 : s - rd32(b, 44), dm = dense ? 0u : ~0u, k0 = rd32(b, 60); (void)dense; (void)base; (void)s0s; (void)dm; (void)k0;
 
 static u32 runsGet(const u8 *b, u32 i); static u32 runsNextV(const u8 *b, u32 x, u32 *val); static void runsRange(const u8 *b, u32 a, u32 cnt, u32 *out); static void efRange(const u8 *b, u32 a, u32 cnt, u32 *out);
 static inline u32 getOne(const u8 *b, u32 i) {
@@ -57,22 +59,41 @@ static inline u32 getOne(const u8 *b, u32 i) {
 }
 // Long runs of equal values (since 2.1.3): a bucket can hold a long run of ones, so the zero search and the scan inside the bucket could walk it bit by bit. Both now stop after a few
 // steps and find the place by galloping over values (getOne), which costs a few dozen reads however long the run is. Ordinary lists never reach the limits, so they take the same steps as before.
-#define SEL_WORDS 4
+// Since 3.1.8: when the zero search passes SEL_WORDS = 16 words (a long stretch of ones: many repeats), zeroPos finds the zero from the one-samples between the two nearest zero samples instead (a binary search over
+// them, then a short walk), and once the bucket scan passes SCAN_STEPS values it finds the bucket's end (word by word for TAIL_WORDS words, then by zeroPos) and binary searches
+// the low bits inside it. No select calls per step, so lists with many runs of repeats (real dates, zip codes, counts) are no longer 1.4-17x slower than in 2.1.2.
+#define SEL_WORDS 16
 #define SCAN_STEPS 8
-__attribute__((noinline)) static u32 gallop(const u8 *b, u32 lo, u32 n, u32 x) {   // the first position t >= lo whose value is >= x (values never go down), or n
-  u32 hi = lo, step = 1;
-  while (hi < n && getOne(b, hi) < x) { lo = hi + 1; hi = lo + step; step <<= 1; }
-  if (hi > n) hi = n;
-  while (lo < hi) { u32 mid = lo + ((hi - lo) >> 1); if (getOne(b, mid) < x) lo = mid + 1; else hi = mid; }
-  return lo;
+#define TAIL_WORDS 8
+// position of zero number j (from 0) of the high bits, found from the one-samples: zeros before sample one k are s1[k] - (k << s); binary search the last sample with at most j
+// zeros before it, then walk the few words from it (between two samples lie at most 2^s ones). For stretches of ones the zero samples are too far apart to walk.
+__attribute__((noinline)) static u32 zeroPos(const u8 *b, u32 j) {
+  OPEN(b)
+  u32 ns = (n + (1u << s) - 1) >> s, k = j >> s0s, nz = (nbits - n + (1u << s0s) - 1) >> s0s, lo = (S0AT(k) - (k << s0s)) >> s, hi = ns, pos = 0, rem = j, w, c;
+  if (k + 1 < nz) { u32 h2 = ((S0AT(k + 1) - ((k + 1) << s0s)) >> s) + 1; if (h2 < hi) hi = h2; }   // the zero samples on both sides bound which one-samples can hold it
+  while (lo < hi) { u32 mid = lo + ((hi - lo) >> 1); if (s1[mid] - (mid << s) <= j) lo = mid + 1; else hi = mid; }
+  if (lo) { pos = s1[lo - 1]; rem = j - (pos - ((lo - 1) << s)); }
+  w = pos >> 6; u64 cur = ~H[w] & (~0ULL << (pos & 63));
+  while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; }
+  return w * 64 + sel64(cur, rem);
+}
+// the first position >= i whose value is >= x, when values i.. sit in bucket h from bit sp on: find where the bucket's run of ones ends, then binary search the low bits (all
+// values in one bucket share their high bits)
+__attribute__((noinline)) static u32 bucketTail(const u8 *b, u32 i, u32 sp, u64 xl, u32 h) {
+  OPEN(b)
+  u32 w = sp >> 6, nw = (nbits + 63) >> 6, k = 0, hi; u64 cur = ~H[w] & (~0ULL << (sp & 63));
+  while (!cur) { if (++k > TAIL_WORDS || w + 1 >= nw) break; cur = ~H[++w]; }
+  hi = cur ? i + (w * 64 + CTZ(cur) - sp) : zeroPos(b, h) - h; if (hi > n) hi = n;
+  while (i < hi) { u32 mid = i + ((hi - i) >> 1); if (lowAt(low, l, mid) < xl) i = mid + 1; else hi = mid; }
+  return i;
 }
 // where the values of bucket h start: *i = how many values lie in lower buckets, *sp = their bit position; the zero search gives up after SEL_WORDS words (a long run of ones)
 static void bucketStart(const u8 *b, u32 h, u32 *iout, u32 *spout) {
   OPEN(b)
   if (h == 0) { *iout = 0; *spout = 0; return; }
-  u32 j = h - 1, k = j >> s0s, pos = s0[k], rem = j - (k << s0s), w = pos >> 6, c, steps = 0;
+  u32 j = h - 1, k = j >> s0s, pos = S0AT(k), rem = j - (k << s0s), w = pos >> 6, c, steps = 0;
   u64 cur = ~H[w] & (~0ULL << (pos & 63));
-  while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { u32 i = gallop(b, pos - (k << s0s), n, (u32)((u64)h << l)); *iout = i; *spout = i + h; return; } }
+  while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { u32 pz = zeroPos(b, j); *iout = pz - j; *spout = pz + 1; return; } }
   u32 pz = w * 64 + sel64(cur, rem); *iout = pz - j; *spout = pz + 1;
 }
 // dense lists: the index of the first value >= x is how many values lie below it, read from the rank sample and the words after it
@@ -103,7 +124,7 @@ static inline u32 nextOne(const u8 *b, u32 x) {
   while (i < n) {
     if (!((H[sp >> 6] >> (sp & 63)) & 1)) return i;   // the bucket of h ended: this value is bigger than x
     if (lowAt(low, l, i) >= xl) return i;
-    if (++steps >= SCAN_STEPS) return gallop(b, i + 1, n, x);
+    if (++steps >= SCAN_STEPS) return bucketTail(b, i + 1, sp + 1, xl, h);
     i++; sp++;
   }
   return n;
@@ -121,7 +142,7 @@ static inline u32 nextOneV(const u8 *b, u32 x, u32 *val) {
     if (!((H[sp >> 6] >> (sp & 63)) & 1)) { *val = getOne(b, i); return i; }   // the bucket of h ended: this value is bigger than x
     u64 lo = lowAt(low, l, i);
     if (lo >= xl) { *val = (u32)(((u64)(sp - i) << l) | lo); return i; }
-    if (++steps >= SCAN_STEPS) { i = gallop(b, i + 1, n, x); if (i < n) *val = getOne(b, i); return i; }
+    if (++steps >= SCAN_STEPS) { i = bucketTail(b, i + 1, sp + 1, xl, h); if (i < n) *val = getOne(b, i); return i; }
     i++; sp++;
   }
   return n;
@@ -150,7 +171,7 @@ void ef_next_many(const u8 *b, const u32 *xs, u32 *out, u32 k) {
   if (dense) { for (; j < k; j++) out[j] = denseNext(b, xs[j]); return; }
   if (n > 0 && !rd32(b, 44)) for (; j + 8 <= k; j += 8) {
     for (u32 q = 0; q < 8; q++) X[q] = xs[j + q];
-    for (u32 q = 0; q < 8; q++) { u32 h = (u32)((u64)X[q] >> l); P[q] = (h == 0 || X[q] > maxv) ? 0 : s0[(h - 1) >> s0s]; }
+    for (u32 q = 0; q < 8; q++) { u32 h = (u32)((u64)X[q] >> l); P[q] = (h == 0 || X[q] > maxv) ? 0 : S0AT((h - 1) >> s0s); }
     for (u32 q = 0; q < 8; q++) C[q] = ~H[P[q] >> 6];
     for (u32 q = 0; q < 8; q++) {
       u32 x = X[q], h = (u32)((u64)x >> l), i, sp;
@@ -160,16 +181,16 @@ void ef_next_many(const u8 *b, const u32 *xs, u32 *out, u32 k) {
       if (h == 0) { i = 0; sp = 0; }
       else { u32 jj = h - 1, p = P[q], rem = jj - ((jj >> s0s) << s0s), w = p >> 6, c; u64 cur = C[q] & (~0ULL << (p & 63));
         while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { far = 1; break; } }
-        if (far) { i = gallop(b, p - ((jj >> s0s) << s0s), n, (u32)((u64)h << l)); sp = i + h; }
+        if (far) { u32 pz = zeroPos(b, jj); i = pz - jj; sp = pz + 1; }
         else { u32 pz = w * 64 + sel64(cur, rem); i = pz - (h - 1); sp = pz + 1; } }
       steps = 0;
-      while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS) { i = gallop(b, i + 1, n, x); break; } i++; sp++; }
+      while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS) { i = bucketTail(b, i + 1, sp + 1, xl, h); break; } i++; sp++; }
       out[j + q] = i;
     }
   }
   if (n > 0 && rd32(b, 44)) for (; j + 8 <= k; j += 8) {
     for (u32 q = 0; q < 8; q++) X[q] = xs[j + q];
-    for (u32 q = 0; q < 8; q++) { u32 h = (u32)((u64)X[q] >> l); P[q] = (h == 0 || X[q] > maxv) ? 0 : s0[(h - 1) >> s0s]; }
+    for (u32 q = 0; q < 8; q++) { u32 h = (u32)((u64)X[q] >> l); P[q] = (h == 0 || X[q] > maxv) ? 0 : S0AT((h - 1) >> s0s); }
     for (u32 q = 0; q < 8; q++) C[q] = ~H[P[q] >> 6];
     for (u32 q = 0; q < 8; q++) {
       u32 x = X[q], h = (u32)((u64)x >> l), i, sp;
@@ -179,7 +200,7 @@ void ef_next_many(const u8 *b, const u32 *xs, u32 *out, u32 k) {
       if (h == 0) { i = 0; sp = 0; }
       else { u32 jj = h - 1, p = P[q], rem = jj - ((jj >> s0s) << s0s), w = p >> 6, c; u64 cur = C[q] & (~0ULL << (p & 63));
         while (rem >= (c = POP(cur))) { rem -= c; cur = ~H[++w]; if (++steps > SEL_WORDS) { far = 1; break; } }
-        if (far) { i = gallop(b, p - ((jj >> s0s) << s0s), n, (u32)((u64)h << l)); sp = i + h; }
+        if (far) { u32 pz = zeroPos(b, jj); i = pz - jj; sp = pz + 1; }
         else { u32 pz = w * 64 + sel64(cur, rem); i = pz - (h - 1); sp = pz + 1; } }
       I[q] = i; S[q] = sp; XL[q] = xl;   // biased layouts (about 1 value per bucket): the bucket scans run below, after all 8 first low reads are issued
     }
@@ -189,7 +210,7 @@ void ef_next_many(const u8 *b, const u32 *xs, u32 *out, u32 k) {
       u32 i = I[q], sp = S[q], steps = 0; u64 xl = XL[q];
       if (i < n && ((H[sp >> 6] >> (sp & 63)) & 1) && F[q] < xl) {
         i++; sp++;
-        while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS - 1) { i = gallop(b, i + 1, n, X[q]); break; } i++; sp++; }
+        while (i < n) { if (!((H[sp >> 6] >> (sp & 63)) & 1)) break; if (lowAt(low, l, i) >= xl) break; if (++steps >= SCAN_STEPS - 1) { i = bucketTail(b, i + 1, sp + 1, xl, (u32)((u64)X[q] >> l)); break; } i++; sp++; }
       }
       out[j + q] = i;
     }
@@ -340,9 +361,9 @@ void ef_decode_fast(const u8 *b, u32 *out) {
 }
 
 // build the blob at out (already zero filled, length from the layout the caller worked out) from values[n], sorted, n >= 1
-void ef_build(const u32 *v, u32 n, u32 l, u32 s, u32 lowOff, u32 highOff, u32 s1Off, u32 s0Off, u32 total, u8 *out, u32 bias, u32 dense) {
+void ef_build(const u32 *v, u32 n, u32 l, u32 s, u32 lowOff, u32 highOff, u32 s1Off, u32 s0Off, u32 total, u8 *out, u32 bias, u32 dense, u32 zs, u32 k0) {
   u32 maxv = v[n - 1], base = dense ? v[0] : 0, nbits = dense ? maxv - base + 1 : n + (maxv >> l) + 1;
-  *(u32 *)(out + 44) = bias; *(u32 *)(out + 48) = dense; *(u32 *)(out + 52) = base;
+  *(u32 *)(out + 44) = bias; *(u32 *)(out + 48) = dense; *(u32 *)(out + 52) = base; *(u32 *)(out + 56) = dense ? 0 : zs; *(u32 *)(out + 60) = dense ? 0 : k0;
   *(u32 *)(out + 0) = 0x00014645u; *(u32 *)(out + 4) = n; *(u32 *)(out + 8) = maxv; *(u32 *)(out + 12) = l; *(u32 *)(out + 16) = s; *(u32 *)(out + 20) = nbits;
   *(u32 *)(out + 24) = lowOff; *(u32 *)(out + 28) = highOff; *(u32 *)(out + 32) = s1Off; *(u32 *)(out + 36) = s0Off; *(u32 *)(out + 40) = total;
   u8 *low = out + lowOff; u64 *H = (u64 *)(out + highOff); u32 *a1 = (u32 *)(out + s1Off), *a0 = (u32 *)(out + s0Off);
@@ -359,9 +380,9 @@ void ef_build(const u32 *v, u32 n, u32 l, u32 s, u32 lowOff, u32 highOff, u32 s1
     u32 pos = (x >> l) + i; H[pos >> 6] |= 1ULL << (pos & 63);
   }
   // samples: bit position of every 2^s-th one (value i sits at (v[i] >> l) + i) and of every 2^s-th zero (zero j sits at j + the number of values whose high part is <= j)
-  u32 step = 1u << s, step0 = 1u << (s - bias), zeros = (maxv >> l) + 1, c = 0;
+  u32 step = 1u << s, step0 = 1u << (zs ? zs - 1 : s - bias), zeros = (maxv >> l) + 1, c = 0;
   for (u32 k = 0, i = 0; i < n; k++, i += step) a1[k] = (v[i] >> l) + i;
-  for (u32 k = 0, j = 0; j < zeros; k++, j += step0) { while (c < n && (v[c] >> l) <= j) c++; a0[k] = j + c; }
+  for (u32 k = 0, j = 0; j < zeros; k++, j += step0) { while (c < n && (v[c] >> l) <= j) c++; if (k >= k0) a0[k - k0] = j + c; }
 }
 
 // ---- partitioned lists (since 1.2.0): chunks of 2^logC values (the last one shorter), each coded as the cheapest of a dense range, a bitmap or Elias-Fano ----
@@ -773,11 +794,11 @@ static u32 andBits(const u32 *A, u32 na, const u8 *d, u32 *out) {   // values of
 // with a jump through the zero samples when the next bucket is far; nothing of b is decoded
 typedef struct { u32 p, z, t, e, o, s; } Walk;   // s: where this walker's output starts
 // one value of A for walker w: move to its bucket in b's high bits, then over the bucket's ones until the low part reaches it
-static inline void skewStep(Walk *w, const u32 *A, const u64 *H, const u32 *s0, u32 s0s, const u8 *low, u32 l, u32 lm, u32 *out) {
+static inline void skewStep(Walk *w, const u32 *A, const u64 *H, const u32 *s0, u32 s0s, u32 k0, const u8 *low, u32 l, u32 lm, u32 *out) {
   u32 x = A[w->t++], h = l < 32 ? x >> l : 0, xl = x & lm, p = w->p, z = w->z;
   if (z < h) {
     u32 need = h - z;
-    if (need > 256) p = select0(H, s0, s0s, h - 1) + 1;
+    if (need > 256) p = select0(H, s0, s0s, h - 1, k0) + 1;
     else { u32 q = p >> 6; u64 cur = ~H[q] & (~0ULL << (p & 63)); u32 c; while (need > (c = (u32)POP(cur))) { need -= c; cur = ~H[++q]; } p = q * 64 + sel64(cur, need - 1) + 1; }
     z = h;
   }
@@ -796,7 +817,7 @@ static u32 skewAnd(const u32 *A, u32 na, const u8 *b, u32 *out) {
   u32 hmax = maxv >> l, lm = l ? (u32)mask(l) : 0, e = na;
   while (e > 0 && (l < 32 ? A[e - 1] >> l : 0) > hmax) e--;   // values above b's last bucket cannot match
   Walk w = { 0, 0, 0, e, 0, 0 };   // (two walkers side by side were slower in all 3 browsers)
-  while (w.t < w.e) skewStep(&w, A, H, s0, s0s, low, l, lm, out);
+  while (w.t < w.e) skewStep(&w, A, H, s0, s0s, k0, low, l, lm, out);
   return w.o;
 }
 #ifdef __wasm_simd128__

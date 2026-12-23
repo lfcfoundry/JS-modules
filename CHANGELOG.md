@@ -20,22 +20,23 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [sprite-baker](modules/sprite-baker/README.md) | 1.11.0 · API 1 | [changelog](modules/sprite-baker/CHANGELOG.md) |
 | [pad-nav](modules/pad-nav/README.md) | 1.1.1 · API 1 | [changelog](modules/pad-nav/CHANGELOG.md) |
 | [image-decode](modules/image-decode/README.md) | 1.2.3 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
-| [tab-guard](modules/tab-guard/README.md) | 1.1.1 · API 1 | [changelog](modules/tab-guard/CHANGELOG.md) |
-| [core-plan](modules/core-plan/README.md) | 1.0.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
+| [tab-guard](modules/tab-guard/README.md) | 2.0.0 · API 2 | [changelog](modules/tab-guard/CHANGELOG.md) |
+| [core-plan](modules/core-plan/README.md) | 1.1.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
 | [back-close](modules/back-close/README.md) | 1.2.0 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.0 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.21.0 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.2.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
-| [elias-fano](modules/elias-fano/README.md) | 3.1.7 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.25.1 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 1.8.4 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
-| [zstd-kit](modules/zstd-kit/README.md) | 1.1.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 1.8.9 · API 1 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.9.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
 | [netflow-sankey](modules/netflow-sankey/README.md) | 2.16.0 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
 | [netflow-engine](modules/netflow-engine/README.md) | 2.7.0 · API 2 | [changelog](modules/netflow-engine/CHANGELOG.md) |
@@ -57,7 +58,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [canvas-probe](tools/canvas-probe/README.md) | 1.1.1 · API 1 | [changelog](tools/canvas-probe/CHANGELOG.md) |
 | [storage-probe](tools/storage-probe/README.md) | 1.1.0 · API 1 | [changelog](tools/storage-probe/CHANGELOG.md) |
 | [firefox-stand-in](tools/firefox-stand-in/README.md) | 1.1.0 · API 1 | [changelog](tools/firefox-stand-in/CHANGELOG.md) |
-| [webkit-driver](tools/webkit-driver/README.md) | 1.4.1 · API 1 | [changelog](tools/webkit-driver/CHANGELOG.md) |
+| [webkit-driver](tools/webkit-driver/README.md) | 1.4.2 · API 1 | [changelog](tools/webkit-driver/CHANGELOG.md) |
 | [test-isolation](tools/test-isolation/README.md) | 1.1.0 · API 1 | [changelog](tools/test-isolation/CHANGELOG.md) |
 | [speed-lab](tools/speed-lab/README.md) | 1.1.1 · API 1 | [changelog](tools/speed-lab/CHANGELOG.md) |
 | [test-runner](tools/test-runner/README.md) | 1.4.0 · API 1 | [changelog](tools/test-runner/CHANGELOG.md) |
@@ -66,8 +67,32 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
-- 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Workbench taxi Save 20 to 29% faster (small blocks skip the slow layout search); idle repack files 4 to 13% smaller, loans open 17 to 21% faster; page reads 13 to 22% faster. One loss: WebKitGTK e-commerce Save about 6% slower. Old readers read the files.
+- 2026-12-22 · **lfc-pack** 1.8.9 · API 1: Fixed: text starting with the hidden byte order mark (U+FEFF) read back wrong. In table files a whole block could come back shifted by one letter; those files are fine and now read right. Fixed: saving records with accents or escapes, or linked text columns given as bytes, dropped that hidden mark from the file. No visible text was lost.
+- 2026-12-19 · **webkit-driver** 1.4.2 · API 1: The reducedMotion option now works in WebKitGTK 2.54.5 too (it reads the GTK 4 setting file, which the driver now also writes).
+- 2026-12-18 · **zip-open** 1.25.1 · API 1: Big .gz files and zip entries read on a second thread are faster in Firefox and Chromium (Firefox .gz with a light reader 399 to 372 ms, now level with the browser's own reader).
+- 2026-12-18 · **zip-open** 1.25.0 · API 1: New opt-in pieces setting: several helpers unpack one big .gz file or zip entry at once (4 helpers: 21 to 41% faster than one helper with a reader that does little, in Firefox and WebKit; slower with a parser, so it is off unless asked).
+- 2026-12-17 · **zstd-kit** 1.1.1 · API 1: Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.
+- 2026-12-17 · **zip-open** 1.24.0 · API 1: In WebKit, big gzip files and zip entries now unpack on a second thread while your code reads them: 24 to 29% faster than 1.23.0 with a parser reading.
+- 2026-12-17 · **zip-open** 1.23.0 · API 1: New gunzipStream(): a .gz file hands out bytes while it unpacks, on a second thread in Chromium and Firefox; big zip entries too. With a parser reading, 1.1 to 1.7x faster than the browser's reader and the LFCP Workbench's unzipper.
+- 2026-12-17 · **zip-open** 1.22.0 · API 1: Opens gzip (.gz) files like memory-compression (joined parts, header checksum, size limits), 1.7 to 4.7 times faster than memory-compression and fflate; big zip entries from a File are 3 to 20% faster; new entryStream().
+- 2026-12-17 · **zip-open** 1.21.1 · API 1: Fixed: a zip whose packed data holds a block of letters only (allowed by the zip standard, and written by some zip tools) was called damaged. It now opens. Same results and speed for every other file.
+- 2026-12-17 · **memory-compression** 4.2.4 · API 4: Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
+- 2026-12-17 · **lfc-pack** 1.8.8 · API 1: Rebuilt with memory-compression 4.2.4 and zstd-kit 1.1.1 inside; same files.
+- 2026-12-17 · **lfc-pack** 1.8.7 · API 1: Saving on helper threads is 34 to 38% quicker for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
+- 2026-12-17 · **elias-fano** 3.1.9 · API 3: Lookups on lists with about 31 or more entries per value (like zip codes) are 4 to 8 times faster, now faster than a plain sorted array, for about 35% more size on those lists. Same answers; 3.1.8 opens these lists too.
+- 2026-12-17 · **elias-fano** 3.1.8 · API 3: Lookups on lists with many repeated values (dates, zip codes, counts) are 3 to 8 times faster, and those lists are about 40% smaller and decode almost twice as fast. Same answers; older lists still open. Lookups on dates and other lists with many repeats are about 2 times faster again (now faster than 2.1.2 too), for about 7% more size on those lists. Lists like these built now need 3.1.8 or newer to open.
+- 2026-12-17 · **elias-fano** 3.1.10 · API 3: Fixed: a damaged list read without WebAssembly (for example on a page that blocks it) could freeze the page forever. It now stops with an error. Same answers and speed for every good list.
+- 2026-12-13 · **tab-guard** 2.0.0 · API 2: Apps must name the saved game to coordinate tabs safely.
+- 2026-12-13 · **memory-compression** 4.2.3 · API 4: Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
+- 2026-12-13 · **io-bench** 1.0.1 · API 1: Six workload fixes now separate measured writes from setup, allocate global targets correctly, and correct timing, sizing and timer cleanup.
+- 2026-12-13 · **io-bench** 1.0.0 · API 1: Runs browser storage workloads across four backends with integrity checks and honest API timings.
+- 2026-12-13 · **core-plan** 1.1.0 · API 1: Optionally plan zero helpers when no safe worker fits, for callers with a main-thread fallback.
+- 2026-12-12 · **memory-compression** 4.2.2 · API 4: Gzip now joins all members and rejects bad header checksums (4 focused cases).
+- 2026-12-12 · **lfc-pack** 1.8.6 · API 1: Saving tables with long text that never repeats (like Wikipedia articles) is 1.7 to 2.6 times quicker; health records Save 14 to 19% quicker. Files are byte-identical to 1.8.5.
+- 2026-12-11 · **memory-compression** 4.2.1 · API 4: Fixes lfc-pack builds made from this version: they could not read their own number pages. Files and speed are unchanged.
 - 2026-12-11 · **memory-compression** 4.2.0 · API 4: New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
+- 2026-12-11 · **lfc-pack** 1.8.5 · API 1: Reading values one at a time with readRows() is 4 to 267 times quicker: each open file keeps what it already unpacked (up to 64 MB per file, the last 4 files; LfcPack.clearCache() frees it). Files are unchanged. Built on the same memory-compression code as 1.8.4 (4.1.0); 4.2.0 is not included yet.
+- 2026-12-11 · **lfc-pack** 1.8.4 · API 1: Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files. The idle repack squeezes harder: files are 4 to 13% smaller (very large text pieces are unchanged), and a loans table opens 17 to 21% faster. The idle repack may keep links with up to 5% odd rows where that pays. Old readers read the files. Reading a page of rows from a wide file is 13 to 22% faster. ID columns are checked on 256 values spread over a block, not the first 8, and ID columns given as bytes are packed directly. Files are unchanged. One loss: WebKitGTK e-commerce Save is about 6% slower (158 vs 149 ms). Built on memory-compression 4.1.0. Files are unchanged.
 - 2026-12-05 · **steady-race** 1.0.0 · API 1: New: in-page timing for speed testers. A job raced against itself reads at most 1.6% apart in Firefox 158, 2.7% in WebKitGTK and 8.3% in Chromium 156 (old one-call timing: 67%, 100%, 104%).
 - 2026-12-05 · **memory-compression** 4.1.0 · API 4: New fastRead option: number arrays read 2 to 3 times faster (files about 1.5 times bigger than the default). Files made with it need 4.1.0 or newer. New eachPage(): reads a packed number array one page at a time, without making one big array.
 - 2026-12-05 · **memory-compression** 4.0.2 · API 4: Big reads (1 to 8 MB) with pauses between them are 10 to 40% faster: after a big read, a ready array of the same size is made while the page is idle and kept up to 4 seconds. Files and values are unchanged.

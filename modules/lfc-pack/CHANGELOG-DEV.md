@@ -2,6 +2,49 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.9 · API 1 · 2026-12-22
+
+### Quick
+Text values that start with U+FEFF come back as written. No API or format change; files of tables without such text are byte-identical.
+
+### Details
+Readers: format 2 plain text pages whose first value starts with U+FEFF came back with every value cut one character late (read, readAll, readRows, unpackColumns, unpackRows); format 1 lost the mark on the first value of a column, label or cell. Update the reader and the same files read right. Writers: record saves (nested blocks) lost the mark in every value kept in the side list, and tables.pack lost it in text columns given as bytes that were linked or templated. Files saved that way do not hold the mark; save them again to get it back.
+
+### Deep
+Requested by the owner. Cause: new TextDecoder() drops a leading U+FEFF. The stored-text decoders (td, tdr in util.js, td in v2/core.js) now use ignoreBOM: true. Whole input documents (pack, packStream, raw blocks) keep the old decoder as tdin and tdinr, so a mark in front of a file is still ignored. New test marks.cjs and a 'marks' format 2 test file for the Python and Go readers.
+
+## 1.8.8 · API 1 · 2026-12-17
+
+### Quick
+Rebuild with mc 4.2.4 and zstd-kit 1.1.1 inside; byte-identical files, Save level in 3 browsers.
+
+### Deep
+Requested by the owner. Rebuild only: build.py picks up memory-compression 4.2.4 (PR 1079) and zstd-kit 1.1.1 (PR 1080). Save race 12.17 (first Save, 3 helpers, two copies of each build, rounds 2-10 of 10, 5 tables, 3 browsers, raw29 8:39-8:48 AM with mc only, raw30 8:53-9:02 AM with both): files byte-identical in all 30 cells. raw30 vs 1.8.7: Chromium 156 wiki +0.2, ecom -8.1, ipl +3.6, fhir -3.1, taxi +3.1%; Firefox 158 +0.3/-9.5/+5.8/-4.7/-1.6%; WebKitGTK 2.54.5 (no DMA-BUF) -0.7/-4.9/-9.3/+2.7/+8.1%. raw29 same cells: Firefox ipl +2.2%, WebKitGTK taxi -1.2%. Same build copy vs copy up to 18.3%; placebo (1.8.7 in both slots) WebKitGTK wiki -0.8%, ecom +2.4%. vs rivals (raw30, ms): beats Parquet via DuckDB-Wasm on all 15, Arrow JS 21.2.0 on 12 of 15; Wikipedia loses to Arrow (207 vs 98 Chromium, 184 vs 53 Firefox, 248 vs 75 WebKitGTK), handed to format 3. Chart charts/lfc-pack-1.8.8-save-2026.12.17.png.
+
+## 1.8.7 · API 1 · 2026-12-17
+
+### Quick
+Saving on helper threads keeps long never-repeating text on the calling thread: Wikipedia Save 34-38% quicker in 3 browsers, same files, no API change.
+
+### Deep
+lfc-pack 1.8.7 (stage 1, threads 'Build LFCP stage 1 wins' and 'Ship lfc-pack 1.8.7 Save fix'). tables.packParallel keeps long all-different text columns (the 1.8.6 one-pass path) on the calling thread instead of copying them to a helper. Files byte-identical to 1.8.6 and to tables.pack (every race cell, 37/37 tables+slices, 60/60 random tables). Race 12.17 4:29-4:44 AM Eastern, 4-core cloud machine, one browser at a time, 3 helpers, code warm, no plan, two copies of each build, middle of rounds 2-10 (health records 30 rounds): Wikipedia 5,000 rows Chromium 156 362 -> 223 ms (-38%), Firefox 158 258 -> 165 (-36%), WebKitGTK 2.54.5 (no DMA-BUF) 365 -> 241 (-34%); Arrow JS 21.2.0 one thread 98/47/70 ms: still a loss, not within 20% of Arrow. Cricket WebKitGTK 117 -> 97 (-17%), e-commerce Firefox 36 -> 34 (-5%). Taxi +3.8% Chromium, -2.5% Firefox, +0.6% WebKitGTK; health records +3.7% Chromium (4 runs of 30 rounds pooled; runs +8.4/+2.4/-0.3/+3.7%, the main build in the same slots +2.5/-0.4%), +2.2% Firefox, -0.4% WebKitGTK; cricket Firefox +4.7%. Taxi and health records have no long unique text, so the new path never runs on them. Nothing over 5% slower. Same build vs itself wobbles 1-19% on taxi (copies). The earlier 4:10 AM race (taxi +12% Chromium, +7% WebKitGTK) did not repeat. Also picks up memory-compression 4.2.3 (gzip fixes) inside the build. PR: see JS-modules history. Chart: /mnt/project-files/charts/lfc-pack-1.8.7-save-settle-2026.12.17.png; raw: lfc-pack-2.0-rebuild/stage1-2026.12.11/raw24-raw27.
+
+## 1.8.6 · API 1 · 2026-12-12
+
+### Quick
+lfc-pack 1.8.6 (stage 1 step 1.2, thread 'Build LFCP stage 1 wins').
+
+### Deep
+lfc-pack 1.8.6 (stage 1 step 1.2, thread 'Build LFCP stage 1 wins'). Long all-different text columns are packed in one pass: one encodeInto into a reused buffer, an all-different check (hash of length plus first/last 32 bytes, exact compare inside a collision group, normal path on any repeat), then the plain-text page path reuses those bytes; columns whose word list has one word per row skip the flat-text copy. Files byte-identical to 1.8.5 on all 7 race tables (incl. held-out SEC, grants) and 80 random text tables (Node pass/fail). First Save, 1 thread, middle of 5, ms, 1.8.5 -> 1.8.6 (Arrow JS 21.2.0, Parquet via DuckDB-Wasm 1.33.1-dev129.0): Wikipedia Chromium 471 -> 192 (89, 324), Firefox 433 -> 168 (53, 300), WebKitGTK 480 -> 277 (81, 346); health records Chromium 121 -> 98 (162, 406), Firefox 98 -> 85 (140, 365), WebKitGTK 163 -> 140 (123, 450). Other tables unchanged: two copies of each build, 10 rounds, gaps within copy spread. Open losses: Wikipedia Save vs Arrow (Arrow file 2.8x bigger), WebKitGTK health records vs Arrow, e-com vs Arrow, SEC vs Arrow. Built with memory-compression src da14fb6~1 (4.1.0) like 1.8.5. Raw stage1-2026.12.11/raw7-raw10; charts /mnt/project-files/charts/lfc-pack-1.8.6-long-text-save-*-2026.12.12.png.
+
+## 1.8.5 · API 1 · 2026-12-11
+
+### Quick
+lfc-pack 1.8.5 (stage 1 step 1.1 of the next major LFCP version, thread 'Build LFCP stage 1 wins').
+
+### Deep
+lfc-pack 1.8.5 (stage 1 step 1.1 of the next major LFCP version, thread 'Build LFCP stage 1 wins'). Reader cache in format 2 readRows: per open file (handle passed, or one kept per file bytes in a WeakMap, checked against the last 24 bytes), the unpacked number pages, plain-text pages as bytes plus an offsets list, word lists (big sorted lists fill 1,024-word blocks on demand), code pages, whole columns that cannot be cut, link columns read whole once (n*8 bytes) or grown page by page above 2M rows, templates grown to page ends, patches. LRU by bytes, 64 MB per file, 4 files. Saved files byte-identical to 1.8.4. Race (200 random values one at a time, opening inside the clock, 5 rounds, answers checked): Chromium 156 e-com 767 -> 4.9 ms, health records 1,406 -> 11.7, cricket 103 -> 3.3, Wikipedia 24 -> 4.7, taxi 11,114 -> 88; Firefox 158 e-com 1,075 -> 6.7, health 1,447 -> 13.8, cricket 99 -> 3.0, wiki 20 -> 4.8, taxi 20,036 -> 102; WebKitGTK 2.52.6 e-com 819 -> 6.8, health 1,648 -> 11.5, cricket 106 -> 3.6, wiki 30 -> 5.1. Fastest rival everywhere Arrow JS 21.2.0 (IPC file, 1 thread); Parquet via hyparquet 1.35.1 and DuckDB-Wasm 1.33.1-dev129.0 much slower. Miss: 10 ranges of 1,000 rows on taxi linked columns, hyparquet level or quicker (11.9 vs 14.0 ms, 19.8 vs 20.3 ms, Chromium). Whole-column reads unchanged (same code; same-vs-same check in 3 browsers). Built with memory-compression/src from da14fb6~1 (4.1.0, what 1.8.4 embeds) because 4.2.0's src breaks the lfc-pack build (fixed by memory-compression 4.2.1, separate thread). Harness: /mnt/project-files/lfc-pack-2.0-rebuild/stage1-2026.12.11/harness/.
+
 ## 1.8.4 · API 1 · 2026-12-11
 
 ### Quick

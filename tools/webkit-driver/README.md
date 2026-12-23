@@ -1,6 +1,6 @@
 # webkit-driver
 
-**Version 1.4.1 · API 1**
+**Version 1.4.2 · API 1**
 
 **Tested in:** Docs only, code unchanged.
 
@@ -25,14 +25,14 @@ Playwright and Puppeteer cannot drive WebKitGTK, and Playwright's own WebKit bui
 **Not for:** real graphics speed or iPhone-only problems; WebKitGTK is not Safari.
 
 ## Try it and test it
-**Test it:** `node tools/webkit-driver/test/run.js` (pretend driver, no browser, 7 checks) and `node tools/webkit-driver/test/webkit.js` (a real WebKitGTK 2.52.6, 17 checks, about 5 seconds).
+**Test it:** `node tools/webkit-driver/test/run.js` (no browser, 7 checks) and `node tools/webkit-driver/test/webkit.js` (17 checks against a real browser; run with the pinned WebKitGTK version from the `browsers` branch).
 
 ## Quick start
 
 ```js
 var WD = require('./webkit-driver.js');
 var b = await WD.launch({ width: 1280, height: 800 });
-console.log(b.version);                                       // "MiniBrowser 2.52.6"
+console.log(b.version);                                       // "MiniBrowser 2.54.5"
 var p = b.page;
 p.on('pageerror', function (e) { console.log('page error', e.message); });
 await p.goto('file:///path/to/page.html');
@@ -43,7 +43,7 @@ await p.screenshot({ path: 'shot.png' });
 await b.close();
 ```
 
-It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session` when there is no screen (a cloud container). The `browsers` branch of the knowledge base installs all three (`sh install.sh` as root).
+It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session` when there is no screen (a cloud container). The knowledge base's `browsers` setup installs the pinned WebKitGTK 2.54.5 build under `/opt/wk254` and links its driver at `/usr/local/bin/WebKitWebDriver`; set `LD_LIBRARY_PATH=/opt/wk254/lib` when running it. `/usr/bin/WebKitWebDriver` remains the explicit 2.52.6 fallback.
 
 ## API
 
@@ -68,11 +68,11 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 
 - **Linux only**, and WebKitGTK is not Safari: it catches many but not all iPhone-only problems. WebGPU is not available in it.
 - Errors thrown **while the page is loading** are not seen on a plain `file://` page (the hook goes in right after the load event); with the `serve` option they are. Errors after the load are always seen.
-- WebKitGTK 2.52.6 has **no BiDi** and **no touch events** (a touch test is done with the mouse).
+- The pinned WebKitGTK 2.54.5 build has **no WebDriver BiDi** or touch interactions. The `reducedMotion` launch option works on it too: the driver writes the setting for both GTK 3 (2.52.6) and GTK 4 (2.54.5), which reads `gtk-4.0/settings.ini`.
 - Only **console errors** are reported, not other console output.
 - A WebGL canvas that has been shown on screen is **empty if read back in a later task** (WebKit clears it); draw and read in the same task, as the Netflow Map browser test does.
 - Never run it at the same time as another browser: timings go flaky.
-- Tested in WebKitGTK 2.52.6 (Ubuntu 24.04 packages from the `browsers` branch) with Node 22. Not run on a phone, Safari or macOS.
+- Smoke tested with WebKitGTK 2.54.5 on CachyOS Linux (MiniBrowser startup and a WebDriver element click) and Node v26.15.0. The full `test/webkit.js` suite on the pinned `/opt/wk254` build (Ubuntu 24.04 cloud container, 2026-12-17) passed 17 of 18 checks, mouse, drag, keyboard and wheel included; the one failure was the `reducedMotion` check (fixed in 1.4.2: every check passes now). Not run on a phone, Safari or macOS.
 
 ## Prior art and credits
 - Playwright and Puppeteer: the call names (`goto`, `evaluate`, `waitForFunction`, `mouse`, `keyboard`, `screenshot`, `on('pageerror')`) are copied so an existing test needs only a new launch line. Names only, no code from them.

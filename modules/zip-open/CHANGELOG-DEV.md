@@ -2,6 +2,88 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.1 · API 1 · 2026-12-18
+
+### Quick
+zip-open 1.25.1 (2026-12-18), requested by the owner (close the Firefox .gz loss).
+
+### Deep
+zip-open 1.25.1 (2026-12-18), requested by the owner (close the Firefox .gz loss). offStream acks once per 1 MB taken (OFF_ACK) instead of after every piece (~2,500 messages per 163 MB file). Same-vs-same, two copies of each build in one page, 8 rounds, 163 MB taxi CSV, 4-core cloud, ms. Firefox 158: .gz do-nothing 1.25.1 366/378 vs 1.25.0 399/399, browser reader 372; .gz parser 661/685 vs 713/690, browser 869; zip do-nothing 378/372 vs 410/411; zip parser 604/598 vs 627/645. ungoogled Chromium 156: .gz do-nothing 494/465 vs 515/491, browser 520; .gz parser 663/651 vs 685/683, browser 846; zip do-nothing 500/462 vs 466/474 (copies of the same build differ by as much); zip parser 597/615 vs 610/616. WebKitGTK 2.54.5 not run: its streams use the WebAssembly helper, which this change does not touch. Tried and dropped: piping File.stream() into the helper's reader (Firefox .gz parser 916 vs 607 ms); acking every 4 or 16 MB (no better than 1 MB; 16 MB hurt the Chromium parser, 891 ms). Also: a new pieces tester page on the modern tester template (testers/zip-open-pieces-tester.html). Harness and results: /mnt/project-files/js-modules-research/zip-open-1.25.0/.
+
+## 1.25.1 · API 1 · 2026-12-18
+
+### Quick
+Streams read on a second thread in Chromium and Firefox tell their helper to send more once per 1 MB taken, not after every piece. Faster; same bytes and reasons; no new setting.
+
+### Details
+163 MB taxi CSV, two copies of each build in one page, 8 rounds, ms. Firefox 158 .gz with a do-nothing reader: 366/378 against 1.25.0 399/399 and the browser's own reader 372 (the 1.25.0 loss is closed); with a parser 661/685 against 713/690. Chromium 156: level or faster. WebKitGTK not run: its streams use the WebAssembly helper, which did not change.
+
+### Deep
+About 2,500 "send more" messages per 163 MB file kept waking the helper. Tried and dropped: piping File.stream() into the helper (Firefox parser 916 vs 607 ms), every 4 or 16 MB (no better; 16 MB slowed the Chromium parser).
+
+## 1.25.0 · API 1 · 2026-12-18
+
+### Quick
+zip-open 1.25.0 (2026-12-18), requested by the owner ('Both ideas').
+
+### Deep
+zip-open 1.25.0 (2026-12-18), requested by the owner ('Both ideas'). 1) Helper-thread streams lose the second stream layer. 2) opts.pieces for gunzipStream/entryStream (pugz/rapidgzip method; pinf.c from the LFCP Workbench rebuild): one piece per helper, joins and whole CRC-32 checked, early in-order handout in 1 MB slices, late join failure falls back to the usual reader skipping bytes already handed out. 163 MB taxi CSV (28 MB .gz/zip), 4-core cloud machine, 7 rounds, ms Firefox 158 / ungoogled Chromium 156 / WebKitGTK 2.54.5 (no DMA-BUF). gz parser: 1.25.0 600/609/581, 1.24.0 636/637/562, browser reader 814/789/1139, Workbench rebuild 820/798/1131, 4 helpers 789/701/647. gz do-nothing: 381/445/617, 1.24.0 384/454/600, browser 348/469/805, Workbench 344/478/820, 4 helpers 301/451/362. zip parser: 632/627/587 vs 1.24.0 643/618/577, Workbench 919/836/994, 4 helpers 800/700/573. zip do-nothing: 376/440/589 vs 376/435/574, Workbench 424/490/658, 4 helpers 299/437/344. Chromium same-vs-same (two copies each, 8 rounds): .gz do-nothing 1.25.0 395/400 vs 1.24.0 489/438, so the earlier 9.6% Chromium slowdown was noise. OPEN LOSS: Firefox .gz do-nothing reader, one helper 381 vs browser 348 (+9%); tried helper piece sizes 16 KB/64 KB/256 KB/1 MB (best 359-388) and dropped. Tried and dropped for pieces: one piece per helper handed out at the end (Firefox parser 1,189), smaller first piece (992-997), many 2 MB pieces taken in turn (1,059; do-nothing 477). Harness, results, charts: /mnt/project-files/js-modules-research/zip-open-1.25.0/.
+
+## 1.25.0 · API 1 · 2026-12-18
+
+### Quick
+New opt-in `pieces` setting for gunzipStream and entryStream: several helpers unpack one big gzip member or zip entry at once (true = spare processors, at most 8; or a number). Off by default, so nothing changes unless asked. Helper-thread streams also lost a second stream layer. Same bytes and reasons.
+
+### Details
+163 MB taxi CSV (28 MB packed), 4-core test machine, 7 rounds, ms Firefox 158 / Chromium 156 / WebKitGTK 2.54.5. .gz with a parser: 1.25.0 600/609/581, 1.24.0 636/637/562, browser reader 814/789/1139, LFCP Workbench rebuild 820/798/1131. With a do-nothing reader: 381/445/617 vs browser 348/469/805; 4 helpers 301/451/362. Pieces with a parser are slower than one helper (789/701/647), hence opt-in.
+
+### Deep
+Pieces follow pugz and rapidgzip: each helper finds a block start, decodes with 16-bit marks, joins are verified, a 32 KB window chain runs, then the rest resolves in parallel; the CRC-32 is combined. Pieces go out in order, 1 MB at a time, as soon as piece 0 joins piece 1; a later failed join falls back to the usual reader, skipping bytes already handed out (tested). Tried and dropped: handing out only after the last piece (Firefox parser 1,189 ms), a smaller first piece, many 2 MB pieces taken in turn (1,059 ms). Open: Firefox .gz with a do-nothing reader is 9% behind the browser's own reader; helper piece sizes 16 KB to 1 MB did not close it.
+
+## 1.24.0 · API 1 · 2026-12-17
+
+### Quick
+WebKit (Safari, WebKitGTK): gunzipStream and entryStream use our WebAssembly decoder in the existing second thread for 1 MB and up. Chromium/Firefox unchanged from 1.23.0. Same bytes and reasons.
+
+### Details
+123 MB taxi CSV, 7 runs, ms Chromium 156 / Firefox 158 / WebKitGTK 2.54.5 (machine slower after a restart; all arms same run). Parser: .gz 436/411/541 vs Workbench (browser stream) 597/614/915, 1.23.0 469/431/764, 1.22.0 777/893/791, memory-compression 4.2.4 1099/1310/1033, fflate 0.8.4 1234/1395/2135; zip 449/389/551 vs Workbench rebuild 621/649/801, 1.23.0 428/399/722. Light reader: .gz 379/368/537 vs 416/340/711 (Firefox LOSS 8%); zip 419/342/584 vs 477/396/618. Tried and dropped: reading the next 1 MB ahead in the helper, and sending Firefox's 16 KB pieces unjoined (17% slower for a parser).
+
+### Deep
+zip-open 1.24.0 (2026-12-17): WebKit streams on the second thread (pipeBody now reports inflateUsed so gzip members can be walked there). Numbers: see the dev changelog; harness gz11.js, results fin-*.json, chart /mnt/project-files/charts/zip-open-1.24.0-vs-workbench-and-rivals-2026.12.17.png. Open miss: Firefox .gz read by a do-nothing reader 368 vs 340 ms (browser stream).
+
+## 1.23.0 · API 1 · 2026-12-17
+
+### Quick
+New gunzipStream(src, opts) (ReadableStream, every member, same checks as gunzip). entryStream and gunzipStream unpack in a helper thread (browser DecompressionStream, fed 1 MB) in Chromium/Firefox for 1 MB and up, our WebAssembly decoder in WebKit. gunzip() takes a File/Blob. Additive; same bytes and reasons.
+
+### Details
+123 MB taxi CSV (28 MB .gz / zip), middle of 5, ms Chromium 156 / Firefox 158 / WebKitGTK 2.54.5. Parse-like reader (TextDecoder + comma scan): .gz zip-open 307/261/470 vs the browser's own stream (LFCP Workbench .gz path) 396/394/678; zip entry 298/255/505 vs the Workbench rebuild's unzipper (rb/unpack.js: browser stream, own pinf wasm in WebKit) 434/438/548. Light reader (line ends only): .gz 287/263/352 vs 270/236/495 (LOSS in Chromium 6% and Firefox 11%); zip 289/239/390 vs 298/262/405. 8 joined members (the browser's reader refuses them): 571/583/503. Our decoder on the main thread in Chromium/Firefox is slower (402-594), so it is used only in WebKit and for joined-member fallback.
+
+### Deep
+zip-open 1.23.0 (2026-12-17/18, PR to follow): requested by the owner after zip-open 1.22.0 lost inside the LFCP Workbench to the browser's own .gz stream and the rebuild's unzipper ('not good enough'). Rivals now include the browser's built-in reader and the app's own code. New gunzipStream; entryStream and gunzipStream unpack in a helper thread (browser DecompressionStream fed 1 MB slices, 64 KB+ pieces transferred, at most 32 MB ahead of the reader) in Chromium/Firefox, our WebAssembly stream in WebKit; joined members: the browser reader's error hands over to our decoder, skipping bytes already sent. Results (ms Chromium/Firefox/WebKitGTK, parse-like reader): .gz 307/261/470 vs 396/394/678; zip 298/255/505 vs 434/438/548. Light reader .gz still loses in Chromium (287 vs 270) and Firefox (263 vs 236). Harness gz7.js, results y-*.json in /mnt/project-files/js-modules-research/zip-ef-update-2026.12.17/.
+
+## 1.22.0 · API 1 · 2026-12-17
+
+### Quick
+New gunzip(bytes, opts), isGz(), entryStream(blob, entry, opts); expand/expandBlob open .gz files and .gz entries. readBlob/expandBlob entries over 4 MB are checked by the browser's gzip decoder (zip entry wrapped as a gzip member). Additive; no change to existing results.
+
+### Details
+Gzip: every member (RFC 1952 2.2), FHCRC checked, reserved flags refused, CRC and ISIZE per member, maxSize counted on real output; bytes after the last member that do not start a member are ignored as gzip does. WebAssembly decoder gained inflateUsed() (input bytes used) so members can be walked; the whole file is copied in once and members unpack into one output area. The browser's own gzip reader was measured as the first try and not used: WebKitGTK 713 vs 357 ms, and on joined members 517-624 vs 377-450 ms. 123 MB out, 28 MB .gz, ms Chromium/Firefox/WebKitGTK: one member zip-open 408/422/357, memory-compression 4.2.4 898/735/607, fflate 0.8.4 911/804/1663; 8 joined members zip-open 441/450/377, memory-compression 1194/1246/1088, fflate returns the first member only (15 MB). Big entry from a File (123 MB CSV entry): 424 to 364, 399 to 320, 564 to 549 ms.
+
+### Deep
+Requested by the owner 2026-12-17 ('make the zip do the gzip stuff memory compression has'; 'update the zip one with the latest improvements we have in the apps'). Sources: memory-compression PR 1039 gzip rules; LFCP Workbench app/worker.js zipEntryStream (zip entry as a gzip member so DecompressionStream checks CRC and size). On a gzip check failure readBlob reads the entry again the plain way so the reason and the result stay exactly as in 1.21.1 (an entry with stray bytes after its deflate data still opens). Tests: test/run.js 53 checks (2 new); 1,500 random and damaged gzip files against zlib: same bytes for every file zlib opens; the differences are bytes after the first member that no longer start a member, which zip-open ignores (as gzip and memory-compression do). Browser runs middle of 5, taking turns; harness /mnt/project-files/js-modules-research/zip-ef-update-2026.12.17/harness/gz3.js.
+
+## 1.21.1 · API 1 · 2026-12-17
+
+### Quick
+Raw-deflate decoder (wasm/inflate.c) now accepts a dynamic block whose distance code lengths are all zero (literals only), as zlib has since 1.2.1.1. No API change.
+
+### Details
+Before: such a block failed table building and read() returned skip 'looks damaged'. After: it opens; any back-reference in that block still fails. Differential check against Node zlib: 5,884 valid streams (5 strategies x 4 levels x 3 window sizes x 12 sizes x 5 data kinds, plus sync and full flushes), 3,000 damaged streams and 21 hand-built edge streams agree on accept/refuse and bytes. Browser A/B, NYC crash CSV zip (40 files): Chromium 156 163.2 vs 163.3 ms, Firefox 158 152 vs 157, WebKitGTK 2.54.5 125 vs 124; FHIR zip (190 MB out) 493.7/496.5, 507/483, 423/414.
+
+### Deep
+Audit 2026-12-17 against sibling fixes (memory-compression PR 1039 gzip members and FHCRC: does not apply, zip-open reads no gzip). Cause: build() in wasm/inflate.c refused any incomplete code set except one code of length 1; RFC 1951 3.2.7 allows a distance set of one zero-length code (no distances used). Fix: allow max == 0 for the distance table; the table stays all empty entries, so a use fails (-1). New test in test/run.js (fails on 1.21.0). Browser runs: both orders, 7-11 rounds; a first Chromium run read 5-7% slower while the browser installer still ran, same-versus-same 0.2-0.9%, rerun 0.1-0.6%. Race (middle of 5, same zip, every tool returns all bytes): crash zip zip-open 134.9/130/114 ms vs fflate 0.8.4 unzipSync 321.9/306/530 vs JSZip 3.10.2 859.8/694/531 (Chromium/Firefox/WebKitGTK); FHIR zip 371.6/377/314 vs 927.2/725/1893 vs 2667.5/2037/1499.
+
 ## 1.21.0 · API 1 · 2026-11-21
 
 ### Quick

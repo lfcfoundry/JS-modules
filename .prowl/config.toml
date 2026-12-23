@@ -1,0 +1,8 @@
+languages = ["auto"]
+ignore = ["testers/**", "docs/codex-handoffs/**", "tests/laptop-warm/data/**", ".mcp.json", "opencode.json", "modules/lfc-pack/lfc-pack.js", "modules/lfc-pack/lfc-pack-format1.js", "modules/lfc-pack/lfc-pack-read.js", "modules/lz4-kit/lz4-kit.js", "modules/memory-compression/memory-compression.js", "modules/memory-compression/memory-compression.min.js", "modules/memory-compression/memory-compression-read.min.js", "modules/pcodec-js/pcodec-js.js", "modules/pcodec-js/pcodec-js-fast.js", "modules/pcodec-js/pcodec-js-pack.js", "modules/zstd-kit/zstd-kit.js", "modules/zstd-kit/zstd-kit-dec.js", "*.log", "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.ttf", "*.otf", "*.woff", "*.woff2"]
+
+[ai]
+  enabled = true
+  rerank_model = ""
+  assist_model = ""
+  ollama_url = ""

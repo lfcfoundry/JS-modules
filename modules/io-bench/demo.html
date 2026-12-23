@@ -1,0 +1,102 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : LFC I/O Bench module demo
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and
+    associated project identities are reserved. If you fork, significantly modify,
+    or commercially redistribute this software, you must change the external public
+    product name and branding.
+    ===================================================================================
+    -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<title>LFC I/O Bench</title><style>
+body{max-width:900px;margin:2rem auto;padding:0 1rem;font:16px/1.5 system-ui,sans-serif}fieldset{border:1px solid #888;border-radius:8px;margin:1rem 0;padding:1rem}label{display:inline-grid;gap:.25rem;margin:.35rem .5rem .35rem 0}input,select,button{font:inherit;padding:.35rem}.row{display:flex;flex-wrap:wrap;gap:.5rem}button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#111;color:#d9f4df;padding:1rem;border-radius:8px;min-height:5rem}.note{padding:.75rem;background:#eee;border-radius:6px}.status{font-weight:700}
+</style></head><body>
+<!-- lfc-theme:start --><style>/* Copyright (c) 2026 LFC Foundry. MIT License. The shared look of the JS-modules pages (the landing's design), inlined into every demo page by tools/theme/apply-theme.py. */
+:root{--lfc-bg:#fff;--lfc-fg:#1b2433;--lfc-muted:#566277;--lfc-soft:#f1f4f9;--lfc-line:#dde3ee;--lfc-hero:#0f2a47;--lfc-hero-fg:#f3f7fc;--lfc-hero-muted:#a9bdd6;--lfc-accent:#1f7ae0;--lfc-accent-fg:#fff;--lfc-font:'Segoe UI',system-ui,sans-serif;--lfc-mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--lfc-bg:#0b1522;--lfc-fg:#e4ebf5;--lfc-muted:#9db0c8;--lfc-soft:#13233a;--lfc-line:#25364f;--lfc-hero:#08111d;--lfc-accent:#4c9bf5}}
+.lfc-band{background:var(--lfc-hero);color:var(--lfc-hero-fg);font:15px/1.4 var(--lfc-font);margin:0 0 1rem;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;max-width:none;width:100%}
+.lfc-band .lfc-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.lfc-band a{color:var(--lfc-hero-muted);text-decoration:none}.lfc-band a:hover{color:var(--lfc-hero-fg)}
+.lfc-band a:focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band .lfc-brand{font:700 18px var(--lfc-font);color:var(--lfc-hero-fg)}
+.lfc-band .lfc-here{font:600 13px var(--lfc-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--lfc-hero-muted)}
+.lfc-band nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px 18px}
+/* lfc-page: the page's own typography and controls (pages that style their own body keep their look and get the band only) */
+html body{background:var(--lfc-bg);color:var(--lfc-fg);font-family:var(--lfc-font);line-height:1.55}
+html h1,html h2,html h3{font-family:var(--lfc-font);line-height:1.15}
+html h1{font-size:clamp(26px,4vw,38px);font-weight:800;letter-spacing:-.01em}
+html a{color:var(--lfc-accent)}
+html button:not([class]),html input[type=button],html input[type=submit]{font:inherit;font-weight:600;padding:.45rem .9rem;border-radius:6px;border:1px solid var(--lfc-line);background:var(--lfc-soft);color:var(--lfc-fg);cursor:pointer}
+html button:not([class]):hover{border-color:var(--lfc-accent)}
+html textarea,html input[type=text],html input[type=number],html select{font:inherit;color:var(--lfc-fg);background:var(--lfc-bg);border:1px solid var(--lfc-line);border-radius:6px;padding:.4rem .6rem;box-sizing:border-box}
+html pre,html code,html kbd,html samp{font-family:var(--lfc-mono)}
+html pre{background:var(--lfc-soft);border-radius:6px;padding:.75rem;overflow-x:auto}
+html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band a.lfc-brand{color:var(--lfc-hero-fg)}</style><!-- lfc-theme:end -->
+<!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">io-bench</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
+<h1>LFC I/O Bench</h1>
+<p>Runs storage API workloads locally in this browser. Results are not raw physical disk speeds and browser caches cannot be disabled.</p>
+<p class="note">Test files are removed after each run. Browser termination can interrupt cleanup; use the recovery button to inspect exact IOBench files before deleting leftovers. Storage APIs may use substantial quota.</p>
+<fieldset><legend>Storage backend</legend><div class="row">
+<label>Backend<select id="backend"><option value="opfs-sync">OPFS synchronous (worker)</option><option value="opfs-async">OPFS asynchronous (worker)</option><option value="indexeddb">IndexedDB block records</option><option value="file-system-access">Choose a directory</option></select></label>
+<button id="choose">Choose directory</button><button id="recover">Inspect leftover test files</button><button id="clean">Delete listed leftovers</button>
+</div><p id="caps"></p><p id="directory"></p></fieldset>
+<fieldset><legend>Workload</legend><div class="row">
+<label>Mode<select id="mode"><option>read</option><option>write</option><option selected>mixed</option></select></label>
+<label>Read share (%)<input id="readPercent" type="number" min="0" max="100" value="70"></label>
+<label>Access<select id="access"><option>sequential</option><option selected>random</option></select></label>
+<label>File MiB<input id="fileMiB" type="number" min="1" max="128" value="4"></label>
+<label>Block bytes<select id="blockBytes"><option>512</option><option>1024</option><option selected>4096</option><option>16384</option><option>65536</option></select></label>
+<label>Duration ms<input id="duration" type="number" min="100" max="30000" step="100" value="1000"></label>
+<label>Warm-up ms<input id="warmup" type="number" min="0" max="5000" step="100" value="250"></label>
+<label>Repetitions<input id="repetitions" type="number" min="1" max="5" value="2"></label>
+<label>Queue depth<input id="depth" type="number" min="1" max="16" value="1"></label>
+<label>Workers<input id="workers" type="number" min="1" max="4" value="1"></label>
+<label>Max IOPS / worker<input id="iops" type="number" min="0" max="100000" value="0"></label>
+</div><p><button id="run">Run workload</button> <button id="stop" disabled>Stop</button> <span class="status" id="status"></span></p></fieldset>
+<h2>Results and diagnostics</h2><pre id="output">Checking capabilities...</pre>
+<footer><small>Forged by LFC Foundry &bull; MIT Licensed</small></footer>
+<script src="io-bench.js"></script><script>
+(function(){
+  'use strict';
+  var $=function(id){return document.getElementById(id);};
+  var directoryHandle=null, artifacts=[], controller=null;
+  var caps=IOBench.supports(window);
+  $('caps').textContent='Detected: dedicated workers '+caps.worker+', OPFS '+caps.opfs+', IndexedDB '+caps.indexedDB+', directory picker '+caps.fileSystemAccessPicker+'. OPFS sync support is checked inside the worker.';
+  function chosen(){ $('directory').textContent=directoryHandle?'Selected directory is ready.':'No directory selected.'; }
+  $('backend').onchange=function(){var id=this.value; $('choose').disabled=id!=='file-system-access';$('recover').disabled=id==='file-system-access'&&!directoryHandle;$('clean').disabled=!artifacts.length;};
+  $('backend').onchange();
+  $('choose').onclick=function(){if(!window.showDirectoryPicker){$('output').textContent='This browser does not provide the File System Access directory picker.';return;}
+    window.showDirectoryPicker({mode:'readwrite'}).then(function(handle){directoryHandle=handle;chosen();return IOBench.authorizeDirectory(handle);}).then(function(permission){if(!permission.granted){return IOBench.requestDirectoryPermission(directoryHandle);}return permission;}).then(function(permission){$('output').textContent=permission.message;},function(e){$('output').textContent=e.message;});};
+  function selectedBackend(){var id=$('backend').value;return id==='file-system-access'?{kind:id,options:{directory:directoryHandle}}:id;}
+  function artifactOptions(){return $('backend').value==='file-system-access'?{directory:directoryHandle}:{};}
+  $('recover').onclick=function(){IOBench.listArtifacts($('backend').value,artifactOptions()).then(function(found){artifacts=found.map(function(x){return x.name;});$('clean').disabled=!artifacts.length;$('output').textContent=JSON.stringify(found,null,2);},function(e){$('output').textContent=e.message;});};
+  $('clean').onclick=function(){IOBench.cleanupArtifacts($('backend').value,artifactOptions(),artifacts).then(function(result){artifacts=[];$('clean').disabled=true;$('output').textContent=JSON.stringify(result,null,2);},function(e){$('output').textContent=e.message;});};
+  $('run').onclick=function(){if($('backend').value==='file-system-access'&&!directoryHandle){$('output').textContent='Choose a directory and grant read/write access first.';return;}
+    controller=new AbortController();$('run').disabled=true;$('stop').disabled=false;$('status').textContent='Preparing...';
+    var workload={name:'LFC I/O Bench demo',mode:$('mode').value,readPercent:Number($('readPercent').value),access:$('access').value,
+      fileBytes:Number($('fileMiB').value)*1024*1024,blockBytes:Number($('blockBytes').value),durationMs:Number($('duration').value),warmupMs:Number($('warmup').value),
+      repetitions:Number($('repetitions').value),sampleIntervalMs:250,queueDepth:Number($('depth').value),workers:Number($('workers').value),maxIopsPerWorker:Number($('iops').value),seed:42};
+    IOBench.run(workload,{backend:selectedBackend(),signal:controller.signal,onProgress:function(event){$('status').textContent=event.phase+' worker '+(event.workerIndex+1)+' repetition '+event.repetition+'; '+Math.floor(event.elapsedMs||0)+' ms';}}).then(function(result){
+      $('output').textContent=JSON.stringify(result,null,2);$('status').textContent=result.status+'; '+result.cleanup.removed+'/'+result.cleanup.created+' files removed';
+    },function(e){$('output').textContent=e.name+': '+e.message;$('status').textContent='Could not run';}).then(function(){$('run').disabled=false;$('stop').disabled=true;controller=null;});};
+  $('stop').onclick=function(){if(controller)controller.abort();$('status').textContent='Stopping after active operations...';};
+})();
+</script></body></html>

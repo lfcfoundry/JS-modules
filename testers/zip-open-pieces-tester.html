@@ -1,0 +1,155 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : Big .gz unpacking tester (zip-open pieces)
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and 
+    associated project identities are reserved. If you fork, significantly modify, 
+    or commercially redistribute this software, you must change the external public 
+    product name and branding.
+    ===================================================================================
+    -->
+
+<html lang="en"><head><meta charset="utf-8">
+<script>/* finer timers: Firefox and WebKitGTK round clocks to 1 ms on pages without cross-origin isolation; the small service worker next to this page adds the two headers (one reload on the first visit). Add ?nocoi to skip. */
+(function(){try{if(self.crossOriginIsolated||!navigator.serviceWorker||!window.isSecureContext||/[?&]nocoi/.test(location.search))return;var k='coiTried',t=sessionStorage.getItem(k)==='1';navigator.serviceWorker.register('coi-sw.js').then(function(){return navigator.serviceWorker.ready;}).then(function(){if(!self.crossOriginIsolated&&!t){try{sessionStorage.setItem(k,'1');}catch(e){}location.reload();}}).catch(function(){});}catch(e){}})();</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Big .gz unpacking tester</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1b2433;--muted:#566277;--soft:#f1f4f9;--line:#dde3ee;--hero:#0f2a47;--hero-fg:#f3f7fc;--hero-muted:#a9bdd6;--accent:#1f7ae0;--us:#1f6fb5;--us-pale:#b9d3ea;--dot:#0b2e52;--rival:#7b8494;--bad:#c62828;--good:#1b7f4b;--font:'Segoe UI',system-ui,sans-serif;--mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1522;--fg:#e4ebf5;--muted:#9db0c8;--soft:#13233a;--line:#25364f;--hero:#08111d;--accent:#4c9bf5;--us:#4c9bf5;--us-pale:#23466e;--dot:#d7e8fb;--rival:#8f9bb0;--bad:#ff7b72;--good:#56d08e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--font)}
+header{background:var(--hero);color:var(--hero-fg);padding:22px 16px 20px}
+.in{max-width:1080px;margin:0 auto}
+header .tag{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--hero-muted)}
+h1{font-size:clamp(24px,5vw,34px);font-weight:800;letter-spacing:-.01em;line-height:1.15;margin:6px 0 6px}
+header p{margin:0;color:var(--hero-muted);max-width:46rem}
+main{padding:16px 16px 40px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}.bar button{flex:1 1 130px;max-width:220px}
+button{font:inherit;font-weight:600;min-height:48px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--fg);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button small{display:block;font-weight:400;font-size:12px;opacity:.85}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 14px;background:var(--bg)}
+.prog{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:10px 0 8px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .25s}
+#st{font-weight:600}
+#sub{color:var(--muted);font-size:14px;min-height:1.5em}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}
+.score div{border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.score b{display:block;font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.01em}
+.score span{color:var(--muted);font-size:13px}
+h2{font-size:20px;margin:0 0 2px;line-height:1.2}
+.note{color:var(--muted);font-size:13px;margin:0 0 10px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}.panels>div{max-width:460px}
+.panels h3{font-size:15px;margin:0 0 2px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--font)}
+details{margin:0 0 14px}
+summary{cursor:pointer;font-weight:600;padding:6px 0}
+pre{white-space:pre-wrap;word-break:break-word;font:12.5px/1.45 var(--mono);padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--soft);margin:8px 0 0;max-height:60vh;overflow:auto}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin:0 0 8px}
+.key i{display:inline-block;width:22px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+</style></head>
+<body>
+<header><div class="in"><div class="tag">LFC Foundry tester &middot; tester version 2026.12.18.1813</div><h1>Unpacking a big .gz file with several helpers</h1>
+<p>Races zip-open's new pieces setting (several helpers unpack one file at once) against one helper and the browser's own reader, on a CSV file made on this device. Measure only; nothing is sent anywhere.</p></div></header>
+<main><div class="in">
+<div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 3 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button></div>
+<div class="card"><div id="plan" style="font-weight:600">Reading this device...</div><div class="note" style="margin:0">The helper counts tried depend on how many threads this device reports.</div></div>
+<div class="card"><div id="st">Ready. Close other tabs, plug in and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
+<div class="score"><div><b id="s1">-</b><span>races where pieces beat the browser's reader</span></div><div><b id="s2">-</b><span>best pieces time, share of the browser's</span></div><div><b id="s3">-</b><span>one helper, share of the browser's (do-nothing reader)</span></div><div><b id="s4">-</b><span>best helper count</span></div></div>
+<div class="card"><h2 id="head">Share of the browser's own reader's time</h2><p class="note">Shorter is better. The grey line is the browser's own reader.</p>
+<div class="key"><span><i style="background:var(--us)"></i>middle round</span><span><i style="background:var(--us-pale)"></i>slowest round</span><span><i style="background:var(--dot);width:10px;border-radius:5px"></i>each round</span><span><i style="background:var(--rival);width:4px;height:14px"></i>browser's own reader</span></div>
+<div class="panels" id="panels"></div></div>
+<details><summary>What is measured</summary><p class="note">The page makes a CSV file of made-up sales rows (the same text every time), packs it as .gz with the browser, then unpacks it three ways: the browser's own reader (DecompressionStream), zip-open with one helper (its normal setting), and zip-open with pieces at several helper counts. Each way is read twice: by a parser (turns the bytes into text and counts commas) and by a reader that does almost nothing (counts line ends). Every way must hand back the same number of bytes before timing starts. All ways take turns, with the order shifted every round. The Quick run uses a 110 MB file, 7 rounds and two helper counts (4 and one per spare thread); the Full run uses a 220 MB file, 9 rounds and every helper count. zip-open is loaded from this site.</p></details>
+<details id="rawd"><summary>Results as text</summary><pre id="out"></pre></details>
+</div></main>
+<script src="../modules/zip-open/zip-open.js"></script>
+<script>
+var report=[],out=document.getElementById('out'),st=document.getElementById('st'),sub=document.getElementById('sub'),pb=document.getElementById('pb');
+function $(id){return document.getElementById(id);}
+function show(){out.textContent=report.join('\n');}
+var HC=navigator.hardwareConcurrency||4;$('plan').textContent='This device reports '+HC+' threads.';
+function makeCsv(rows){var sd=7,parts=[],enc=new TextEncoder(),lines=[];for(var i=0;i<rows;i++){sd=(Math.imul(sd,1103515245)+12345)>>>0;lines.push(i+','+(sd%9973)+'.'+(sd%100)+',name '+(sd>>>20)+','+['NY','CA','TX','WA','IL'][sd%5]+',2024-'+(1+sd%12)+'-'+(1+(sd>>>8)%28)+','+((sd>>>4)%2?'cash':'card'));if(lines.length===50000){parts.push(enc.encode(lines.join('\n')+'\n'));lines=[];}}if(lines.length)parts.push(enc.encode(lines.join('\n')+'\n'));return new Blob(parts);}
+var td=new TextDecoder();
+async function eat(rs,heavy){var rd=rs.getReader(),t=0,n=0;for(;;){var r=await rd.read();if(r.done)break;var v=r.value;if(heavy){var s=td.decode(v,{stream:true});for(var i=s.indexOf(',');i>=0;i=s.indexOf(',',i+1))n++;}else for(var j=v.indexOf(10);j>=0;j=v.indexOf(10,j+1))n++;t+=v.length;}return t;}
+function med(a){a=a.slice().sort(function(x,y){return x-y;});return a[a.length>>1];}
+function tick(){return new Promise(function(r){setTimeout(r,20);});}
+function clock(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+(s%60<10?'0':'')+(s%60);}
+var JOBS=['read by a parser','do-nothing reader'],stopped=false,RES=[];   /* RES: { job, arm, ratios[] } per finished arm; ratio = arm ms / browser ms in the same round */
+function draw(){
+ var host=$('panels'),html='',all=[];RES.forEach(function(r){all=all.concat(r.ratios);});var top=Math.max(1.12,all.length?Math.max.apply(null,all)*1.06:0);
+ JOBS.forEach(function(job){var rs=RES.filter(function(r){return r.job===job;});if(!rs.length)return;
+  var W=360,L=128,R=46,rh=34,H=rs.length*rh+34,pw=W-L-R,X=function(v){return L+v/top*pw;},s='<div><h3>'+job+'</h3><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Share of the browser reader time, '+job+'">';
+  [0,0.25,0.5,0.75].forEach(function(g){s+='<line x1="'+X(g)+'" y1="4" x2="'+X(g)+'" y2="'+(rs.length*rh+4)+'" stroke="var(--line)"/><text x="'+X(g)+'" y="'+(rs.length*rh+20)+'" font-size="10" fill="var(--muted)" text-anchor="middle">'+g+'</text>';});
+  rs.forEach(function(r,li){var y=8+li*rh,so=r.ratios.slice().sort(function(a,b){return a-b;}),mid=so[so.length>>1],hi=so[so.length-1];
+   s+='<text x="'+(L-8)+'" y="'+(y+15)+'" font-size="11.5" fill="var(--fg)" text-anchor="end">'+r.arm+'</text>';
+   s+='<rect x="'+L+'" y="'+y+'" width="'+(X(hi)-L)+'" height="20" rx="2" fill="var(--us-pale)"/><rect x="'+L+'" y="'+y+'" width="'+(X(mid)-L)+'" height="20" rx="2" fill="var(--us)"/>';
+   r.ratios.forEach(function(q){s+='<circle cx="'+X(q)+'" cy="'+(y+10)+'" r="3" fill="var(--dot)" stroke="var(--bg)" stroke-width="1"/>';});
+   s+='<text x="'+(W-2)+'" y="'+(y+14)+'" font-size="11.5" font-weight="700" text-anchor="end" fill="'+(mid>1?'var(--bad)':'var(--fg)')+'">'+mid.toFixed(2)+'</text>';});
+  s+='<line x1="'+X(1)+'" y1="2" x2="'+X(1)+'" y2="'+(rs.length*rh+4)+'" stroke="var(--rival)" stroke-width="3"/><text x="'+X(1)+'" y="'+(rs.length*rh+20)+'" font-size="10" font-weight="700" fill="var(--muted)" text-anchor="middle">browser = 1</text></svg></div>';
+  html+=s;});
+ host.innerHTML=html||'<p class="note">The charts appear here as races finish.</p>';
+ var pcs=RES.filter(function(r){return /helpers/.test(r.arm);});
+ if(!pcs.length){$('s1').textContent=$('s2').textContent=$('s4').textContent='-';}
+ else{var m=pcs.map(function(r){return {r:r,v:med(r.ratios)};}),won=m.filter(function(x){return x.v<0.995;}).length,b=m.slice().sort(function(a,c){return a.v-c.v;})[0];
+  $('s1').textContent=won+' of '+m.length;$('s1').style.color=won?'var(--good)':'var(--bad)';$('s2').textContent=b.v.toFixed(2);$('s2').style.color=b.v<1?'var(--good)':'var(--bad)';$('s4').textContent=b.r.arm.replace(' helpers','');
+  $('head').textContent=won?'Pieces beat the browser\'s own reader in '+won+' of '+m.length+' races so far':'Pieces have not beaten the browser\'s own reader yet';}
+ var one=RES.filter(function(r){return r.arm==='one helper'&&r.job==='do-nothing reader';})[0];
+ if(one){var v=med(one.ratios);$('s3').textContent=v.toFixed(2);$('s3').style.color=v>1.005?'var(--bad)':'var(--good)';}else $('s3').textContent='-';
+}
+async function run(quick){
+ var btns=['quick','go'].map($),bs=$('stop');btns.forEach(function(b){b.disabled=true;});bs.disabled=false;$('copy').disabled=true;$('copy').firstChild.nodeValue='Copy results';stopped=false;report=[];RES=[];draw();
+ var T0=performance.now(),ROUNDS=quick?7:9,ROWS=quick?2600000:5200000,nominal=quick?45:150,label=quick?'quick run':'full run';
+ var ver='(version not read)';try{var vm=/Version (\d+\.\d+\.\d+)/.exec(await (await fetch('../modules/zip-open/zip-open.js')).text());if(vm)ver=vm[1];}catch(e){}
+ report.push('ZIP-OPEN PIECES vs one helper vs the browser\'s own reader ('+label+') | tester version 2026.12.18.1813 | '+navigator.userAgent+' | threads '+HC+' | zip-open '+ver);
+ report.push('each line: job | way: middle ms (all rounds) | share of the browser reader\'s time');
+ try{
+  if(!window.ZipOpen)throw new Error('zip-open did not load');
+  st.textContent='Making the test file (about '+Math.round(ROWS*43/1e6)+' MB)...';await tick();
+  var plain=makeCsv(ROWS),gz=await new Response(plain.stream().pipeThrough(new CompressionStream('gzip'))).blob(),plainSize=plain.size;plain=null;
+  report.push('file: CSV '+(plainSize/1e6).toFixed(1)+' MB, .gz '+(gz.size/1e6).toFixed(1)+' MB');show();
+  await ZipOpen.wasmReady();
+  var ks=quick?[4,HC-1]:[2,4,6,8,12,HC-1];ks=ks.filter(function(k,i){return k>=2&&k<=16&&k<HC&&ks.indexOf(k)===i;}).sort(function(a,b){return a-b;});
+  var arms={"browser's own reader":function(h){return eat(gz.stream().pipeThrough(new DecompressionStream('gzip')),h);},'one helper':function(h){return eat(ZipOpen.gunzipStream(gz),h);}};
+  ks.forEach(function(k){arms[k+' helpers']=function(h){return eat(ZipOpen.gunzipStream(gz,{pieces:k}),h);};});
+  var names=Object.keys(arms),total=JOBS.length*ROUNDS,done=0;
+  st.textContent='Checking every way hands back the same bytes...';await tick();
+  for(var nm of names){var got=await arms[nm](false);if(got!==plainSize)throw new Error(nm+' handed back '+got+' bytes, not '+plainSize);}
+  var eta=function(){var el=(performance.now()-T0)/1000;return done<2?Math.max(0,nominal-el):el/done*(total-done);};
+  for(var ji=0;ji<JOBS.length&&!stopped;ji++){var job=JOBS[ji],heavy=ji===0,ts={};names.forEach(function(n){ts[n]=[];});
+   for(var r=0;r<ROUNDS&&!stopped;r++){
+    st.textContent='Race '+(ji+1)+' of '+JOBS.length+': '+job+', round '+(r+1)+' of '+ROUNDS;sub.textContent='About '+clock(eta())+' left'+(RES.length?' | last result: '+RES[RES.length-1].arm+' '+med(RES[RES.length-1].ratios).toFixed(2)+' of the browser\'s time':'');pb.style.width=(done/total*100)+'%';await tick();
+    for(var j=0;j<names.length&&!stopped;j++){var n2=names[(j+r)%names.length],t0=performance.now();await arms[n2](heavy);ts[n2].push(performance.now()-t0);}
+    done++;}
+   var base=ts[names[0]];if(base.length<3)break;
+   var line=[];names.forEach(function(n){var mm=med(ts[n]),ratios=ts[n].map(function(x,i){return x/base[i];});line.push(n+': '+Math.round(mm)+' ('+ts[n].map(Math.round).join(' ')+') | '+(mm/med(base)).toFixed(2));if(n!==names[0])RES.push({job:job,arm:n,ratios:ratios});});
+   report.push(job+' | '+line.join(' | '));show();draw();}
+  var pcs=RES.filter(function(x){return /helpers/.test(x.arm);}).map(function(x){return {a:x.job+', '+x.arm,v:med(x.ratios)};}).sort(function(a,b){return a.v-b.v;});
+  if(pcs.length)report.push((stopped?'STOPPED EARLY, results so far. ':'')+'SUMMARY: pieces beat the browser\'s reader in '+pcs.filter(function(x){return x.v<0.995;}).length+' of '+pcs.length+' | best '+pcs[0].v.toFixed(2)+' ('+pcs[0].a+') | worst '+pcs[pcs.length-1].v.toFixed(2)+' ('+pcs[pcs.length-1].a+') | took '+Math.round((performance.now()-T0)/1000)+' s');show();
+  pb.style.width=(stopped?done/total*100:100)+'%';
+ }catch(e){report.push('ERROR '+(e&&e.message||e)+(e&&e.stack?' | '+e.stack:''));st.textContent='';show();$('rawd').open=true;}
+ st.textContent=(st.textContent===''?'Something went wrong (see Results as text). ':stopped?'Stopped. ':'Done in '+clock((performance.now()-T0)/1000)+'. ')+'Tap Copy results.';sub.textContent='';$('copy').disabled=false;btns.forEach(function(b){b.disabled=false;});bs.disabled=true;}
+$('quick').onclick=function(){run(true);};
+$('go').onclick=function(){run(false);};
+$('stop').onclick=function(){stopped=true;st.textContent='Stopping after this round...';};
+$('copy').onclick=function(){var t=document.createElement('textarea');t.value=report.join('\n');document.body.appendChild(t);t.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}if(!ok&&navigator.clipboard)navigator.clipboard.writeText(report.join('\n'));document.body.removeChild(t);this.firstChild.nodeValue='Copied';};
+draw();
+if(/[?&]auto=quick/.test(location.search))$('quick').click();   /* lets a test harness start a run without a tap */
+</script></body></html>

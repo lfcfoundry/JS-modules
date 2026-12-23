@@ -2,6 +2,44 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.4 · API 4 · 2026-12-17
+
+### Quick
+core.pack writes big packs into one worst-case-sized buffer: 13-57% faster, up to 63 MB less peak memory, same bytes, no API change.
+
+### Deep
+memory-compression 4.2.4 (thread 'Ship lfc-pack 1.8.7 Save fix', from an outside code review lead). core.pack: when the worst case (header + input + 6 bytes per chunk + checksum) is over 8 MB, it writes into one array of that size instead of the kept buffer that doubles and copies, and cuts the end off with ArrayBuffer.prototype.transfer (slice where missing). Packed bytes unchanged: 450 cases (sizes 1 B to 33 MB; random, repeated, mixed, text, Float64, Int32; fast, small, check, chunk 4 KB and 1 MB, no wasm, no shuffle) byte-identical to 4.2.3, every result owns an exact-size buffer, 101/101 module checks, lfc-pack build check 14/14. Browser race 12.17 6:12-6:15 AM Eastern (4-core cloud machine, two copies of each build, rounds 2-8 of 8, order switched each round): 64 MB random bytes Chromium 156 138 -> 93 ms (-32%), Firefox 158 116 -> 50 (-57%), WebKitGTK 2.54.5 (no DMA-BUF) 90 -> 75 (-17%; rerun -13%); 16 MB Float64 -18/-21/-8%; 64 MB text -6/-9/-3%; 1 MB random (old path) -0/-6/+9% (rerun -2%; same build twice differs up to 10%). Peak page memory (VmHWM, fresh page, middle of 3): 64 MB random 373 -> 313 MB Chromium, 366 -> 351 Firefox, 502 -> 439 WebKitGTK; 64 MB text 262 -> 241, 351 -> 350, 391 -> 366. Chart /mnt/project-files/charts/memory-compression-one-buffer-pack-2026.12.17.png; files lfc-pack-2.0-rebuild/stage1-2026.12.11/mc-onealloc-2026.12.17/.
+
+## 4.2.3 · API 4 · 2026-12-13
+
+### Quick
+Reject malformed later gzip members and avoid an extra output allocation for a single member; API unchanged.
+
+### Details
+Concatenated output is assembled incrementally within maxSize; no packed-format change.
+
+### Deep
+A gzip member with 1F 8B magic but a truncated fixed header or unsupported compression method after a valid member previously caused gunzip to return partial output; it now throws a MemoryCompression error. A one-member gunzip previously allocated and copied a second output buffer; it now returns the inflater's output directly. For concatenated members, output grows incrementally instead of retaining every decoded member until a final join. Node v26.15.0 checks passed: core 29/29 with WebAssembly and 29/29 with WebAssembly disabled, minified-bundle parity 6/6, and read-only held-out checks 3,389/3,389 each with generated evaluation allowed and forbidden. Browser and performance checks were not run; peak-memory reduction was not benchmarked.
+
+## 4.2.2 · API 4 · 2026-12-12
+
+### Quick
+gunzip reads concatenated members and rejects bad optional header checksums; the one-shot API stays the same.
+
+### Details
+gunzip joins all concatenated members, validates optional FHCRC, and applies maxSize to the combined output. No packed-format change.
+
+### Deep
+The one-shot gzip reader previously returned only the first member of a concatenated gzip file and accepted an incorrect optional header checksum. It now joins valid members, enforces maxSize across the combined output, and rejects an incorrect FHCRC. Four focused Node cases cover concatenated members, combined maxSize, valid FHCRC, and corrupted FHCRC. The core test passed 27 checks and the minified-bundle parity test passed 6 checks. The minified build held-out checks passed 3,389 cases with generated evaluation and 3,389 without it. Node v26.13.1. Browser and performance checks were not run; no speed claim is made.
+
+## 4.2.1 · API 4 · 2026-12-11
+
+### Quick
+Fix.
+
+### Deep
+Fix. memory-compression 4.2.0 put its two swapFast() state variables (SWAP_BUDGET, SWAPV3) in src/v3.js and read them from src/picker.js. lfc-pack's build.py wraps v3.js in a closure of its own, so a fresh lfc-pack build from 4.2.0's src threw 'ReferenceError: SWAPV3 is not defined' in the picker: it could not read V3 number pages ('an adaptive number array is damaged') and its saves silently fell back to the 2.x blocks (a 65,536-value decimal page 215,108 B instead of 82,383 B). The shipped lfc-pack 1.8.4 was built before 4.2.0 and was never affected; memory-compression.js 4.2.0 itself was sound. 4.2.1 moves the two variables to src/picker.js; memory-compression.js behaves and writes exactly as 4.2.0. Checked in Firefox 158.0, ungoogled Chromium 156.0.8078.79 and WebKitGTK 2.52.6 (one at a time): the module's own 92 + 17 page checks pass; 6 column shapes x 4 option sets written by 4.0.2, 4.1.0, 4.2.0 and 4.2.1 are byte-identical and every version reads every other's files exactly; swapFast() output identical to 4.2.0; a fresh lfc-pack build from 4.2.1 writes the same page bytes as shipped lfc-pack 1.8.4 and both read each other (354 of 354 checks per browser). Speed, same-vs-same, medians: Chromium 31 rounds twice: save 34.6/34.3 vs 35.2/34.5 ms, read 6.3/6.3 vs 6.3/6.2 ms (level, within 2%); Firefox and WebKitGTK 9 rounds: save 34 vs 37 and 39 vs 42 ms, read level. New Node check test/lfc-pack-build.js (in tests/kits.js) builds lfc-pack from this src and fails when lfc-pack's copy and this module write or read different bytes (on 4.2.0's src: 12 of 14 checks fail).
+
 ## 4.2.0 · API 4 · 2026-12-11
 
 ### Quick

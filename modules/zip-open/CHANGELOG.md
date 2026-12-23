@@ -2,6 +2,24 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.1 · API 1 · 2026-12-18
+- Big .gz files and zip entries read on a second thread are faster in Firefox and Chromium (Firefox .gz with a light reader 399 to 372 ms, now level with the browser's own reader).
+
+## 1.25.0 · API 1 · 2026-12-18
+- New opt-in pieces setting: several helpers unpack one big .gz file or zip entry at once (4 helpers: 21 to 41% faster than one helper with a reader that does little, in Firefox and WebKit; slower with a parser, so it is off unless asked).
+
+## 1.24.0 · API 1 · 2026-12-17
+- In WebKit, big gzip files and zip entries now unpack on a second thread while your code reads them: 24 to 29% faster than 1.23.0 with a parser reading.
+
+## 1.23.0 · API 1 · 2026-12-17
+- New gunzipStream(): a .gz file hands out bytes while it unpacks, on a second thread in Chromium and Firefox; big zip entries too. With a parser reading, 1.1 to 1.7x faster than the browser's reader and the LFCP Workbench's unzipper.
+
+## 1.22.0 · API 1 · 2026-12-17
+- Opens gzip (.gz) files like memory-compression (joined parts, header checksum, size limits), 1.7 to 4.7 times faster than memory-compression and fflate; big zip entries from a File are 3 to 20% faster; new entryStream().
+
+## 1.21.1 · API 1 · 2026-12-17
+- Fixed: a zip whose packed data holds a block of letters only (allowed by the zip standard, and written by some zip tools) was called damaged. It now opens. Same results and speed for every other file.
+
 ## 1.21.0 · API 1 · 2026-11-21
 - New opts.onFile on expand() and expandBlob(): each file is handed to your function as soon as it is unpacked, so a first view can show while the rest opens. Same final result.
 

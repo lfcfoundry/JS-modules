@@ -71,13 +71,13 @@
         return view(outP, r).slice();
       };
       // text-like frames at the default level: level 3 against two finer settings (fast strategy, 2^17 hash, shortest match 6 or 7; 2^18 until 1.1.0).
-      // A frame over 256 KB is judged on its middle 32 KB (128 KB until 1.1.0: since then 4% to 33% quicker, output 0.1% to 0.4% bigger on logs and CSV) and compressed once with the winner; a smaller one is compressed all three ways and the smallest kept.
+      // A frame over 256 KB is judged on its middle 32 KB, or 64 KB from 2 MB up (128 KB until 1.1.0: since then 4% to 33% quicker, output 0.1% to 0.4% bigger on logs and CSV; 64 KB from 2 MB since 1.1.1, where 32 KB picked a slower setting on cricket 4 MB) and compressed once with the winner; a smaller one is compressed all three ways and the smallest kept.
       // Logs 3.6% smaller, FHIR 1.0%, events 0.4%, pack time unchanged; the reader needs nothing new (plain zstd frames).
-      var TUNES = [[0, 0, 0, 0], [1, 17, 0, 6], [1, 17, 0, 7]], SAMPLE = 32768, MIN_SAMPLED = 262144;
+      var TUNES = [[0, 0, 0, 0], [1, 17, 0, 6], [1, 17, 0, 7]], SAMPLE = 32768, BIG_SAMPLE = 65536, BIG_FROM = 2097152, MIN_SAMPLED = 262144;
       var tuned = function (src, cap, lim, dcap) {
         var i, r, best = -1, size = Infinity, out = null;
         if (src.length >= MIN_SAMPLED) {
-          var sl = Math.min(SAMPLE, src.length >> 3), so = (src.length >> 1) - (sl >> 1);
+          var sl = Math.min(src.length >= BIG_FROM ? BIG_SAMPLE : SAMPLE, src.length >> 3), so = (src.length >> 1) - (sl >> 1);
           for (i = 0; i < TUNES.length; i++) { X.tune(TUNES[i][0], TUNES[i][1], TUNES[i][2], TUNES[i][3]); r = X.compress(outP, cap, inP + so, sl, 3, 0); if (!X.is_error(r) && r < size) { size = r; best = i; } else if (i) break; }   // the next setting is tried only when the one before it won
           X.tune(TUNES[best][0], TUNES[best][1], TUNES[best][2], TUNES[best][3]); r = X.compress(outP, lim ? dcap : cap, inP, src.length, 3, 0); X.tune(0, 0, 0, 0);
           if (lim && (X.is_error(r) || r > lim)) return null;

@@ -210,8 +210,8 @@
     },
     {
       "id": "tab-guard",
-      "version": "1.1.1",
-      "api": 1,
+      "version": "2.0.0",
+      "api": 2,
       "global": "TabGuard",
       "summary": "Keeps one open copy of a page in charge (Web Locks), so two tabs do not overwrite each other's saved data, and tells the game when the other copy closes.",
       "short": "Keeps one tab in charge so two tabs never overwrite each other's saves.",
@@ -224,11 +224,11 @@
     },
     {
       "id": "core-plan",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api": 1,
       "global": "LfcCorePlan",
-      "summary": "Picks a safe number of helper workers from the device's threads and memory (half the threads assumed real cores from 8 up, one kept for the page, at most 8), and remembers which step a crashed run was on.",
-      "short": "Picks a safe helper-worker count from the device's threads and memory.",
+      "summary": "Picks a helper-worker count from the device's threads and memory, can return zero when a caller provides a main-thread fallback, and remembers which step a crashed run was on.",
+      "short": "Plans safe helper counts, with opt-in zero when callers support a main-thread fallback.",
       "file": "modules/core-plan/core-plan.js",
       "readme": "modules/core-plan/README.md",
       "demo": "modules/core-plan/demo.html",
@@ -320,7 +320,7 @@
     },
     {
       "id": "zip-open",
-      "version": "1.21.0",
+      "version": "1.25.1",
       "api": 1,
       "global": "ZipOpen",
       "summary": "Opens .zip and Excel .xlsx files safely: limits counted on what really unpacks, so a zip bomb stops at the limit with a plain-words note.",
@@ -334,7 +334,7 @@
     },
     {
       "id": "memory-compression",
-      "version": "4.2.0",
+      "version": "4.2.4",
       "api": 4,
       "global": "MemoryCompression",
       "summary": "Keeps big data packed in memory and brings it back exactly, in one file with one pack/unpack: bytes and typed arrays (measured on the 1.0.0 core: a 120 MB scene shrinks to 52%, 41% in small mode, and restores in about 239 ms in Firefox 158.0, against 312 ms with lz4-wasm and 1.5 s with fflate; lower is better) and big lists of plain JavaScript objects (measured on 2.0.1: 300,000 link objects shrink to 14% of their JSON text, 35% for msgpackr with records). Picks the right layer by itself; MemoryCompressionJSO stays as an alias.",
@@ -348,7 +348,7 @@
     },
     {
       "id": "elias-fano",
-      "version": "3.1.7",
+      "version": "3.1.10",
       "api": 3,
       "global": "EliasFano",
       "summary": "Keeps sorted whole numbers (ids, positions, links of every item of a map) in a third to a half of the memory of plain arrays and still answers 'value number i' and 'first value at or above x' without unpacking; also keeps many sorted lists in one structure and decodes them all at once. WebAssembly with SIMD, plain JavaScript fallback with the same answers.",
@@ -375,7 +375,7 @@
     },
     {
       "id": "lfc-pack",
-      "version": "1.8.4",
+      "version": "1.8.9",
       "api": 1,
       "global": "LfcPack",
       "summary": "Saves tables as LFCP format 2 (since 1.0.0): metadata at the start of every file and stream, files about two thirds the size of Parquet, cell edits saved as small patches, streams. Also packs newline-delimited JSON (logs, events, API dumps) into LFC-pack (.json.lfc): every field becomes a typed column inside zstd blocks, with a footer of per-block number ranges. Reads back the same rows as JSON.parse (or the exact original bytes), only some keys, or only a time range, with helper workers for big files. WebAssembly is required; a Python reader is included.",
@@ -389,7 +389,7 @@
     },
     {
       "id": "zstd-kit",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "api": 1,
       "global": "ZstdKit",
       "summary": "Zstandard compression and decompression in the browser and Node, plus XXH64 and CRC-32, from one WebAssembly build of the official library (the one inside lfc-pack). Decompresses 2.4 to 3.5 times faster than fzstd and the browser's own gzip; a decode-only file is 34 KB gzipped.",
@@ -423,6 +423,20 @@
       "file": "modules/text-columns/text-columns.js",
       "readme": "modules/text-columns/README.md",
       "demo": "modules/text-columns/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "efficiency"
+    },
+    {
+      "id": "io-bench",
+      "version": "1.0.1",
+      "api": 1,
+      "global": "IOBench",
+      "summary": "Runs browser storage read, write and mixed workloads against OPFS, IndexedDB or user-selected files, with integrity checks and API-specific latency and throughput reporting. No raw-device claims.",
+      "short": "Browser-native storage workloads with integrity checks and clearly labelled API timings.",
+      "file": "modules/io-bench/io-bench.js",
+      "readme": "modules/io-bench/README.md",
+      "demo": "modules/io-bench/demo.html",
       "dependencies": "none",
       "formats": "browser global, CommonJS (module.exports)",
       "category": "efficiency"
@@ -723,7 +737,7 @@
     },
     {
       "id": "webkit-driver",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "api": 1,
       "summary": "Drives WebKitGTK from Node with no dependencies, using the call names of Playwright and Puppeteer (goto, evaluate, waitForFunction, mouse, keyboard, screenshot, console errors), so a test written for them can also run in WebKit.",
       "short": "Drives WebKitGTK from Node with Playwright-style calls, no dependencies.",

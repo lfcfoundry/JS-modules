@@ -36,6 +36,22 @@ What changed in each version, newest first, in plain words. The full details (nu
 - Date-times that end in Z, or lie before 1970, are now stored as dates instead of text, and read back exactly as written (UFO sightings: quick open file 12% smaller). A copy of lfc-pack from before this change skips those columns and names them.
 - Saving with `quickOpen: true` no longer holds the page for long: long text goes to the helpers in slices and the file is put together a little at a time.
 - Fixed: a plain text column whose first value starts with a byte order mark (U+FEFF) read back with every value moved by one letter.
+## 1.8.9 · API 1 · 2026-12-22
+- Fixed: text starting with the hidden byte order mark (U+FEFF) read back wrong. In table files a whole block could come back shifted by one letter; those files are fine and now read right.
+- Fixed: saving records with accents or escapes, or linked text columns given as bytes, dropped that hidden mark from the file. No visible text was lost.
+
+## 1.8.8 · API 1 · 2026-12-17
+- Rebuilt with memory-compression 4.2.4 and zstd-kit 1.1.1 inside; same files.
+
+## 1.8.7 · API 1 · 2026-12-17
+- Saving on helper threads is 34 to 38% quicker for tables with long text that never repeats (like Wikipedia articles). Files are byte-identical to 1.8.6.
+
+## 1.8.6 · API 1 · 2026-12-12
+- Saving tables with long text that never repeats (like Wikipedia articles) is 1.7 to 2.6 times quicker; health records Save 14 to 19% quicker. Files are byte-identical to 1.8.5.
+
+## 1.8.5 · API 1 · 2026-12-11
+- Reading values one at a time with readRows() is 4 to 267 times quicker: each open file keeps what it already unpacked (up to 64 MB per file, the last 4 files; LfcPack.clearCache() frees it). Files are unchanged.
+- Built on the same memory-compression code as 1.8.4 (4.1.0); 4.2.0 is not included yet.
 
 ## 1.8.4 · API 1 · 2026-12-11
 - Saving taxi data in the Workbench is 20 to 29% faster, because small blocks (up to 4,096 rows) skip the slow layout search. The rows are the same and old readers read the files.

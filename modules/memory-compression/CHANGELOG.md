@@ -2,6 +2,18 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.4 · API 4 · 2026-12-17
+- Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
+
+## 4.2.3 · API 4 · 2026-12-13
+- Fixes 2 gzip edge cases and avoids an extra output copy for 1-member streams.
+
+## 4.2.2 · API 4 · 2026-12-12
+- Gzip now joins all members and rejects bad header checksums (4 focused cases).
+
+## 4.2.1 · API 4 · 2026-12-11
+- Fixes lfc-pack builds made from this version: they could not read their own number pages. Files and speed are unchanged.
+
 ## 4.2.0 · API 4 · 2026-12-11
 - New swapFast(): after a Save, call it while the page is idle to make the file read 17 to 34% faster (files about 11% bigger). It takes 1.1 to 1.3 times as long as a Save. Save itself is unchanged.
 

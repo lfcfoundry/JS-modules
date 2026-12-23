@@ -1,5 +1,13 @@
 # zstd-kit developer changelog
 
+## 1.1.1 · API 1 · 2026-12-17
+
+### Quick
+Tuner samples 64 KB of text of 2 MB or more (was 32 KB): cricket 4 MB 10-15% faster, that file 0.47% bigger; other cases same bytes.
+
+### Deep
+Requested by the owner. From an outside code review lead (tuner cap). zstd-core.js: sample 64 KB when the input is 2 MB or more, else 32 KB as before. Level 3 compress of NDJSON text, 5 race tables + held-out SEC and grants, 1 MB and 4 MB, two copies of each build, rounds 2-10 of 10: cricket 4 MB vs 1.1.0 -15% Chromium 156, -15% Firefox 158, -10% WebKitGTK 2.54.5 (no DMA-BUF); 3-5% faster than 1.0.0. Other 13 cases -7.4% to +3.1% (same build twice up to 10%), byte-identical. Cricket 4 MB file +0.47% vs 1.1.0, -2.44% vs 1.0.0. Tried and dropped: drop the mm7 candidate (cricket unchanged, taxi +3.7% size), 64 KB at all sizes (1 MB cases +5-10%), hashLog 16/18.
+
 ## 1.1.0 · API 1 · 2026-11-30
 
 ### Quick

@@ -37,7 +37,7 @@ static int build(u32 *tab, int tb, const u8 *len, int n, int which) {
   for (i = 0; i < n; i++) count[len[i]]++;
   count[0] = 0;
   for (i = 1; i < 16; i++) { left <<= 1; left -= count[i]; if (left < 0) return -1; if (count[i]) max = i; }
-  if (left > 0 && (which == 0 || max != 1)) return -1;   /* an incomplete set is only allowed for one code of length 1 (as zlib does) */
+  if (left > 0 && (which == 0 || max > 1) && !(which == 2 && max == 0)) return -1;   /* an incomplete set is only allowed for one code of length 1, and a distance set may be all zero (a block of letters only, RFC 1951 3.2.7); as zlib does. Any use of a missing code finds an empty entry and fails. */
   offs[1] = 0; for (i = 1; i < 15; i++) offs[i + 1] = offs[i] + count[i];
   for (i = 0; i < n; i++) if (len[i]) sym[offs[len[i]]++] = (u16)i;
   for (i = 0; i < (1 << tb); i++) tab[i] = 0;
@@ -159,12 +159,14 @@ __attribute__((noinline)) static int codes(St *st, u8 *out, u32 outcap) {
 
 /* Unpacking a piece at a time: inflateBegin() then inflateStep(target) until inflateDone(), so another thread can
    hand the pieces to the reader while it unpacks the next ones. inflate() does it in one go. */
-static struct { const u8 *ip, *iend; u64 bb; u32 bc, padded, o, cp, cs, done; u8 *out; u32 outcap; } IS;
+static struct { const u8 *in, *ip, *iend; u64 bb; u32 bc, padded, o, cp, cs, done; u8 *out; u32 outcap; } IS;
 void inflateBegin(const u8 *in, u32 inlen, u8 *out, u32 outcap) {
   if (!ctReady) crcInit();
-  IS.ip = in; IS.iend = in + inlen; IS.bb = 0; IS.bc = 0; IS.padded = 0; IS.o = 0; IS.cp = 0; IS.cs = 0xffffffffu; IS.done = 0; IS.out = out; IS.outcap = outcap;
+  IS.in = in; IS.ip = in; IS.iend = in + inlen; IS.bb = 0; IS.bc = 0; IS.padded = 0; IS.o = 0; IS.cp = 0; IS.cs = 0xffffffffu; IS.done = 0; IS.out = out; IS.outcap = outcap;
 }
 u32 inflateDone(void) { return IS.done; }
+/* since 1.22.0: after the last block, how many input bytes the deflate data used (whole bytes up to its end), so a gzip reader can find what follows (a trailer, then maybe another member) */
+u32 inflateUsed(void) { return (u32)(IS.ip - IS.in) - ((IS.bc - IS.padded) >> 3); }
 /* unpacks whole blocks until at least target bytes are out (or the end): the bytes out so far, or -1 damaged, -2 more than outcap */
 int inflateStep(u32 target) {
   const u8 *ip = IS.ip, *iend = IS.iend; u64 bb = IS.bb; u32 bc = IS.bc, padded = IS.padded, o = IS.o, cp = IS.cp, cs = IS.cs; u8 *out = IS.out; u32 outcap = IS.outcap; int last = 0;

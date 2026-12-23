@@ -54,6 +54,7 @@ var steps = [
   ['clip-writer', 'node', ['modules/clip-writer/test/run.js']],
   ['elias-fano', 'node', ['modules/elias-fano/test/run.js']],
   ['elias-fano random lists', 'node', ['modules/elias-fano/test/fuzz.js']],
+  ['elias-fano damaged lists', 'node', ['modules/elias-fano/test/damaged.js']],
   ['elias-fano partitioned', 'node', ['modules/elias-fano/test/partitioned.js']],
   ['elias-fano partitioned random lists', 'node', ['modules/elias-fano/test/pef-random.js']],
   ['elias-fano blocks', 'node', ['modules/elias-fano/test/blocks.js']],
@@ -71,6 +72,7 @@ var steps = [
   ['gif-writer filters, WebAssembly twin', 'node', ['modules/gif-writer/test/fx-wasm.js']],
   ['zip-open', 'node', ['modules/zip-open/test/run.js']],
   ['text-columns', 'node', ['modules/text-columns/test/run.js']],
+  ['io-bench', 'node', ['modules/io-bench/test/run.js']],
   ['lz4-kit', 'node', ['modules/lz4-kit/test/run.js']],
   ['netflow-circular', 'node', ['modules/netflow-circular/test/run.js']],
   ['netflow-hierarchy', 'node', ['modules/netflow-hierarchy/test/run.js']],
@@ -82,6 +84,7 @@ var steps = [
   ['memory-compression objects no wasm', 'node', ['modules/memory-compression/test/run.js', '--js-only']],
   ['memory-compression router', 'node', ['modules/memory-compression/test/router.js']],
   ['memory-compression smaller files', 'node', ['modules/memory-compression/test/min.js']],   // the .min.js and read-only files match this version and source, same bytes, open the readable file's packs
+  ['memory-compression lfc-pack copy', 'node', ['modules/memory-compression/test/lfc-pack-build.js']],   // 4.2.1: builds lfc-pack from this src in a temporary copy; fails when lfc-pack's copy and this module write or read different bytes
   ['pcodec-js', 'node', ['--expose-gc', 'modules/pcodec-js/test/run.js']],
   ['pcodec-js SIMD reader', 'node', ['--expose-gc', 'modules/pcodec-js/test/run.js', '--reader', 'pcodec-js-fast.js']],
   ['netflow-sankey', 'node', ['modules/netflow-sankey/test/run.js']],

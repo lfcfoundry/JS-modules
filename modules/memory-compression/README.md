@@ -1,8 +1,8 @@
 # memory-compression
 
-**Version 4.2.0 · API 4**
+**Version 4.2.4 · API 4**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6 (one 4-core cloud machine)
+**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.54.5 (run with DMA-BUF: no)
 
 ## What it is and how it works
 

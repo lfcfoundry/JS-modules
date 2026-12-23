@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.0 · API 2 · 2026-12-13
+- Apps must name the saved game to coordinate tabs safely.
+
 ## 1.1.1 · API 1 · 2026-10-24
 - Notes now say copies opened from a phone's Files app also share locks, so pick a unique lock name. No code change.
 

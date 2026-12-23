@@ -2,7 +2,7 @@
  * memory-compression.js: keep big data packed in memory (bytes, typed arrays, big lists of plain JavaScript objects) and bring it back exactly, fast. One file.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 4.2.0 (API 4)
+ * Version 4.2.4 (API 4)
  *
  * What it gives you (plain JavaScript, no dependencies, works offline, one file; sets MemoryCompression, and MemoryCompressionJSO as the object layer alone)
  *  - pack(value) / unpack(bytes) / view(bytes) on MemoryCompression choose the layer by themselves: bytes and typed arrays go through the packing core (as memory-compression 1.x did),
@@ -854,7 +854,9 @@
     var nChunks = Math.ceil(n / chunk), head = [0x4D, 0x43, 1, engine, inp.type, (w ? 1 : 0) | (opts.check ? 2 : 0)];
     putVar(head, n); putVar(head, chunk);
     if (w) { head.push(w); var mb = (w + 7) >> 3, q; for (q = 0; q < mb; q++) head.push(mask ? mask[q] : 0); }
-    var ob = packRoom(head.length + 64), total = 0, i;   // finished pieces are written one after the other into one kept buffer (grown when it is full), then copied out once: two arrays are made per call, not two for every chunk
+    // A big pack (worst case over 8 MB) writes into one array sized for the worst case (every chunk stored as is), so it never grows and copies; the end is cut off with transfer() where the browser has it.
+    var bound = head.length + n + nChunks * 6 + 4, big = bound > PACK_KEEP;
+    var ob = big ? new Uint8Array(bound) : packRoom(head.length + 64), total = 0, i;   // finished pieces are written one after the other into one kept buffer (grown when it is full), then copied out once: two arrays are made per call, not two for every chunk
     ob.set(head, 0); total = head.length;
     var cmax = Math.min(chunk, n), scratch = w ? new Uint8Array(cmax) : null, ht = null, tmp = null, hb = hashBits(cmax, opts.hashBits);
     var useW = engine === 1 && wasmOn(opts) && wasmRoom(cmax);
@@ -879,11 +881,12 @@
       hdr.length = 0;
       if (pl < clen) { hdr.push(1); putVar(hdr, pl); }
       else { hdr.push(0); putVar(hdr, clen); coded = src.subarray(off, off + clen); pl = clen; }
-      if (total + hdr.length + pl + 16 > ob.length) ob = packRoom(total + hdr.length + pl + 16, total);
+      if (!big && total + hdr.length + pl + 16 > ob.length) ob = packRoom(total + hdr.length + pl + 16, total);
       for (i = 0; i < hdr.length; i++) ob[total++] = hdr[i];
       ob.set(coded.subarray(0, pl), total); total += pl;
     }
-    if (opts.check) { var ck = checksum(src); if (total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
+    if (opts.check) { var ck = checksum(src); if (!big && total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
+    if (big) { PACKBUF = null; return total === ob.length ? ob : typeof ob.buffer.transfer === 'function' ? new Uint8Array(ob.buffer.transfer(total)) : ob.slice(0, total); }
     var out = ob.slice(0, total);
     if (ob.length > PACK_KEEP) PACKBUF = null;                    // a very big one is not kept
     else if (ob.length >= 1048576 && typeof idleHook === 'function') idleHook();   // a big kept one is let go after a quiet spell (the object layer's idle timer, 2 s), or at once by freeBuffers()
@@ -1063,21 +1066,68 @@
     return out;
   }
   function gunzip(data, opts) {
-    var d = asBytes(data).bytes, maxSize = opts && opts.maxSize !== undefined ? opts.maxSize : DEFAULT_MAX, p = 10, f;
-    if (d.length < 18 || d[0] !== 0x1F || d[1] !== 0x8B || d[2] !== 8) fail('not a gzip stream');
-    f = d[3];
-    if (f & 4) { p += 2 + (d[p] | d[p + 1] << 8); }
-    if (f & 8) { while (p < d.length && d[p++]) { } }
-    if (f & 16) { while (p < d.length && d[p++]) { } }
-    if (f & 2) p += 2;
-    if (p >= d.length) fail('gzip data is cut off');
-    var hint = opts && opts.size !== undefined ? opts.size : (d[d.length - 4] | d[d.length - 3] << 8 | d[d.length - 2] << 16 | d[d.length - 1] << 24) >>> 0, r;
-    try { r = inflateRaw(d, hint, maxSize, p, d.length, opts); }       // the size in the trailer is only a hint: if it lies, fall back to growing
-    catch (e) { if (opts && opts.size !== undefined) throw e; r = inflateRaw(d, undefined, maxSize, p, d.length, opts); }
-    if (r.ip + 8 > d.length) fail('gzip data is cut off');
-    var c = (d[r.ip] | d[r.ip + 1] << 8 | d[r.ip + 2] << 16 | d[r.ip + 3] << 24) >>> 0, sz = (d[r.ip + 4] | d[r.ip + 5] << 8 | d[r.ip + 6] << 16 | d[r.ip + 7] << 24) >>> 0;
-    if (crc32(r.out) !== c || (r.out.length >>> 0) !== sz) fail('gzip checksum does not match');
-    return r.out;
+    var d = asBytes(data).bytes, maxSize = opts && opts.maxSize !== undefined ? opts.maxSize : DEFAULT_MAX;
+    var p = 0, start, f, xlen, want, r, hint, c, sz, total = 0, count = 0, out, need, cap, grown;
+    while (p < d.length) {
+      start = p;
+      if (p + 1 >= d.length || d[p] !== 0x1F || d[p + 1] !== 0x8B) {
+        if (count) break; // Keep accepting trailing bytes that the old one-member reader ignored.
+        fail('not a gzip stream');
+      }
+      if (p + 10 > d.length) fail('gzip data is cut off');
+      if (d[p + 2] !== 8) fail('gzip compression method is not supported');
+      f = d[p + 3];
+      if (f & 0xE0) fail('gzip reserved flags are set');
+      p += 10;
+      if (f & 4) {
+        if (p + 2 > d.length) fail('gzip data is cut off');
+        xlen = d[p] | d[p + 1] << 8; p += 2;
+        if (p + xlen > d.length) fail('gzip data is cut off');
+        p += xlen;
+      }
+      if (f & 8) { while (p < d.length && d[p] !== 0) p++; if (p >= d.length) fail('gzip data is cut off'); p++; }
+      if (f & 16) { while (p < d.length && d[p] !== 0) p++; if (p >= d.length) fail('gzip data is cut off'); p++; }
+      if (f & 2) {
+        if (p + 2 > d.length) fail('gzip data is cut off');
+        want = d[p] | d[p + 1] << 8;
+        if ((crc32(d.subarray(start, p)) & 0xFFFF) !== want) fail('gzip header checksum does not match');
+        p += 2;
+      }
+      if (p >= d.length) fail('gzip data is cut off');
+
+      // The last trailer's size is a useful allocation hint for a single member;
+      // when it is another member's size, retry without the hint.
+      r = null;
+      if (count === 0 && d.length >= p + 8) {
+        hint = (d[d.length - 4] | d[d.length - 3] << 8 | d[d.length - 2] << 16 | d[d.length - 1] << 24) >>> 0;
+        try { r = inflateRaw(d, hint, maxSize - total, p, d.length, opts); } catch (e) { r = null; }
+      }
+      if (!r) r = inflateRaw(d, undefined, maxSize - total, p, d.length, opts);
+      if (r.ip + 8 > d.length) fail('gzip data is cut off');
+      c = (d[r.ip] | d[r.ip + 1] << 8 | d[r.ip + 2] << 16 | d[r.ip + 3] << 24) >>> 0;
+      sz = (d[r.ip + 4] | d[r.ip + 5] << 8 | d[r.ip + 6] << 16 | d[r.ip + 7] << 24) >>> 0;
+      if (crc32(r.out) !== c || (r.out.length >>> 0) !== sz) fail('gzip checksum does not match');
+      if (r.out.length > maxSize - total) fail('inflate: result would be bigger than maxSize (' + maxSize + ')');
+      need = total + r.out.length;
+      if (!count) out = r.out;
+      else {
+        if (need > out.length) {
+          cap = out.length ? out.length * 2 : need;
+          if (cap < need) cap = need;
+          if (cap > maxSize) cap = need;
+          grown = new Uint8Array(cap);
+          grown.set(out.subarray(0, total));
+          out = grown;
+        }
+        out.set(r.out, total);
+      }
+      total = need; p = r.ip + 8; count++;
+      if (p < d.length && !(d[p] === 0x1F && p + 1 < d.length && d[p + 1] === 0x8B)) break;
+    }
+    if (!count) fail('not a gzip stream');
+    if (opts && opts.size !== undefined && total !== opts.size) fail('gzip result is ' + total + ' bytes, expected ' + opts.size);
+    if (out.length !== total) out = out.slice(0, total);
+    return out;
   }
 
   // shuffle(data, width) -> new Uint8Array (planes); unshuffle(bytes, width) -> new Uint8Array
@@ -1108,6 +1158,9 @@
   // a common factor, or a byte-coded bucket table), decimals (ALP: 12.34 as the whole number 1234; float noise such as 1.8630000000000002 is kept as a tiny distance from the decimal
   // guess), and other doubles (their front bits, a dictionary of doubles, or byte planes: each of the 8 bytes of every double coded on its own). Anything that fits none is stored
   // as plain doubles, so every input comes back bit for bit (NaN, infinities, -0 and 5e-324 included). Plain JavaScript; used for number columns in the balanced and small modes.
+  // swapFast() state lives here, next to the picker that reads it, so every build that carries the picker also carries it (lfc-pack's format 2 copy has the picker but wraps v3.js in a closure of its own)
+  var SWAP_BUDGET = 0.5;      // swapFast(): a fast page is kept when at most 1.5 times its compact page (measured: files +11%, reads 21-39% faster on the 11 test and held-out columns)
+  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var PK = (function () {
     var LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;        // the bit tricks below assume the usual little-endian memory layout
     function pfail(m) { throw new Error('MemoryCompressionJSO: ' + m); }
@@ -6552,8 +6605,6 @@
   // The JavaScript below and the WebAssembly helpers (wasm/v3/bt3e.c packs, wasm/v3/bt3.c unpacks) write and read exactly the same bytes; the JavaScript runs when WebAssembly is off.
   // Column bytes (inside the picker's container): vi(count), vi(V3_MARK), then per page vi(bytes * 2 + big), vi(values) when big, the page bytes.
   // Readers before 3.0.0 refuse V3_MARK cleanly (they read it as a block size over their limit).
-  var SWAP_BUDGET = 0.5;      // swapFast(): a fast page is kept when at most 1.5 times its compact page (measured: files +11%, reads 21-39% faster on the 11 test and held-out columns)
-  var SWAPV3 = null;      // while swapFast() runs: { take: true while reading (every V3 column read is kept in list), list: those columns' bytes }
   var V3 = (function () {
     // ---------------------------------------------------------------- the back end: latents (whole numbers 0 <= v < 2^53) as adaptive bins (lower bound + fixed offset width)
     // with the bin of each value coded by 4 interleaved tANS states, in batches of 256 (tANS bits of the batch, then its offsets).

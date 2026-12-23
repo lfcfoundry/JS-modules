@@ -2,6 +2,41 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 3.1.10 · API 3 · 2026-12-17
+
+### Quick
+The plain-JavaScript select walks (_sel1, _sel0, _sel0b, _zeroPos and the partitioned chunk walks) throw RangeError 'damaged list' when they pass the end of the high bits instead of looping. No API change, same blobs.
+
+### Details
+New test/damaged.js: 2,880 damaged lists (classic, repeats, runs, list sets, partitioned, blocks) in both backends, each in a child process with a 10 s limit; hangs on 3.1.9, passes in under 1 s on 3.1.10. Plain-JS reader A/B, 200k get + 200k nextGEQ: Chromium 156 dates 34.4 vs 33.9 ms, zips 22.4/22.3, 1M random 91.3/90.6; Firefox 158 67/67, 39/38, 132/133; WebKitGTK 2.54.5 with 1M queries 198/198, 99/97, 368/371 (same-versus-same 1.015/1.043/0.984).
+
+### Deep
+Audit 2026-12-17 against lfc-pack 1.8.x, memory-compression 4.2.x and zstd-kit 1.1.x: no warm-up or shared-helper change applies (the module compiles its wasm on first use and builds in microseconds). Damaged-body fuzz found the hang: H[++w] past the end gives undefined, pop32(undefined) is 0, the walk never ends. WebAssembly backend already stopped (out-of-bounds trap). WebKitGTK short runs showed 2-7% slower, a same-versus-same run swung up to 8%, and 5x longer runs were level (1.000/0.980/1.008). Race (middle of 5), 1M nextGEQ on 150,000 held-out NYC crash dates: 44.6/50/33 ms vs plain sorted array binary search 159.6/126/113 (Chromium/Firefox/WebKitGTK); 104,596 zip codes 8.4/12/6 vs 73.1/43/38. Size: dates 28,760 bytes vs 600,000; zips 24,688 vs 418,384.
+
+## 3.1.9 · API 3 · 2026-12-17
+
+### Quick
+Single nextGEQ on lists with about 31 or more values per number (zip codes) now reads one zero sample in JavaScript instead of calling WebAssembly: 0.14-0.24x, ahead of a plain sorted array. No API change; 3.1.8 readers open these lists.
+
+### Details
+Held-out NYC collisions zip codes (104,596 values, 1,698 numbers), ns per nextGEQ, median of 2 runs: Chromium 156 44 to 10 (plain array 56), Firefox 158 42 to 10 (array 22), WebKitGTK 2.54.5 32 to 4 (array 19). nextGEQMany 0.46-0.53x. Every other list, decode and intersect 0.97-1.05x (same-vs-same drift up to 1.06). Size: zip codes 18,264 to 24,688 bytes (+35%; the array is 418,384); crash dates, injury counts and other lists unchanged.
+
+### Deep
+Where the time went (3.1.8): on zip codes the zero search is a word or two, and most of the 41-44 ns per single nextGEQ was the JavaScript-to-WebAssembly call. pickLayout now gives lists with lo = 0 that repeat and have span * 32 <= n + span (about 31 or more values per number) a zero sample for every number (zs = 1, t = 0, from the first value on), so nextGEQ(x) = s0[x - 1 - k0] - (x - 1): one read, done in JavaScript (_zNext) when the list's bytes are in JavaScript memory (not compact). Other repeat lists keep the 3.1.8 rule (samples at most 1/4 of the high bits) and the WebAssembly path. Tried: a JavaScript walk from sparser samples (t = 1-5): crash dates 1.8-2.3x and injury counts 5-23x slower (walks cross long runs of ones), rejected; t = 0 for every repeat list: crash dates 11/11/6 ns but +76% size and injury counts 4.5x size, rejected. Race: 3.1.9 vs 3.1.8 (main) vs a copy of 3.1.8, 2 runs each, one browser at a time; answers equal a plain binary search.
+
+## 3.1.8 · API 3 · 2026-12-17
+
+### Quick
+Fixes a 2.1.3 slowdown: lookups next to runs of repeated values no longer jump value by value. Lists with about 2 or more values per number keep the smallest layout (no extra low bit). Old blobs open unchanged; no API change. Lists with more values than numbers also get denser zero samples, stored from the first value on: crash-date lookups 0.41-0.64x again, now ahead of 2.1.2.
+
+### Details
+nextGEQ / nextGEQMany just past a run of repeats, 3.1.8 vs 3.1.7, held-out NYC collisions lists (dates, zip codes, injury counts, day timestamps): Chromium 156 0.15-0.31x, Firefox 158 0.12-0.29x, WebKitGTK 2.54.5 0.12-0.27x. One value repeated 100,000 times: 0.32-0.35x. Lists with many repeats: 40% smaller (dates 42,792 to 24,376 bytes), toArray 0.54-0.59x, intersect 0.84-0.90x. Ordinary lists: 0.96-1.04x (same-vs-same check).
+Denser zero samples (second step): lists with lo = 0 that are not strictly increasing store a zero sample every 2^t buckets, the smallest t whose samples cost at most 1/4 of the high bits (ZS_BUDGET = 2), and only from the first value's bucket on (k0 = v[0] >> t); zero j below that sits at bit j. Held-out NYC collisions lists, 3.1.8 second step vs first step (ns per lookup, median of 2 runs): crash dates Chromium 59 to 34, Firefox 56 to 30, WebKitGTK 2.54.5 47 to 19 (2.1.2: 49, 49, 39); zip codes 0.54-0.64x; injury counts 0.93-1.00x; every other list, decode and intersect 0.97-1.09x with a same-vs-same drift of up to 1.05, and the one cell over 1.05 (Chromium zip-code intersect 1.24x) rechecked at 1.01x over 3 more runs. Size: crash dates 26,776 to 28,760 bytes (+7.4%), zip codes +7.3%, injury counts +8.3%; other lists unchanged.
+Upgrade: drop in for reading. Blobs built by 3.1.8 for lists with many repeats use l = 0 instead of 1 and set header words 56 (zs: 1 + the zero-sample shift) and 60 (k0: the first stored zero sample); 3.1.7 and older refuse those blobs ("unknown list header fields"), so a reader must be 3.1.8 or newer. build(values, { classic: true }) still writes the old layout.
+
+### Deep
+Cause: 2.1.3 made the zero search give up after 4 words and the bucket scan after 8 values, then gallop over values with getOne (one select per probe). 3.0.0 added 1 extra low bit to all long lists, so lists with more values than numbers (u < 2n) put pairs of numbers in each bucket and had long stretches of ones: ordinary lookups there hit the gallop (2.1.3-3.1.7 were 1.4-17x slower than 2.1.2 on these lists; the 2.1.3 gate used random lists only). Fix: (1) zeroPos finds a zero from the one-samples (binary search over s1, then a walk of at most 2^s ones) instead of galloping; (2) bucketTail finds the bucket end word by word (8 words, then zeroPos) and binary searches the low bits; (3) pickLayout keeps bias 0 when lo = 0 and the list has repeats. gallop removed. Race: 5 held-out NYC collisions lists, a list with one value repeated 100,000 times and a random list; 3.1.8 vs 3.1.7 vs 2.1.2 vs a plain sorted array; 4 runs of 3.1.7/3.1.8, 2 of 2.1.2, plus a 3.1.7 copy as a same-vs-same check (largest drift 1.08). Results checked against a plain binary search; intersect lengths equal. Still behind: 2.1.2 on crash dates (49 vs 73 ns Chromium), a plain array in about half the cases.
+
 ## 3.1.7 · API 3 · 2026-11-29
 
 ### Quick

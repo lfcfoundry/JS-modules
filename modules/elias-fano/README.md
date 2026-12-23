@@ -1,8 +1,8 @@
 # elias-fano
 
-**Version 3.1.7 · API 3**
+**Version 3.1.10 · API 3**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
+**Tested in:** Firefox 158.0 (build reports 158.0b5), ungoogled Chromium 156.0.8078.79, WebKitGTK 2.54.5 (run with DMA-BUF: no)
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry.
 

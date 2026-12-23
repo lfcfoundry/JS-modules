@@ -1,6 +1,8 @@
 // core-plan checks (Node). Copyright (c) 2026 LFC Foundry. MIT License.
 // The sizing rules on made-up devices (threads, memory), the sweep list, the label, and lastRun without sessionStorage (Node has none: every call is a quiet no-op).
 'use strict';
+// Simulate Node without Web Storage: current Node releases expose sessionStorage by default.
+try { delete globalThis.sessionStorage; } catch (e) {}
 const P = require('../core-plan.js');
 let fails = 0, n = 0;
 function eq(name, a, b) { n++; const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) { fails++; console.log('FAIL ' + name + ': ' + JSON.stringify(a) + ' != ' + JSON.stringify(b)); } }
@@ -11,6 +13,10 @@ eq('16 threads', [T(16, 8).workers, T(16, 8).sweep], [7, [1, 2, 4, 7]]);
 eq('64 threads: capped at 8', [T(64, 8).workers, T(64, 8).why], [8, 'capped at 8']);
 eq('maxWorkers', T(64, 8, { maxWorkers: 3 }).workers, 3);
 eq('1 thread', [T(1, 0).workers, T(1, 0).sweep], [1, [1]]);
+eq('default still plans one worker at low capacity', [T(1, 0).workers, T(1, 0, { allowZero: false }).workers], [1, 1]);
+eq('allowZero respects the page core reserve', [T(1, 0, { allowZero: true }).workers, T(1, 0, { allowZero: true }).duckThreads, T(1, 0, { allowZero: true }).sweep, T(1, 0, { allowZero: true }).label], [0, 0, [0], 'This device reports 1 thread (about 1 real core assumed), memory not reported. Plan: 0 helpers (main-thread fallback required; cores minus 1).']);
+eq('allowZero respects the half-memory budget', [T(8, 0.25, { allowZero: true }).workers, T(8, 0.25, { allowZero: true }).duckThreads, T(8, 0.25, { allowZero: true }).why, T(8, 0.25, { allowZero: true }).sweep], [0, 0, 'limited by memory', [0]]);
+eq('allowZero leaves a fitting plan unchanged', [T(8, 8).workers, T(8, 8, { allowZero: true }).workers], [3, 3]);
 eq('2 threads, keepFree 0', T(2, 8, { keepFree: 0 }).workers, 2);
 eq('2 GB phone, 8 threads', T(8, 2).workers, 3);
 eq('1 GB: limited by memory', [T(4, 1).workers, T(4, 1).why], [2, 'limited by memory']);

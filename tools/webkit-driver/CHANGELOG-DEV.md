@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.2 · API 1 · 2026-12-19
+
+### Quick
+reducedMotion works in WebKitGTK 2.54.5. No API change; old code keeps working.
+
+### Details
+2.54.5 is a GTK 4 build and reads `gtk-4.0/settings.ini`; the driver wrote only `gtk-3.0/settings.ini` (read by the GTK 3 build 2.52.6), so `prefers-reduced-motion` stayed false. launch() now writes `gtk-enable-animations=false` to both. `test/webkit.js` passes every check on MiniBrowser 2.54.5 (was 17 of 18).
+
+### Deep
+Probe on the same 2.54.5 build: no file, gtk-3.0 only and a GSettings keyfile all left the query false; gtk-4.0 made it true. The 2.52.6 path is unchanged (gtk-3.0 is still written) and was not re-run.
+
 ## 1.4.1 · API 1 · 2026-10-24
 
 ### Quick

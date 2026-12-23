@@ -46,6 +46,7 @@ def main():
     with sync_playwright() as p:
         if which == 'firefox':
             browser = p.firefox.launch(headless=True, executable_path=os.environ.get('FIREFOX_PATH'))
+            print('browser: Firefox ' + browser.version)
         else:
             browser = real_chromium(p, headless=True)
         ctx = browser.new_context()
@@ -62,6 +63,8 @@ def main():
         check('supported in this browser', a.evaluate('TabGuard.supported') is True)
         check('first copy claims', wait_log(a, 'claimed'))
         check('first copy is not a twin', a.evaluate('!g.twin && g.holding'))
+        nameless = a.evaluate("""(() => { var x = TabGuard.start({}); return { supported: x.supported, reason: x.reason }; })()""")
+        check('missing name disables the guard instead of claiming a shared default', nameless == {'supported': False, 'reason': 'name-required'}, str(nameless))
 
         b = open_page('t1')
         check('second copy is told it is a twin (after the retry)', wait_log(b, 'twin'))
