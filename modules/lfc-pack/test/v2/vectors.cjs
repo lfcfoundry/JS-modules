@@ -121,6 +121,10 @@ function streamFile(cols, spec) {
     const db = { sp: tb(dt.sp), us: tb(dt.us) }, fdb = T.pack(db);
     if (!T.describe(fdb).every((d) => d.enc === 'date-time')) throw new Error('vectors: date text given as bytes was not stored as date-times');
     files.datebytes = [fdb, { sp: dt.sp, us: dt.us }];
+    // 2e) text that starts with the byte order mark U+FEFF (1.8.9): first value of each page, with nulls, in a word list and in front of every value
+    const mk = '\uFEFF', mn = 66000, mt = { first: [], nulls: [], words: [], every: [] };
+    for (let i = 0; i < mn; i++) { const h = (Math.imul(i + 1, 2654435761) >>> 0).toString(36); mt.first.push((i % 65536 ? '' : mk) + 'row ' + h); mt.nulls.push(i % 9 === 4 ? null : (i % 65536 ? '' : mk) + 'r' + h); mt.words.push(mk + 'word ' + i % 700); mt.every.push(mk + h); }
+    files.marks = [T.pack(mt), mt];
     // 3) edits saved in the packed state (patched rows, a source column changed)
     const c = table(5000), f0 = T.pack(c), ed = T.edit(f0), cw = {}; for (const k in c) cw[k] = ArrayBuffer.isView(c[k]) ? Float64Array.from(c[k]) : c[k].slice();
     ed.set('zip', 7, '99999'); cw.zip[7] = '99999'; ed.set('price', 0, 123.5); cw.price[0] = 123.5; ed.set('note', 1, null); cw.note[1] = null; ed.set('city', 9, 'Brand New Town'); cw.city[9] = 'Brand New Town'; ed.set('odd', 4999, -7); cw.odd[4999] = -7;

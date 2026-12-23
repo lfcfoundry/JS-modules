@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.8.9 · API 1 · 2026-12-22
+
+### Quick
+Text values that start with U+FEFF come back as written. No API or format change; files of tables without such text are byte-identical.
+
+### Details
+Readers: format 2 plain text pages whose first value starts with U+FEFF came back with every value cut one character late (read, readAll, readRows, unpackColumns, unpackRows); format 1 lost the mark on the first value of a column, label or cell. Update the reader and the same files read right. Writers: record saves (nested blocks) lost the mark in every value kept in the side list, and tables.pack lost it in text columns given as bytes that were linked or templated. Files saved that way do not hold the mark; save them again to get it back.
+
+### Deep
+Requested by the owner. Cause: new TextDecoder() drops a leading U+FEFF. The stored-text decoders (td, tdr in util.js, td in v2/core.js) now use ignoreBOM: true. Whole input documents (pack, packStream, raw blocks) keep the old decoder as tdin and tdinr, so a mark in front of a file is still ignored. New test marks.cjs and a 'marks' format 2 test file for the Python and Go readers.
+
 ## 1.8.8 · API 1 · 2026-12-17
 
 ### Quick
