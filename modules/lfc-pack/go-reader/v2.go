@@ -9,6 +9,7 @@ import (
 	"compress/flate"
 	"encoding/binary"
 	"encoding/json"
+	"hash/adler32"
 	"hash/crc32"
 	"io"
 	"math"
@@ -34,7 +35,8 @@ var v2TypeNames = map[int]string{1: "whole", 2: "decimal", 3: "double", 4: "date
 // IsTableFile: true for a format 2 file (a table or a stream).
 func IsTableFile(b []byte) bool {
 	n := len(b)
-	return n >= 24 && string(b[n-4:]) == "LFC1" && binary.LittleEndian.Uint16(b[n-8:]) == 2
+	m := binary.LittleEndian.Uint16(b[n-8:])
+	return n >= 24 && string(b[n-4:]) == "LFC1" && (m == 2 || m == 3) // 2.0: format 3 too
 }
 
 // V2Col is one column: Num (NaN = empty) for numbers, Text (nil = empty) for text.
@@ -60,6 +62,7 @@ type V2Head struct {
 	App       any
 	HeadBytes int
 	parts     []v2Part
+	major     int
 }
 
 type v2Part struct {
@@ -440,7 +443,10 @@ func tableHead(b []byte) *V2Head {
 	}
 	major, flags := binary.LittleEndian.Uint16(b[4:]), binary.LittleEndian.Uint16(b[6:])
 	hl, crc, area := int(binary.LittleEndian.Uint32(b[8:])), binary.LittleEndian.Uint32(b[12:]), int(binary.LittleEndian.Uint32(b[16:]))
-	if major != 2 {
+	if major == 2 {
+		fail("LFCP: this is a format 2 file; %s", retired)
+	}
+	if major != 3 {
 		fail("LFCP: unsupported format major %d", major)
 	}
 	if hl < 0 || len(b) < 24+hl {
@@ -451,7 +457,7 @@ func tableHead(b []byte) *V2Head {
 		fail("LFCP: head check failed (damaged file)")
 	}
 	h := v2HeadBody(body)
-	h.Mode, h.HeadBytes = "static", 24+area
+	h.Mode, h.HeadBytes, h.major = "static", 24+area, int(major)
 	if flags&1 != 0 {
 		h.Mode, h.Final = "stream", flags&4 != 0
 	}
@@ -462,13 +468,16 @@ func tableHead(b []byte) *V2Head {
 type v2Enc struct {
 	kind, enc int
 	params    []int
-	refs      [][3]int
+	refs      [][4]int // offset, stored length, raw length, (format 3) CRC-32 + 1 of the stored bytes (0: none)
+	ps        [][]byte // (2.0) stream pages: pieces already cut out
 }
 
 type v2ColIdx struct {
 	name                              string
 	link, src, src2, kA, ne, kind, np int
-	e, t, ei, ev, pp, pv              *v2Enc
+	missing                           []int // format 3: features this reader does not have (the column is skipped)
+	nat                               bool  // (2.0) feature 22: a one-source link numbered by its root word list's codes
+	e, t, ei, ev, pp, pv, pl          *v2Enc
 	srcs                              []int // row templates (link 3): source columns
 	P                                 int   // row templates: pattern count
 	pat, cd                           *v2Enc
@@ -481,7 +490,23 @@ type v2File struct {
 	parts []v2Part
 	memo  map[int]*V2Col
 	busy  map[int]bool
+	// format 3 (lfc-pack 2.0)
+	major   int
+	skipped []string
+	rmap    *v2RowMap // (2.0) rows inserted or deleted while packed
 }
+
+// v2RowMap: the rows as read (runs of stored row numbers) and the added rows (a small table of their own), tail flag 8.
+type v2RowMap struct {
+	base, n int
+	ord, xt [4]int
+}
+
+// retired: the plain sentence for a format 2 file (format 2 is retired in 2.0).
+const retired = "format 2 is retired: this reader opens format 3 only. lfc-pack 1.8.9 is the last version that opens a format 2 file; open it there and save it again to make a format 3 file"
+
+// v3Features: the format 3 core features (2.0) this reader has; a column needing any other is skipped and named.
+var v3Features = map[int]bool{25: true, 24: true, 23: true, 22: true, 1: true, 4: true, 7: true, 8: true, 10: true, 11: true, 12: true, 13: true, 14: true, 15: true, 16: true, 20: true, 21: true} // 15 JSON row shapes (a text column here), 16 UUID text, 21 row order
 
 func v2Open(b []byte) *v2File {
 	n := len(b)
@@ -492,8 +517,12 @@ func v2Open(b []byte) *v2File {
 	if tfl&1 != 0 {
 		fail("LFCP: this is a stream file")
 	}
-	if minor := int(binary.LittleEndian.Uint16(b[n-6:])); minor > 2 {
-		fail("LFCP: this file uses format 2.%d features; update the reader", minor)
+	major := int(binary.LittleEndian.Uint16(b[n-8:]))
+	if major == 2 {
+		fail("LFCP: this is a format 2 file; %s", retired)
+	}
+	if major != 3 {
+		fail("LFCP: unsupported format major %d", major)
 	}
 	if ilen > n-24 {
 		fail("LFCP: damaged file (index out of range)")
@@ -517,7 +546,10 @@ func v2Open(b []byte) *v2File {
 		}
 		nr := r.vu()
 		for i := 0; i < nr; i++ {
-			rf := [3]int{r.vu(), r.vu(), r.vu()}
+			rf := [4]int{r.vu(), r.vu(), r.vu(), 0}
+			if major == 3 {
+				rf[3] = r.vu()
+			}
 			if rf[0]+rf[1] > n {
 				fail("LFCP: damaged file (piece out of range)")
 			}
@@ -525,10 +557,40 @@ func v2Open(b []byte) *v2File {
 		}
 		return e
 	}
-	f := &v2File{b: b, rows: r.vu(), memo: map[int]*V2Col{}, busy: map[int]bool{}}
+	f := &v2File{b: b, rows: r.vu(), memo: map[int]*V2Col{}, busy: map[int]bool{}, major: major}
 	nc := r.vu()
+	if major == 3 {
+		r.vu() // oldest reader the file was written for
+		r.vu()
+	}
 	for i := 0; i < nc; i++ {
-		c := v2ColIdx{name: r.str(), link: r.vu()}
+		name, endAt, nat := r.str(), -1, false
+		if major == 3 { // format 3: the features this column needs, then its entry length
+			nf := r.vu()
+			var miss []int
+			for j := 0; j < nf; j++ {
+				x := r.vu()
+				if !v3Features[x] {
+					miss = append(miss, x)
+				}
+				if x == 22 {
+					nat = true
+				}
+			}
+			ln := r.vu()
+			endAt = r.p + ln
+			if endAt > len(r.b) {
+				fail("LFCP: damaged file (column entry length)")
+			}
+			if len(miss) > 0 {
+				r.p = endAt
+				f.cols = append(f.cols, v2ColIdx{name: name, kind: -1, missing: miss})
+				f.skipped = append(f.skipped, name)
+				continue
+			}
+		}
+		c := v2ColIdx{name: name, link: r.vu()}
+		c.nat = nat && (c.link == 1 || c.link == 2)
 		if c.link == 3 {
 			// row template (format 2.1): sources, pattern count, own-text rows, patterns, codes, own text
 			ns := r.vu()
@@ -550,6 +612,9 @@ func v2Open(b []byte) *v2File {
 			if c.ne > 0 {
 				c.ei, c.ev = enc(), enc()
 			}
+			if c.nat && c.link == 2 {
+				c.pl = enc() // (2.0) the pairs of root codes, in group order
+			}
 			c.kind = c.t.kind
 		} else {
 			c.e = enc()
@@ -561,9 +626,55 @@ func v2Open(b []byte) *v2File {
 				c.pp, c.pv = enc(), enc()
 			}
 		}
+		if endAt >= 0 && r.p != endAt {
+			fail("LFCP: damaged file (column entry length)")
+		}
 		f.cols = append(f.cols, c)
 	}
+	if major == 3 {
+		r.vu() // the facts part: offset, length, raw length, check
+		r.vu()
+		r.vu()
+		r.vu()
+		for i, ns := 0, r.vu(); i < ns; i++ { // stale facts
+			r.vu()
+		}
+	}
+	if tfl&2 != 0 { // edit saves: bytes left dead by re-packed columns
+		r.vu()
+	}
+	if tfl&8 != 0 {
+		f.rmap = &v2RowMap{base: f.rows, n: r.vu(), ord: [4]int{r.vu(), r.vu(), r.vu(), r.vu()}, xt: [4]int{r.vu(), r.vu(), r.vu(), 0}}
+	}
+	for changed := len(f.skipped) > 0; changed; { // a column built on a skipped column is skipped too
+		changed = false
+		for i := range f.cols {
+			c := &f.cols[i]
+			if c.missing != nil {
+				continue
+			}
+			src := c.srcs
+			if c.link == 1 {
+				src = []int{c.src}
+			} else if c.link == 2 {
+				src = []int{c.src, c.src2}
+			} else if c.link == 0 {
+				src = nil
+			}
+			for _, x := range src {
+				if x < nc && f.cols[x].missing != nil {
+					c.missing = f.cols[x].missing
+					f.skipped = append(f.skipped, c.name)
+					changed = true
+					break
+				}
+			}
+		}
+	}
 	for _, c := range f.cols {
+		if c.missing != nil {
+			continue
+		}
 		if c.link == 3 {
 			for _, x := range c.srcs {
 				if x >= nc || f.cols[x].link == 3 {
@@ -582,17 +693,83 @@ func v2Open(b []byte) *v2File {
 	return f
 }
 
+// checked (2.0): a piece's stored bytes; a format 3 piece carries CRC-32 + 1 of them (0: not checked)
+func checked(b []byte, rf [4]int) []byte {
+	p := b[rf[0] : rf[0]+rf[1]]
+	if rf[3] != 0 && int(adler32.Checksum(p))+1 != rf[3] {
+		fail("LFCP: piece check failed (damaged file)")
+	}
+	return p
+}
+
 func (f *v2File) pieces(e *v2Enc) [][]byte {
+	if e.ps != nil {
+		return e.ps
+	}
 	out := make([][]byte, len(e.refs))
 	for i, rf := range e.refs {
-		p := f.b[rf[0] : rf[0]+rf[1]]
+		p := checked(f.b, rf)
 		if rf[2] > 0 {
-			p = unzstd(p)
+			if len(p) > 272 && string(p[:4]) == "SQT1" {
+				p = unsqueeze(p, rf[2])
+			} else if len(p) >= 20 && string(p[:4]) == "SQC1" {
+				p = unpackCodes(p, rf[2])
+			} else {
+				p = unzstd(p)
+			}
 			if len(p) != rf[2] {
 				fail("LFCP: damaged piece")
 			}
 		}
 		out[i] = p
+	}
+	return out
+}
+
+// unsqueeze (2.0, feature 24): text squeezed value by value: "SQT1", pieces in the table, shift, 2 zero bytes, values, bytes of
+// codes, 256 lengths, 8 bytes a piece of text, starting points (not needed for a whole read), codes; code 255: the next byte as it is
+func unsqueeze(b []byte, raw int) []byte {
+	ns, sh := int(b[4]), uint(b[5])
+	n, nc := int(binary.LittleEndian.Uint32(b[8:])), int(binary.LittleEndian.Uint32(b[12:]))
+	if n == 0 || sh > 6 {
+		fail("LFCP: damaged text piece")
+	}
+	c := 272 + 8*ns + 4*((n-1)>>sh)
+	if c+nc != len(b) {
+		fail("LFCP: damaged text piece")
+	}
+	out := make([]byte, 0, raw+8)
+	for c < len(b) {
+		x := int(b[c])
+		c++
+		if x == 255 && c < len(b) {
+			out = append(out, b[c])
+			c++
+		} else if x < ns && b[16+x] >= 1 && b[16+x] <= 8 {
+			out = append(out, b[272+8*x:272+8*x+int(b[16+x])]...)
+		} else {
+			fail("LFCP: damaged text piece")
+		}
+		if len(out) > raw {
+			fail("LFCP: damaged text piece")
+		}
+	}
+	return out
+}
+
+// unpackCodes (2.0, feature 24): word codes packed to the bits they need: "SQC1", bits, bytes a code, 2 zero bytes, codes,
+// 4 zero bytes, the packed codes, 4 spare bytes
+func unpackCodes(b []byte, raw int) []byte {
+	t, w, n := int(b[4]), int(b[5]), int(binary.LittleEndian.Uint32(b[8:]))
+	if t > 24 || w != 1 && w != 2 && w != 4 || n*w != raw || len(b) != 20+(n*t+7)/8 {
+		fail("LFCP: damaged code page")
+	}
+	out := make([]byte, raw)
+	for i, q := 0, 128; i < n; i, q = i+1, q+t {
+		v := binary.LittleEndian.Uint32(b[q>>3:]) >> (q & 7) & (1<<t - 1)
+		for k := 0; k < w; k++ {
+			out[i*w+k] = byte(v >> (8 * k))
+		}
 	}
 	return out
 }
@@ -654,10 +831,66 @@ func codesOf(p []byte, w, cnt int) []int {
 	return out
 }
 
+// fixNumbers (2.0, feature 23): a number page of blocks with one bit width each: scale, block shift, 2 zero bytes, block count; each
+// block's smallest whole number, place of its codes and bits per row (128 added: empty rows, whose code is all ones); the codes.
+func fixNumbers(p []byte, n int, out []float64) []float64 {
+	const msg = "LFCP: number page has the wrong size (damaged file)"
+	if len(p) < 16 || p[0] > 9 || p[1] < 4 || p[1] > 16 {
+		fail(msg)
+	}
+	sh, nb := uint(p[1]), int(binary.LittleEndian.Uint32(p[4:]))
+	xk := int(binary.LittleEndian.Uint16(p[2:]))
+	end, first := len(p)-8-12*xk, len(out)
+	if nb != (n+(1<<sh)-1)>>sh || 8+nb*13 > end {
+		fail(msg)
+	}
+	d, h := math.Pow10(int(p[0])), 8+nb*13
+	for b := 0; b < nb; b++ {
+		cnt, wb := min(n-(b<<sh), 1<<sh), p[8+nb*12+b]
+		w, lo := int(wb&63), math.Float64frombits(binary.LittleEndian.Uint64(p[8+b*8:]))
+		q := h + int(binary.LittleEndian.Uint32(p[8+nb*8+b*4:]))
+		if w > 53 || w > 0 && q+(w*cnt+7)>>3 > end {
+			fail(msg)
+		}
+		mk := uint64(1)<<uint(w) - 1
+		for i := 0; i < cnt; i++ {
+			var v uint64
+			if w > 0 {
+				bit := i * w
+				at, s := q+bit>>3, uint(bit&7)
+				v = binary.LittleEndian.Uint64(p[at:]) >> s
+				if s+uint(w) > 64 {
+					v |= uint64(p[at+8]) << (64 - s)
+				}
+				v &= mk
+			}
+			if wb > 127 && v == mk {
+				out = append(out, math.NaN())
+			} else {
+				out = append(out, (lo+float64(v))/d)
+			}
+		}
+	}
+	for i := 0; i < xk; i++ { // odd values, kept apart
+		r := int(binary.LittleEndian.Uint32(p[end+8+4*i:]))
+		if r >= n {
+			fail(msg)
+		}
+		out[first+r] = math.Float64frombits(binary.LittleEndian.Uint64(p[end+8+4*xk+8*i:]))
+	}
+	return out
+}
+
 func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 	ps, P := f.pieces(e), e.params
 	if e.kind == 0 {
 		out := make([]float64, 0, n)
+		if e.enc == 23 {
+			for j, s := 0, 0; s < n; j, s = j+1, s+v2Page {
+				out = fixNumbers(need(ps, j), min(n, s+v2Page)-s, out)
+			}
+			return &V2Col{Num: out}
+		}
 		if e.enc == eMC {
 			for j, s := 0, 0; s < n; j, s = j+1, s+v2Page {
 				v := mjNumbers(need(ps, j))
@@ -738,6 +971,52 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 			}
 			pi++
 		}
+	case 16:
+		// UUID text (format 3): params [nulls, upper case]; per page the 16 bytes of each value, byte 0 of all values first
+		if len(P) < 2 {
+			fail("LFCP: damaged encoding")
+		}
+		has, pi := P[0], 0
+		var nm []byte
+		if has != 0 {
+			nm, pi = need(ps, 0), 1
+		}
+		hx := "0123456789abcdef"
+		if P[1] != 0 {
+			hx = "0123456789ABCDEF"
+		}
+		for s := 0; s < n; s += v2Page {
+			e2 := min(n, s+v2Page)
+			cnt := 0
+			for i := s; i < e2; i++ {
+				if nm == nil || nm[i>>3]>>(i&7)&1 == 0 {
+					cnt++
+				}
+			}
+			pg := need(ps, pi)
+			pi++
+			if len(pg) != cnt*16 {
+				fail("LFCP: UUID page has the wrong size (damaged file)")
+			}
+			r := 0
+			for i := s; i < e2; i++ {
+				if nm != nil && nm[i>>3]>>(i&7)&1 != 0 {
+					out = append(out, nil)
+					continue
+				}
+				b := make([]byte, 0, 36)
+				for j := 0; j < 16; j++ {
+					if j == 4 || j == 6 || j == 8 || j == 10 {
+						b = append(b, '-')
+					}
+					x := pg[j*cnt+r]
+					b = append(b, hx[x>>4], hx[x&15])
+				}
+				str := string(b)
+				out = append(out, &str)
+				r++
+			}
+		}
 	case eText:
 		if len(P) < 2 {
 			fail("LFCP: damaged encoding")
@@ -774,13 +1053,27 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 			fail("LFCP: damaged encoding")
 		}
 		wf, sc := P[0], int64(1)
+		if wf > 63 {
+			fail("unknown date format")
+		}
 		if wf&8 != 0 {
 			sc = 1000
 			if wf&4 != 0 {
 				sc = 1000000
 			}
-			wf &= 7
 		}
+		// (2.0, feature 25) form bit 16: the text ends in Z; bit 32: years 1 to 1969 too (negative numbers)
+		tail, low := "", int64(0)
+		if wf&16 != 0 {
+			tail = "Z"
+		}
+		if wf&32 != 0 {
+			low = -62135596800000
+			if wf&4 != 0 {
+				low = -9007199254740991
+			}
+		}
+		wf &= 7
 		if wf != 0 && wf != 1 && wf != 2 && wf != 3 && wf != 4 && wf != 6 {
 			fail("unknown date format")
 		}
@@ -795,7 +1088,7 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 				continue
 			}
 			t := int64(v) * sc
-			if float64(int64(v)) != v || t < 0 || t > lim {
+			if float64(int64(v)) != v || t < low || t > lim {
 				fail("damaged block: date out of range")
 			}
 			var s string
@@ -804,6 +1097,7 @@ func (f *v2File) dec(e *v2Enc, n int) *V2Col {
 			} else {
 				s = time.UnixMilli(t).UTC().Format(layout)
 			}
+			s += tail
 			out = append(out, &s)
 		}
 	default:
@@ -861,6 +1155,55 @@ func groupsOf(c *V2Col) []int {
 	return g
 }
 
+// natPairs (2.0, feature 22): a pair link's group per row from its sources' root codes and its listed pairs
+func (f *v2File) natPairs(c v2ColIdx) []int {
+	a, b := f.natCodes(c.src), f.natCodes(c.src2)
+	v := uvarints(need(f.pieces(c.pl), 0), c.kA*2)
+	idx := make(map[[2]int]int, c.kA)
+	for i := 0; i < c.kA; i++ {
+		idx[[2]int{v[i*2], v[i*2+1]}] = i
+	}
+	g := make([]int, len(a))
+	for i := range a {
+		x, ok := idx[[2]int{a[i], b[i]}]
+		if !ok {
+			fail("LFCP: damaged file (pair not listed)")
+		}
+		g[i] = x
+	}
+	return g
+}
+
+// natCodes (2.0, feature 22): the stored word codes of the word list at the end of a chain of links numbered by codes
+func (f *v2File) natCodes(ci int) []int {
+	c := f.cols[ci]
+	for hop := 0; c.link == 1 && c.nat; hop++ {
+		if hop > 64 {
+			fail("LFCP: damaged file (link loop)")
+		}
+		c = f.cols[c.src]
+	}
+	if c.link != 0 || c.e == nil || c.e.enc != eDict || len(c.e.params) < 4 {
+		fail("LFCP: damaged file (a link numbered by codes has no word list)")
+	}
+	ps, P, n := f.pieces(c.e), c.e.params, f.rows
+	k, w, pi := P[0], P[2], 2
+	if P[3] != 0 {
+		pi = 3
+	}
+	out := make([]int, 0, n)
+	for s := 0; s < n; s += v2Page {
+		for _, x := range codesOf(need(ps, pi), w, min(n, s+v2Page)-s) {
+			if x > k {
+				fail("LFCP: word code out of range")
+			}
+			out = append(out, x)
+		}
+		pi++
+	}
+	return out
+}
+
 // base: a column's values as the writer saw them (edits left out), which links look up by
 func (f *v2File) base(ci int) *V2Col {
 	if c, ok := f.memo[ci]; ok {
@@ -877,9 +1220,16 @@ func (f *v2File) base(ci int) *V2Col {
 	} else if c.link == 3 {
 		out = f.template(c, n)
 	} else {
-		ga := groupsOf(f.base(c.src))
+		var ga []int
+		if c.nat && c.link == 1 {
+			ga = f.natCodes(ci)
+		} else if !c.nat {
+			ga = groupsOf(f.base(c.src))
+		}
 		g := ga
-		if c.link == 2 {
+		if c.nat && c.link == 2 {
+			g = f.natPairs(c)
+		} else if c.link == 2 {
 			gb := groupsOf(f.base(c.src2))
 			seen := map[[2]int]int{}
 			g = make([]int, n)
@@ -1076,6 +1426,7 @@ func v2Stream(b []byte) []*V2Col {
 		}
 		return p
 	}
+	s3 := &v3Stream{}
 	pos, rows := hd.HeadBytes, 0
 	for pos+12 <= n-24-ilen && binary.LittleEndian.Uint32(b[pos:]) == v2Group {
 		ln, chk := int(binary.LittleEndian.Uint32(b[pos+4:])), binary.LittleEndian.Uint32(b[pos+8:])
@@ -1089,6 +1440,11 @@ func v2Stream(b []byte) []*V2Col {
 		pos += 12 + ln
 		r := &rd2{b: body}
 		m := r.vu()
+		if hd.major == 3 {
+			s3.group(r, m, cols, dicts, piece)
+			rows += m
+			continue
+		}
 		r.take(r.vu())
 		for i, c := range cols {
 			cr := &rd2{b: r.take(r.vu())}
@@ -1122,6 +1478,173 @@ func v2Stream(b []byte) []*V2Col {
 	return cols
 }
 
+// v3Stream (2.0): what a format 3 stream carries from page group to page group: the plan (first group) and link values.
+type v3Stream struct {
+	P *struct {
+		Cls []string `json:"cls"`
+		Src []int    `json:"src"`
+	}
+	link []map[int]*string
+}
+
+// group reads one format 3 page group (see group3 in src/v2/stream.js).
+func (s *v3Stream) group(r *rd2, m int, cols []*V2Col, dicts [][]*string, piece func(*rd2) []byte) {
+	nc := len(cols)
+	if pl := r.vu(); pl > 0 {
+		s.P = nil
+		if json.Unmarshal(r.take(pl), &s.P) != nil || s.P == nil || len(s.P.Cls) != nc || len(s.P.Src) != nc {
+			fail("LFCP: damaged stream (plan)")
+		}
+		s.link = make([]map[int]*string, nc)
+		for i := range s.link {
+			s.link[i] = map[int]*string{}
+		}
+	}
+	if s.P == nil {
+		fail("LFCP: joined mid-stream (format 3 streams need their first page group)")
+	}
+	r.take(r.vu()) // page facts
+	at := make([][]byte, nc)
+	for i := range at {
+		at[i] = r.take(r.vu())
+	}
+	order := []int{}
+	for i := 0; i < nc; i++ {
+		if s.P.Cls[i] != "L" {
+			order = append(order, i)
+		}
+	}
+	for i := 0; i < nc; i++ {
+		if s.P.Cls[i] == "L" {
+			order = append(order, i)
+		}
+	}
+	codesBy := make([][]int, nc)
+	for _, i := range order {
+		c, cr := cols[i], &rd2{b: at[i]}
+		switch ft := cr.vu(); ft {
+		case 1, 4, 7:
+			e := &v2Enc{kind: 0, enc: ft}
+			for j, np := 0, cr.vu(); j < np; j++ {
+				e.params = append(e.params, cr.vu())
+			}
+			for j, np := 0, cr.vu(); j < np; j++ {
+				e.ps = append(e.ps, piece(cr))
+			}
+			if e.ps == nil {
+				e.ps = [][]byte{}
+			}
+			v := (&v2File{}).dec(e, m).Num
+			if len(v) != m {
+				fail("LFCP: number page has the wrong count")
+			}
+			c.Num = append(c.Num, v...)
+		case 18: // the page as a small saved table
+			tb := readTable(cr.take(cr.vu()))
+			var tc *V2Col
+			for _, x := range tb {
+				if x.Name == c.Name {
+					tc = x
+				}
+			}
+			if tc == nil || tc.IsText != c.IsText || (c.IsText && len(tc.Text) != m) || (!c.IsText && len(tc.Num) != m) {
+				fail("LFCP: damaged stream (page table)")
+			}
+			c.Num, c.Text = append(c.Num, tc.Num...), append(c.Text, tc.Text...)
+		case 8:
+			srt, before, k := cr.vu(), cr.vu(), cr.vu()
+			if before != len(dicts[i])-1 {
+				fail("LFCP: joined mid-stream (column %s word count)", c.Name)
+			}
+			if srt != 0 {
+				pb, lb, bb := piece(cr), piece(cr), piece(cr)
+				dicts[i] = append(dicts[i], unFront(pb, lb, bb, k)...)
+			} else {
+				lp, wb := piece(cr), piece(cr)
+				dicts[i] = append(dicts[i], strsOf(wb, uvarints(lp, k))...)
+			}
+			w, cp := cr.vu(), piece(cr)
+			var codes []int
+			if w == 9 {
+				codes = v3Steps(cp, m)
+			} else {
+				codes = codesOf(cp, w, m)
+			}
+			for _, x := range codes {
+				if x < 0 || x >= len(dicts[i]) {
+					fail("LFCP: word code out of range")
+				}
+				c.Text = append(c.Text, dicts[i][x])
+			}
+			codesBy[i] = codes
+		case 10:
+			var nk, exv []*string
+			if json.Unmarshal(piece(cr), &nk) != nil {
+				fail("LFCP: damaged stream (link words)")
+			}
+			ne := cr.vu()
+			ex := uvarints(piece(cr), ne)
+			if json.Unmarshal(piece(cr), &exv) != nil || len(exv) != ne {
+				fail("LFCP: damaged stream (link exceptions)")
+			}
+			src := s.P.Src[i]
+			if src < 0 || src >= nc || codesBy[src] == nil {
+				fail("LFCP: damaged stream (link %s has no source page)", c.Name)
+			}
+			cs, V, q, e, nx := codesBy[src], s.link[i], 0, 0, -1
+			if ne > 0 {
+				nx = ex[0]
+			}
+			for j := 0; j < m; j++ {
+				cc := cs[j]
+				if v, ok := V[cc]; !ok {
+					if q >= len(nk) {
+						fail("LFCP: damaged stream (link words)")
+					}
+					V[cc] = nk[q]
+					q++
+					c.Text = append(c.Text, V[cc])
+				} else if j == nx {
+					c.Text = append(c.Text, exv[e])
+					e++
+					if e < ne {
+						nx += ex[e]
+					} else {
+						nx = -1
+					}
+				} else {
+					c.Text = append(c.Text, v)
+				}
+			}
+		default:
+			fail("LFCP: column %s needs a newer reader (stream feature %d)", c.Name, ft)
+		}
+	}
+}
+
+// v3Steps: word codes as zigzag steps, each a varint.
+func v3Steps(p []byte, n int) []int {
+	o, q, c := make([]int, n), 0, 0
+	for j := 0; j < n; j++ {
+		z, sh := 0, 0
+		for {
+			if q >= len(p) {
+				fail("LFCP: code page cut off")
+			}
+			x := p[q]
+			q++
+			z |= int(x&127) << sh
+			sh += 7
+			if x&128 == 0 || sh > 35 {
+				break
+			}
+		}
+		c += (z >> 1) ^ -(z & 1)
+		o[j] = c
+	}
+	return o
+}
+
 // ReadTable reads a format 2 table or stream: one V2Col per column, in the file's order.
 func ReadTable(b []byte) (cols []*V2Col, err error) {
 	defer catchV2(&err)
@@ -1136,11 +1659,107 @@ func readTable(b []byte) []*V2Col {
 		return v2Stream(b)
 	}
 	f := v2Open(b)
-	out := make([]*V2Col, len(f.cols))
+	out := make([]*V2Col, 0, len(f.cols))
 	for i := range f.cols {
-		out[i] = f.col(i)
+		if f.cols[i].missing == nil { // format 3: columns needing features this reader lacks are left out (see Skipped)
+			out = append(out, f.col(i))
+		}
+	}
+	if f.rmap != nil {
+		return f.mapped(out)
 	}
 	return out
+}
+
+// mapped (2.0): stored rows and added rows put in read order, for a file with rows inserted or deleted while packed.
+func (f *v2File) mapped(cols []*V2Col) []*V2Col {
+	R := f.rmap
+	piece := func(rf [4]int) []byte {
+		if rf[0] < 0 || rf[1] < 0 || rf[0]+rf[1] > len(f.b) {
+			fail("LFCP: damaged file (row order out of range)")
+		}
+		p := checked(f.b, rf)
+		if rf[2] > 0 {
+			p = unzstd(p)
+			if len(p) != rf[2] {
+				fail("LFCP: damaged piece")
+			}
+		}
+		return p
+	}
+	rd := &rd2{b: piece(R.ord)}
+	nr := rd.vu()
+	runs := make([][2]int, 0, nr)
+	k := 0
+	for i := 0; i < nr; i++ {
+		a, l := rd.vu(), rd.vu()
+		if l < 0 || a < 0 {
+			fail("LFCP: damaged file (row order)")
+		}
+		runs = append(runs, [2]int{a, l})
+		k += l
+	}
+	if k != R.n {
+		fail("LFCP: row order does not match the row count (damaged file)")
+	}
+	extra := map[string]*V2Col{}
+	if R.xt[1] > 0 {
+		for _, c := range readTable(piece(R.xt)) {
+			extra[c.Name] = c
+		}
+	}
+	nb := R.base
+	for _, c := range cols {
+		x := extra[c.Name]
+		var num []float64
+		var txt []*string
+		for _, run := range runs {
+			a, l := run[0], run[1]
+			if a < nb {
+				cut := l
+				if nb-a < cut {
+					cut = nb - a
+				}
+				if c.IsText {
+					txt = append(txt, c.Text[a:a+cut]...)
+				} else {
+					num = append(num, c.Num[a:a+cut]...)
+				}
+				a += cut
+				l -= cut
+			}
+			if l > 0 {
+				lo, hi := a-nb, a-nb+l
+				if x != nil && ((c.IsText && hi > len(x.Text)) || (!c.IsText && hi > len(x.Num))) {
+					fail("LFCP: damaged file (added rows)")
+				}
+				for j := lo; j < hi; j++ {
+					if c.IsText {
+						if x != nil {
+							txt = append(txt, x.Text[j])
+						} else {
+							txt = append(txt, nil)
+						}
+					} else if x != nil {
+						num = append(num, x.Num[j])
+					} else {
+						num = append(num, math.NaN())
+					}
+				}
+			}
+		}
+		c.Num, c.Text = num, txt
+	}
+	return cols
+}
+
+// Skipped names the columns of a format 3 table this reader cannot read (they need a newer feature); ReadTable leaves them out.
+func Skipped(b []byte) (names []string, err error) {
+	defer catchV2(&err)
+	if binary.LittleEndian.Uint32(b[len(b)-12:])&1 != 0 {
+		return nil, nil
+	}
+	return v2Open(b).skipped, nil
 }
 
 // ReadParts reads the extra parts of a file written by LfcPack.tables.packFile: tables (as columns), documents

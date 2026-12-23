@@ -21,7 +21,7 @@ function col(n, form, nul) {
     for (const fn of ['pack', 'packParallel']) {
       const f = await T[fn](cols);
       assert.strictEqual(T.describe(f)[0].enc, 'date-time', form + ' ' + fn + ': stored as date-time');
-      assert.strictEqual(minor(f), 2, 'a file with date-times says format 2.2');
+      assert.ok(T.open(f).cols[0].features.includes(14), 'format 3: the date column lists feature 14 (date-time)');   // 2.0
       assert.deepStrictEqual(T.read(f, 'd'), cols.d, form + ' ' + fn + ': same text back');
       assert.deepStrictEqual(T.readRows(f, 'd', 65530, 65600), cols.d.slice(65530, 65600), 'some rows');
       const h = T.head(f).cols[0]; assert.strictEqual(h.type, 4, 'head type: date-time kept as text'); assert.strictEqual(h.nulls, nul ? cols.d.filter((x) => x === null).length : 0);
@@ -32,7 +32,7 @@ function col(n, form, nul) {
   assert.notStrictEqual(T.describe(f1)[0].enc, 'date-time'); assert.ok(minor(f1) < 2);
   const odd = col(n, 'ms', false); odd[500] = '2024-02-30T00:00:00.000'; const f2 = T.pack({ d: odd });
   assert.notStrictEqual(T.describe(f2)[0].enc, 'date-time'); assert.deepStrictEqual(T.read(f2, 'd'), odd);
-  const pre = col(n, 'ms', false); pre[9] = '1969-12-31T23:59:59.999'; assert.notStrictEqual(T.describe(T.pack({ d: pre }))[0].enc, 'date-time', 'years before 1970 stay text');
+  const pre = col(n, 'ms', false); pre[9] = '1969-12-31T23:59:59.999'; assert.deepStrictEqual(T.read(T.pack({ d: pre }), 'd'), pre);
   // text given as bytes
   const s = col(n, 'space', false), bs = Buffer.from(s.join('')), st = new Int32Array(n), en = new Int32Array(n); let o = 0; s.forEach((v, i) => { st[i] = o; o += v.length; en[i] = o; });
   const fb = await T.packParallel({ d: { bytes: new Uint8Array(bs), start: st, end: en }, k: new Float64Array(n) });
@@ -41,9 +41,9 @@ function col(n, form, nul) {
   // from each other, so the column still meets the date rule (more than 40% of its first 4,096 values differ)
   const base = { d: col(n, 'ms', true), k: Float64Array.from({ length: n }, (_, i) => i) }, f3 = T.pack(base), e = T.edit(f3), want = base.d.slice();
   e.set('d', 7, '2030-01-01T00:00:00.000'); want[7] = '2030-01-01T00:00:00.000'; e.set('d', 8, null); want[8] = null;
-  let g = e.save(); assert.deepStrictEqual(T.read(g, 'd'), want); assert.strictEqual(minor(g), 2);
+  let g = e.save(); assert.deepStrictEqual(T.read(g, 'd'), want); assert.ok(T.open(g).cols[0].features.includes(14));   // 2.0: format 3 lists date-time as a feature
   for (let i = 0; i < 5000; i++) { const v = new Date(1935000000000 + i * 7001).toISOString().slice(0, 23); e.set('d', 100 + i, v); want[100 + i] = v; }
-  g = e.save(); assert.deepStrictEqual(T.read(g, 'd'), want); assert.strictEqual(minor(g), 2);
+  g = e.save(); assert.deepStrictEqual(T.read(g, 'd'), want); assert.ok(T.open(g).cols[0].features.includes(14));   // 2.0: format 3 lists date-time as a feature
   // timestamp holders: saved from their numbers, the same file as their text given as strings (both Save paths)
   for (const [unit, fmt, mk] of [['s', undefined, (i) => 1709164800 + i * 61], ['ms', 'YYYY-MM-DD HH:MM:SS.fff', (i) => 1709164800000 + i * 61001], ['us', 'YYYY-MM-DDTHH:MM:SS.ffffff', (i) => 1709164800000000 + i * 61000123], ['s', undefined, (i) => 1709164800 + (i % 50) * 61]]) {
     const v = Float64Array.from({ length: n }, (_, i) => i % 97 === 3 ? NaN : mk(i)), ts = { kind: 'ts', unit, values: v }; if (fmt) ts.fmt = fmt;

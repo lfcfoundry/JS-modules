@@ -12,7 +12,7 @@
 Needs the `zstandard` package (pip install zstandard) or Python 3.14's compression.zstd. Reads whole files; blocks are checked with CRC32.
 Whole numbers come back as int and numbers with decimals as float. Keys are in the order the writer kept (first seen per block, or the row's own order when packed with exact=true).
 """
-import json, math, re, struct, zlib
+import array, json, math, re, struct, sys, zlib
 from decimal import Decimal
 
 try:
@@ -20,7 +20,13 @@ try:
     def _decompress(b): return _z.decompress(b)
 except ImportError:
     import zstandard as _zs
-    def _decompress(b): return _zs.ZstdDecompressor().decompressobj().decompress(b)
+    def _decompress(b):
+        # format 3: a piece may be several frames back to back (long text split at the idle repack); decompressobj stops at
+        # the end of one frame, so go on with what it leaves over
+        out, d = b'', bytes(b)
+        while d:
+            o = _zs.ZstdDecompressor().decompressobj(); out += o.decompress(d); d = o.unused_data
+        return out
 
 def _dz(b, n):
     # a frame must decode to exactly the length the block layout declares (LAYOUT-SPEC.md 1.1)
@@ -139,7 +145,8 @@ def _respell(canon, spells):
 def read_footer(data):
     if len(data) < 17 or data[-4:] != MAGIC: raise ValueError('not an LFC-pack file')
     flen, fcrc, major, minor = struct.unpack('<IIHH', data[-16:-4])
-    if major == 2: raise ValueError('this is a format 2 table file (lfc-pack 1.0.0 or later): use read_table(), read() or table_head()')
+    if major == 2: raise ValueError('LFCP: this is a format 2 file; ' + _RETIRED)
+    if major == 3: raise ValueError('this is a format 3 table file (lfc-pack 2.0.0 or later): use read_table(), read() or table_head()')
     if major > 1: raise ValueError('unsupported format major %d' % major)
     if flen > len(data) - 16: raise ValueError('footer length out of range')
     f = data[len(data) - 16 - flen:len(data) - 16]
@@ -837,7 +844,7 @@ _V2_TYPES = {1: 'whole', 2: 'decimal', 3: 'double', 4: 'date-time text', 6: 'tex
 
 def is_table_file(data):
     """True for a format 2 file (a table or a stream written by lfc-pack 1.0.0 or later)."""
-    return len(data) >= 24 and data[-4:] == MAGIC and struct.unpack_from('<H', data, len(data) - 8)[0] == 2
+    return len(data) >= 24 and data[-4:] == MAGIC and struct.unpack_from('<H', data, len(data) - 8)[0] in (2, 3)   # 2.0: format 3 too
 
 
 class _R2:
@@ -1345,7 +1352,8 @@ def table_head(path_or_bytes):
     b = _load(path_or_bytes)
     if len(b) < 24 or b[:4] != _V2_HEAD: raise ValueError('LFCP: no format 2 head at the start')
     major, flags, hl, crc, area = struct.unpack_from('<HHIII', b, 4)
-    if major != 2: raise ValueError('LFCP: unsupported format major %d' % major)
+    if major == 2: raise ValueError('LFCP: this is a format 2 file; ' + _RETIRED)
+    if major != 3: raise ValueError('LFCP: unsupported format major %d' % major)
     if len(b) < 24 + hl: raise ValueError('LFCP: head cut off')
     body = b[24:24 + hl]
     if zlib.crc32(body) != crc: raise ValueError('LFCP: head check failed (damaged file)')
@@ -1355,13 +1363,18 @@ def table_head(path_or_bytes):
 
 
 # ---- static tables
+_RETIRED = 'format 2 is retired: this reader (lfc-pack 2.0) opens format 3 only. lfc-pack 1.8.9 is the last version that opens a format 2 file; open it there and save it again to make a format 3 file'
+_V3_FEATURES = {1, 4, 7, 8, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24, 25}   # 15: JSON row shapes (a plain text column here), 16: UUID text, 21: row order (rows inserted or deleted while packed)   # format 3 (lfc-pack 2.0) core features this reader has
+
+
 def _v2_open(b):
     n = len(b)
     if not is_table_file(b): raise ValueError('LFCP: not a format 2 file')
     ilen, iraw, crc, tfl = struct.unpack_from('<IIII', b, n - 24)
     if tfl & 1: raise ValueError('LFCP: this is a stream file')
-    minor = struct.unpack_from('<H', b, n - 6)[0]
-    if minor > 2: raise ValueError('LFCP: this file uses format 2.%d features; update lfc_pack.py to read it' % minor)
+    minor = struct.unpack_from('<H', b, n - 6)[0]; major = struct.unpack_from('<H', b, n - 8)[0]
+    if major == 2: raise ValueError('LFCP: this is a format 2 file; ' + _RETIRED)
+    if major != 3: raise ValueError('LFCP: unsupported format major %d' % major)
     if ilen > n - 24: raise ValueError('LFCP: damaged file (index out of range)')
     ib = b[n - 24 - ilen:n - 24]
     if zlib.crc32(ib) != crc: raise ValueError('LFCP: index check failed (damaged file)')
@@ -1369,13 +1382,20 @@ def _v2_open(b):
 
     def enc():
         e = {'kind': r.vu(), 'enc': r.vu()}; e['params'] = [r.vu() for _ in range(r.vu())]
-        e['refs'] = [(r.vu(), r.vu(), r.vu()) for _ in range(r.vu())]
-        for off, ln, _ in e['refs']:
+        e['refs'] = [(r.vu(), r.vu(), r.vu(), r.vu()) if major == 3 else (r.vu(), r.vu(), r.vu()) for _ in range(r.vu())]   # format 3: CRC-32 + 1 of the stored bytes (0: none)
+        for off, ln, *_ in e['refs']:
             if off + ln > n: raise ValueError('LFCP: damaged file (piece out of range)')
         return e
-    rows = r.vu(); nc = r.vu(); cols = []
+    rows = r.vu(); nc = r.vu(); cols = []; skipped = []
+    if major == 3: r.vu(); r.vu()   # format 3: the oldest reader the file was written for
     for _ in range(nc):
-        c = {'name': r.str(), 'link': r.vu()}
+        name = r.str(); end_at = None; feats = []
+        if major == 3:   # format 3: features this column needs, then its entry length (a reader skips columns with unknown features)
+            feats = [r.vu() for _ in range(r.vu())]; ln = r.vu(); end_at = r.p + ln
+            miss = [f for f in feats if f not in _V3_FEATURES]
+            if miss:
+                r.p = end_at; cols.append({'name': name, 'link': 0, 'kind': -1, 'missing': miss, 'np': 0}); skipped.append(name); continue
+        c = {'name': name, 'link': r.vu()}
         if c['link'] == 3:   # row template (format 2.1): sources, pattern count, own-text rows, patterns, codes, own text
             c['srcs'] = [r.vu() for _ in range(r.vu())]; c['P'] = r.vu(); c['ne'] = r.vu()
             c['pat'] = enc(); c['cd'] = enc(); c['ev'] = enc() if c['ne'] else None; c['kind'] = 1
@@ -1384,14 +1404,31 @@ def _v2_open(b):
             if c['link'] == 2: c['src2'] = r.vu()
             c['kA'] = r.vu(); c['ne'] = r.vu(); c['t'] = enc()
             if c['ne']: c['ei'] = enc(); c['ev'] = enc()
-            c['kind'] = c['t']['kind']
+            c['kind'] = c['t']['kind']; c['nat'] = 22 in feats   # 22 (2.0): numbered by the root word list's codes (a pair link lists its pairs of codes)
+            if c['nat'] and c['link'] == 2: c['pl'] = enc()
         else: c['e'] = enc(); c['kind'] = c['e']['kind']
         c['np'] = 0
         if tfl & 4:
             c['np'] = r.vu()
             if c['np']: c['pp'] = enc(); c['pv'] = enc()
+        if end_at is not None and r.p != end_at: raise ValueError('LFCP: damaged file (column entry length)')
         cols.append(c)
+    facts_ref = None
+    if major == 3:
+        facts_ref = (r.vu(), r.vu(), r.vu(), r.vu()); stale = [r.vu() for _ in range(r.vu())]
+    if tfl & 2: r.vu()   # edit saves: bytes left dead by re-packed columns
+    rmap = None
+    if tfl & 8:   # (2.0) rows inserted or deleted while packed: the rows as read (runs of stored row numbers) and the added rows (a small table)
+        rmap = {'base': rows, 'n': r.vu(), 'ord': (r.vu(), r.vu(), r.vu(), r.vu()), 'xt': (r.vu(), r.vu(), r.vu())}
+    changed = True
+    while changed:   # a column built on a skipped column is skipped too
+        changed = False
+        for c in cols:
+            if c.get('missing'): continue
+            src = c['srcs'] if c['link'] == 3 else ([c['src']] + ([c['src2']] if c['link'] == 2 else [])) if c['link'] else []
+            if any(x < nc and cols[x].get('missing') for x in src): c['missing'] = cols[[x for x in src if cols[x].get('missing')][0]]['missing']; skipped.append(c['name']); changed = True
     for c in cols:
+        if c.get('missing'): continue
         if c['link'] == 3:
             if any(x >= nc or cols[x]['link'] == 3 for x in c['srcs']): raise ValueError('LFCP: damaged file (template source)')
         elif c['link'] and (c['src'] >= nc or c.get('src2', 0) >= nc): raise ValueError('LFCP: damaged file (link source)')
@@ -1401,14 +1438,53 @@ def _v2_open(b):
         if hr.vu() >= 2:
             hr.vu(); hr.vu()
             for _ in range(hr.vu()): parts.append({'name': hr.str(), 'kind': hr.vu(), 'off': hr.vu(), 'len': hr.vu(), 'raw': hr.vu()})
-    return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts}
+    return {'file': b, 'rows': rows, 'cols': cols, 'parts': parts, 'major': major, 'skipped': skipped, 'rmap': rmap}
 
+
+def _v2_checked(b, rf):
+    """(2.0) a piece's stored bytes; format 3 pieces carry CRC-32 + 1 of them (0: not checked)"""
+    p = b[rf[0]:rf[0] + rf[1]]
+    if len(rf) > 3 and rf[3] and zlib.adler32(p) + 1 != rf[3]: raise ValueError('LFCP: piece check failed (damaged file)')
+    return p
 
 def _v2_pieces(h, e):
+    if 'ps' in e: return e['ps']   # (2.0) stream pages: pieces already cut out
     out = []
-    for off, ln, raw in e['refs']:
-        p = h['file'][off:off + ln]; out.append(_dz(p, raw) if raw else p)
+    for rf in e['refs']:
+        p = _v2_checked(h['file'], rf); raw = rf[2]; out.append((_v2_sq(p, raw) if p[:4] == b'SQT1' else _v2_sc(p, raw) if p[:4] == b'SQC1' else _dz(p, raw)) if raw else p)
     return out
+
+
+def _v2_sq(b, raw):
+    # (2.0, feature 24) text squeezed value by value: "SQT1", pieces in the table, shift, 2 zero bytes, values, bytes of codes, 256 lengths,
+    # 8 bytes a piece of text, starting points (not needed for a whole read), codes; code 255: the next byte as it is
+    if len(b) < 272: raise ValueError('LFCP: damaged text piece')
+    ns, sh, n, nc = b[4], b[5], int.from_bytes(b[8:12], 'little'), int.from_bytes(b[12:16], 'little')
+    c = 272 + 8 * ns + 4 * ((n - 1) >> sh)
+    if not n or sh > 6 or c + nc != len(b): raise ValueError('LFCP: damaged text piece')
+    tab = [bytes(b[272 + 8 * i:272 + 8 * i + b[16 + i]]) for i in range(ns)]; out = []; e = len(b)
+    if any(not 0 < b[16 + i] <= 8 for i in range(ns)): raise ValueError('LFCP: damaged text piece')
+    while c < e:
+        x = b[c]; c += 1
+        if x < ns: out.append(tab[x])
+        elif x == 255 and c < e: out.append(b[c:c + 1]); c += 1
+        else: raise ValueError('LFCP: damaged text piece')
+    out = b''.join(out)
+    if len(out) != raw: raise ValueError('LFCP: damaged text piece')
+    return out
+
+
+def _v2_sc(b, raw):
+    # (2.0, feature 24) word codes packed to the bits they need: "SQC1", bits, bytes a code, 2 zero bytes, codes, 4 zero bytes, the packed codes, 4 spare bytes
+    t, w, n = b[4], b[5], int.from_bytes(b[8:12], 'little')
+    if t > 24 or w not in (1, 2, 4) or n * w != raw or len(b) != 20 + (n * t + 7) // 8: raise ValueError('LFCP: damaged code page')
+    if not t: return bytes(raw)
+    out = array.array({1: 'B', 2: 'H', 4: 'I'}[w], bytes(raw)); mk = (1 << t) - 1; q = 128
+    try:
+        for i in range(n): out[i] = (int.from_bytes(b[q >> 3:(q >> 3) + 4], 'little') >> (q & 7)) & mk; q += t
+    except OverflowError: raise ValueError('LFCP: damaged code page')
+    if sys.byteorder == 'big': out.byteswap()
+    return out.tobytes()
 
 
 def _v2_strs(bb, lens):
@@ -1430,10 +1506,37 @@ def _v2_codes(p, w, cnt):
     return list(p[:cnt]) if w == 1 else list(struct.unpack_from('<%d%s' % (cnt, 'H' if w == 2 else 'I'), p, 0))
 
 
+def _v2_fix(p, n):
+    """(2.0, feature 23) a number page of blocks with one bit width each: scale, block shift, count of odd values, block count; each block's smallest
+    whole number, place of its codes and bits per row (128 added: empty rows, whose code is all ones; 64 added: odd values); the codes, lowest bit first;
+    8 zero bytes; the odd values' rows and values"""
+    bad = ValueError('LFCP: number page has the wrong size (damaged file)')
+    if len(p) < 16: raise bad
+    m, sh, nb, xk = p[0], p[1], struct.unpack_from('<I', p, 4)[0], struct.unpack_from('<H', p, 2)[0]; end = len(p) - 8 - 12 * xk
+    if m > 9 or not 4 <= sh <= 16 or nb != (n + (1 << sh) - 1) >> sh or 8 + nb * 13 > end: raise bad
+    lo = struct.unpack_from('<%dd' % nb, p, 8); at = struct.unpack_from('<%dI' % nb, p, 8 + nb * 8); H = 8 + nb * 13; d = float(10 ** m); out = []; nan = float('nan')
+    for b in range(nb):
+        cnt = min(n - (b << sh), 1 << sh); wb = p[8 + nb * 12 + b]; w = wb & 63
+        if not w: out.extend([nan if wb > 127 else lo[b] / d] * cnt); continue
+        q = H + at[b]; ln = (w * cnt + 7) >> 3
+        if w > 53 or q + ln > end: raise bad
+        x = int.from_bytes(p[q:q + ln], 'little'); mk = (1 << w) - 1; no = mk if wb > 127 else -1; base = lo[b]
+        for i in range(cnt):
+            v = (x >> (i * w)) & mk; out.append(nan if v == no else (base + v) / d)
+    for r, v in zip(struct.unpack_from('<%dI' % xk, p, end + 8), struct.unpack_from('<%dd' % xk, p, end + 8 + 4 * xk)):
+        if r >= n: raise bad
+        out[r] = v
+    return out
+
+
 def _v2_dec(h, e, n):
     """values of one encoding: numbers as float (NaN for empty), text as str or None"""
     ps = _v2_pieces(h, e); enc = e['enc']; P = e['params']
     if e['kind'] == 0:
+        if enc == 23:
+            out = []
+            for j, s in enumerate(range(0, n, _V2_PAGE)): out.extend(_v2_fix(ps[j], min(n, s + _V2_PAGE) - s))
+            return out
         if enc == _E_MC:
             out = []
             for j, s in enumerate(range(0, n, _V2_PAGE)):
@@ -1462,15 +1565,34 @@ def _v2_dec(h, e, n):
         return out
     if enc == _E_DATE:   # date-time text (format 2.2): params [form, inner number encoding, inner params...]; the numbers are epoch ms (us for form bit 4), whole seconds with form bit 8
         if len(P) < 2: raise ValueError('LFCP: damaged encoding')
-        wf = P[0]; sc = (1000000 if wf & 4 else 1000) if wf & 8 else 1; wf &= 7
+        wf = P[0]; sc = (1000000 if wf & 4 else 1000) if wf & 8 else 1; tail = 'Z' if wf & 16 else ''; old = wf & 32   # (2.0, feature 25) bit 16: the text ends in Z, bit 32: years 1 to 1969 too
+        if wf > 63: raise ValueError('unknown date format')
+        wf &= 7
         if wf not in (0, 1, 2, 3, 4, 6): raise ValueError('unknown date format')
         lim = 9007199254740991 if wf & 4 else 253402300799999
         out = []
         for x in _v2_dec(h, dict(e, kind=0, enc=P[1], params=P[2:]), n):
             if x != x: out.append(None); continue
             t = int(x) * sc
-            if x != int(x) or t < 0 or t > lim: raise ValueError('damaged block: date out of range')
-            out.append(_date_text(t, wf))
+            if x != int(x) or t > lim or t < (-9007199254740991 if wf & 4 else -62135596800000) * (1 if old else 0): raise ValueError('damaged block: date out of range')
+            if t >= 0: out.append(_date_text(t, wf) + tail); continue
+            u = t % 1000 if wf & 4 else 0; ms = (t - u) // 1000 if wf & 4 else t   # the calendar repeats: worked out 2,000 years later
+            s = _date_text(ms + 63113904000000, wf & 2); s = '%04d' % (int(s[:4]) - 2000) + s[4:]
+            out.append((s[:19] if wf & 1 else s + '%03d' % u if wf & 4 else s) + tail)
+        return out
+    if enc == 16:   # UUID text (format 3): params [nulls, upper case]; per page the 16 bytes of each value, byte 0 of all first
+        has, up = P[0], P[1]; nm = ps[0] if has else None; pi = 1 if has else 0; out = []
+        hx = '%02X' if up else '%02x'
+        for s in range(0, n, _V2_PAGE):
+            e2 = min(n, s + _V2_PAGE)
+            live = [i for i in range(s, e2) if nm is None or not (nm[i >> 3] >> (i & 7)) & 1]
+            cnt = len(live); pg = ps[pi]; pi += 1
+            if len(pg) != cnt * 16: raise ValueError('LFCP: UUID page has the wrong size (damaged file)')
+            vals = {}
+            for r, i in enumerate(live):
+                h16 = ''.join(hx % pg[j * cnt + r] for j in range(16))
+                vals[i] = h16[0:8] + '-' + h16[8:12] + '-' + h16[12:16] + '-' + h16[16:20] + '-' + h16[20:32]
+            out.extend(vals.get(i) for i in range(s, e2))
         return out
     if enc == _E_DICT:
         k, has, w, srt = P[0], P[1], P[2], P[3]
@@ -1512,6 +1634,24 @@ def _v2_groups(vals):
     return out
 
 
+def _v2_nat_codes(h, ci):
+    """(2.0, feature 22) the stored word codes of the word list at the end of a chain of links numbered by codes"""
+    c = h['cols'][ci]; hop = 0
+    while c['link'] == 1 and c.get('nat'):
+        hop += 1
+        if hop > 64: raise ValueError('LFCP: damaged file (link loop)')
+        c = h['cols'][c['src']]
+    e = c.get('e')
+    if c['link'] or not e or e['enc'] != _E_DICT: raise ValueError('LFCP: damaged file (a link numbered by codes has no word list)')
+    ps = _v2_pieces(h, e); P = e['params']; k, w = P[0], P[2]; pi = 3 if P[3] else 2; n = h['rows']; out = []
+    for s in range(0, n, _V2_PAGE):
+        cnt = min(n, s + _V2_PAGE) - s
+        for x in _v2_codes(ps[pi], w, cnt):
+            if x > k: raise ValueError('LFCP: word code out of range')
+            out.append(x)
+        pi += 1
+    return out
+
 def _v2_base(h, ci, memo):
     """a column's values as the writer saw them (edits left out): what links look up by"""
     if ci in memo: return memo[ci]
@@ -1521,8 +1661,13 @@ def _v2_base(h, ci, memo):
     if not c['link']: out = _v2_dec(h, c['e'], n)
     elif c['link'] == 3: out = _v2_template(h, c, [_v2_base(h, x, memo) for x in c['srcs']], n)
     else:
-        ga = _v2_groups(_v2_base(h, c['src'], memo))
-        if c['link'] == 2:
+        ga = _v2_nat_codes(h, ci) if c.get('nat') and c['link'] == 1 else None if c.get('nat') else _v2_groups(_v2_base(h, c['src'], memo))
+        if c.get('nat') and c['link'] == 2:
+            a = _v2_nat_codes(h, c['src']); b = _v2_nat_codes(h, c['src2']); v = _uvarints(_v2_pieces(h, c['pl'])[0], c['kA'] * 2)
+            idx = {(v[i * 2], v[i * 2 + 1]): i for i in range(c['kA'])}
+            try: g = [idx[(a[i], b[i])] for i in range(n)]
+            except KeyError: raise ValueError('LFCP: damaged file (pair not listed)')
+        elif c['link'] == 2:
             gb = _v2_groups(_v2_base(h, c['src2'], memo)); seen = {}; g = [0] * n
             for i in range(n):
                 key = (ga[i], gb[i]); x = seen.get(key)
@@ -1603,6 +1748,7 @@ def _v2_stream(b):
     if ilen > n - 24 or zlib.crc32(b[n - 24 - ilen:n - 24]) != struct.unpack_from('<I', b, n - 16)[0]: raise ValueError('LFCP: stream end index check failed (damaged file)')
     want_rows = _R2(b[n - 24 - ilen:n - 24]).vu()
     out = {c['name']: [] for c in cols}; dicts = [[None] for _ in cols]; pos = hd['headBytes']; rows = 0
+    major = struct.unpack_from('<H', b, 4)[0]; S3 = {}   # (2.0) format 3 streams: the plan (first page group) and link values
 
     def piece(r):
         ln = r.vu(); raw = r.vu(); p = r.take(ln); return _dz(p, raw) if raw else p
@@ -1611,7 +1757,10 @@ def _v2_stream(b):
         if magic != _V2_GROUP: break
         body = b[pos + 12:pos + 12 + ln]
         if len(body) != ln or (_xxh64(body) & 0xffffffff) != chk: raise ValueError('LFCP: page group check failed (damaged file)')
-        pos += 12 + ln; r = _R2(body); m = r.vu(); fl = r.vu(); r.p += fl
+        pos += 12 + ln; r = _R2(body); m = r.vu()
+        if major == 3:
+            _v3_group(r, m, cols, dicts, out, S3, piece); rows += m; continue
+        fl = r.vu(); r.p += fl
         for i, c in enumerate(cols):
             cl = r.vu(); cr = _R2(r.take(cl))
             if c['encoding'] == 8:
@@ -1630,6 +1779,64 @@ def _v2_stream(b):
     return {c['name']: _v2_finish(out[c['name']], 1 if c['encoding'] == 8 else 0, c) for c in cols}
 
 
+def _v3_group(r, m, cols, dicts, out, S3, piece):
+    """(2.0) one format 3 page group (see group3 in src/v2/stream.js)"""
+    pl = r.vu()
+    if pl:
+        S3['P'] = json.loads(r.take(pl).decode('utf-8')); S3['L'] = [{} for _ in cols]
+    P = S3.get('P')
+    if P is None: raise ValueError('LFCP: joined mid-stream (format 3 streams need their first page group)')
+    fl = r.vu(); r.take(fl)   # page facts
+    at = []
+    for i in range(len(cols)): cl = r.vu(); at.append(r.take(cl))
+    order = [i for i in range(len(cols)) if P['cls'][i] != 'L'] + [i for i in range(len(cols)) if P['cls'][i] == 'L']
+    codes_of = {}
+    for i in order:
+        c = cols[i]; cr = _R2(at[i]); ft = cr.vu(); name = c['name']
+        if ft in (1, 4, 7):
+            params = [cr.vu() for _ in range(cr.vu())]; ps = [piece(cr) for _ in range(cr.vu())]
+            v = _v2_dec(None, {'kind': 0, 'enc': ft, 'params': params, 'ps': ps}, m)
+            if len(v) != m: raise ValueError('LFCP: number page has the wrong count')
+            out[name].extend(v)
+        elif ft == 18:   # the page as a small saved table
+            tv = read_table(cr.take(cr.vu()))[name]
+            if len(tv) != m: raise ValueError('LFCP: damaged stream (page table rows)')
+            out[name].extend(float('nan') if x is None and c['encoding'] != 8 else x for x in tv)
+        elif ft == 8:
+            D = dicts[i]; srt = cr.vu(); before = cr.vu(); k = cr.vu()
+            if before != len(D) - 1: raise ValueError('LFCP: joined mid-stream (column %s word count)' % name)
+            if srt: pb = piece(cr); lb = piece(cr); bb = piece(cr); D.extend(_v2_unfront(pb, lb, bb, k))
+            else: lp = piece(cr); wb = piece(cr); D.extend(_v2_strs(wb, _uvarints(lp, k)))
+            w = cr.vu(); cp = piece(cr)
+            codes = _v3_steps(cp, m) if w == 9 else _v2_codes(cp, w, m)
+            if codes and (max(codes) >= len(D) or min(codes) < 0): raise ValueError('LFCP: word code out of range')
+            codes_of[i] = codes; out[name].extend(D[x] for x in codes)
+        elif ft == 10:
+            nk = json.loads(piece(cr).decode('utf-8')); ne = cr.vu(); ex = _uvarints(piece(cr), ne); exv = json.loads(piece(cr).decode('utf-8'))
+            cs = codes_of.get(P['src'][i])
+            if cs is None: raise ValueError('LFCP: damaged stream (link %s has no source page)' % name)
+            V = S3['L'][i]; q = e = 0; nx = ex[0] if ne else -1; o = out[name]
+            for j in range(m):
+                cc = cs[j]
+                if cc not in V: V[cc] = nk[q]; q += 1; o.append(V[cc])
+                elif j == nx:
+                    o.append(exv[e]); e += 1; nx = nx + ex[e] if e < ne else -1
+                else: o.append(V[cc])
+        else: raise ValueError('LFCP: column %s needs a newer reader (stream feature %d)' % (name, ft))
+
+
+def _v3_steps(p, n):
+    """word codes as zigzag steps, each a varint"""
+    o = []; q = 0; c = 0
+    for _ in range(n):
+        z = 0; s = 0
+        while True:
+            x = p[q]; q += 1; z |= (x & 127) << s; s += 7
+            if not x & 128: break
+        c += (z >> 1) ^ -(z & 1); o.append(c)
+    return o
+
+
 def read_table(path_or_bytes, columns=None):
     """A format 2 table or stream as {column name: list of values}, in the file's column order.
     columns: only these columns (a static table then decodes only them and the columns they are linked from)."""
@@ -1640,11 +1847,40 @@ def read_table(path_or_bytes, columns=None):
     h = _v2_open(b); heads = {c['name']: c for c in table_head(b)['cols']} if b[:4] == _V2_HEAD else {}
     memo = {}; out = {}
     for ci, c in enumerate(h['cols']):
+        if c.get('missing'):   # format 3: a column needing a feature this reader lacks is left out (named in info()['skipped'])
+            if columns is not None and c['name'] in columns: raise ValueError('LFCP: column %s needs format 3 feature(s) %s that this lfc_pack.py does not have; update it to read this column' % (c['name'], c['missing']))
+            continue
         if columns is None or c['name'] in columns: out[c['name']] = _v2_col(h, ci, memo, heads.get(c['name']))
+    if h.get('rmap'): out = _v2_mapped(h, out)
     if columns is not None:
         for k in columns:
             if k not in out: raise ValueError('LFCP: no column %s' % k)
     return out
+
+
+def _v2_mapped(h, out):
+    """(2.0) a file with rows inserted or deleted while packed: stored rows and added rows put in read order"""
+    R = h['rmap']; b = h['file']; nb = R['base']
+    def piece(ref):
+        off, ln, raw = ref[:3]
+        if off + ln > len(b): raise ValueError('LFCP: damaged file (row order out of range)')
+        x = _v2_checked(b, ref); return _dz(x, raw) if raw else x
+    rd = _R2(piece(R['ord'])); runs = []; k = 0
+    for _ in range(rd.vu()):
+        a = rd.vu(); l = rd.vu(); runs.append((a, l)); k += l
+    if k != R['n']: raise ValueError('LFCP: row order does not match the row count (damaged file)')
+    extra = read_table(piece(R['xt'])) if R['xt'][1] else {}
+    res = {}
+    for name, base in out.items():
+        x = extra.get(name); col = []
+        for a, l in runs:
+            if a < nb:
+                cut = min(l, nb - a); col.extend(base[a:a + cut]); a += cut; l -= cut
+            if l > 0:
+                if a - nb + l > (len(x) if x is not None else l): raise ValueError('LFCP: damaged file (added rows)')
+                col.extend(x[a - nb:a - nb + l] if x is not None else [None] * l)
+        res[name] = col
+    return res
 
 
 def read_parts(path_or_bytes):
@@ -1671,7 +1907,7 @@ def info(path_or_bytes):
     if is_table_file(data):
         hd = table_head(data); fl = struct.unpack_from('<I', data, len(data) - 12)[0]
         rows = hd['rows'] if hd['mode'] == 'static' or hd.get('final') else _R2(data[len(data) - 24 - struct.unpack_from('<I', data, len(data) - 24)[0]:]).vu()
-        return {'rows': rows, 'columns': len(hd['cols']), 'size': len(data), 'major': 2, 'minor': struct.unpack_from('<H', data, len(data) - 6)[0], 'mode': hd['mode'], 'edited': bool(fl & 4)}
+        return {'rows': rows, 'columns': len(hd['cols']), 'size': len(data), 'major': struct.unpack_from('<H', data, len(data) - 8)[0], 'minor': struct.unpack_from('<H', data, len(data) - 6)[0], 'mode': hd['mode'], 'edited': bool(fl & 4), 'skipped': [] if fl & 1 else _v2_open(data)['skipped']}
     f, blocks = _open(data); h = _json(f['sec'].get(1)) or {}
     return {'rows': h.get('rows'), 'blocks': len(blocks), 'size': len(data), 'major': f['major'], 'minor': f['minor']}
 
