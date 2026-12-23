@@ -57,7 +57,7 @@ details.fold,details.more{border:1px solid var(--lfc-line);border-radius:10px;ma
 <p>What the others do that this does not: SQL, views, indexes, writing, and files with an unmerged <code>-wal</code> part.</p>
 <h2 id="how-to-use-it">How to use it</h2>
 <h3>Try it and test it</h3>
-<p><strong>Try it:</strong> <code>demo.html</code> (drop a database or press the sample button). <strong>Test it:</strong> <code>node modules/sqlite-open/test/run.js</code> (177 checks; needs python3, whose own sqlite3 gives the expected answers), and <code>node tests/sqlite-open-browser.js firefox</code> for the same tables in a real browser.</p>
+<p><strong>Try it:</strong> <code>demo.html</code> (drop a database or press the sample button). <strong>Test it:</strong> <code>node modules/sqlite-open/test/run.js</code> (178 checks; needs python3, whose own sqlite3 gives the expected answers), and <code>node tests/sqlite-open-browser.js firefox</code> for the same tables in a real browser.</p>
 <h3>Use</h3>
 <pre><code>var db = await SqliteOpen.open(file);              // a picked File, a Blob or bytes
 db.tables;                                         // [{ name, columns, types, key, links, withoutRowid, computed, sql }]

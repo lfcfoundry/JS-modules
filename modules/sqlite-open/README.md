@@ -26,7 +26,7 @@ The usual way to open a database in a page is to load all of SQLite (about 650 t
 **Not for:** SQL, joins, filters on an index, or writing. Use sql.js or the official SQLite build for those.
 
 ## Try it and test it
-**Try it:** `demo.html` (drop a database or press the sample button). **Test it:** `node modules/sqlite-open/test/run.js` (177 checks; needs python3, whose own sqlite3 gives the expected answers), and `node tests/sqlite-open-browser.js firefox` for the same tables in a real browser.
+**Try it:** `demo.html` (drop a database or press the sample button). **Test it:** `node modules/sqlite-open/test/run.js` (178 checks; needs python3, whose own sqlite3 gives the expected answers), and `node tests/sqlite-open-browser.js firefox` for the same tables in a real browser.
 
 ## Use
 ```js
