@@ -470,6 +470,20 @@
       "category": "efficiency"
     },
     {
+      "id": "table-compare",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "TableCompare",
+      "summary": "Compares two versions of a table file (CSV, TSV or other plain text, also as .gz) and tells which rows were added, removed or changed, and which cells. Finds the ID column by itself, or pairs look-alike rows when there is none. Moved columns and 1 against 1.0 do not count as changes. Works in background helpers with WebAssembly.",
+      "short": "Shows which rows and cells changed between two versions of a CSV file.",
+      "file": "modules/table-compare/table-compare.js",
+      "readme": "modules/table-compare/README.md",
+      "demo": "modules/table-compare/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "efficiency"
+    },
+    {
       "id": "io-bench",
       "version": "1.0.1",
       "api": 1,
