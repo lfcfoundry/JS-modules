@@ -36,7 +36,7 @@ function fakeEnv(o) {
   };
   const readable = async blob => {
     const u8 = new Uint8Array(await blob.arrayBuffer()), k = ID.sniff(u8);
-    if (!k || (k === 'avif' && !o.canAvif)) throw new Error('cannot decode');
+    if (!k || (k === 'avif' && !o.canAvif) || (k === 'jxl' && !o.canJxl)) throw new Error('cannot decode');
     return k;
   };
   if (!o.noBitmap) env.createImageBitmap = async blob => { log.push('bitmap'); await (o.slow ? new Promise(r => setTimeout(r, o.slow)) : 0); if (o.bitmapFails) throw new Error('bitmap refused'); const k = await readable(blob); return { kind: k, close() { log.push('close'); } }; };
@@ -61,11 +61,13 @@ function fakeEnv(o) {
 (async () => {
   console.log('image-decode ' + ID.version + ' (Node ' + process.version + ')');
 
-  await test('sniff names the five kinds from their first bytes and nothing else', () => {
+  await test('sniff names the six kinds from their first bytes and nothing else', () => {
     assert.strictEqual(ID.sniff(PNG), 'png'); assert.strictEqual(ID.sniff(WEBP), 'webp'); assert.strictEqual(ID.sniff(AVIF), 'avif');
     assert.strictEqual(ID.sniff(JPG), 'jpeg'); assert.strictEqual(ID.sniff(GIF), 'gif');
     assert.strictEqual(ID.sniff(Buffer.alloc(20)), ''); assert.strictEqual(ID.sniff(new Uint8Array(3)), '');
     const heic = Buffer.from(AVIF); heic.write('heic', 8); assert.strictEqual(ID.sniff(heic), '');
+    const jxl = Buffer.from('/woAEBAJCAABADQASxiLFcJJluUBxDiaCg==', 'base64'), box = Buffer.concat([Buffer.from('0000000c4a584c200d0a870a', 'hex'), Buffer.from('00000014667479706a786c20', 'hex')]);
+    assert.strictEqual(ID.sniff(jxl), 'jxl'); assert.strictEqual(ID.sniff(box), 'jxl'); box[11] = 9; assert.strictEqual(ID.sniff(box), '');
   });
 
   await test('the module loads in Node and says plainly that it has no browser to use', async () => {
@@ -167,7 +169,7 @@ function fakeEnv(o) {
 
   await test('the built-in one-pixel probes are what they claim (sniff names them)', () => {
     const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'image-decode.js'), 'utf8');
-    for (const k of ['png', 'webp', 'avif', 'jpeg']) {
+    for (const k of ['png', 'webp', 'avif', 'jpeg', 'jxl']) {
       const m = new RegExp("\\b" + k + ": '([^']+)'").exec(src); assert.ok(m, k);
       assert.strictEqual(ID.sniff(Buffer.from(m[1], 'base64')), k);
     }
@@ -181,6 +183,14 @@ function fakeEnv(o) {
     assert.strictEqual(await I.pick({ avif: 'a.avif' }) , 'a.avif');
     I = ID.create(fakeEnv({ navigator: { userAgent: 'Chrome/155' }, canAvif: false }));
     assert.strictEqual(await I.pick({ avif: 'a.avif' }), null);
+  });
+
+  await test('JPEG XL: asked with its own probe, picked only where the caller puts it and the browser can read it; bytes get the image/jxl type', async () => {
+    const J = Buffer.from('/woAEBAJCAABADQASxiLFcJJluUBxDiaCg==', 'base64');
+    let I = ID.create(fakeEnv({ navigator: { userAgent: 'Chrome/156' }, canJxl: true }));
+    assert.strictEqual(await I.supports('jxl'), true); assert.strictEqual(await I.pick({ jxl: 'a.jxl', png: 'a.png' }), 'a.jxl'); assert.strictEqual(await I.pick({ webp: 'a.webp', jxl: 'a.jxl' }), 'a.webp');
+    I = ID.create(fakeEnv({ navigator: { userAgent: 'Chrome/154' } }));
+    assert.strictEqual(await I.supports('jxl'), false); assert.strictEqual(await I.pick({ jxl: 'a.jxl', png: 'a.png' }), 'a.png'); await assert.rejects(I.load(J));
   });
 
   await test('loadAll keeps order, never runs more than the limit at once and starts the first pictures first', async () => {

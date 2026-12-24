@@ -1,12 +1,12 @@
 # image-decode
 
-**Version 1.2.3 · API 1**
+**Version 1.3.0 · API 1**
 
-**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-Turns a picture file (PNG, JPEG, WebP, AVIF or GIF) into something a canvas can draw, without freezing the page at the first `drawImage`. About 12 KB with comments.
+Turns a picture file (PNG, JPEG, WebP, AVIF, JPEG XL or GIF) into something a canvas can draw, without freezing the page at the first `drawImage`. About 12 KB with comments.
 
 - It decodes off the main thread through the door each browser supports (`createImageBitmap` in Chromium, `Image.decode()` in Firefox and WebKit).
 - If the first door fails, it tries the other once.
@@ -52,6 +52,7 @@ next.release('forest'); next.cancel();   // free a picture you are done with; st
 ImageDecode.pick({ avif: 'sheet.avif', webp: 'sheet.webp', png: 'sheet.png' }).then(function (url) { return ImageDecode.load(url); });
 
 ImageDecode.supports('avif').then(function (yes) { /* true or false, asked once and remembered */ });
+ImageDecode.pick({ jxl: 'photo.jxl', webp: 'photo.webp', png: 'photo.png' });      // JPEG XL (since 1.3.0) only where you list it; browsers that cannot read it get the next one
 ImageDecode.close(sheet);                // frees an ImageBitmap's memory when you are done (an Image needs nothing)
 ImageDecode.strategy;                    // 'bitmap' or 'decode': the door 'auto' uses in this browser
 ```
@@ -78,7 +79,9 @@ No wasm: the browser's decoder is already native code, so there is nothing for w
 | PNG | 259 / 1.6 | 370 / 2 | 361 / 6 |
 | WebP | 286 / 1.6 | 366 / 2 | 452 / 64 |
 
-**Longest gap between frames of the playing stage while it decodes, ms, lower is better** (one frame is about 16.7): PNG 16.7 / 16.6, 17.2 / 17.1, 20 / 17, 21 / 17; WebP 16.7 / 16.7, 17.2 / 16.3, 77 / 16, 25 / 17. Decoding ahead did not add a stutter in any browser; WebKit's lossless WebP still pays 64 to 73 ms at the first draw after the wait (the browser decodes it lazily), so ship PNG there or draw it once off screen. Not measured: a phone.
+**Longest gap between frames of the playing stage while it decodes, ms, lower is better** (one frame is about 16.7): PNG 16.7 / 16.6, 17.2 / 17.1, 20 / 17, 21 / 17; WebP 16.7 / 16.7, 17.2 / 16.3, 77 / 16, 25 / 17. Decoding ahead did not add a stutter in any browser; in the older WebKitGTK 2.52.6 a lossless WebP still paid 64 to 73 ms at the first draw after the wait. That is gone in WebKitGTK 2.54.5: 5 to 7 ms for the 2048 sheets, PNG and lossless WebP alike, and drawing once off screen first made no difference (6 to 7 ms), so there is no option for it. Not measured: a phone, Safari.
+
+**JPEG XL (since 1.3.0).** `sniff()`, `supports('jxl')`, `load()` and `pick()` know both kinds of `.jxl` file. ungoogled Chromium 156 and Firefox 158 read it; WebKitGTK 2.54.5 as built for these tests does not and gets your next format (Safari was not tested). A lossless 48 x 32 test picture comes back exact in Chromium and at most 2 of 255 away in Firefox. It opens more slowly than the others: the 2048 sheet took 168 and 189 ms (Chromium / Firefox) against 41 and 42 ms for PNG, off the page's main thread, with a first draw of 2 ms. Chromium shows what it can of a cut-off file instead of refusing it. `load()` resolves when the whole picture is ready; for a picture that sharpens while it loads, use a plain `<img>`.
 
 ## Which format is better for my sprites? (`format-check.html`)
 
