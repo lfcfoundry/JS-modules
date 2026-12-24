@@ -190,5 +190,17 @@ jobs.forEach((j, i) => {
       g === ctx.lzmaDecodeWasm && sameB(r, jobs[k].data) && g.engine === (noWasm ? 'js' : 'wasm') && g.available === !noWasm);
   }
 }
+// ---- streams written by the real 7-Zip 23.01 with settings Python's lzma cannot write (lc + lp above 4) ----
+{
+  const want = Buffer.alloc(2800); for (let i = 0; i < 700; i++) want.writeUInt32LE((i * i * 7 + i % 5) >>> 0, i * 4);
+  const joined = require('../lzma-decode-with-wasm.js');
+  for (const [lc, lp, pb, b64] of JSON.parse(fs.readFileSync(path.join(__dirname, '7zip-streams.json'), 'utf8'))) for (const [who, f] of [['js', lzmaDecode], ['default file', joined]]) {
+    const z = new Uint8Array(Buffer.from(b64, 'base64')), props = (pb * 5 + lp) * 9 + lc, head = [props, 0, 0, 1, 0, 2800 & 255, 2800 >> 8, 0, 0, 0, 0, 0, 0];
+    let r = null, r2 = null, e1 = '', e2 = ''; try { r = f(z.subarray(1), 2800, { lc, lp, pb }); r2 = f.file(Uint8Array.from([...head, ...z])); } catch (e) { e1 = e.message; }
+    check(`7-Zip stream lc=${lc} lp=${lp} pb=${pb}, ${who}`, r && r2 && want.equals(Buffer.from(r)) && want.equals(Buffer.from(r2)), e1);
+    try { f(z.subarray(1, 1500), 2800, { lc, lp, pb }); } catch (e) { e2 = e.message; } check(`7-Zip stream cut short is refused, lc=${lc} lp=${lp}, ${who}`, /ended early/.test(e2), e2);
+    e2 = ''; try { f.file(Uint8Array.from([...head, 1, ...z.subarray(1)])); } catch (e) { e2 = e.message; } check(`a first stream byte that is not zero is refused, lc=${lc} lp=${lp}, ${who}`, /damaged/.test(e2), e2);
+  }
+}
 console.log(`lzma-decode: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
