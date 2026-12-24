@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.14.3 · API 1 · 2026-12-24
+
+### Quick
+pick(): on equal paint order the later item wins, in the grid and the position index. Old code does not break.
+
+### Deep
+Requested by the owner (issue 1056). pick() in netflow-scene and netflow-scene-index broke exact paint-order ties by cell walk order, so neither matched what is drawn on top. Both now take the later item. Ties need a host that sets o itself; the module's own ranks are unique. Test: 15,000 picks on 300 made-up maps with ties.
+
 ## 1.14.2 · API 1 · 2026-11-21
 
 ### Quick
