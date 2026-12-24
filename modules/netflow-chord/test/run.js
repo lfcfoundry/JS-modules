@@ -6,7 +6,7 @@ var NS, NH, NC; try { NS = require('../../netflow-scene/netflow-scene.js'); NH =
 function rnd(seed) { var s = seed; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
 function make(n, p, seed, groups) { var r = rnd(seed), nodes = [], edges = [], i, j; for (i = 0; i < n; i++) nodes.push({ id: 'n' + i, label: 'N' + i, group: groups ? 'g' + (i % groups) : undefined }); for (i = 0; i < n; i++) for (j = 0; j < n; j++) if (r() < p) edges.push({ from: 'n' + i, to: 'n' + j, widthV: 1 + Math.floor(r() * 99) }); return { nodes: nodes, edges: edges }; }
 function same(a, b) { assert.strictEqual(a.length, b.length); for (var i = 0; i < a.length; i++) assert.strictEqual(a[i], b[i], 'index ' + i); }
-t('version and api', function () { assert.strictEqual(C.version, '1.0.0'); assert.strictEqual(C.api, 1); });
+t('version and api', function () { assert.strictEqual(C.version, '1.0.1'); assert.strictEqual(C.api, 1); });
 t('three arcs: sizes add up, angles go round once, bands are as wide as their amounts', function () {
   var L = C.layout({ nodes: [{ id: 'a', group: 'x' }, { id: 'b', group: 'y' }, { id: 'c' }], edges: [{ from: 'a', to: 'b', value: 3 }, { from: 'b', to: 'c', value: 2 }, { from: 'c', to: 'a', value: 1 }] }, { chordBy: 'items' });
   var ch = L.chart, F = ch.flowsT; assert.strictEqual(ch.type, 'chord'); assert.strictEqual(ch.arcs.length, 3); assert.strictEqual(F.n, 3); assert.strictEqual(ch.total, 6);
