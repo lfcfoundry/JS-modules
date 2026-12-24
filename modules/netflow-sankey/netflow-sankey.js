@@ -4,7 +4,7 @@
  * minimizes WEIGHTED crossings (big flows crossing big flows cost most), and links that run backwards are drawn as bands under the picture.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.16.1 (API 2)
+ * Version 2.17.0 (API 2)
  *
  *   var R = NetflowSankey.layoutFlows({ links: [{ from: "Wages", to: "Rent", value: 40 }, { from: "Wages", to: "Food", value: 25 }] });
  *   svgElement.innerHTML = NetflowSankey.toSvg(R);          // or draw R.nodes, R.bands and R.loops yourself (see README)
@@ -228,7 +228,7 @@
   }
 
   /** The settings that decide everything before the hand-placed bars (not fixY): a resumed layout must match them. */
-  function resumeSig(o) { var f = o.fixedOrder; return [o.nodeW, o.gapLayer, o.autoGap, o.pad, o.height, o.justifySinks, o.unweighted, o.stopCap, o.stopCapFrom, o.wasm, o.restarts, o.quick, o.seed].join('|') + '|' + (f ? 'o' : '-') + (f && f.layers ? f.layers.length : 0) + (f && f.loops ? f.loops.length : 0); }
+  function resumeSig(o) { var f = o.fixedOrder; return [o.nodeW, o.gapLayer, o.colGaps, o.autoGap, o.pad, o.height, o.justifySinks, o.unweighted, o.stopCap, o.stopCapFrom, o.wasm, o.restarts, o.quick, o.seed].join('|') + '|' + (f ? 'o' : '-') + (f && f.layers ? f.layers.length : 0) + (f && f.loops ? f.loops.length : 0); }
   /**
    * layout(L, opts). L: the Sankey drawing from the engine (L.nodes with .id .layer .label, L.edges with .from .to .flow .kind and, for long links, .pts).
    * opts: unweighted (order as the old picture does: every link counts the same, no restarts), stopCap and stopCapFrom (see the stand-in cap below), justifySinks, height (picture height to aim for), nodeW (bar width), gapLayer, pad (space between bars), restarts, budgetMs, seed, quick (true: skip the extra restarts of the order search, for speed on small charts; the order is still searched once, so the picture can have more crossings than the default; owner's card 2026.11.05).
@@ -497,7 +497,7 @@
     }
     /* ---- columns ---- */
     if (opts.autoGap && !opts.gapLayer) gapLayer = Math.max(90, Math.min(220, (1100 - nL * nodeW) / Math.max(1, nL - 1)));
-    var colX = []; for (k = 0; k < nL; k++) colX.push(30 + k * (nodeW + gapLayer));
+    var colX = [30]; for (k = 1; k < nL; k++) colX.push(colX[k - 1] + nodeW + (opts.colGaps && opts.colGaps[k - 1] || gapLayer));
     for (vi = 0; vi < nV; vi++) { bW[vi] = Dm[vi] ? 0 : nodeW; bX[vi] = Dm[vi] ? colX[bLay[vi]] + nodeW / 2 : colX[bLay[vi]]; }
     /* ---- link ends: stack in the order of where they go ---- */
     var thick = function (f) { return Math.max(f * ky, 0.8); };
@@ -751,10 +751,29 @@
     });
     return { svg: s, right: right, bottom: bottom };
   }
+  /* The gaps between columns the names need, from the finished layout: a name stays inside its own gap, and in the last gap, where the last column's names point left, two names at the same
+     height sit side by side. Widths are estimated from the letter count. null when 190 (the usual gap) is enough everywhere; a gap is at most 420. */
+  function nameGaps(R, fs, Q, o) {
+    var last = 0, i, j, A = [], B = [], g = [], wide = false;
+    R.nodes.forEach(function (n) { if (n.layer > last) last = n.layer; });
+    if (!last) return null;
+    for (i = 0; i < last; i++) g.push(190);
+    var need = function (k, w) { if (w > g[k]) { g[k] = Math.min(420, Math.ceil(w)); wide = true; } };
+    var box = function (n) { var vt = Q ? valueText(n, Q, o) : null, len = String(n.label).length + (vt && vt.inline ? vt.inline.length + 1 : 0); if (vt && vt.under && vt.under.length * 0.85 > len) len = vt.under.length * 0.85; return { w: len * fs * 0.56, y: n.y + n.h / 2, h: vt && vt.under ? fs * 2 : fs }; };
+    R.nodes.forEach(function (n) { var b = box(n); need(Math.min(n.layer, last - 1), b.w + 9); if (n.layer === last - 1) A.push(b); else if (n.layer === last) B.push(b); });
+    for (i = 0; i < B.length; i++) for (j = 0; j < A.length; j++) if (Math.abs(A[j].y - B[i].y) < (A[j].h + B[i].h) / 2) need(last - 1, A[j].w + B[i].w + 14);
+    return wide ? g : null;
+  }
   /** toSvg(data, opts) in one call (data: links as above), or toSvg(R, opts) for a layout result (it has nodes and bands). */
   function toSvg(R, opts) {
     opts = opts || {};
-    if (!R || !R.bands || !R.nodes) R = layoutFlows({ nodes: R && !Array.isArray(R) && R.nodes ? R.nodes : undefined, links: asLinks(R, opts) }, opts);
+    if (!R || !R.bands || !R.nodes) {
+      var input = { nodes: R && !Array.isArray(R) && R.nodes ? R.nodes : undefined, links: asLinks(R, opts) };
+      R = layoutFlows(input, opts);
+      /* long names: without a gapLayer of your own, the chart is laid out once more with the gaps the names need */
+      var gaps = !opts.gapLayer && !opts.autoGap && opts.labels !== false ? nameGaps(R, opts.fontSize || 12, opts.valueLabel && opts.valueLabel !== 'none' ? sums(R) : null, opts) : null;
+      if (gaps) { var o2 = {}, k2; for (k2 in opts) o2[k2] = opts[k2]; o2.colGaps = gaps; delete o2.resume; R = layoutFlows(input, o2); }
+    }
     var cols = opts.colors && opts.colors.length ? opts.colors : PALETTE, fs = opts.fontSize || 12, op = opts.bandOpacity === undefined ? 0.45 : opts.bandOpacity;
     var color = {}, bandTail = Object.create(null), lastLayer = 0, s, opS = '" fill-opacity="' + op + '"/>';
     R.nodes.forEach(function (n, i) { color[n.id] = cols[i % cols.length]; if (n.layer > lastLayer) lastLayer = n.layer; });
