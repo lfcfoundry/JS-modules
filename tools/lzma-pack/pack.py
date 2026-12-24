@@ -26,7 +26,7 @@ is refused. A leading byte order mark is allowed, but the unpacked page comes ba
 How much smaller the result is depends on the file: 10 to 25 percent smaller than ordinary deflate has been seen.
 Needs only Python 3 (standard library). A minifier (terser or esbuild: on PATH, in a node_modules/.bin, or named by the TERSER or ESBUILD environment variable) shrinks the loader by about 5 KB; without one the loader is embedded as is.
 """
-import argparse, base64, importlib.util, json, lzma, pathlib, re, shutil, subprocess, sys
+import argparse, base64, html, importlib.util, json, lzma, pathlib, re, shutil, subprocess, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 DECODER = HERE.parent.parent / "modules" / "lzma-decode" / "lzma-decode.js"
@@ -350,7 +350,28 @@ def allow_wasm(head):
     return re.sub(r"<meta\b[^>]*>", fix_tag, head, flags=re.I)
 
 
+def check_policy(head):
+    """Stops the build when a Content-Security-Policy meta tag in --head would leave the packed page stuck on "Opening..." for good. The wrapper's scripts are inline and it puts
+    the page back with document.write, so the policy must allow both. Nothing is added to the policy here: loosening it is the page owner's choice."""
+    for tag in re.findall(r"<meta\b(?:\"[^\"]*\"|'[^']*'|[^>\"'])*>", head, flags=re.I):
+        m = re.search(r"\bcontent\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", tag, flags=re.I)
+        if not m or not re.search(r"http-equiv\s*=\s*[\"']?content-security-policy(?!-)", tag, re.I):
+            continue
+        for policy in html.unescape(m.group(1) or m.group(2) or "").split(","):
+            rules = {}
+            for d in policy.split(";"):
+                if d.split():
+                    rules.setdefault(d.split()[0].lower(), [t.lower() for t in d.split()[1:]])   # a rule given twice: the first one counts
+            src = next((rules[n] for n in ("script-src-elem", "script-src", "default-src") if n in rules), None)
+            if src is not None and ("'unsafe-inline'" not in src or any(re.match(r"'(nonce-|sha(256|384|512)-|strict-dynamic')", t) for t in src)):
+                raise SystemExit("the --head policy does not let inline scripts run, so the packed page would stay on \"Opening...\" forever. Allow 'unsafe-inline' in script-src "
+                                 "without a nonce, a hash or 'strict-dynamic' (they switch 'unsafe-inline' off), or ship the page unpacked.")
+            if "'script'" in rules.get("require-trusted-types-for", []):
+                raise SystemExit("the --head policy has require-trusted-types-for 'script', which forbids the document.write that puts the page back. Take it out, or ship the page unpacked.")
+
+
 def pack(data, title="", head="", encoding="bytes", minifier="auto", tune=False, bg="auto", check_node=True, minify_pg=False, wasm=None):
+    check_policy(head)
     head = allow_wasm(head)   # every page policy carries 'wasm-unsafe-eval' in script-src
     try:
         text = data.decode("utf-8")
