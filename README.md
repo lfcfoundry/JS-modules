@@ -166,7 +166,7 @@ The numbers behind idle and clicker games.
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
-| [idle-core](modules/idle-core/README.md) | 1.3.0 | 26.5 | 9.0 | Tested maths for idle and clicker games: costs, buy-max, away income, number format. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/idle-core/demo.html) |
+| [idle-core](modules/idle-core/README.md) | 1.3.0 | 26.5 | 9.0 | Tested math for idle and clicker games: costs, buy-max, away income, number format. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/idle-core/demo.html) |
 
 #### Games - Testing
 
@@ -193,7 +193,7 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 |---|---|---:|---:|---|---|
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 | 245.2 | 87.0 | Packs sorted number lists small and searches them without unpacking. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/elias-fano/demo.html) |
 | [guess-gate](modules/guess-gate/README.md) | 1.0.2 | 3.4 | 1.4 | Lets a page draw first guesses during an import without slowing it. | — |
-| [io-bench](modules/io-bench/README.md) | 1.0.1 | 72.6 | 16.8 | Browser-native storage workloads with integrity checks and clearly labelled API timings. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/io-bench/demo.html) |
+| [io-bench](modules/io-bench/README.md) | 1.0.1 | 72.6 | 16.8 | Browser-native storage workloads with integrity checks and clearly labeled API timings. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/io-bench/demo.html) |
 | [json-open](modules/json-open/README.md) | 0.1.5 | 53.2 | 20.6 | Reads JSON rows into number and text columns, 1.1 to 4.4 times faster than JSON.parse. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/json-open/demo.html) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.4 | 2020.1 | 742.8 | Packs NDJSON into small column files and reads the rows back, exactly if you ask. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-pack/demo.html) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.5.0 | 184.4 | 65.8 | Finds text by pattern or close spelling, without freezing the page. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-regex/demo.html) |
@@ -345,7 +345,7 @@ CHROMIUM=/path/to/chrome node tests/run.js      # CHROMIUM is required: the brow
 npm run test:kits                               # the per-module tests of every module and tool that has a test folder, run side by side; see the top of tests/kits.js for the steps and flags such as --quick and --changed (needs python3 and Playwright for Python for the browser parts)
 ```
 
-Checks: maths and save logic in Node, the browser pieces (curtains, hold-press, fly-to-mini, probes, governor, sticker text) in Chromium. For humans and AI helpers: read [AGENTS.md](AGENTS.md), [llms.txt](llms.txt) and [modules.json](modules.json). What changed in each version: [CHANGELOG.md](CHANGELOG.md) (and a `CHANGELOG.md` in every module and tool folder).
+Checks: math and save logic in Node, the browser pieces (curtains, hold-press, fly-to-mini, probes, governor, sticker text) in Chromium. For humans and AI helpers: read [AGENTS.md](AGENTS.md), [llms.txt](llms.txt) and [modules.json](modules.json). What changed in each version: [CHANGELOG.md](CHANGELOG.md) (and a `CHANGELOG.md` in every module and tool folder).
 
 ### Test browsers
 

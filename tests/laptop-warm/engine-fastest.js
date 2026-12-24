@@ -2438,7 +2438,7 @@
     /** Arrangements that place everything at once (no component packing): circle, rings, grid, groups, and the 3D ones. */
     function globalNetwork(arr, nodes, G, adj, size, rnd, EDGE, idxOf) {
       var nb = nodes.length, res, X, dim, i;
-      if (arr === 'stress3d') {   // Distances 3D: the flat Distances method carried to three dimensions, with its multilevel start; no force steps afterwards
+      if (arr === 'stress3d') {   // Distances 3D: the flat Distances method carried to three dimensions, with its multilevel start; no force steps afterward
         dim = 3; X = stressStart3d(nb, adj, rnd, EDGE, true);
       } else if (arr === 'force3d') {
         dim = 3; X = new Float64Array(nb * 3);

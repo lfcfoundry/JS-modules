@@ -42,7 +42,7 @@ Test it: `python3 tools/ppmd-pack/test/run.py` (Python 3 and Node.js, no browser
 | `--head HTML` | Extra HTML for the wrapper's head, such as a Content-Security-Policy meta tag. In such a tag the packer adds `'wasm-unsafe-eval'` to `script-src`; nothing else in the policy changes, and a page with no policy gets none. |
 | `--encoding bytes\|base64` | `bytes` (default): smallest, stored raw, wrapper declared windows-1252. `base64`: about a third bigger, safe on any server or editor. |
 | `--order N` | Model order, 2 to 64 (default 12). Higher helps repetitive pages and costs time. |
-| `--mem BYTES` | Model memory, 2048 and up, `K`/`M` suffix accepted. Default: the smallest power of two at least 8 times the input, between 1 MB and 16 MB. **The page allocates this much at start** and frees it afterwards. Order and memory are written into the loader. |
+| `--mem BYTES` | Model memory, 2048 and up, `K`/`M` suffix accepted. Default: the smallest power of two at least 8 times the input, between 1 MB and 16 MB. **The page allocates this much at start** and frees it afterward. Order and memory are written into the loader. |
 | `--tune` | Try orders 4 to 32 with memory 1 to 16 MB (about 35 pure-Python encodings over all processors) and keep the smallest; never bigger than the default. Replaces `--order` and `--mem`. |
 | `--compare` | Also build the LZMA packer's page (raw LZMA, lc=4 lp=0 pb=0, preset 9 extreme) and print both payloads and both net page sizes. |
 | `--title T`, `--bg auto\|none\|COLOR`, `--minify-page` | Wrapper page title; color behind "Opening..." (as in lzma-pack); minify the page's own inline scripts first (needs terser or esbuild; off by default). |
@@ -107,7 +107,7 @@ PPMd sits between LZMA and context mixing: a better trade than Roadroller when t
 
 ## What it is not
 
-- **Not for low-memory devices.** The page allocates `--mem` bytes at start (1 to 16 MB by default) and frees them afterwards; on a very low-memory device that can fail and the page shows the plain message. Use a smaller `--mem` (a larger file) or `lzma-pack`.
+- **Not for low-memory devices.** The page allocates `--mem` bytes at start (1 to 16 MB by default) and frees them afterward; on a very low-memory device that can fail and the page shows the plain message. Use a smaller `--mem` (a larger file) or `lzma-pack`.
 - **Not instant.** The loader is about 4 to 8 times slower than LZMA's (a 431 KB page took about 115 to 190 ms in a browser against 25 to 65 ms) and waits about 30 ms so "Opening..." can paint. For a game that must open instantly on slow phones, use `lzma-pack` or the Zopfli packer.
 - **Not for servers that force `charset=utf-8`** (GitHub Pages does) with `bytes` encoding, which declares `windows-1252`: the loader shows its message. Use `--encoding base64` there.
 - **Not editable.** The file must stay byte for byte; saving a `bytes` copy as text in an editor corrupts it (the hash check catches this). Keep a copy of the original.

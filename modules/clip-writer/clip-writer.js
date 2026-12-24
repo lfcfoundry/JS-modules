@@ -102,7 +102,7 @@
       return mo;
     };
     var moov, parts;
-    if (fast) {   /* the index sits before the pictures; its size does not depend on the offsets it holds, so build it once and write them in afterwards */
+    if (fast) {   /* the index sits before the pictures; its size does not depend on the offsets it holds, so build it once and write them in afterward */
       moov = buildMoov(0); var first = ftyp.length + moov.length + 8; w32(moov, moov.videoEnd - 4, first); if (audio) w32(moov, moov.length - 4, first + total);
       parts = [ftyp, moov, mdatHead];
     }

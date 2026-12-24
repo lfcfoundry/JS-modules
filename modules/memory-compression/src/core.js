@@ -479,7 +479,7 @@
   // level 0 stores, 1-2 greedy and fastest, 3-5 short hash chains, 6-9 lazy matching and longer chains.
   // Shuffled planes (adapt): a plane that varies little makes short matches a bad deal, since a literal there costs a few bits and a match
   // about 20. Every 4096 bytes a 512-byte sample sets the shortest match taken to 28 / (entropy + 0.6), 3 to 32; 6 bits or more keeps 3.
-  // Integer maths only, so the WebAssembly copy (memory-compression.c) gives the same bytes.
+  // Integer math only, so the WebAssembly copy (memory-compression.c) gives the same bytes.
   var LGT = null;
   function lg256(c) {
     var l = 31 - Math.clz32(c), frac = 0, x = c * (1 << (16 - l)), i;

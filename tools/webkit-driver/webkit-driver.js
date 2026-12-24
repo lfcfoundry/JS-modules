@@ -106,7 +106,7 @@ function synthInput(job) {
     else e = type === 'wheel' ? new WheelEvent(type, o) : new MouseEvent(type, o);
     t.dispatchEvent(e); e.wdTarget = t; return e;
   };
-  var clicks = window.__wdClicks || (window.__wdClicks = { n: 0, t: 0, x: 0, y: 0 }), skip = false;   // a cancelled pointerdown hides the mouse events that follow it until the pointer is released, as in a real browser
+  var clicks = window.__wdClicks || (window.__wdClicks = { n: 0, t: 0, x: 0, y: 0 }), skip = false;   // a canceled pointerdown hides the mouse events that follow it until the pointer is released, as in a real browser
   job.a.forEach(function (src) {
     src.actions.forEach(function (x) {
       if (x.type === 'pointerMove') { at = { x: x.x, y: x.y }; if (pe) fire('pointermove', {}); if (!skip) fire('mousemove', {}); }
@@ -119,7 +119,7 @@ function synthInput(job) {
       else if (x.type === 'keyDown' || x.type === 'keyUp') {
         var names = { '\uE007': 'Enter', '\uE004': 'Tab', '\uE00C': 'Escape', '\uE003': 'Backspace', '\uE017': 'Delete', '\uE012': 'ArrowLeft', '\uE013': 'ArrowUp', '\uE014': 'ArrowRight', '\uE015': 'ArrowDown', '\uE011': 'Home', '\uE010': 'End', '\uE00E': 'PageUp', '\uE00F': 'PageDown', '\uE008': 'Shift', '\uE009': 'Control', '\uE00A': 'Alt', '\uE03D': 'Meta' };
         var tgt = document.activeElement || document.body, key = names[x.value] || x.value, ke = new KeyboardEvent(x.type === 'keyDown' ? 'keydown' : 'keyup', { key: key, bubbles: true, cancelable: true });
-        tgt.dispatchEvent(ke);   // what a browser does with a key nobody cancelled: Enter presses a focused button or link, Space presses a button when it is released
+        tgt.dispatchEvent(ke);   // what a browser does with a key nobody canceled: Enter presses a focused button or link, Space presses a button when it is released
         if (!ke.defaultPrevented && tgt.matches && ((key === 'Enter' && x.type === 'keyDown' && tgt.matches('button,a[href],summary,input[type=button],input[type=submit]')) || (key === ' ' && x.type === 'keyUp' && tgt.matches('button,summary,input[type=button],input[type=submit]'))) && !tgt.disabled) tgt.click();
       }
     });

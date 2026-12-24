@@ -294,7 +294,7 @@ var NetflowHierarchy = (function () {
   /** Partition: depth across, value along (icicle), or the same in rings (sunburst). */
   /* Tiny icicle and sunburst (items that name their own parent, up to TINY items): the whole layout in one function with plain lists. It shares
      nothing with the general path on purpose: plain lists flowing through the code that also lays out big trees made that code slower for seconds
-     afterwards, in every browser (the browser had seen two kinds of list there). It gives the same result as the general path (the tests compare
+     afterward, in every browser (the browser had seen two kinds of list there). It gives the same result as the general path (the tests compare
      them) and hands the work back (returns null) for an item marked as the start, a loop, group nesting, or 'auto' with no link at all. */
   var TINY = 24;
   /* the treemap's rows for the tiny path: squarify() on plain lists */

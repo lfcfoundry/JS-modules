@@ -449,7 +449,7 @@
   }
   // The same calls, but run in a background worker so even a big pack() or unpack() never blocks the page.
   //   PcodecJS.worker().then(function (w) { return w.unpack(bytes); })       // promises for: info(bytes), unpack(bytes), pack(array, { level, smallest })
-  // Add { transfer: true } to a call to hand your input array over without a copy (it is empty afterwards). w.terminate() ends the worker.
+  // Add { transfer: true } to a call to hand your input array over without a copy (it is empty afterward). w.terminate() ends the worker.
   // The page needs `worker-src blob:` in its policy. If the browser will not start a worker, the same object is returned running on the page (w.inWorker is false):
   // unpack then runs in slices of about 2 ms (unpackAsync), pack runs in one piece.
   function joinParts(parts, into) {                                      // typed arrays of one kind in, one typed array out (into: an array to fill instead of a new one)
@@ -534,7 +534,7 @@
   // Several background workers that share a job out, so a big job takes less time on a phone or laptop with several cores.
   //   PcodecJS.pool().then(function (p) { return p.pack([colA, colB, colC]); })       // an array of arrays in, an array of Pcodec files out (same order); one big array in, one file out
   //   p.unpack([fileA, fileB, fileC])                                                  // an array of files in, an array of typed arrays out; one file in, one array out (a normal file stays on one worker; a split file is shared out)
-  //   p.unpack(file, { into: myArray })                                                // fills your array (its memory goes to a worker and comes back as the result; myArray itself is empty afterwards), so a big result needs no new 64 MB to collect
+  //   p.unpack(file, { into: myArray })                                                // fills your array (its memory goes to a worker and comes back as the result; myArray itself is empty afterward), so a big result needs no new 64 MB to collect
   //   p.unpack(splitFile, { parts: true })                                             // the parts as an array of typed arrays, in order, without copying them into one array
   //   p.pack(oneBigArray, { parts: true })                                             // a split file: ordinary Pcodec files for the column's pages behind a small header, packed on several workers and unpackable on several workers
   // Workers start the first time they are needed and a small job stays on one worker, because starting one costs about 10 to 25 ms: a job is shared out only when each worker would get about 25 ms of work (opts.laneMs, 0 shares it out always).

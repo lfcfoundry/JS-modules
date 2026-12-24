@@ -298,7 +298,7 @@
     }
     // kind 9: context tables. Whole numbers (or ALP decimals scaled to whole numbers), as they are or as differences (ord 1). One set of bins for the page, and IPC tANS tables:
     // each value's bin is coded with the table that the bin of the value before names (its size group), so the reader switches tables value by value.
-    // Context modelling as in CALIC and PPM-style coders: a big step tends to follow a big step. Every choice is whole-number math (lg()), so bt3e.c picks the same bytes.
+    // Context modeling as in CALIC and PPM-style coders: a big step tends to follow a big step. Every choice is whole-number math (lg()), so bt3e.c picks the same bytes.
     var CTXN = 4096, CTXC = 4, IPC = 16, IPL = 8;      // IPL: the largest table size (2^8 places each, so 16 tables build fast; 2^9 was 0.3% smaller and up to 9% slower to read in WebKitGTK)
     function ctxCost(d, m, pen, lag) {      // lag: the context is the value lag places back (1 when left out)            // the screen: [cost with CTXC size groups (of the value before) + pen, cost without], in 1/256 bit: (sign, bit length) entropy plus the offset bits
       var Lb = new Uint8Array(m), h = new Float64Array(66), cut = new Uint8Array(66), G = new Float64Array(CTXC * 132), T = new Float64Array(132), i, g = 0, acc = 0, off = 0;

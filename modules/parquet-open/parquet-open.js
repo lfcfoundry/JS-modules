@@ -498,7 +498,7 @@
     (M[5] || []).forEach(function (k) { pf.meta[str(k[1])] = str(k[2]); });
     pf.codecs = Object.keys(groups.reduce(function (o, g) { g.chunks.forEach(function (c) { o[CODECS[c.codec] || c.codec] = 1; }); return o; }, {}));
 
-    async function run(pieces, o, exact) {   // reads all pieces; afterwards piece.r holds the segments of each
+    async function run(pieces, o, exact) {   // reads all pieces; afterward piece.r holds the segments of each
       var weight = 0, n = 1, used = 0, B, next = 0, left, whole = []; pieces.forEach(function (p) { weight += p.weight; });
       if (canHelp(o) && weight >= (o.minBytes === undefined ? 2 * MB : o.minBytes)) n = Math.max(o.workers === undefined ? 1 : 0, helperCount(o)); else n = 0; if (o.workers === 1 || o.workers === 0 || n === 1 && o.workers === undefined && !o.spawn) n = 0;
       B = plan(pieces, S.blob || S.bytes ? n : Math.min(n, 1), o._cut || 524288, S.bytes); B.forEach(function (b) { b.exact = !!exact; });

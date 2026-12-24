@@ -429,7 +429,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-11-11 · **lfc-pack** 0.9.3 · API 0: Reading a time range is faster: only the matching rows are built.
 - 2026-11-11 · **lfc-pack** 0.9.2 · API 0: Packing UUID columns is about twice as fast again.
 - 2026-11-11 · **lfc-pack** 0.9.1 · API 0: Packing is faster when a column mixes numbers with empty (null) or text values.
-- 2026-11-11 · **lfc-pack** 0.9.0 · API 0: Helper-worker reads copy a Buffer's blocks so the caller's memory is never handed away; new opt-in memory limits (stable, maxInflightBytes), cancelling (signal) and pool.stats().
+- 2026-11-11 · **lfc-pack** 0.9.0 · API 0: Helper-worker reads copy a Buffer's blocks so the caller's memory is never handed away; new opt-in memory limits (stable, maxInflightBytes), canceling (signal) and pool.stats().
 - 2026-11-11 · **lfc-pack** 0.8.3 · API 0: Packing is faster for rows with long or exponent numbers.
 - 2026-11-11 · **lfc-pack** 0.8.2 · API 0: Packing UUID columns is faster. Packing picks each column's layout faster.
 - 2026-11-11 · **lfc-pack** 0.10.0 · API 0: Columns with some empty (null) values are stored compactly: such files are smaller and faster to read. Older versions cannot open these files.

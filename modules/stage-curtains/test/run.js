@@ -36,7 +36,7 @@ function node(tag) {
     setAttribute: function (k, v) { n._attrs[k] = String(v); }, removeAttribute: function (k) { delete n._attrs[k]; },
     hasAttribute: function (k) { return Object.prototype.hasOwnProperty.call(n._attrs, k); }, getAttribute: function (k) { return n._attrs[k]; },
     animate: function (frames, o) {
-      var a = { frames: frames, opts: o, target: n, cancelled: false, onfinish: null, cancel: function () { a.cancelled = true; }, finish: function () { if (!a.cancelled && a.onfinish) a.onfinish(); } };
+      var a = { frames: frames, opts: o, target: n, canceled: false, onfinish: null, cancel: function () { a.canceled = true; }, finish: function () { if (!a.canceled && a.onfinish) a.onfinish(); } };
       ANIMS.push(a); return a;
     },
     clientWidth: 0, clientHeight: 0
@@ -92,12 +92,12 @@ t('destroy() later in prepare() (after the velvet is painted) does not reject', 
   await tick(300); s.c.destroy(); var r = await settle(p, 15000);
   assert.ok(r.done && !r.threw, 'rejected: ' + (r.val && r.val.message));
 });
-t('close() resolves with both halves in place and the finished animation is NOT cancelled', async function () {
+t('close() resolves with both halves in place and the finished animation is NOT canceled', async function () {
   var s = setup({ idle: true }); var p = s.c.close(); await tick(400);
   var hs = halves(s.c); ANIMS.forEach(function (a) { a.finish(); });
   var r = await settle(p, 3000); assert.ok(r.done && !r.threw);
   assert.deepStrictEqual(hs.map(function (h) { return h.style.transform; }), ['translateX(0)', 'translateX(0)']);
-  hs.forEach(function (h) { animsOn(h).forEach(function (a) { assert.strictEqual(a.cancelled, false, 'a finished slide was cancelled'); }); });
+  hs.forEach(function (h) { animsOn(h).forEach(function (a) { assert.strictEqual(a.canceled, false, 'a finished slide was canceled'); }); });
   assert.strictEqual(s.c.isClosed, true); assert.ok(s.body.children.indexOf(s.c.element) >= 0);
 });
 t('a stalled animation still ends in place (the timer writes the end position)', async function () {
@@ -123,7 +123,7 @@ t('open() while closing turns around from where the halves are, with no jump', a
   var mine = ANIMS.slice(before);
   assert.strictEqual(mine.filter(function (a) { return a.target === hs[0]; })[0].frames[0].transform, 'translateX(-50px)');
   assert.strictEqual(mine.filter(function (a) { return a.target === hs[1]; })[0].frames[0].transform, 'translateX(60.5px)');
-  ANIMS.slice(0, before).forEach(function (a) { if (a.target === hs[0] || a.target === hs[1]) assert.strictEqual(a.cancelled, true, 'the close slide must stop'); });
+  ANIMS.slice(0, before).forEach(function (a) { if (a.target === hs[0] || a.target === hs[1]) assert.strictEqual(a.canceled, true, 'the close slide must stop'); });
   await tick(1500);   // longer than the old close timers (760 + 400): they must not drag the halves to the closed place
   assert.strictEqual(hs[0].style.transform, 'translateX(-50px)', 'a stale close timer moved the half');
   var r = await settle(op, 4000); assert.ok(r.done && !r.threw); assert.strictEqual(s.c.isClosed, false); assert.strictEqual(s.body.children.indexOf(s.c.element), -1);
@@ -210,7 +210,7 @@ t('destroy() during open() resolves it', async function () {
 });
 
 
-// ---- 1.1.0: waiting close() paints a little each frame, a turned window is painted again, a cancelled zoom ends the open ----
+// ---- 1.1.0: waiting close() paints a little each frame, a turned window is painted again, a canceled zoom ends the open ----
 async function ticksUntilMoving(o) {
   var s = setup({ idle: true, opts: o }); var p = s.c.close(), n = 0;
   while (!ANIMS.length && n < 400) { await tick(16); n++; }
@@ -241,7 +241,7 @@ t('an unchanged size keeps the velvet that was painted ahead (no repaint)', asyn
   await settle(s.c.prepare(), 15000); var el = s.c.element;
   var p = s.c.close(); await tick(300); assert.strictEqual(s.c.element, el, 'the curtain painted ahead was thrown away'); ANIMS.forEach(function (a) { a.finish(); }); await settle(p, 1000);
 });
-t('open(): a zoom that is cancelled by the browser ends the open at once, not after the timer', async function () {
+t('open(): a zoom that is canceled by the browser ends the open at once, not after the timer', async function () {
   var s = setup({ idle: true }); var p = s.c.close(); await tick(300); ANIMS.forEach(function (a) { a.finish(); }); await settle(p, 1000);
   var before = ANIMS.length, el = s.c.element, op = s.c.open(), done = false; op.then(function () { done = true; });
   var last = ANIMS.slice(before).filter(function (a) { return typeof a.oncancel === 'function'; })[0]; assert.ok(last, 'the zoom has no cancel handler');

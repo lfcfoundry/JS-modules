@@ -293,7 +293,7 @@ test('clear() empties the queue and closes half-finished generators (finally run
   assert(pump.size === 2 && ran === 1);
   pump.clear();
   assert(pump.size === 0 && closed, 'cleared and closed');
-  assert(pump.run(10) === false && ran === 1, 'nothing runs afterwards');
+  assert(pump.run(10) === false && ran === 1, 'nothing runs afterward');
 });
 
 test('a throwing job is dropped; without onError run() rethrows and the rest still run later', function () {
@@ -552,7 +552,7 @@ test('QualityGovernor: each reversal doubles the wait before the level is tried 
   assert(gaps[1] > gaps[0] * 1.6 && gaps[2] > gaps[1] * 1.6, 'wait grows: ' + gaps.map(Math.round).join(', '));
 });
 
-test('QualityGovernor: a device that is only slow once is not penalised, and a real step up later still works', function () {
+test('QualityGovernor: a device that is only slow once is not penalized, and a real step up later still works', function () {
   const gov = new QualityGovernor({ levels: 3 });
   let t = device(gov, true, 0, 20000);   // down to 1, up to 0, then (slow again) down to 1: one reversal
   t = device(gov, false, t, t + 200000);

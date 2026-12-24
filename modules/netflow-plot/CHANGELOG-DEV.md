@@ -78,7 +78,7 @@ A long plain line (one line, no colors, no smoothing, 2,000 rows or more, x risi
 
 ### Details
 100,000-point line, toSvg() plus the SVG into the page plus layout, fresh page per library, median of 10 calls, 2 passes (ms): Chromium 156 15.4 to 5.6, Firefox 158 20.5 to 5, WebKitGTK 2.52.6 21 to 10.5. Steady redraw (every frame throws away and rebuilds 5 or 20 charts, cost per chart from the slope, so script, layout, paint and raster all count): Chromium 15.5 to 4.9, Firefox 17.1 to 3.5, WebKitGTK 14.3 to 5.5; uPlot 1.6.32 on the same test 11.4, 8.2, 17.2; Chart.js 4.6.1 with min-max decimation 13.4, 12.3, 14.7, all points 41.7, 36.1, 32.6.
-uPlot's 1 ms in earlier entries was only its constructor returning: it draws in a microtask afterwards. Through the microtask it is 5.5 ms in Chromium and 9.5 in Firefox, and through a pixel readback 10.9 in Chromium.
+uPlot's 1 ms in earlier entries was only its constructor returning: it draws in a microtask afterward. Through the microtask it is 5.5 ms in Chromium and 9.5 in Firefox, and through a pixel readback 10.9 in Chromium.
 Time until the frame is shown (Chromium element timing, Firefox MozAfterPaint), one chart: Chromium 16.7 against uPlot 21.5 to 23.5; Firefox 22.5 against 21 to 21.5 (a tie inside one screen refresh). Per extra chart in the same frame: Chromium 8.3 against 11 to 13, Firefox 6.5 against 7.1 to 9.2. Of ours, about 5 ms (Chromium) and 2.4 ms (Firefox) is the browser painting the line path.
 
 ### Deep

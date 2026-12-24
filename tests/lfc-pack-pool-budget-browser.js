@@ -58,7 +58,7 @@ async function pageWork() {
     bad(same(await pool.unpack(Uint8Array.from(file), { stable })), tag + 'recovery read correct');
     const pre = new AbortController(); pre.abort(); let e2 = null; try { await pool.unpack(file, { signal: pre.signal }); } catch (e) { e2 = e; }
     bad(e2 && e2.name === 'AbortError', tag + 'already-aborted signal rejects at once');
-    out.rows.push(tag + 'dropped ' + z.cancelledJobs + ' queued jobs, ' + mid.inflightJobs + ' posted released');
+    out.rows.push(tag + 'dropped ' + z.canceledJobs + ' queued jobs, ' + mid.inflightJobs + ' posted released');
     pool.close();
   }
   Worker.prototype.postMessage = real;

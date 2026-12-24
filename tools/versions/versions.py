@@ -818,7 +818,7 @@ def main(argv):
                 if not os.path.exists(os.path.join(root, changelog_rel(root, e))):
                     add_changelog_entry(root, e, "1.0.0", FIRST_NOTE, "2026-10-16", [FIRST_SHORT])
         apply(root, reg)
-        print("labelled %d entries" % n)
+        print("labeled %d entries" % n)
         return 0
     sys.exit(__doc__)
 

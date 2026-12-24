@@ -48,7 +48,7 @@ var NetflowCircular = (function () {
     /* order around the circle: start by group, then move each one toward the middle of what it is joined to; keep the order with the fewest crossings */
     var ord = []; for (i = 0; i < K; i++) ord.push(i);
     ord.sort(function (a, b) { return ent[a].group < ent[b].group ? -1 : ent[a].group > ent[b].group ? 1 : a - b; });
-    var adj = null;   /* the lists of neighbours are only used by the order search (chordOrder 'fewest') */
+    var adj = null;   /* the lists of neighbors are only used by the order search (chordOrder 'fewest') */
     if (o.chordOrder === 'fewest') { adj = new Array(K); for (i = 0; i < K; i++) adj[i] = []; for (fq = 0; fq < nF; fq++) { var as = sF[fq], at0 = tF[fq]; if (as !== at0) { var av = vF[fq]; adj[as].push(at0, av); adj[at0].push(as, av); } } }
     /* chords cross when their ends interleave around the circle; counted for up to 3,000 bands. Bands are bucketed by their first end, so each band only meets the bands that start inside it; stop counting once past the best so far */
     var mC = 0; for (fq = 0; fq < nF; fq++) if (sF[fq] !== tF[fq]) mC++;

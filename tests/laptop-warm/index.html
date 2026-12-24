@@ -57,7 +57,7 @@ td:first-child,th:first-child{text-align:left}
 <div class="bar"><button id="quick" class="primary">Quick run<small>about 1 minute</small></button><button id="go">Full run<small>about 3 minutes</small></button><button id="stop" disabled>Stop<small>keeps results</small></button><button id="copy" disabled>Copy results<small>as text</small></button><button id="down" disabled>Download results<small>as a file</small></button></div>
 <div class="card"><div id="st">Ready. Close other tabs and keep the screen on, then tap Quick run.</div><div class="prog"><i id="pb"></i></div><div id="sub"></div></div>
 <div class="score"><div><b id="s1">-</b><span>drops where the new build was faster</span></div><div><b id="s2">-</b><span>its typical share of today's time</span></div><div><b id="s3">-</b><span>its closest drop</span></div><div><b id="s4">-</b><span>touching items in the new pictures</span></div></div>
-<div class="card"><h2>Share of today's build, by drop</h2><p class="note">Shorter is better. The grey line is today (2.5.0). Time is the middle run; stress and crossings measure how good the picture is.</p>
+<div class="card"><h2>Share of today's build, by drop</h2><p class="note">Shorter is better. The gray line is today (2.5.0). Time is the middle run; stress and crossings measure how good the picture is.</p>
 <div class="key"><span><i style="background:var(--us)"></i>newest engine</span><span><i style="background:var(--us-pale)"></i>newest, no extra fitting pass (Full run)</span><span><i style="background:var(--rival);width:4px"></i>today</span></div>
 <div class="panels" id="panels"></div></div>
 <div id="tables"></div>
@@ -132,7 +132,7 @@ td:first-child,th:first-child{text-align:left}
     else { t0 = performance.now(); E.build(graphOf(D, Math.floor(full / 2)), Object.assign({ previewOnly: true }, OPTS)); g0 = performance.now() - t0; t0 = performance.now(); L = E.build(graphOf(D, full), Object.assign({}, OPTS)); }
     return { ms: performance.now() - t0, guess: g0, L: L };
   }
-  // one small chart per drop: bars are the new build as a share of today's (time, stress, crossings); the grey line is today
+  // one small chart per drop: bars are the new build as a share of today's (time, stress, crossings); the gray line is today
   function panel(rows) {
     var t = rows[0], W = 360, L = 96, R = 52, rh = 30, names = [['Build time', 'buildMs'], ['Stress', 'stress'], ['Crossings', 'crossPerEdge']], H = names.length * rh + 30, top = 1.25, pw = W - L - R, X = function (v) { return L + Math.min(v, top) / top * pw; };
     var s = '<div><h3>' + t.drop + '</h3><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + t.drop + ': the new build as a share of today">';

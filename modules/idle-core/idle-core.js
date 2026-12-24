@@ -1,5 +1,5 @@
 /*!
- * idle-core.js: the small maths every idle / clicker game ends up needing, tested.
+ * idle-core.js: the small math every idle / clicker game ends up needing, tested.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
  * Version 1.3.0 (API 1)
