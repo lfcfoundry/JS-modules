@@ -372,7 +372,8 @@
       if ((x | 0) !== x) {
         if (!nonInt && (x !== Math.floor(x) || x - x !== 0)) nonInt = true;
         if (!nonF32 && x === x && Math.fround(x) !== x) nonF32 = true;
-      } else if (x === 0 && 1 / x < 0) neg0 = true;
+      } else if (x === 0) { if (1 / x < 0) neg0 = true; }
+      else if (!nonF32 && (x > 16777216 || x < -16777216) && Math.fround(x) !== x) nonF32 = true;      // a whole number a 32-bit float cannot hold
     }
     st.min = min; st.max = max; st.same = same; st.nonInt = nonInt; st.nonF32 = nonF32; st.neg0 = neg0;
     return true;

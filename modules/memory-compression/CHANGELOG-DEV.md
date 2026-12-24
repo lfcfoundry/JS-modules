@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.5 · API 4 · 2026-12-24
+
+### Quick
+Data fault fix: whole numbers beyond 16,777,216 (up to the 32-bit signed limit) in an object column with short decimals were stored as 32-bit floats and came back rounded.
+
+### Deep
+Data fault fix: whole numbers beyond 16,777,216 (up to the 32-bit signed limit) in an object column with short decimals were stored as 32-bit floats and came back rounded. One added comparison per non-zero whole number in the column scan. New check in test/router.js. Bug hunt: 168 of 168 test lists changed on 4.2.4, 0 of 168 with the fix.
+
 ## 4.2.4 · API 4 · 2026-12-17
 
 ### Quick

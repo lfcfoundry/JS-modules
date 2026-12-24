@@ -2,7 +2,7 @@
  * memory-compression.js: keep big data packed in memory (bytes, typed arrays, big lists of plain JavaScript objects) and bring it back exactly, fast. One file.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 4.2.4 (API 4)
+ * Version 4.2.5 (API 4)
  *
  * What it gives you (plain JavaScript, no dependencies, works offline, one file; sets MemoryCompression, and MemoryCompressionJSO as the object layer alone)
  *  - pack(value) / unpack(bytes) / view(bytes) on MemoryCompression choose the layer by themselves: bytes and typed arrays go through the packing core (as memory-compression 1.x did),
@@ -2801,7 +2801,8 @@
       if ((x | 0) !== x) {
         if (!nonInt && (x !== Math.floor(x) || x - x !== 0)) nonInt = true;
         if (!nonF32 && x === x && Math.fround(x) !== x) nonF32 = true;
-      } else if (x === 0 && 1 / x < 0) neg0 = true;
+      } else if (x === 0) { if (1 / x < 0) neg0 = true; }
+      else if (!nonF32 && (x > 16777216 || x < -16777216) && Math.fround(x) !== x) nonF32 = true;      // a whole number a 32-bit float cannot hold
     }
     st.min = min; st.max = max; st.same = same; st.nonInt = nonInt; st.nonF32 = nonF32; st.neg0 = neg0;
     return true;

@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.5 · API 4 · 2026-12-24
+- Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
+
 ## 4.2.4 · API 4 · 2026-12-17
 - Packing big data (over 8 MB) is 13 to 57% faster and uses up to 63 MB less peak memory; packed bytes are unchanged.
 
