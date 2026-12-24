@@ -1,6 +1,6 @@
 # LFC-regex
 
-**Version 0.3.0 · API 0**
+**Version 0.4.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -10,7 +10,7 @@ Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Found
 
 Finds text by pattern or by close spelling, in a page, without freezing. One file, no dependencies. It takes the patterns you already use in JavaScript.
 
-- A pattern becomes a small table machine written in C and compiled to WebAssembly. It reads the text once, 16 bytes at a time where it can, and jumps straight to the rarest part of the pattern.
+- A pattern becomes a small table machine written in C and compiled to WebAssembly. It reads the text once, 16 bytes at a time where it can, and jumps straight to the rarest part of the pattern. Patterns made of runs of letters or digits (words, numbers, dates) are checked 64 letters at a time.
 - For large texts it times the browser's own engine and itself on a sample, then uses the quicker one. Patterns that could freeze the browser's engine go to its own.
 - Close spelling is built into the same machine: up to 3 letters added, missing, wrong or swapped with a neighbor. A letter or digit can only stand in for a letter or digit, and a sign or space for a sign or space.
 - A pattern outside its reach (emoji sequences, counts over 1,000, very long plain patterns) is handed to the browser's engine.
@@ -65,7 +65,7 @@ c.all(oldCells, newCells);          // { kinds, edits, same, ignored, near, diff
 | `find(q, { score })` | takes a scoring function such as `LfcSimilar.similarity`. Neither module loads the other |
 | `testEach(bytes, offsets, gap)` | one 0/1 per value for a column kept as UTF-8 bytes |
 | `free()` | lets a pattern's tables go. At most 24 patterns keep theirs, 6 with close spelling; the oldest build them again when used |
-| Memory | about 6 MB after a 4 MB text, 12 MB with 30 patterns; a list of 82,000 names adds about 8 MB |
+| Memory | about 6 MB after a 4 MB text, 9 MB with 30 patterns; a list of 82,000 names adds about 8 MB |
 
 **Limits.** Close spelling does not work with look-around, back references or the `y` flag. Patterns with `y` always use the browser's engine. A pattern with back references that needs too much work stops with a `RangeError` instead of freezing. The page needs `'wasm-unsafe-eval'` in its security policy.
 
@@ -84,8 +84,12 @@ fzi and fuzzysort are made for shortened typing, not typos. The ranking was tune
 
 | 70 pattern searches in texts of up to 4 MB, against the browser's own engine | Firefox | Chromium | WebKitGTK |
 |---|---:|---:|---:|
-| quicker by over 5% | 48 | 29 | 19 |
-| slower by over 5% and 3 ms | 0 | 0 | 3 |
+| quicker by over 5% | 50 | 33 | 36 |
+| slower by over 5% and 3 ms | 0 | 0 | 2 |
+| all 70 together, LFC-regex | 187 ms | 291 ms | 261 ms |
+| all 70 together, the browser's own engine | 864 ms | 780 ms | 507 ms |
+
+On 80 searches it was never tuned on, all together took 238 / 311 / 340 ms (Firefox / Chromium / WebKitGTK) against 1,476 / 1,035 / 648 for the browser's own engine.
 
 | Real misspellings, right word first out of 82,833 words | LFC-regex, with `common` | LFC-regex | SymSpell, given word counts | Fuse.js | uFuzzy |
 |---|---:|---:|---:|---:|---:|
@@ -95,9 +99,9 @@ fzi and fuzzysort are made for shortened typing, not typos. The ranking was tune
 
 Fuse.js got the first 300 of each. SymSpell ran as [node-symspell](https://www.npmjs.com/package/node-symspell) 0.1.0 with its best setting, 3 edits.
 
-**Where it loses:** SymSpell with 2 edits answers about twice as quick (0.2 against 0.4 to 0.5 ms), after more than a second of preparing its list; ours takes about 0.02 s for words and 0.06 to 0.11 s for the airports. With 3 edits, SymSpell has the right word in its first ten slightly more often than LFC-regex without `common` on some lists. Lines holding two words are up to 5.4 ms slower than the browser's own engine in WebKitGTK.
+**Where it loses:** SymSpell with 2 edits answers about twice as quick (0.2 against 0.4 to 0.5 ms), after more than a second of preparing its list; ours takes about 0.02 s for words and 0.06 to 0.11 s for the airports. With 3 edits, SymSpell has the right word in its first ten slightly more often than LFC-regex without `common` on some lists. Against the browser's own engine, lines holding two words are up to 5.5 ms slower in WebKitGTK, and HTML tags in a page of docs 5.9 ms slower in Chromium.
 
 ## Prior art and credits
-Misspellings for tuning and scoring came from [codespell](https://github.com/codespell-project/codespell), [TOEFL-Spell](https://github.com/EducationalTestingService/TOEFL-Spell) and [Roger Mitton's corpora](https://titan.dcs.bbk.ac.uk/~roger/corpora.html). None of their words are in this module. Ideas from [Rust's regex](https://github.com/rust-lang/regex) (reading once, rare part first), [Hyperscan](https://github.com/intel/hyperscan) (the 16-byte finder), [FlashProfile](https://arxiv.org/abs/1709.05725) (shapes of values). No code was copied.
+Misspellings for tuning and scoring came from [codespell](https://github.com/codespell-project/codespell), [TOEFL-Spell](https://github.com/EducationalTestingService/TOEFL-Spell) and [Roger Mitton's corpora](https://titan.dcs.bbk.ac.uk/~roger/corpora.html). None of their words are in this module. Ideas from [Rust's regex](https://github.com/rust-lang/regex) (reading once, rare part first), [Hyperscan](https://github.com/intel/hyperscan) (the 16-byte finder), [Parabix](https://www2.cs.sfu.ca/~ashriram/papers/2014_PACT_GREP.pdf) (one bit per letter, many letters at once), [FlashProfile](https://arxiv.org/abs/1709.05725) (shapes of values). No code was copied.
 
 MIT License. Copyright (c) 2026 LFC Foundry

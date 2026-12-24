@@ -22,4 +22,4 @@
 | Fuse.js 7.5.0 | 32% |
 | uFuzzy 1.0.19 | 16% |
 
-**Where it loses:** fuzzysort answers sooner, and so does SymSpell, about twice as quick on words. In WebKitGTK, 3 of 70 pattern searches were slower than the browser's own engine by over 3 ms.
+**Where it loses:** fuzzysort answers sooner, and so does SymSpell, about twice as quick on words. In WebKitGTK, 2 of 70 pattern searches were slower than the browser's own engine by over 3 ms.

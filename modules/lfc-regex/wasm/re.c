@@ -273,12 +273,20 @@ EXP(units) u32 units(const u8*t,u32 a,u32 b){u32 k=0;while(a+16<=b){v128_t acc=w
   for(;a<b;a++)k+=((signed char)t[a]>-65)+(t[a]>=0xF0);return k;}
 EXP(toUnits) void toUnits(const u8*t,u32*o,u32 cnt,u32*st){u32 b=st[0],u=st[1];for(u32 i=0;i<cnt;i++){u32 x=o[i];u+=units(t,b,x);b=x;o[i]=u;}st[0]=b;st[1]=u;}
 // bit 1: has 4-byte characters, bit 2: has U+2028/2029, bit 4: has U+017F or U+212A
-EXP(scan) u32 scan(const u8*t,u32 n){u32 r=0,i=0;while(i<n){if(i+16<=n){u32 m=wasm_i8x16_bitmask(wasm_v128_load(t+i));if(!m){i+=16;continue;}i+=__builtin_ctz(m);}u8 c=t[i];if(c>=0xF0)r|=1;else if(c==0xE2&&i+2<n&&((t[i+1]==0x80&&(t[i+2]==0xA8||t[i+2]==0xA9))))r|=2;else if(c==0xEF&&i+2<n&&t[i+1]==0xBF&&t[i+2]==0xBD)r|=8;else if((c==0xE2&&i+2<n&&t[i+1]==0x84&&t[i+2]==0xAA)||(c==0xC5&&i+1<n&&t[i+1]==0xBF))r|=4;i+=c<0x80?1:clen(c);}return r;}
+static u32 scan1(const u8*t,u32 i,u32 n,u32 e){u32 r=0;for(;i<e;i++){u8 c=t[i];if(c<0xC0)continue;if(c>=0xF0)r|=1;else if(c==0xE2&&i+2<n&&t[i+1]==0x80&&(t[i+2]&0xFE)==0xA8)r|=2;else if(c==0xEF&&i+2<n&&t[i+1]==0xBF&&t[i+2]==0xBD)r|=8;else if((c==0xE2&&i+2<n&&t[i+1]==0x84&&t[i+2]==0xAA)||(c==0xC5&&i+1<n&&t[i+1]==0xBF))r|=4;}return r;}
+EXP(scan) u32 scan(const u8*t,u32 n){u32 r=0,i=0;
+#define EQ(x,v) wasm_i8x16_eq(x,wasm_i8x16_splat((char)(v)))
+  for(;i+18<=n;i+=16){v128_t x=wasm_v128_load(t+i);if(!wasm_i8x16_bitmask(x))continue;v128_t y=wasm_v128_load(t+i+1),z=wasm_v128_load(t+i+2),e2=EQ(x,0xE2);
+    v128_t h=wasm_v128_or(wasm_v128_or(wasm_u8x16_ge(x,wasm_u8x16_splat(0xF0)),wasm_v128_and(EQ(y,0xBF),wasm_v128_or(EQ(x,0xC5),wasm_v128_and(EQ(x,0xEF),EQ(z,0xBD))))),wasm_v128_and(e2,wasm_v128_or(wasm_v128_and(EQ(y,0x80),EQ(wasm_v128_and(z,wasm_u8x16_splat(0xFE)),0xA8)),wasm_v128_and(EQ(y,0x84),EQ(z,0xAA)))));
+    if(wasm_v128_any_true(h))r|=scan1(t,i,n,i+16);}
+  return r|scan1(t,i,n,n);}
 // UTF-16 units to bytes. pairs=1 joins surrogate pairs (4 bytes), 0 keeps each half as 3 bytes
 EXP(fromUnits) u32 fromUnits(const u16*s,u32 n,u8*o,u32 pairs){u8*q=o;for(u32 i=0;i<n;i++){u32 c=s[i];if(c<0x80)*q++=c;else if(c<0x800){*q++=0xC0|c>>6;*q++=0x80|(c&63);}
   else if(pairs&&c>=0xD800&&c<0xDC00&&i+1<n&&(s[i+1]&0xFC00)==0xDC00){c=0x10000+((c-0xD800)<<10)+(s[++i]-0xDC00);*q++=0xF0|c>>18;*q++=0x80|(c>>12&63);*q++=0x80|(c>>6&63);*q++=0x80|(c&63);}
   else{*q++=0xE0|c>>12;*q++=0x80|(c>>6&63);*q++=0x80|(c&63);}}return q-o;}
 // 4-byte characters become two halves of 3 bytes each, in place (there is room); returns the new length
+// how many 4-byte characters
+EXP(fours) u32 fours(const u8*t,u32 n){u32 k=0,i=0;const v128_t f=wasm_u8x16_splat(0xF0);for(;i+16<=n;i+=16)k+=__builtin_popcount(wasm_i8x16_bitmask(wasm_u8x16_ge(wasm_v128_load(t+i),f)));for(;i<n;i++)k+=t[i]>=0xF0;return k;}
 EXP(halves) u32 halves(u8*t,u32 n){u32 k=0,i=0;for(;i+16<=n;i+=16){v128_t x=wasm_v128_load(t+i);k+=__builtin_popcount(wasm_i8x16_bitmask(wasm_u8x16_ge(x,wasm_u8x16_splat(0xF0))));}for(;i<n;i++)k+=t[i]>=0xF0;u32 o=n+2*k,m=o;i=n;
   while(o!=i){if(i>=16&&!wasm_i8x16_bitmask(wasm_u8x16_ge(wasm_v128_load(t+i-16),wasm_u8x16_splat(0xF0)))&&o-i>=16){wasm_v128_store(t+o-16,wasm_v128_load(t+i-16));i-=16;o-=16;continue;}
     u8 c=t[--i];if(c<0xF0){t[--o]=c;continue;}u32 q=o;u32 cp=(c&7)<<18|(t[q+0]&63)<<12|(t[q+1]&63)<<6|(t[q+2]&63);cp-=0x10000;u32 h=0xD800+(cp>>10),l=0xDC00+(cp&1023);o=q-3;t[o]=0xED;t[o+1]=0x80|(h>>6&63);t[o+2]=0x80|(h&63);t[o+3]=0xED;t[o+4]=0x80|(l>>6&63);t[o+5]=0x80|(l&63);}
@@ -289,3 +297,101 @@ EXP(narrow) u32 narrow(const u16*s,u32 n,u8*o,u32*fl){u8*q=o;u32 i=0,f=0;for(;;)
     if(i>=n){*fl|=f;return q-o;}
     do{u32 c=s[i];if(c<0x80){if(i+16<=n)break;*q++=c;}else if(c<0x800){*q++=0xC0|c>>6;*q++=0x80|(c&63);if(c==0x17F)f|=4;}else{if((c&0xF800)==0xD800){if(c<0xDC00&&i+1<n&&(s[i+1]&0xFC00)==0xDC00){f|=1;c=((c&1023)<<10|(s[++i]&1023))+0x10000;*q++=0xF0|c>>18;*q++=0x80|(c>>12&63);*q++=0x80|(c>>6&63);*q++=0x80|(c&63);continue;}c=0xFFFD;}
       if(c==0x2028||c==0x2029)f|=2;if(c==0x212A)f|=4;if(c==0xFFFD)f|=8;*q++=0xE0|c>>12;*q++=0x80|(c>>6&63);*q++=0x80|(c&63);}}while(++i<n);}}
+
+// ---- 64 letters at once: patterns made of runs of characters where every loop has one possible end (long words, names, numbers, dates).
+// One bit a byte says whether it belongs to a set. A few and/or/shift steps over whole words leave the places where a match may start; each is then walked run by run.
+// The idea of bit streams is from Parabix (Cameron and others); the walk and the choice of patterns are our own.
+#define BW 256
+#define BTAIL 8
+#define BR (BW+BTAIL+2)
+typedef struct{u32 kind,lo,span,node,na,r0,r1,r2;u8 L[16];}Cls;       // kind 0 table, 1 range, 2 nothing plain. na: letters beyond plain ones: 0 none, 1 all, 2 ask the table
+typedef struct{u32 op,c,min,max;}Item;                                // op 0 set (counts by bytes), 1 set (counts by letters), 2 \b, 3 \B, 4 next is, 5 next is not, 6 last was, 7 last was not
+typedef struct{u32 op,d,a,b;}Fop;                                     // 0 and, 1 or, 2 xor, 3 a and not b, 4 a>>b, 5 a<<1
+typedef struct{u32 nc,ni,nf,from,off,word,cand,raw,any,lead,uni,base;u16*tri;u32 piv,jumps,jumped,bw;Cls c[12];Item it[40];Fop f[64];u64 cum[BW+BTAIL];u64 reg[48][BR];}Bits;
+EXP(newBits) Bits*newBits(void){Bits*b=(Bits*)ralloc(sizeof(Bits));memset(b,0,(u32)&((Bits*)0)->cum);return b;}
+EXP(bitsAt) u32 bitsAt(Bits*b,u32 k){return k==0?(u32)b->c:k==1?(u32)b->it:(u32)b->f;}
+static inline u64 mask4(v128_t a,v128_t b,v128_t c,v128_t d){return (u64)(u32)(wasm_i8x16_bitmask(a)|wasm_i8x16_bitmask(b)<<16)|(u64)(u32)(wasm_i8x16_bitmask(c)|wasm_i8x16_bitmask(d)<<16)<<32;}
+#define V4 v128_t x0=wasm_v128_load(q),x1=wasm_v128_load(q+16),x2=wasm_v128_load(q+32),x3=wasm_v128_load(q+48);
+static void __attribute__((noinline)) fillSet(const Cls*c,u64*o,const u8*q,u32 cnt){
+  if(c->kind==1){const v128_t lo=wasm_i8x16_splat(c->lo),sp=wasm_i8x16_splat(c->span);for(u32 i=0;i<cnt;i++,q+=64){V4
+#define IN(x) wasm_u8x16_le(wasm_i8x16_sub(x,lo),sp)
+      o[i]=mask4(IN(x0),IN(x1),IN(x2),IN(x3));}}
+  else if(c->kind==2)memset(o,0,cnt*8);
+  else{const v128_t L=wasm_v128_load(c->L),m=wasm_i8x16_splat(15),z=wasm_i8x16_splat(0),H=wasm_i8x16_const(1,2,4,8,16,32,64,(char)128,0,0,0,0,0,0,0,0);for(u32 i=0;i<cnt;i++,q+=64){V4
+#define NI(x) wasm_i8x16_eq(wasm_v128_and(wasm_i8x16_swizzle(L,wasm_v128_and(x,m)),wasm_i8x16_swizzle(H,wasm_u8x16_shr(x,4))),z)
+      o[i]=~mask4(NI(x0),NI(x1),NI(x2),NI(x3));}}}
+static u64 high(const u8*q){V4 return mask4(x0,x1,x2,x3);}
+// words [a,b) of the window that starts at base
+static void fillWords(Bits*B,const u8*t,u32 n,int a,int b){u32 nc=B->nc,base=B->base;int lim=(int)((n-base)>>6)-0;if(lim>b)lim=b;if(lim<a)lim=a;   // whole words inside the text
+  for(u32 c=0;c<nc;c++)fillSet(B->c+c,B->reg[c]+1+a,t+(int)base+a*64,lim-a);
+  if(B->any||B->uni){u64*l=B->reg[B->lead]+1;for(int i=a;i<lim;i++){const u8*q=t+(int)base+i*64;V4 const v128_t k=wasm_i8x16_splat(-65);l[i]=mask4(wasm_i8x16_gt(x0,k),wasm_i8x16_gt(x1,k),wasm_i8x16_gt(x2,k),wasm_i8x16_gt(x3,k));}}
+  if(lim<b){u8 tmp[64];int p=(int)base+lim*64,r=(int)n-p;memset(tmp,0,64);if(r>0)memcpy(tmp,t+p,r);u64 keep=r>=64?~0ull:r>0?(1ull<<r)-1:0;
+    for(u32 c=0;c<nc;c++){fillSet(B->c+c,B->reg[c]+1+lim,tmp,1);B->reg[c][1+lim]&=keep;for(int i=lim+1;i<b;i++)B->reg[c][1+i]=0;}
+    if(B->any||B->uni){u64 l=0;for(int i=0;i<r;i++)l|=(u64)((signed char)tmp[i]>-65)<<i;u64*L=B->reg[B->lead]+1;L[lim]=l;for(int i=lim+1;i<b;i++)L[i]=0;}}
+  if(!B->any)return;
+  int stop=(int)((n-base+63)>>6);if(stop>b)stop=b;const u16*T=B->tri;
+  for(int i=a;i<stop;i++){int p=(int)base+i*64;u64 h;if(p+64<=(int)n)h=high(t+p);else{h=0;for(int j=0;j<(int)n-p;j++)h|=(u64)(t[p+j]>>7)<<j;}
+    if(!h)continue;for(u32 c=0;c<nc;c++){Cls*k=B->c+c;if(k->na==1)B->reg[c][1+i]|=h;else if(k->na==2){u64 o=0;
+      // a letter may have begun in the word before
+      u64 cont=h&~B->reg[B->lead][1+i];u32 s=0;if(cont&1){int g=p;while(g>0&&(t[g]&0xC0)==0x80)g--;u32 L=clen(t[g]);if(g+(int)L>p){u32 nd=k->node,e=1;for(u32 j=0;j<L;j++){nd=T[nd*256+t[g+j]];if(nd<2){e=nd;break;}}if(e==1&&nd==1)o|=(1ull<<(g+L-p))-1;s=g+L-p;}}
+      u64 w=h&B->reg[B->lead][1+i];(void)s;while(w){u32 j=__builtin_ctzll(w);w&=w-1;u32 nd=k->node,q=p+j,L=0;for(;;){nd=T[nd*256+t[q++]];L++;if(nd<2||q>=n)break;}if(nd==1)o|=((1ull<<L)-1)<<j;}
+      B->reg[c][1+i]|=o;}}}}
+#define FL(E) for(int i=0;i<N;i+=2)wasm_v128_store(d+i,E);break;
+static void filter(Bits*B){const int N=B->bw+BTAIL;for(u32 k=0;k<B->nf;k++){Fop*f=B->f+k;u64*d=B->reg[f->d]+1;const u64*a=B->reg[f->a]+1,*b=f->op<4?B->reg[f->b]+1:0;
+#define A wasm_v128_load(a+i)
+#define C_ wasm_v128_load(b+i)
+  switch(f->op){case 0:FL(wasm_v128_and(A,C_)) case 1:FL(wasm_v128_or(A,C_)) case 2:FL(wasm_v128_xor(A,C_)) case 3:FL(wasm_v128_andnot(A,C_))
+    case 4:{B->reg[f->a][1+N]=0;u32 s=f->b;FL(wasm_v128_or(wasm_u64x2_shr(A,s),wasm_i64x2_shl(wasm_v128_load(a+i+1),64-s)))}
+    default:FL(wasm_v128_or(wasm_i64x2_shl(A,1),wasm_u64x2_shr(wasm_v128_load(a+i-1),63)))}}}
+#undef A
+#undef C_
+static void slide(Bits*B,const u8*t,u32 n,u32 base,int first){u32 m=B->nc+1;
+  if(first){B->base=base;if(base)fillWords(B,t,n,-1,B->bw+BTAIL);else{for(u32 c=0;c<48&&c<m+12;c++)B->reg[c][0]=0;if(B->any||B->uni)B->reg[B->lead][0]=0;fillWords(B,t,n,0,B->bw+BTAIL);}}
+  else{B->base=base;for(u32 r=0;r<m;r++){for(int i=0;i<=BTAIL;i++)B->reg[r][i]=B->reg[r][B->bw+i];}fillWords(B,t,n,BTAIL,B->bw+BTAIL);}
+  filter(B);}
+static inline int inSet(const Bits*B,const Cls*k,const u8*t,u32 p,u32 n,u32*len){if(p>=n)return 0;u32 b=t[p];*len=1;if(b<128)return k->kind==1?b-k->lo<=k->span:k->kind==2?0:k->L[b&15]>>(b>>4)&1;*len=clen(b);if(k->na<2)return k->na;u32 nd=k->node;for(;;){nd=B->tri[nd*256+t[p++]];if(nd<2)return nd;if(p>=n)return 0;}}
+// first place at or after p that is not in set c
+static inline u32 runEnd(const Bits*B,u32 c,const u8*t,u32 p,u32 n){u32 q=p-B->base,w=q>>6;if(w<B->bw+BTAIL){const u64*m=B->reg[c]+1;u64 x=~m[w]>>(q&63);if(x)return p+__builtin_ctzll(x);for(w++;w<B->bw+BTAIL;w++)if(~m[w])return B->base+w*64+__builtin_ctzll(~m[w]);p=B->base+(B->bw+BTAIL)*64;while(p<n&&(t[p]&0xC0)==0x80)p++;}
+  u32 l;while(inSet(B,B->c+c,t,p,n,&l))p+=l;return p;}
+static inline int bitAt(const Bits*B,u32 c,const u8*t,u32 p,u32 n){u32 q=p-B->base;if(q<(B->bw+BTAIL)*64)return B->reg[c][1+(q>>6)]>>(q&63)&1;u32 l;return inSet(B,B->c+c,t,p,n,&l);}
+static inline int back1(const Bits*B,u32 c,const u8*t,u32 p,u32 n){if(!p)return 0;p--;while(p&&(t[p]&0xC0)==0x80)p--;u32 l;return inSet(B,B->c+c,t,p,n,&l);}
+static u32 far;                                                      // how far the last walk got
+#define NO {far=p;return 0;}
+static u32 walkFrom(const Bits*B,const Item*it,const Item*e,const u8*t,u32 p,u32 n){for(;it<e;it++)switch(it->op){
+    case 0:{if(it->max==1){if(bitAt(B,it->c,t,p,n))p+=t[p]<128?1:clen(t[p]);else if(it->min)NO break;}u32 r=runEnd(B,it->c,t,p,n);u32 l=r-p;if(l<it->min){p=r;NO}p=l>it->max?p+it->max:r;break;}
+    case 1:{u32 k=0,l;while(k<it->max&&inSet(B,B->c+it->c,t,p,n,&l))p+=l,k++;if(k<it->min)NO break;}
+    case 2:case 3:{u32 a=p?isw(t[p-1]):0,b=p<n?isw(t[p]):0;if((a!=b)!=(it->op==2))NO break;}
+    case 4:if(!bitAt(B,it->c,t,p,n))NO break;case 5:if(bitAt(B,it->c,t,p,n))NO break;
+    case 8:{const Item*in=it+1,*ie=in+it->c;u32 k=0,mn=it->min&0xffff;if(it->min>>16){u32 at[5];at[0]=p;while(k<it->max){u32 q=walkFrom(B,in,ie,t,at[k],n);if(!q)break;at[++k]=q;}for(;;k--){if(k<mn){p=far;NO}u32 q=walkFrom(B,ie,e,t,at[k],n);if(q)return q;if(!k){p=far;NO}}}
+      while(k<it->max){u32 q=walkFrom(B,in,ie,t,p,n);if(!q)break;p=q;k++;}if(k<mn){p=far;NO}it+=it->c;break;}
+    case 6:if(!back1(B,it->c,t,p,n))NO break;default:if(back1(B,it->c,t,p,n))NO}
+  return p;}
+static inline u32 walk(const Bits*B,const u8*t,u32 p,u32 n){return walkFrom(B,B->it+B->from,B->it+B->ni,t,p+B->off,n);}
+// a pattern whose first loop is q (piv = q+1): the bit marks where that loop ends and the next piece begins. Goes back to where the match starts; it may not start before 'low'
+static inline u32 startOf(const Bits*B,const u8*t,u32 e,u32 low,u32 n){const Item*x=B->it+B->piv-1;u32 c=x->c,p=e,min0=low;const Cls*k=B->c+c;if(x->max<0x7fffffff&&e-low>x->max)low=e-x->max;
+  if(p>low&&e>B->base){u32 q=p-1-B->base,w=q>>6;const u64*m=B->reg[c]+1;u64 y=~m[w]<<(63-(q&63));if(y)p-=__builtin_clzll(y);else{p-=(q&63)+1;while(w--){y=~m[w];if(y){p-=__builtin_clzll(y);break;}p-=64;}}}
+  if(p<=low)p=low;else if(p<=B->base)while(p>low){u32 q=p-1,l;while(q&&(t[q]&0xC0)==0x80)q--;if(q<low||!inSet(B,k,t,q,n,&l))break;p=q;}
+  while(p<e&&(t[p]&0xC0)==0x80)p++;
+  if(e-p<x->min||p==e)return NOHIT;
+  while(--x>=B->it){if(x->op==2){u32 a=p?isw(t[p-1]):0;if(a==isw(t[p]))return NOHIT;continue;}
+    for(u32 i=0;i<x->max;i++){u32 q=p,l;if(q>min0){q--;while(q>min0&&(t[q]&0xC0)==0x80)q--;}if(q==p||!inSet(B,B->c+x->c,t,q,n,&l)){if(x->min)return NOHIT;break;}p=q;}}
+  return p;}
+static void cums(Bits*B,const u8*t,u32 n,u32 u){const u64*l=B->reg[B->lead]+1;for(u32 i=0;i<B->bw+BTAIL;i++){B->cum[i]=u;u+=__builtin_popcountll(l[i]);if(B->uni==2){u32 p=B->base+i*64;for(u32 j=0;j<64&&p+j<n;j+=16){if(p+j+16<=n)u+=__builtin_popcount(wasm_i8x16_bitmask(wasm_u8x16_ge(wasm_v128_load(t+p+j),wasm_u8x16_splat(0xF0))));else for(u32 q=p+j;q<n;q++)u+=t[q]>=0xF0;}}}}
+static inline u32 unitAt(Bits*B,const u8*t,u32 p){u32 q=p-B->base,w=q>>6;if(w>=B->bw+BTAIL)return B->cum[B->bw+BTAIL-1]+units(t,B->base+(B->bw+BTAIL-1)*64,p);u32 u=B->cum[w]+__builtin_popcountll((B->reg[B->lead][1+w])&((1ull<<(q&63))-1));if(B->uni==2){for(u32 i=p&~63;i<p;i++)u+=t[i]>=0xF0;}return u;}
+// may a match have begun before p with its first loop still running, or not begun yet? Then no jump, as its end mark lies ahead
+static int midway(const Bits*B,const u8*t,u32 p,u32 n){for(u32 i=0;i<B->piv;i++)if(B->it[i].op<2&&back1(B,B->it[i].c,t,p,n))return 1;return 0;}
+// uni: 0 plain text (places are bytes), 1 places become UTF-16 units, 2 the same with 4-byte letters about. st as in findAll, st[2],st[3]: a byte place and its unit place
+EXP(bitsAll) u32 bitsAll(Bits*B,const u8*t,u32 n,u32*out,u32 cap,u32*st,u32 uni,Pre*f){u32 p=st[0],low=p,k=0;st[1]=0;B->uni=uni;if(!p)B->jumps=B->jumped=0;if(f)f->base=0x80000000u,f->hit=NOHIT;u32 base=p&~63u;if(p>=n){st[1]=1;return 0;}u32 ub=0;u64 lost=0;if(uni)ub=st[3]+(base>=st[2]?units(t,st[2],base):-units(t,base,st[2]));int first=1;
+  B->bw=BW;u32 was=BW;
+  for(;;){B->bw=BW;if(f&&f->on&&B->jumps<64&&!(B->piv&&p>low&&midway(B,t,p,n))){u32 q=seek(f,t,p,n);if(q>=n){st[1]=1;st[0]=n;return k;}B->bw=16;B->jumped+=(q-p)>>4;if(++B->jumps==64&&B->jumped>=64*48)B->jumps=B->jumped=0;if(q-base>=64){u32 nb=q&~63u;if(uni)ub+=units(t,base,nb);base=nb;first=1;p=q;while((t[p]&0xC0)==0x80&&p>base)p--;}}
+    if(B->bw!=was)first=1;was=B->bw;const u32 bw=was;                      // a finder that skips far: small windows around what it finds
+    slide(B,t,n,base,first);first=0;if(uni)cums(B,t,n,ub);const u64*C=B->reg[B->cand]+1,*R=B->reg[B->raw]+1;u32 stop=base+bw*64,p0=p;
+    for(u32 w=(p-base)>>6;w<bw;){u32 at=base+w*64;u64 m=C[w];if(p>=at){u32 s=p-at;if(s>=64){w=(p-base)>>6;if(w>=bw)break;at=base+w*64;m=C[w];s=p-at;}m&=~0ull<<s;if(!B->piv)m|=R[w]&1ull<<s;}(void)p0;
+      again:if(!m){w++;continue;}
+      u32 q=at+__builtin_ctzll(m),e=walk(B,t,q,n);if(e&&B->piv){q=startOf(B,t,q,low,n);if(q==NOHIT){m&=m-1;goto again;}}if(!e){lost+=far-q;if(far-q>256&&lost>(u64)(q-st[0])*4+65536){st[0]=p<q?q:p;st[1]=2;return k;}m&=m-1;goto again;}
+      if(uni){out[k*2]=q<base?ub-units(t,q,base):unitAt(B,t,q);out[k*2+1]=unitAt(B,t,e);}else{out[k*2]=q;out[k*2+1]=e;}k++;p=low=e;
+      if(k==cap){st[0]=p;st[2]=base;st[3]=ub;if(p>=n)st[1]=1;return k;}
+      if(e-at<64){m&=~0ull<<(e-at);if(!B->piv)m|=R[w]&1ull<<(e-at);goto again;}w=(e-base)>>6;}
+    if(uni)ub=B->cum[bw];if(p<stop)p=stop;if(p>=n){st[1]=1;st[0]=p;return k;}
+    if(p-stop>=bw*64){base=p&~63u;if(uni)ub+=units(t,stop,base);first=1;}else base=stop;}}
+EXP(bitsSize) u32 bitsSize(void){return sizeof(Bits);}

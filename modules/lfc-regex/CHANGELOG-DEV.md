@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.4.0 · API 0 · 2026-12-24
+
+### Quick
+Same answers, quicker. No API change. The file grows from 124 to 162 KB.
+
+### Details
+80 searches it was never tuned on, first search, 0.3.0 to 0.4.0, then the browser's own engine (ms, all together): Firefox 402 / 238 / 1,476, Chromium 408 / 311 / 1,035, WebKitGTK 464 / 340 / 648. Text already loaded: 391 to 180, 365 to 186, 421 to 218. The 70 older searches: 187 / 291 / 261 against 864 / 780 / 507. Typo search in WebKitGTK, 81,947 airports: 5.6 to 6.7 ms in 0.3.0, 2.0 to 2.5 now.
+
+### Deep
+Patterns made of runs of characters, where every loop has one possible end, are read 64 letters at once as bits (bitsAll in re.c, bitPlan in the .js; the idea of bit streams is from Parabix). The choice between the browser's engine and ours now samples eight pieces of the text and repeats each trial until the clock has moved enough. The loops of List.find() are functions of their own: WebKit's compiler could get stuck on a slow version of the one long function. Checks: about 58,000 random searches of short overlapping pieces with long runs, 0 wrong; 80,000 random patterns, 0 wrong; official tests of 2,200: Firefox 2,161 (own engine 2,162), Chromium 2,162 (2,163), WebKitGTK 2,185 (2,182), run before the last change to the choice of engine, which does not touch matching. Losses: HTML tags in Chromium 6.7 against 0.8 ms, lines with two words in WebKitGTK 11.6 against 6.1 ms. Raw: /mnt/project-files/lfc-regex/runs-0.4.0/
+
 ## 0.3.0 · API 0 · 2026-12-24
 
 ### Quick
