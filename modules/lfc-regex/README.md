@@ -1,6 +1,6 @@
 # LFC-regex
 
-**Version 0.1.0 · API 0**
+**Version 0.2.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -64,28 +64,29 @@ c.all(oldCells, newCells);          // { kinds, edits, same, ignored, near, diff
 | `find(q, { score })` | takes a scoring function such as `LfcSimilar.similarity`. Neither module loads the other |
 | `testEach(bytes, offsets, gap)` | one 0/1 per value for a column kept as UTF-8 bytes |
 | `free()` | lets a pattern's tables go. At most 24 patterns keep theirs |
+| Memory | about 6 MB after a 4 MB text, 12 MB with 30 patterns; a list of 82,000 names adds about 8 MB |
 
 **Limits.** Close spelling does not work with look-around or back references. A pattern with back references that needs too much work stops with a `RangeError` instead of freezing. The page needs `'wasm-unsafe-eval'` in its security policy.
 
 ## How it compares
-Test browsers only, one at a time, 4-processor cloud machine, 2026-12-23 and 24. Times in ms, Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, lower is better.
+Test browsers only, one at a time, 4-processor cloud machine, 2026-12-24. Times in ms, Firefox 158 / Chromium 156 / WebKitGTK 2.54.5, lower is better.
 
 | 81,947 airport names, 200 searches with 1 or 2 typos | right name first | middle time |
 |---|---:|---:|
-| LFC-regex | 98% | 36 / 25 / 26 |
-| [uFuzzy](https://github.com/leeoniya/uFuzzy) 1.0.19, typo mode | 60% | 7 / 7 / 11 |
-| [fzi](https://www.npmjs.com/package/fzi) 1.5.0 (100 searches) | 16% | 13 / 11 / 14 |
-| [fuzzysort](https://github.com/farzher/fuzzysort) 4.1.0 | 6% | 1.5 / 1.3 / 1.2 |
-| [Fuse.js](https://github.com/krisk/Fuse) 7.5.0 (12 searches, LFC-regex also 100% on them) | 100% | 907 / 3,410 / 1,574 |
+| LFC-regex | 99% | 2.4 / 2.6 / 2.4 |
+| [uFuzzy](https://github.com/leeoniya/uFuzzy) 1.0.19, typo mode | 60% | 5.9 / 6.2 / 8.6 |
+| [fzi](https://www.npmjs.com/package/fzi) 1.5.0 (100 searches) | 16% | 12 / 13 / 12 |
+| [fuzzysort](https://github.com/farzher/fuzzysort) 4.1.0 | 6% | 0.9 / 1.2 / 0.8 |
+| [Fuse.js](https://github.com/krisk/Fuse) 7.5.0 (12 searches, LFC-regex also 100% on them) | 100% | 2,362 / 825 / 1,176 |
 
-fzi and fuzzysort are made for shortened typing, not typos. The ranking was tuned while looking at airport typos.
+fzi and fuzzysort are made for shortened typing, not typos. The ranking was tuned while looking at airport typos. On two lists it was never tuned on, LFC-regex and uFuzzy got: 60,000 names of grant recipients 99.5% and 52%, 5,754 company names 99% and 54.5%, and LFC-regex was the quicker one in all three browsers.
 
-| 70 pattern searches in texts of up to 4 MB, against the browser's own engine | Chromium | Firefox | WebKitGTK |
+| 70 pattern searches in texts of up to 4 MB, against the browser's own engine | Firefox | Chromium | WebKitGTK |
 |---|---:|---:|---:|
-| quicker by over 5% | 27 | 49 | 23 |
-| slower by over 5% and 3 ms | 0 | 0 | 4 |
+| quicker by over 5% | 48 | 29 | 19 |
+| slower by over 5% and 3 ms | 0 | 0 | 3 |
 
-**Where it loses:** lines holding two words, up to 14 ms slower in WebKitGTK. On misspelled English words it puts the right word first 46.5% of the time; on the 40 searches Fuse.js was given, Fuse.js got 47.5% and LFC-regex 45%. uFuzzy is 2 to 5 times quicker.
+**Where it loses:** lines holding two words are up to 5.4 ms slower in WebKitGTK, and one search for names there took 11.6 ms longer in the full run, but not in two repeats. The first typo search on a list needs 10 to 210 ms to prepare it, and the slowest single search took 26 to 39 ms (uFuzzy 16 to 20). On English words with random letters changed (such as "prinj" for "print"), out of 82,833 words, it puts the right word first 46.5% of the time; on the 40 searches Fuse.js was given, Fuse.js got 47.5% and LFC-regex 45%.
 
 ## Prior art and credits
 Ideas from [Rust's regex](https://github.com/rust-lang/regex) (reading once, rare part first), [Hyperscan](https://github.com/intel/hyperscan) (the 16-byte finder), [FlashProfile](https://arxiv.org/abs/1709.05725) (shapes of values). No code was copied.

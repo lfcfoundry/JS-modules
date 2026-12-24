@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copyright (c) 2026 LFC Foundry. MIT License.
 # Builds re.wasm from re.c. Needs clang 18 with the wasm32 target.
+# take.wasm is built from take.wat with binaryen 134 (npm): wasm-as take.wat --enable-gc --enable-reference-types --enable-bulk-memory -o take.wasm
 #   sh wasm/build.sh            then: python3 wasm/embed.py
 #   sh wasm/build.sh --check    builds to a temporary file and exits 1 when it is not byte for byte the file that ships
 set -e
