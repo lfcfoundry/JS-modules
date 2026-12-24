@@ -1,15 +1,15 @@
 /*!
- * image-decode.js: turn a picture file (PNG, JPEG, WebP, AVIF, GIF) into something a canvas can draw, WITHOUT freezing the
+ * image-decode.js: turn a picture file (PNG, JPEG, WebP, AVIF, JPEG XL, GIF) into something a canvas can draw, WITHOUT freezing the
  * page at the first draw. Picks the way that keeps the page moving in each browser, loads a list of pictures in order with a
- * small number at a time, and tells you whether the browser can read WebP or AVIF.
+ * small number at a time, and tells you whether the browser can read WebP, AVIF or JPEG XL.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.2.3 (API 1)
+ * Version 1.3.0 (API 1)
  *
  *   ImageDecode.load(source[, { strategy: 'auto' }])   -> Promise of a drawable (an ImageBitmap or an Image), ready to drawImage
  *   ImageDecode.loadAll(list[, { concurrency: 2, onEach: function (drawable, index) {} }])  -> Promise of an array, same order
  *   ImageDecode.ahead(items[, { concurrency: 1, idle: 'idle' }])  -> a handle that decodes pictures in idle time before they are needed: get(key), ready(key), drawable(key), release(key), cancel()
- *   ImageDecode.supports('webp' | 'avif' | 'png' | 'jpeg')  -> Promise of true/false
+ *   ImageDecode.supports('webp' | 'avif' | 'jxl' | 'png' | 'jpeg')  -> Promise of true/false
  *   ImageDecode.pick({ avif: urlA, webp: urlB, png: urlC })  -> Promise of the first url the browser can read (best format first)
  *   ImageDecode.close(drawable)                              -> frees an ImageBitmap's memory (an Image needs nothing)
  *   ImageDecode.strategy                                     -> 'bitmap' or 'decode': the way 'auto' uses in this browser
@@ -36,22 +36,25 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // One-pixel pictures, each made by an encoder, used only to ask "can this browser read the format?".
+  // One-pixel pictures, each made by an encoder (jxl: libjxl through Pillow), used only to ask "can this browser read the format?".
   var PROBES = {
+    jxl: '/woAEBAJCAABADQASxiLFcJJluUBxDiaCg==',
     png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4IScHAAK2AQU0pnWqAAAAAElFTkSuQmCC',
     webp: 'UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAdQjyLXo/+BiOh/AAA=',
     avif: 'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKAAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAAQAAAAEAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAMG1kYXQSAAoIGAAGiAhoNCAyGhlHh4Yhh5555oJAAJBBEdVElYPM3eMh23JA',
     jpeg: '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDkKKKK8U/TD//Z'
   };
-  var MIME = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif' };
+  var MIME = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif', gif: 'image/gif', jxl: 'image/jxl' };
 
-  // The kind of picture, from its first bytes. Returns '' when it is none of the five.
+  // The kind of picture, from its first bytes. Returns '' when it is none of the six.
   function sniff(u8) {
     if (!u8 || u8.length < 12) return '';
     if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) return 'png';
     if (u8[0] === 0xff && u8[1] === 0xd8 && u8[2] === 0xff) return 'jpeg';
     if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x38) return 'gif';
     if (u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 && u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50) return 'webp';
+    if (u8[0] === 0xff && u8[1] === 0x0a) return 'jxl';                                 // JPEG XL, the bare picture
+    if (!u8[0] && !u8[1] && !u8[2] && u8[3] === 0x0c && u8[4] === 0x4a && u8[5] === 0x58 && u8[6] === 0x4c && u8[7] === 0x20 && u8[8] === 0x0d && u8[9] === 0x0a && u8[10] === 0x87 && u8[11] === 0x0a) return 'jxl';   // JPEG XL in its box file
     if (u8[4] === 0x66 && u8[5] === 0x74 && u8[6] === 0x79 && u8[7] === 0x70) {   // "ftyp": the brand says avif
       var brand = String.fromCharCode(u8[8], u8[9], u8[10], u8[11]);
       if (brand === 'avif' || brand === 'avis') return 'avif';
@@ -326,7 +329,7 @@
 
     function close(d) { if (d && typeof d.close === 'function') try { d.close(); } catch (e) { /* already closed */ } }
 
-    return { load: load, loadAll: loadAll, ahead: ahead, supports: supports, pick: pick, close: close, sniff: sniff, strategy: strategy, create: create, version: '1.2.3' };
+    return { load: load, loadAll: loadAll, ahead: ahead, supports: supports, pick: pick, close: close, sniff: sniff, strategy: strategy, create: create, version: '1.3.0' };
   }
 
   return create();

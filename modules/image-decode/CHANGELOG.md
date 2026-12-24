@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.3.0 · API 1 · 2026-12-24
+- JPEG XL pictures are recognized, and supports() and pick() can choose them where the browser reads them (Chromium 156 and Firefox 158).
+
 ## 1.2.3 · API 1 · 2026-11-22
 - Uses the browser's built-in base64 decoder when it has one.
 
