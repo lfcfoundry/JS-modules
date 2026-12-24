@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.6.0 · API 0 · 2026-12-24
+
+### Quick
+Patterns with the y flag or counts over 1,000 no longer freeze the page; the new safe property marks the few that still can (emoji sequences with a badly built part).
+
+### Deep
+Patterns with the y flag or counts over 1,000 no longer freeze the page; the new safe property marks the few that still can (emoji sequences with a badly built part). Listing or replacing matches with groups is 2 to 29 times quicker on 1 MB.
+
 ## 0.5.0 · API 0 · 2026-12-24
 
 ### Quick

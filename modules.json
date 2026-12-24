@@ -389,7 +389,7 @@
     },
     {
       "id": "lfc-regex",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "api": 0,
       "global": "LfcRegex",
       "summary": "Finds text by pattern or by close spelling, without freezing the page. Takes JavaScript patterns, forgives up to 3 typos, searches lists of names, and describes what sets one group of table values apart. WebAssembly inside; falls back to the browser's own engine.",
