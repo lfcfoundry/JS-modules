@@ -1,8 +1,8 @@
 # lz4-kit
 
-**Version 1.1.3 · API 1**
+**Version 1.1.4 · API 1**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. The WebAssembly inside is LZ4 1.11.1 (BSD-2-Clause, see [NOTICE-lz4.txt](NOTICE-lz4.txt)).
 

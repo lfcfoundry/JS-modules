@@ -1,8 +1,8 @@
 # sprite-baker
 
-**Version 1.11.0 · API 1**
+**Version 1.11.1 · API 1**
 
-**Tested in:** node tests (159, with 4 new release() checks); same bytes as the plain drawMesh
+**Tested in:** not recorded.
 
 ## What it is and how it works
 

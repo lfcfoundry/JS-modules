@@ -1,5 +1,13 @@
 # netflow-hierarchy developer changelog
 
+## 1.12.1 · API 1 · 2026-12-24
+
+### Quick
+Bug-hunt faults 11 and 12, 2026.12.24 (js-modules-bughunt-2026.12.24/BUGS-js-modules.md).
+
+### Deep
+Bug-hunt faults 11 and 12, 2026.12.24 (js-modules-bughunt-2026.12.24/BUGS-js-modules.md). 0 wrong in the joined copy in the three browsers, ordinary pictures the same, times level.
+
 ## 1.12.0 · API 1 · 2026-11-21
 
 ### Quick

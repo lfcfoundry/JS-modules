@@ -2,9 +2,8 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
-## Unreleased
-
-- Files in the old `.lz4` format and frames that need a dictionary now say so instead of being called damaged. The page lists which frame options are read.
+## 1.1.4 · API 1 · 2026-12-24
+- Old .lz4 format files and dictionary frames are named instead of being called damaged.
 
 ## 1.1.3 · API 1 · 2026-11-26
 - decompress() without a size is up to 2x faster on data that shrinks more than 8 times: it reads the size the frame records instead of decoding twice.
