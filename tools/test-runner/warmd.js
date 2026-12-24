@@ -12,7 +12,7 @@ const bye = () => { for (const b of keep) { try { b.kill(); } catch (e) { /* gon
     try {
       if (which === 'webkit') {
         const WD = require('../webkit-driver/webkit-driver.js'), b = await WD.launch({ browser: 'webkitgtk', width: 1280, height: 800 });
-        keep.push({ kill: () => b.close() }); mark(which, { port: b.port, sessionId: b.sessionId, version: b.version });
+        keep.push({ kill: () => b.close() }); mark(which, { port: b.port, sessionId: b.sessionId, version: b.version, inputMode: b.inputMode });
       } else {
         const pup = R.needPuppeteer(), ff = which === 'firefox';
         if (ff) {   // Firefox allows one automation session at a time, so the daemon only starts it and every client opens (and ends) its own session

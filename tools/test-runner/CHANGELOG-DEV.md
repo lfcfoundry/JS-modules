@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.1 · API 1 · 2026-12-24
+
+### Quick
+The warm WebKitGTK record also holds inputMode (webkit-driver 1.5.0).
+
+### Deep
+warmd.js writes inputMode beside version, so an attached check uses the same way of sending mouse events as the browser that was started. No speed change.
+
 ## 1.4.0 · API 1 · 2026-10-31
 
 ### Quick
