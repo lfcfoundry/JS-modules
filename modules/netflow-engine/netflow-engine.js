@@ -998,7 +998,7 @@
      * for a chapter, 'p:' + the id of the part's opening joint for a part. `c.open` maps keys to true for boxes shown open.
      */
     function findChapters(P, imp, c) {
-      var n = P.n, i, list = [], res = { list: list, of: {} };
+      var n = P.n, i, list = [], res = { list: list, of: Object.create(null) };
       if (!imp.idom || !imp.rpo) return res;
       var size = new Int32Array(n), kids = new Array(n), q, v;
       for (q = imp.rpo.length - 1; q >= 0; q--) {
@@ -1140,7 +1140,7 @@
     /* ---------------------------------------------------------------- 6. the other views */
     function arcLayout(G, base) {
       var nodes = G.nodes.slice().sort(function (a, b) { return a.layer - b.layer || (base.order[a.id] || 0) - (base.order[b.id] || 0); });
-      var step = 34, pad = 40, maxSpan = 1, pos = {};
+      var step = 34, pad = 40, maxSpan = 1, pos = Object.create(null);
       nodes.forEach(function (n, i) { n.ai = i; pos[n.id] = n; });
       G.edges.forEach(function (e) { maxSpan = Math.max(maxSpan, Math.abs(pos[e.to].ai - pos[e.from].ai)); });
       var lift = Math.min((maxSpan * step) / 2, 520), y0 = pad + lift;
@@ -1149,7 +1149,7 @@
     }
     function matrixLayout(G, base) {
       var nodes = G.nodes.slice().sort(function (a, b) { return a.layer - b.layer || (base.order[a.id] || 0) - (base.order[b.id] || 0); });
-      var pos = {};
+      var pos = Object.create(null);
       nodes.forEach(function (n, i) { n.mi = i; pos[n.id] = n; });
       var cell = 18, head = 150;
       return { kind: 'matrix', dir: 'LR', nodes: nodes, edges: G.edges, pos: pos, cell: cell, head: head, width: head + nodes.length * cell + 150, height: head + nodes.length * cell + 30 };
@@ -2200,7 +2200,7 @@
           var sd = nodes[i], sz0 = size(sd);
           sd.w = sd.h = sz0; sd.x = sv.xy[i * 2]; sd.y = sv.xy[i * 2 + 1]; sd.shape = 'dot'; sd.layer = 0; sd.cx = sd.x + sz0 / 2; sd.cy = sd.y + sz0 / 2;
         }
-        var pos0 = {};
+        var pos0 = Object.create(null);
         nodes.forEach(function (nd) { pos0[nd.id] = nd; });
         G.edges.forEach(function (ed) { ed.kind = ed.from === ed.to ? 'self' : 'fwd'; ed.pts = []; });
         return { kind: 'network', dir: 'none', nodes: nodes, edges: G.edges, pos: pos0, order: {}, width: sv.width, height: sv.height, crossings: 0, arrange: arr, is3d: false, rough: !!sv.rough, fromSaved: true };
@@ -2300,7 +2300,7 @@
         }
         cx2 += p.w; rowH = Math.max(rowH, p.h);
       });
-      var pos = {};
+      var pos = Object.create(null);
       nodes.forEach(function (nd) { pos[nd.id] = nd; });
       G.edges.forEach(function (ed) { ed.kind = ed.from === ed.to ? 'self' : 'fwd'; ed.pts = []; });
       var outL = { kind: 'network', dir: 'none', nodes: nodes, edges: G.edges, pos: pos, order: {}, width: W + 60, height: H + 60, crossings: 0, arrange: arr, is3d: false, rough: roughAny };
@@ -2479,7 +2479,7 @@
         var sz = size(nd); nd.w = nd.h = sz; nd.cx = X[q * dim] - x0 + 40; nd.cy = X[q * dim + 1] - y0 + 40; nd.x = nd.cx - sz / 2; nd.y = nd.cy - sz / 2; nd.shape = 'dot'; nd.layer = 0;
         if (dim === 3) nd.z = X[q * 3 + 2] - zc;
       });
-      var pos = {}; nodes.forEach(function (nd) { pos[nd.id] = nd; });
+      var pos = Object.create(null); nodes.forEach(function (nd) { pos[nd.id] = nd; });
       G.edges.forEach(function (ed) { ed.kind = ed.from === ed.to ? 'self' : 'fwd'; ed.pts = []; });
       var W = x1 - x0 + 80, H = y1 - y0 + 80;
       return { kind: 'network', dir: 'none', nodes: nodes, edges: G.edges, pos: pos, order: {}, width: W, height: H, crossings: 0, arrange: arr, is3d: dim === 3, c3: [W / 2, H / 2, 0], radius3: Math.max(W, H, dim === 3 ? z1 - z0 : 0) / 2 };
@@ -2579,7 +2579,7 @@
       var ne = Math.max(1, L.edges.length);
       if (quick) return { scores: null, notMeasured: notMeasured, raw: { crossings: cross, ms: ms, backward: fl - fwd, edges: L.edges.length } };
       var dist = function (a3, b3) { return Math.hypot(C[a3][0] - C[b3][0], C[a3][1] - C[b3][1]); };
-      var adj = {}, np = 0, npn = 0;
+      var adj = Object.create(null), np = 0, npn = 0;
       L.edges.forEach(function (e) { if (e.from !== e.to) { (adj[e.from] = adj[e.from] || new Set()).add(e.to); (adj[e.to] = adj[e.to] || new Set()).add(e.from); } });
       if (n > 600) notMeasured.push('neighbors');
       if (n > 1 && n <= 600) nodes.forEach(function (nd) {
@@ -2844,7 +2844,7 @@
       });
       if (amountMass) { var gj = 0; G.nodes.forEach(function (n) { n.visits = amountMax > 0 ? amountMass[gj] / amountMax : 0; gj++; }); }
       /* groups for lanes and for the "groups" score */
-      var cls = {}, laneNames = [], laneOfBox = {};
+      var cls = Object.create(null), laneNames = [], laneOfBox = Object.create(null);
       var useLanes = view === 'lanes' || true;
       var keyOf = function (n) { return o.laneBy === 'found' && found ? 'group ' + (found[n.pages[0]] + 1) : groupKey(P.nodes[n.pages[0]], o.laneBy || 'group'); };
       var kset = new Set();
@@ -2894,10 +2894,10 @@
       };
       if (chOn) {   /* which boxes every page is inside (outermost first, by the id of the page that names the box), so a search or a click on a page can open what hides it */
         var ci = G.chapterInfo, folded = G.chapters;
-        Lr.chapters = { chapters: folded.filter(function (c) { return c.kind === 'chapter'; }).length, parts: folded.filter(function (c) { return c.kind === 'part'; }).length, hidden: 0, all: ci.list.length, of: {} };
+        Lr.chapters = { chapters: folded.filter(function (c) { return c.kind === 'chapter'; }).length, parts: folded.filter(function (c) { return c.kind === 'part'; }).length, hidden: 0, all: ci.list.length, of: Object.create(null) };
         folded.forEach(function (ch) { Lr.chapters.hidden += ch.pages.length; });
         ci.list.forEach(function (ch) { if (!ch.folded) return; ch.pages.forEach(function (pi) { Lr.chapters.of[P.nodes[pi].id] = ci.of[pi]; }); });
-        Lr.chapters.openOf = {};   /* pages shown now that sit inside a box the reader opened: the keys to fold it back */
+        Lr.chapters.openOf = Object.create(null);   /* pages shown now that sit inside a box the reader opened: the keys to fold it back */
         ci.list.forEach(function (ch) { if (!(o.openCh && o.openCh[ch.key])) return; ch.pages.forEach(function (pi) { if (ci.of[pi]) { var id = P.nodes[pi].id, a = Lr.chapters.openOf[id] || (Lr.chapters.openOf[id] = []); a.push(ch.key); } }); });
       }
       Lr.n = P.n; Lr.m = P.m; Lr.startId = P.start >= 0 ? P.nodes[P.start].id : null; Lr.autoStart = P.autoStart;
@@ -2960,7 +2960,7 @@
    */
   E.toSvg = function (data, o) {
     o = o || {};
-    var g = data && !Array.isArray(data) && data.nodes ? data : null, links = g ? g.edges || [] : Array.isArray(data) ? data : (data && (data.links || data.edges)) || [], seen = {}, nodes = [], edges = [], i, e, v;
+    var g = data && !Array.isArray(data) && data.nodes ? data : null, links = g ? g.edges || [] : Array.isArray(data) ? data : (data && (data.links || data.edges)) || [], seen = Object.create(null), nodes = [], edges = [], i, e, v;
     var item = function (n) { var id = typeof n === 'object' ? n.id : n; if (seen[id]) return; seen[id] = 1; n = typeof n === 'object' ? n : { id: id }; nodes.push({ id: id, label: n.label !== undefined ? n.label : String(id), group: n.group || '', valence: n.valence || '', ghost: !!n.ghost, attrs: n.attrs || {} }); };
     if (g) g.nodes.forEach(item);
     for (i = 0; i < links.length; i++) {

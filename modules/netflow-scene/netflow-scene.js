@@ -823,13 +823,13 @@ var NFMScene = (function () {
     if (cb === 'group') {
       var gset = X.groupsSeen || (X.groupsSeen = new Set(L.nodes.map(function (q) { return q.group || ''; })));
       if (gset.size > 1 && n.group && n.group !== '(none)') return X.gcol(n.group);
-      if (!X.idxOf) { X.idxOf = {}; L.nodes.slice().sort(function (a, b) { return a.layer - b.layer || a.y - b.y; }).forEach(function (q, i) { X.idxOf[q.id] = i; }); }
+      if (!X.idxOf) { X.idxOf = Object.create(null); L.nodes.slice().sort(function (a, b) { return a.layer - b.layer || a.y - b.y; }).forEach(function (q, i) { X.idxOf[q.id] = i; }); }
       return T.groups[X.idxOf[n.id] % T.groups.length];
     }
     var f = X.fillOf(n); return [f[0], f[1], f[2], 1];
   }
   function sankeyBands(X) {
-    var S = X.S, L = X.L, T = X.T, K = L.sk, sk = X.o.sk || {}, mode = sk.color || 'target', base = sk.opacity === undefined ? 0.45 : sk.opacity, seen = {};
+    var S = X.S, L = X.L, T = X.T, K = L.sk, sk = X.o.sk || {}, mode = sk.color || 'target', base = sk.opacity === undefined ? 0.45 : sk.opacity, seen = Object.create(null);
     var look = function (ei) {
       if (seen[ei] !== undefined) return seen[ei];
       var e = L.edges[ei], a = L.pos[e.from], b = L.pos[e.to], r = null;
@@ -857,7 +857,7 @@ var NFMScene = (function () {
     });
     /* amounts on the flows */
     if (X.o.edgeValueLabels) {
-      var done = {};
+      var done = Object.create(null);
       K.bands.forEach(function (bd) {
         if (done[bd.edge]) return; var lk = look(bd.edge); if (!lk) return; var e = lk.e;
         var txt = e.widthV === e.widthV ? fmtNum(e.widthV) : '';
@@ -882,7 +882,7 @@ var NFMScene = (function () {
   /** The grand total (what flows out of the items nothing flows into) and each column's total, once per picture. */
   function sankeySums(X) {
     if (X.skSums) return X.skSums;
-    var all = 0, col = {}, L = X.L;
+    var all = 0, col = Object.create(null), L = X.L;
     L.nodes.forEach(function (n) {
       var t = sankeyTotal(X, n); if (t !== t) return;
       col[n.layer] = (col[n.layer] || 0) + t;
@@ -929,8 +929,8 @@ var NFMScene = (function () {
       Drawn the Economist way: plain text, no box, and a thin line to the thing it is about. */
   function sankeyNotes(X) {
     var notes = X.o.notes || X.L.notes; if (!notes || !notes.length) return;
-    var L = X.L, S = X.S, T = X.T, sk = X.o.sk || {}, W = L.width || 0, H = L.height || 0, byId = {}, byLabel = {};
-    var byKey = {};   /* the data's own ids (n.nodeId; n.id is the engine's) */
+    var L = X.L, S = X.S, T = X.T, sk = X.o.sk || {}, W = L.width || 0, H = L.height || 0, byId = Object.create(null), byLabel = Object.create(null);
+    var byKey = Object.create(null);   /* the data's own ids (n.nodeId; n.id is the engine's) */
     L.nodes.forEach(function (n) { byId[n.id] = n; if (n.nodeId !== undefined && !Object.prototype.hasOwnProperty.call(byKey, n.nodeId)) byKey[n.nodeId] = n; if (byLabel[n.label] === undefined) byLabel[n.label] = n; });
     var item = function (a) { var n = Object.prototype.hasOwnProperty.call(byKey, a) ? byKey[a] : Object.prototype.hasOwnProperty.call(byId, a) ? byId[a] : Object.prototype.hasOwnProperty.call(byLabel, a) ? byLabel[a] : null; return n ? { n: n, v: sankeyTotal(X, n) } : null; };
     var flowOf = function (a) {   /* "from>to": every '>' is tried, so names may hold one */
@@ -990,9 +990,9 @@ var NFMScene = (function () {
 
   function sankeyRibbons(X) {
     var S = X.S, L = X.L, T = X.T;
-    var K = 420, outs = {}, ins = {};
+    var K = 420, outs = Object.create(null), ins = Object.create(null);
     L.edges.forEach(function (e, ei) { if (e.kind === 'fwd' && e.flow > 1e-6) { (outs[e.from] = outs[e.from] || []).push(ei); (ins[e.to] = ins[e.to] || []).push(ei); } });
-    var y0 = {}, y1 = {}, th = {};
+    var y0 = Object.create(null), y1 = Object.create(null), th = Object.create(null);
     Object.keys(outs).forEach(function (id) {
       var a = L.pos[id], list = outs[id].sort(function (p, q) { var bp = L.pos[L.edges[p].to], bq = L.pos[L.edges[q].to]; return bp.y + bp.h / 2 - (bq.y + bq.h / 2); }), tot = 0;
       list.forEach(function (ei) { tot += L.edges[ei].flow; });

@@ -45,6 +45,7 @@ const step = (name, cmd, args, next) => new Promise((done) => { queue[next ? 'un
   step('deflated wasm: zlib and JS inflater', 'node', ['inflate.cjs']);
   step('packParallel dispatch', 'node', ['dispatch.cjs']);
   step('overlapping helper calls', 'node', ['overlap.cjs']);
+  step('overlapping reads with different helper counts', 'node', ['pool-switch.cjs']);
   step('frame arena', 'node', ['arena.cjs']);
   step('byte-exact switch', 'node', ['exact.cjs']);
   step('per-path strings pick', 'node', ['pathspick.cjs']);

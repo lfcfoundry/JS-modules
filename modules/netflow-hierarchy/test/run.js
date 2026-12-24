@@ -326,5 +326,12 @@ const LINKS = [{ from: 'Wages', to: 'Rent', value: 30 }, { from: 'Wages', to: 'F
   for (let i = 1; i < 160; i++) rows.push({ from: 'n' + ((i * 7) % i), to: 'n' + i, value: 1 + (i * 13) % 17 });
   for (const type of ['treemap', 'sunburst', 'icicle', 'pack', 'tree']) ok(A.toSvg(rows, { type }) === B.toSvg(rows, { type }), 'the minified file draws the same ' + type);
 }
+{
+  const NH = require('../netflow-hierarchy.js'), NC = require('../../netflow-circular/netflow-circular.js');
+  const LK = [{ from: 'constructor', to: 'toString', value: 9 }, { from: 'toString', to: 'b', value: 4 }, { from: 'constructor', to: '__proto__', value: 5 }, { from: '__proto__', to: 'b', value: 2 }], SWAP = [['constructor', 'contsructor'], ['toString', 'toStrnig'], ['__proto__', '__porto__']], swap = (s) => SWAP.reduce((q, w) => q.split(w[0]).join(w[1]), s);
+  const same = (draw) => swap(draw(LK)) === draw(LK.map((e) => ({ from: swap(e.from), to: swap(e.to), value: e.value })));
+  ok(same((l) => NH.toSvg(l, { type: 'icicle' })) && same((l) => NH.toSvg(l, {})) && same((l) => NC.toSvg(l, {})) && same((l) => NC.toSvg(l, { type: 'bundles' })), 'items named constructor, toString and __proto__ are drawn like any others');
+  ok(!/NaN|Infinity/.test(NH.toSvg([{ from: 'a', to: 'b', value: Infinity }, { from: 'a', to: 'c', value: 2 }], {})), 'an amount of Infinity is left out');
+}
 console.log(fails ? fails + ' of ' + checks + ' checks FAILED' : checks + ' checks passed');
 process.exit(fails ? 1 : 0);
