@@ -182,6 +182,7 @@ def decoder_source():
 
 def pack(data, title="", head="", encoding="bytes", minifier="auto", tune=False, bg="auto", check_node=True, minify_pg=False,
          order=None, mem=None, compare=False, jobs=None, wasm=None):
+    lz.check_policy(head)
     head = lz.allow_wasm(head)   # every page policy carries 'wasm-unsafe-eval' in script-src
     try:
         text = data.decode("utf-8")

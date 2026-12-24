@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## Unreleased
+
+- A `--head` page policy that would leave the page stuck on "Opening..." now stops the build and says why. New advice on when LZMA is the better choice.
+
 ## 2.0.3 · API 2 · 2026-11-06
 - Packed pages use the new ppmd-decode 1.4.0 WebAssembly decoder, which is faster.
 
