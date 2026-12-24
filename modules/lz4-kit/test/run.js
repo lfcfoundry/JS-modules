@@ -207,6 +207,14 @@ function decodeLinked(src, hist, bmax) {   // a block that may reach back into t
     ok(eq(K.compressBlock(L, 0), first), 'own compressor: same bytes after more than 4 GB of input');
     check(cat(L, R.subarray(0, 100000)), 'logs then random after the wrap');
   }
+  { // files written by the lz4 tool 1.9.4: the old format (lz4 -l) and a frame that names a dictionary are refused by name, not called damaged; extra frames to skip are skipped
+    const said = b => { try { K.decompress(Uint8Array.from(b)); return ''; } catch (e) { return e.message; } };
+    ok(/old \.lz4 format/.test(said([0x02, 0x21, 0x4C, 0x18, 4, 0, 0, 0, 0x30, 97, 98, 99])), 'the old format is named');
+    ok(/needs a dictionary/.test(said([0x04, 0x22, 0x4D, 0x18, 0x61, 0x40, 1, 0, 0, 0, 0, 0, 0, 0, 0])), 'a frame with a dictionary is named');
+    const one = K.compress(small), skip = Uint8Array.from([0x5A, 0x2A, 0x4D, 0x18, 3, 0, 0, 0, 1, 2, 3]), both = new Uint8Array(one.length * 2 + skip.length * 3);
+    let at = 0; for (const p of [skip, one, skip, one, skip]) { both.set(p, at); at += p.length; }
+    const twice = new Uint8Array(small.length * 2); twice.set(small); twice.set(small, small.length); ok(eq(K.decompress(both), twice), 'skippable frames before, between and after are skipped');
+  }
   K.release(); ok(eq(K.decompress(K.compress(small)), small), 'works again after release()');
   console.log('lz4-kit checks: ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();
