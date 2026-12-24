@@ -262,5 +262,10 @@ function gen(type, n, shape) {
     await new Promise((ok) => setTimeout(ok, 30)); const x3 = r2.unpack(b); ok(same(x3, a) && x3 !== x2, 'spare: a third unpack is a new array too');
     const r3 = await R.load({ spare: false }); ok(same(r3.unpack(b), a) && same(r3.unpack(b), a), 'spare: false still unpacks right');
   }
+  // small files written by the official Python pcodec 1.0.4, good and damaged: same numbers where it reads them, refused where it refuses them
+  for (const [i, [tag, b64, type, n, md5]] of JSON.parse(fs.readFileSync(path.join(__dirname, 'official-files.json'), 'utf8')).entries()) {
+    let got = null; try { const r = rd.unpack(new Uint8Array(Buffer.from(b64, 'base64'))); got = r.length + ' ' + require('crypto').createHash('md5').update(Buffer.from(r.buffer, r.byteOffset, r.byteLength)).digest('hex'); } catch (e) { /* refused */ }
+    ok(got === (md5 && n + ' ' + md5), 'official file ' + i + ' (' + tag + ', ' + type + '): ' + (md5 ? 'same numbers as the official reader' : 'refused, as the official reader does'));
+  }
   console.log(`\n${pass} checks passed, ${fail} failed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });
