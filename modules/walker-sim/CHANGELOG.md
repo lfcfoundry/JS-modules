@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.5.1 · API 2 · 2026-12-24
+- Runs with uncertain link weights no longer stop too early with ranges that are too narrow.
+
 ## 2.5.0 · API 2 · 2026-11-22
 - Single-walker trials run faster on sparse graphs.
 
