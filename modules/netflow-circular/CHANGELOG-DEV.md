@@ -1,5 +1,13 @@
 # netflow-circular developer changelog
 
+## 1.5.3 · API 1 · 2026-12-24
+
+### Quick
+chordBy auto groups arcs only when there are two or more groups. Old code does not break.
+
+### Deep
+Requested by the owner (issue 1049). Above 60 items, auto switched to group arcs even with no groups, so a links-only picture became one arc named (no group). Now it needs at least two groups. Other input gives the same output.
+
 ## 1.5.2 · API 1 · 2026-11-21
 
 ### Quick

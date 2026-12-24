@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.3 · API 1 · 2026-12-24
+- A chord of more than 60 items with no groups now shows each item, not one arc that shows nothing.
+
 ## 1.5.2 · API 1 · 2026-11-21
 - Smaller file: the old object form of the Chord layout (unused since 1.5.0) is gone, 326 bytes less when minified and gzipped (6,769 to 6,443). Same output, same speed.
 

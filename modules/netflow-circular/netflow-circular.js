@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules */
 /*
- * Version 1.5.2 (API 1)
+ * Version 1.5.3 (API 1)
  * netflow-circular.js: the circular views of Netflow Map (Chord, Bundles). layout(view, G, o) returns a plain layout; scene(L, o, NS) turns it
  * into drawing lists for netflow-scene. Built on netflow-hierarchy (its tree, values and drawing frame): load netflow-hierarchy.js first,
  * or keep it next to this folder in Node. No page, no DOM.
@@ -28,7 +28,7 @@ var NetflowCircular = (function () {
   function chord(G, o) {
     var n = G.nodes.length, idx = new Map(), i;
     for (i = 0; i < n; i++) idx.set(G.nodes[i].id, i);
-    var byGroup = o.chordBy === 'groups' || (o.chordBy !== 'items' && n > 60);
+    var byGroup = o.chordBy === 'groups' || (o.chordBy !== 'items' && n > 60 && G.nodes.some(function (x) { return (x.group || '') !== (G.nodes[0].group || ''); }));   // auto: group arcs only when there are two or more groups (one group would be a single arc that shows nothing)
     var ent = [], entOf = new Int32Array(n), gk = new Map();
     if (byGroup) { for (i = 0; i < n; i++) { var g = G.nodes[i].group || ''; if (!gk.has(g)) { gk.set(g, ent.length); ent.push({ label: g || '(no group)', group: g, items: [] }); } entOf[i] = gk.get(g); ent[entOf[i]].items.push(i); } }
     else for (i = 0; i < n; i++) { entOf[i] = i; ent.push({ label: G.nodes[i].label, group: G.nodes[i].group || '', items: [i], item: i }); }

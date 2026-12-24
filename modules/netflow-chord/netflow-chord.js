@@ -1,7 +1,7 @@
 /*!
  * netflow-chord.js: the chord layout of Netflow Map as one small file with nothing to load first. Arcs around a circle (one per item, or one per group when there are many items), and a band for each pair as wide as the amount it carries; the bands leaving an arc are sorted by where they land, so they do not cross each other at the arc. Layout only: it makes numbers (angles, radii, typed lists of bands), not a picture.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules. Cut from netflow-circular. Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.0.0 (API 1)
+ * Version 1.0.1 (API 1)
  *
  *   var L = NetflowChord.layout({ nodes: [{ id: 'a', label: 'A', group: 'x' }, ...], edges: [{ from: 'a', to: 'b', value: 40 }, ...] }, { chordBy: 'auto' });
  *   L.chart.arcs[k]  -> { k, a0, a1, mid, label, group, item, out, inn }   (angles in radians, the sending part of an arc first)
@@ -16,7 +16,7 @@ var NetflowChord = (function () {
   function chord(G, o) {
     var n = G.nodes.length, idx = new Map(), i;
     for (i = 0; i < n; i++) idx.set(G.nodes[i].id, i);
-    var byGroup = o.chordBy === 'groups' || (o.chordBy !== 'items' && n > 60);
+    var byGroup = o.chordBy === 'groups' || (o.chordBy !== 'items' && n > 60 && G.nodes.some(function (x) { return (x.group || '') !== (G.nodes[0].group || ''); }));   // auto: group arcs only when there are two or more groups (one group would be a single arc that shows nothing)
     var ent = [], entOf = new Int32Array(n), gk = new Map();
     if (byGroup) { for (i = 0; i < n; i++) { var g = G.nodes[i].group || ''; if (!gk.has(g)) { gk.set(g, ent.length); ent.push({ label: g || '(no group)', group: g, items: [] }); } entOf[i] = gk.get(g); ent[entOf[i]].items.push(i); } }
     else for (i = 0; i < n; i++) { entOf[i] = i; ent.push({ label: G.nodes[i].label, group: G.nodes[i].group || '', items: [i], item: i }); }
@@ -80,6 +80,6 @@ var NetflowChord = (function () {
   }
   /** layout(G, options): G is { nodes: [{ id, label?, group? }], edges: [{ from, to, value }] }. options: chordBy ('auto' | 'items' | 'groups'; auto gives one arc per group above 60 items), width and height (the circle is sized to fit). */
   function layout(G, o) { return chord(G, o || {}); }
-  return { version: '1.0.0', api: 1, layout: layout };
+  return { version: '1.0.1', api: 1, layout: layout };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NetflowChord;

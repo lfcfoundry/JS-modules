@@ -16,4 +16,14 @@
   }
   console.log(bad ? 'FAIL typed chord: ' + bad + ' of ' + n : 'ok   typed chord: bands, edges and picture equal on ' + n + ' charts'); if (bad) process.exit(1);
 }
+/* 1.5.3: more than 60 items with fewer than two groups keep one arc per item (one group arc would show nothing) */
+{
+  const NC = require('../netflow-circular.js'), C = require('../../netflow-chord/netflow-chord.js'), N = 61, bad = [];
+  const ids = Array.from({ length: N }, (_, i) => 'n' + i), edges = ids.map((v, i) => ({ from: v, to: ids[(i + 7) % N], weight: 1 + (i % 5) }));
+  for (const [tag, group, want] of [['no groups', () => undefined, false], ['one group', () => 'a', false], ['two groups', (i) => 'g' + (i % 2), true]]) {
+    const nodes = ids.map((v, i) => ({ id: v, label: v, group: group(i) }));
+    for (const M of [NC.layout.bind(null, 'chord'), C.layout]) { const c = M({ nodes, edges }, { chordBy: 'auto' }).chart; if (c.byGroup !== want || c.arcs.length !== (want ? 2 : N)) bad.push(tag); }
+  }
+  console.log(bad.length ? 'FAIL auto arcs: ' + bad.join(', ') : 'ok   auto arcs: group arcs only with two or more groups'); if (bad.length) process.exit(1);
+}
 require('../../netflow-hierarchy/test/run.js');
