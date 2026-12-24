@@ -1,8 +1,8 @@
 # test-runner
 
-**Version 1.4.0 · API 1**
+**Version 1.4.1 · API 1**
 
-**Tested in:** Node checks
+**Tested in:** WebKitGTK 2.54.5
 
 ## What it is and how it works
 

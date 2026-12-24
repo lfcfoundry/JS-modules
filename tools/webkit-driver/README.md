@@ -1,8 +1,8 @@
 # webkit-driver
 
-**Version 1.4.2 · API 1**
+**Version 1.5.0 · API 1**
 
-**Tested in:** Docs only, code unchanged.
+**Tested in:** WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -25,7 +25,7 @@ Playwright and Puppeteer cannot drive WebKitGTK, and Playwright's own WebKit bui
 **Not for:** real graphics speed or iPhone-only problems; WebKitGTK is not Safari.
 
 ## Try it and test it
-**Test it:** `node tools/webkit-driver/test/run.js` (no browser, 7 checks) and `node tools/webkit-driver/test/webkit.js` (17 checks against a real browser; run with the pinned WebKitGTK version from the `browsers` branch).
+**Test it:** `node tools/webkit-driver/test/run.js` (no browser, 7 checks) and `node tools/webkit-driver/test/webkit.js` (17 checks against a real browser; run with the pinned WebKitGTK version from the `browsers` branch). `node tools/webkit-driver/test/stuck-mouse.js` checks the switch to script events with a driver that goes silent.
 
 ## Quick start
 
@@ -47,14 +47,15 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 
 ## API
 
-- `launch(opts)` resolves to `{ page, version, close() }`. Options: `browser` (`'webkitgtk'`), `width`, `height` (default 1280 x 800), `timeout` (how long one page script may run, default 600000 ms), `driver` and `binary` (paths), `xvfb` (default: only when there is no `DISPLAY`), `port`, and four that are off by default:
+- `launch(opts)` resolves to `{ page, version, inputMode, close() }`. Options: `browser` (`'webkitgtk'`), `width`, `height` (default 1280 x 800), `timeout` (how long one page script may run, default 600000 ms), `driver` and `binary` (paths), `xvfb` (default: only when there is no `DISPLAY`), `port`, `input`, and four that are off by default:
+  - `input` (since 1.5.0, `'auto'` by default): `launch` tries one mouse move. Some builds of WebKitGTK 2.54.5 never answer it and then answer nothing else; `launch` waits 5 seconds, starts the browser again and sends mouse and wheel events by script (`inputMode` says `'script-pointer'`; keys stay real). Such events are untrusted, so a page that insists on real ones will not react. `'script'` skips the wait on a machine known to do this, and so does the environment variable `WEBKIT_DRIVER_INPUT=script`. `'webdriver'` never switches.
   - `deviceScaleFactor` (whole numbers only): the page sees `devicePixelRatio` 2 with the same page area.
   - `colorScheme: 'dark'`: `prefers-color-scheme: dark` becomes true.
   - `reducedMotion: true`: `prefers-reduced-motion: reduce` becomes true.
   - `serve` (`true` serves the current folder, or give a folder path): `goto('file:///...')` for a file under that folder is loaded over `http://127.0.0.1` through a small local web server, so errors thrown while the page loads are reported with their real text. Two things change: the page's origin is `http://127.0.0.1:...`, so `localStorage` is not shared with `file://`; and a page whose security policy only allows hashed or nonce scripts would block the hook that reports errors. `close()` ends the driver and the whole process group; exiting Node does too.
 - `page.goto(url)`: loads and waits for the load event.
 - `page.evaluate(fn, arg)`: runs `fn(arg)` in the page. The argument and the answer must be JSON-able; a returned promise is awaited; an error thrown in the page is thrown here with its message. Answers travel as one JSON string, so a large array (a million numbers) works.
-- `page.waitForFunction(fn, arg, { timeout })`: checks inside the page, once per frame, until `fn(arg)` is truthy; rejects after the timeout (default 20000 ms), and rejects at once if `fn` throws.
+- `page.waitForFunction(fn, arg, { timeout })`: checks inside the page, about every 16 ms, until `fn(arg)` is truthy; rejects after the timeout (default 20000 ms), and rejects at once if `fn` throws.
 - `page.mouse.move(x, y, { steps })`, `.down()`, `.up()`, `.click(x, y)`, `.wheel(dx, dy)`; `page.keyboard.press('Escape' | 'ArrowRight' | 'a' | 'Control+a')`.
 - `page.setViewport({ width, height })`: sizes the window so the page area is exactly that.
 - `page.screenshot({ path })`: PNG of the page area; resolves to a Buffer.
@@ -80,6 +81,8 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 - The W3C WebDriver protocol: the published standard this file speaks to `WebKitWebDriver` over plain HTTP.
 - `WebKitWebDriver`, WebKitGTK are programs it starts; none of them is included here.
 - The code is written for this repository (LFC Foundry, MIT). It uses only Node's own modules (`http`, `net`, `child_process`, `fs`, `path`, `os`) and its header names no outside code.
+
+- Codex found and first fixed the stuck mouse actions on CachyOS ([pull request 1077](https://github.com/lfcfoundry/JS-modules/pull/1077)); the script fallback for mouse and wheel and the timer in `waitForFunction` come from there.
 
 ## For AI agents
 

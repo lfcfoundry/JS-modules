@@ -2,7 +2,7 @@
  * webkit-driver.js: drive WebKitGTK (or GNOME Web) from Node with the same small page controls Playwright and Puppeteer give.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.4.2 (API 1)
+ * Version 1.5.0 (API 1)
  *
  * Why: Playwright and Puppeteer cannot drive WebKitGTK (Playwright only drives its own patched WebKit build). WebKitGTK ships its own
  * WebDriver (`WebKitWebDriver`). This file speaks the W3C WebDriver protocol to it over plain HTTP, with no packages.
@@ -126,7 +126,7 @@ function synthInput(job) {
   });
   return true;
 }
-function makePage(port, sid, site) {
+function makePage(port, sid, site, inputMode) {
   var handlers = { pageerror: [], console: [] }, mouseAt = { x: 0, y: 0 }, mouseDown = false;
   var url = function (p) { return '/session/' + sid + p; };
   var emit = function (logs) {
@@ -158,10 +158,10 @@ function makePage(port, sid, site) {
       var out = await call(port, 'POST', url('/execute/sync'), { script: String(src) + '\n;return 1;', args: [] });
       return out;
     },
-    /** Polls fn(arg) every 50 ms until it answers something truthy; rejects after opts.timeout (default 20000 ms). */
+    /** Polls fn(arg) inside the page about every 16 ms (a timer: some headless GTK 4 builds stop drawing frames) until it answers something truthy; rejects after opts.timeout (default 20000 ms). */
     waitForFunction: async function (fn, arg, opts) {
       var ms = (opts && opts.timeout) || 20000, src = typeof fn === 'function' ? fn.toString() : '(function(){ return (' + String(fn) + '); })';
-      var poller = function () { }; poller.toString = function () { return 'function (a) { return new Promise(function (ok, no) { var f = ' + src + ', end = performance.now() + a.ms; (function poll() { var v; try { v = f(a.arg); } catch (e) { return no(e); } if (v) ok({ v: v }); else if (performance.now() > end) ok({ late: 1 }); else requestAnimationFrame(poll); })(); }); }'; };   // a function whose text is the poller, so nothing here needs eval or new Function (a strict policy forbids both)
+      var poller = function () { }; poller.toString = function () { return 'function (a) { return new Promise(function (ok, no) { var f = ' + src + ', end = performance.now() + a.ms; (function poll() { var v; try { v = f(a.arg); } catch (e) { return no(e); } if (v) ok({ v: v }); else if (performance.now() > end) ok({ late: 1 }); else setTimeout(poll, 16); })(); }); }'; };   // a function whose text is the poller, so nothing here needs eval or new Function (a strict policy forbids both)
       var r = await page.evaluate(poller, { arg: arg === undefined ? null : arg, ms: ms });
       if (r.late) throw new Error('waitForFunction timed out after ' + ms + ' ms'); return r.v;
     },
@@ -198,7 +198,11 @@ function makePage(port, sid, site) {
     },
     /** The W3C actions call. GNOME Web (Epiphany 46) refuses it ("unsupported operation"); then the same input is sent as DOM events by script (they are untrusted events, so a page that insists on real ones will not react). */
     _actions: async function (a) {
-      if (!page._synth) { try { return await call(port, 'POST', url('/actions'), { actions: a }); } catch (e) { if (e.wdError !== 'unsupported operation') throw e; page._synth = true; } }
+      var pointer = a.some(function (src) { return src.type !== 'key'; });   // since 1.5.0: some builds of WebKitGTK 2.54.5 never answer a mouse action and then answer nothing else either; launch() finds that out and sets 'script-pointer', where keys still go the normal way
+      if (!page._synth && !(pointer && inputMode === 'script-pointer')) {
+        try { return await call(port, 'POST', url('/actions'), { actions: a }, pointer ? STUCK_MS : 0); }
+        catch (e) { if (pointer && /timed out/.test(e.message)) throw new Error('The browser never answered a mouse action. Launch it with { input: \'script\' }. ' + e.message); if (e.wdError !== 'unsupported operation') throw e; page._synth = true; }
+      }
       return page.evaluate(synthInput, { a: a, at: mouseAt, down: mouseDown });
     }
   };
@@ -208,11 +212,23 @@ function makePage(port, sid, site) {
 /**
  * Starts the driver and one browser session.
  * opts: { browser: 'webkitgtk' (default) | 'epiphany', width, height (default 1280x800), timeout (ms a page script may run, default 600000),
- *         driver: path to WebKitWebDriver, binary: path to epiphany, xvfb: true | false (default: only when there is no DISPLAY), port }
- * Resolves to { page, version, close() }. Never leaves a process behind: close() ends the whole process group, and so does exiting node.
+ *         driver: path to WebKitWebDriver, binary: path to epiphany, xvfb: true | false (default: only when there is no DISPLAY), port,
+ *         input: 'auto' (default: tries one mouse move, and starts again with script events when the browser never answers it) | 'webdriver' | 'script' (mouse and wheel events made by script, untrusted) }
+ * Resolves to { page, version, inputMode, close() }. Never leaves a process behind: close() ends the whole process group, and so does exiting node.
  */
+var PROBE_MS = 5000, STUCK_MS = 60000, stuckDrivers = {};   // how long the first mouse move may take (it answers in a few ms) / any later mouse action / drivers found stuck in this process
 async function launch(opts) {
   opts = opts || {};
+  var input = opts.input || process.env.WEBKIT_DRIVER_INPUT || 'auto', drv = opts.driver || which('WebKitWebDriver');
+  if (['auto', 'webdriver', 'script'].indexOf(input) < 0) throw new Error("input must be 'auto', 'webdriver' or 'script'.");
+  if (input === 'auto' && opts.browser !== 'epiphany' && !stuckDrivers[drv]) {
+    var b = await start(opts, 'webdriver');
+    try { await call(b.port, 'POST', '/session/' + b.sessionId + '/actions', { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x: 0, y: 0, duration: 0 }] }] }, PROBE_MS); return b; }
+    catch (e) { if (!/timed out/.test(e.message)) return b; stuckDrivers[drv] = true; b.kill(); }   // any other answer means it is not stuck
+  }
+  return start(opts, input === 'webdriver' || opts.browser === 'epiphany' && input === 'auto' ? 'webdriver' : 'script-pointer');
+}
+async function start(opts, inputMode) {
   var kind = opts.browser || 'webkitgtk', driver = opts.driver || which('WebKitWebDriver');
   if (!driver) throw new Error('WebKitWebDriver was not found (install the webkitgtk packages from the test browsers branch, as root).');
   var port = opts.port || await freePort(), useX = opts.xvfb === undefined ? !process.env.DISPLAY : opts.xvfb, argv = [], cmd;
@@ -235,8 +251,8 @@ async function launch(opts) {
     if (opts.serve) { var root = path.resolve(opts.serve === true ? process.cwd() : opts.serve); site = await servePages(root); site.root = root; }
     var s = await call(port, 'POST', '/session', { capabilities: { alwaysMatch: caps } }, 60000), sid = s.sessionId;
     await call(port, 'POST', '/session/' + sid + '/timeouts', { script: opts.timeout || 600000, pageLoad: 120000 });
-    var page = makePage(port, sid, site), b = {
-      page: page, port: port, sessionId: sid, version: (s.capabilities.browserName || kind) + ' ' + (s.capabilities.browserVersion || ''),
+    var page = makePage(port, sid, site, inputMode), b = {
+      page: page, port: port, sessionId: sid, inputMode: inputMode, kill: function () { if (site) site.close(); killAll(); }, version: (s.capabilities.browserName || kind) + ' ' + (s.capabilities.browserVersion || ''),
       close: async function () { try { await call(port, 'DELETE', '/session/' + sid, undefined, 5000); } catch (e) { /* Epiphany may exit before it answers */ } if (site) site.close(); killAll(); }
     };
     await page.setViewport({ width: opts.width || 1280, height: opts.height || 800 }).catch(function () { /* some builds refuse; the default window is used */ });
@@ -245,16 +261,16 @@ async function launch(opts) {
 }
 
 /**
- * Takes over a browser another process already started with launch() (a warm browser): attach({ port, sessionId, version }) resolves to { page, port, sessionId, version, close() },
+ * Takes over a browser another process already started with launch() (a warm browser): attach({ port, sessionId, version, inputMode }) resolves to { page, port, sessionId, version, close() },
  * where close() only lets go (it does not end the browser). Pass `serve` to also serve a folder of pages from this process.
  */
 async function attach(info, opts) {
   opts = opts || {};
   var site = null;
   if (opts.serve) { var root = path.resolve(opts.serve === true ? process.cwd() : opts.serve); site = await servePages(root); site.root = root; }
-  var page = makePage(info.port, info.sessionId, site);
+  var page = makePage(info.port, info.sessionId, site, info.inputMode);
   await call(info.port, 'GET', '/session/' + info.sessionId + '/url');   // fails at once when the session is gone
-  return { page: page, port: info.port, sessionId: info.sessionId, version: info.version, close: async function () { if (site) site.close(); } };
+  return { page: page, port: info.port, sessionId: info.sessionId, version: info.version, inputMode: info.inputMode, close: async function () { if (site) site.close(); } };
 }
 
-module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.4.2' };
+module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.5.0' };

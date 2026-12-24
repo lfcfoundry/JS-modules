@@ -836,7 +836,7 @@
     },
     {
       "id": "webkit-driver",
-      "version": "1.4.2",
+      "version": "1.5.0",
       "api": 1,
       "summary": "Drives WebKitGTK from Node with no dependencies, using the call names of Playwright and Puppeteer (goto, evaluate, waitForFunction, mouse, keyboard, screenshot, console errors), so a test written for them can also run in WebKit.",
       "short": "Drives WebKitGTK from Node with Playwright-style calls, no dependencies.",
@@ -876,7 +876,7 @@
     },
     {
       "id": "test-runner",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "api": 1,
       "summary": "Shared pieces for browser checks and speed tests: warm browsers, a four-browser runner, fair timing, skip-unchanged wasm builds, a wasm-versus-JavaScript twin test, a picture fingerprint gate and an automatic bisect.",
       "short": "Warm browsers, fair timing, skipped rebuilds, wasm-vs-JS twin test, picture gate and bisect.",

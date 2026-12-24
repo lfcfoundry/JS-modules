@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.0 · API 1 · 2026-12-24
+
+### Quick
+launch() tries one mouse move. When the browser never answers, it starts again and sends mouse and wheel events by script (inputMode says which). New option: input.
+
+### Deep
+Found on CachyOS (pull request 1077, credited in the README): that package of WebKitGTK 2.54.5 never answers a WebDriver pointer action and then the whole session is stuck. 1077 switched every 2.54.5 to script events; our pinned build answers fine, so this version tests the driver itself: one pointerMove to 0,0 with a 5 second limit, then a fresh start in script-pointer mode (keys stay native). Side effect, a gain: in 4 of 8 launches of 1.4.2 a new page got stray mouse events from the screen's own pointer at 640,474; 0 of 8 now. waitForFunction polls with a 16 ms timer instead of animation frames. A later mouse action that stays silent for 60 s gives a clear error. Checks: test/run.js 7 of 7, test/webkit.js all pass, test/stuck-mouse.js all pass with a stand-in driver that goes silent. Not yet run on CachyOS.
+
 ## 1.4.2 · API 1 · 2026-12-19
 
 ### Quick
