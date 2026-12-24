@@ -2,7 +2,7 @@
 // clip-writer in one real browser at a time. Copyright (c) 2026 LFC Foundry. MIT License.
 // For each format the browser's encoder supports (MP4, WebM): 25 pictures of 320 x 180 are encoded, written, and the file is opened in a <video> element, which must report the right size and a duration within 150 ms of 25 x 40 ms.
 // A format the browser cannot make is reported as "not supported here", and one it can make but cannot play (no H.264 decoder) is written but not opened; neither is a failure; at least one format must work in Firefox and Chromium. Pass/fail only.
-// Firefox 158 on Linux: the MP4 the writer wraps from Firefox's own H.264 encoder opens in Firefox at the wrong size (16 x 160); the same writer's MP4 from Chromium's encoder opens in Firefox at the right size, so this is the encoder, and it is only a note.
+// Firefox 158's own H.264 encoder reorders pictures and doubles bytes in its settings; 1.4.1 puts both right, so its MP4 is held to the same rule.
 // Run: node tests/clip-writer-browser.js <chromium|firefox|webkit> [out.json]     (or through: node tools/test-runner/cli.js all tests/clip-writer-browser.js)
 'use strict';
 const fs = require('fs'), path = require('path'), T = require('../tools/test-runner/runner.js');
@@ -10,11 +10,11 @@ const src = fs.readFileSync(path.resolve(__dirname, '../modules/clip-writer/clip
 T.main(async (b, which, outFile) => {
   const srv = await T.serve({ '/page.html': '<!doctype html><meta charset=utf-8><title>t</title><script>' + src + '</script>' });
   const p = await b.newPage(); await p.goto(srv.base + '/page.html');
-  const r = await p.evaluate(async (which) => {
+  const r = await p.evaluate(async () => {
     const out = [], W = 320, H = 180, N = 25; let worked = 0;
     try {
       const sup = await ClipWriter.support(W, H, 25); out.push('encoders: mp4 ' + sup.mp4 + ', webm ' + sup.webm);
-      for (const fmt of ['webm', 'mp4']) {   // webm first: Firefox 158 on Linux encodes H.264 that it plays back at the wrong size, so an mp4 problem there is a note, not a failure
+      for (const fmt of ['webm', 'mp4']) {   // each format on its own
         if (!sup[fmt]) { out.push(fmt + ': not supported here'); continue; }
         const wr = ClipWriter.createWriter({ w: W, h: H, fps: 25, format: fmt, bitsPerPixel: 0.1 });
         for (let k = 0; k < N; k++) { const a = new Uint8ClampedArray(W * H * 4); for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) { a[i] = x + k * 6; a[i + 1] = y; a[i + 2] = 128; a[i + 3] = 255; } await wr.add(a.buffer, 40); }
@@ -28,9 +28,9 @@ T.main(async (b, which, outFile) => {
         out.push(fmt + ': ' + bytes.length + ' bytes, opens as ' + meta.w + ' x ' + meta.h + ', ' + (meta.d * 1000).toFixed(0) + ' ms'); worked++;
       }
       if (!worked) out.push('no format worked here');
-    } catch (e) { out.push((which === 'firefox' && /^mp4/.test(e.message) ? 'NOTE (not a failure) ' : 'FAIL ') + e.message); }
+    } catch (e) { out.push('FAIL ' + e.message); }
     return { out, worked };
-  }, which);
+  });
   srv.close(); console.log(r.out.join('\n'));
   const needs = which !== 'webkit', pass = !r.out.some((x) => /^FAIL/.test(x)) && (!needs || r.worked > 0); if (outFile) fs.writeFileSync(outFile, JSON.stringify({ which, pass, r }));
   return pass;
