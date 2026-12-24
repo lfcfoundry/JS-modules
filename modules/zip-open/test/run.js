@@ -501,6 +501,14 @@ t('helpers are never closed while another open still uses them (two opens at onc
   assert.ok(r && r.files.length === 30, 'the big open finished');
   U.closeHelpers();
 });
+t('several Excel files at the same time with helpers: each comes out as it does alone (1.25.2 could read one with the bytes of another)', async function () {
+  var X = [0, 1, 2, 3].map(function (q) { var rows = [['id', 'name' + q, 'n']]; for (var i = 0; i < 400 + q * 900; i++) rows.push([i * (q + 1), 'file ' + q + ' row ' + (i % 97), i * 1.5 + q]); return u8(Z.makeXlsx([{ name: 'S' + q, rows: rows }, { name: 'Two', rows: [['a' + q], ['b']] }])); }), want = [], r, k, got;
+  for (k = 0; k < 4; k++) want.push(await U.expand(X[k], 'b.xlsx')); U.closeHelpers();
+  // the helpers here read a file as slowly as a disk does, so the next file always arrives in between
+  function slow(code) { return spawn('var AB = Blob.prototype.arrayBuffer; Blob.prototype.arrayBuffer = function () { var b = this; return new Promise(function (r) { setTimeout(r, 3); }).then(function () { return AB.call(b); }); };' + code); }
+  for (r = 0; r < 3; r++) { got = await Promise.all(X.map(function (x) { return U.expandBlob(new Blob([x]), 'b.xlsx', { workers: 2, spawn: slow, _wholeMax: 0 }); })); assert.deepStrictEqual(got, want); }
+  U.closeHelpers();
+});
 t('Excel with helpers: the workbook is read inside a helper (page stays free), same answer, and a helper that dies falls back to the page', async function () {
   var rows = [['id', 'name', 'when', 'n']]; for (var i = 0; i < 3000; i++) rows.push([i, 'name ' + (i % 97), { d: 44000 + i }, i * 1.5]);
   var x = Z.makeXlsx([{ name: 'Big', rows: rows }, { name: 'Two', rows: [['a'], ['b']] }]), want = await U.expand(u8(x), 'b.xlsx'), books = 0;

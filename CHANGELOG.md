@@ -28,7 +28,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.25.2 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.25.3 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.2.5 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
@@ -38,10 +38,10 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.2.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
-| [text-columns](modules/text-columns/README.md) | 0.11.3 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
-| [sqlite-open](modules/sqlite-open/README.md) | 0.1.3 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
-| [json-open](modules/json-open/README.md) | 0.1.4 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
-| [parquet-open](modules/parquet-open/README.md) | 0.1.2 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
+| [text-columns](modules/text-columns/README.md) | 0.11.4 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [sqlite-open](modules/sqlite-open/README.md) | 0.1.4 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
+| [json-open](modules/json-open/README.md) | 0.1.5 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
+| [parquet-open](modules/parquet-open/README.md) | 0.1.3 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
 | [table-compare](modules/table-compare/README.md) | 0.2.0 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
@@ -74,11 +74,15 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-24 · **zip-open** 1.25.3 · API 1: With the workers option, fixes mixed-up rows when several files are read at the same time.
 - 2026-12-24 · **webkit-driver** 1.5.0 · API 1: Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
+- 2026-12-24 · **text-columns** 0.11.4 · API 0: Fixes mixed-up rows or a false damaged-file error when several files are read at the same time.
 - 2026-12-24 · **text-columns** 0.11.3 · API 0: CSV files of 14 to 32 MB open 5 to 42% sooner in Firefox and Chromium, because the helpers now start for them too.
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.
 - 2026-12-24 · **test-runner** 1.4.1 · API 1: A kept-open WebKitGTK now tells later checks how to send mouse clicks.
 - 2026-12-24 · **table-compare** 0.2.0 · API 0: New option for messy files: capitals, stray spaces, and date and money styles no longer count as changes when you turn it on.
+- 2026-12-24 · **sqlite-open** 0.1.4 · API 0: Fixes mixed-up rows when tables are read at the same time, and lost numbers in a column whose first words come far down.
+- 2026-12-24 · **parquet-open** 0.1.3 · API 0: Fixes mixed-up rows when several files, small ones too, are read at the same time.
 - 2026-12-24 · **memory-compression** 4.2.5 · API 4: Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
 - 2026-12-24 · **lfcp-readers** 0.2.0 · API 0: Opens every format 4 file of the final layout, including the smallest ones, which keep rows in another column's order or work a column out from others. New: answers() gives the totals saved in a file. Fixed: some good files were refused as damaged, mostly ones with word lists, date lists or edits. The layout page is final. Still a preview: no released app makes these files yet.
 - 2026-12-24 · **lfc-regex** 0.5.0 · API 0: Patterns that look ahead or behind no longer take seconds on large files, nor do most that repeat an earlier part, and patterns that need a rare letter are found sooner. Fixed: split() left out the parts in round brackets.
@@ -88,6 +92,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **lfc-regex** 0.1.0 · API 0: New: finds text by pattern or close spelling without freezing the page. With typos in 82,000 airport names, the right one comes first 98% of the time; the next best full test got 60%.
 - 2026-12-24 · **lfc-pack** 2.0.4 · API 2: A column that mixes numbers and text, or holds true and false, now comes back from a save exactly as it was. Before, some of its values were changed or lost.
 - 2026-12-24 · **lfc-pack** 2.0.3 · API 2: The idle repack (pairs: true) of tables with text given as bytes finishes 3 to 26% sooner and holds the page up far less. Files are the same.
+- 2026-12-24 · **json-open** 0.1.5 · API 0: Fixes mixed-up rows when several files are read at the same time.
 - 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.0 · API 0: Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.

@@ -9,7 +9,7 @@
   'use strict';
 /*!
  * parquet-open.js: read a Parquet file into typed columns, in the page, without a database engine. Reading only; no SQL.
- * Version 0.1.2 (API 0)
+ * Version 0.1.3 (API 0)
  *
  *   var pf = await ParquetOpen.open(file);                         // a picked File, a Blob, bytes, or { size, read(from, to) }
  *   pf.rows; pf.columns;                                           // 129971, [{ name, type, declared, optional }, ...]
@@ -357,17 +357,19 @@
   /** A bundle: pieces that lie next to each other in the file, read in one go. */
   async function readBundle(S, B, leaves, plain) {
     var E = (!plain && wasmEngine()) || plainEngine(), R = stretch(S, B.a, B.z), out = [], i, pc, r;
-    try { for (i = 0; i < B.pieces.length; i++) { pc = B.pieces[i]; if (pc.whole && pc.hi !== undefined) R = stretch(S, pc.a, Math.min(pc.end, pc.a + pc.guess)); r = await readPiece(S, R, pc, leaves[pc.c], E, B.exact); out.push(r); } } catch (e) { throw plainWords(e); }
+    if (E.wasm) WASM = null; else PLAIN = null;   // this call has the engine to itself: it waits for the file in between, and another call starting meanwhile makes its own
+    try { for (i = 0; i < B.pieces.length; i++) { pc = B.pieces[i]; if (pc.whole && pc.hi !== undefined) R = stretch(S, pc.a, Math.min(pc.end, pc.a + pc.guess)); r = await readPiece(S, R, pc, leaves[pc.c], E, B.exact); out.push(r); } } catch (e) { throw plainWords(e); } finally { if (E.wasm) WASM = WASM || E; else PLAIN = PLAIN || E; }
     return out;
   }
 
   /* ---- helpers (Web Workers) ---- */
   var POOL = [], nextId = 1;
   function helperBody() {   // runs inside a helper; ParquetOpen is this file's code loaded there
-    var src = null, L = null;
+    var files = {};   // the files being read just now, by the number of their read
+    var line = Promise.resolve();   // one job after the other: a job waits for the file in between, and a second one starting meanwhile would write into the same memory
     onmessage = function (e) {
-      var m = e.data; if (m.mod !== undefined) { ParquetOpen._setModule(m.mod); return; } if (m.leaves) { L = m.leaves; src = m.src; }
-      ParquetOpen._readBundle(ParquetOpen._source(m.part || src), m.B, L, m.plain).then(function (r) {
+      var m = e.data; if (m.mod !== undefined) { ParquetOpen._setModule(m.mod); return; } if (m.done) { delete files[m.done]; return; } if (m.leaves) files[m.run] = { L: m.leaves, src: m.src }; var f = files[m.run];
+      line = line.then(function () { return ParquetOpen._readBundle(ParquetOpen._source(m.part || f.src), m.B, f.L, m.plain); }).then(function (r) {
         var tr = []; r.forEach(function (x) { x.segs.forEach(function (g) { [g.v, g.nulls, g.def, g.rep, g.ends, g.bytes, g.u16].concat(g.dict ? [g.dict.ends, g.dict.bytes, g.dict.u16] : []).forEach(function (a) { if (a && a.buffer && tr.indexOf(a.buffer) < 0) tr.push(a.buffer); }); }); }); postMessage({ id: m.id, r: r }, tr);
       }, function (err) { postMessage(err && err.noRoom ? { id: m.id, lost: true } : { id: m.id, err: String(err && err.message || err) }); });
     };
@@ -502,13 +504,13 @@
       B = plan(pieces, S.blob || S.bytes ? n : Math.min(n, 1), o._cut || 524288, S.bytes); B.forEach(function (b) { b.exact = !!exact; });
       if (!B.length) return 0; n = Math.min(n, B.length); await compile();
       if (n >= 1) {
-        IDLE.busy++; warm(n, o); B.sort(function (a, b) { return b.weight - a.weight; });
-        await Promise.all(POOL.slice(0, n).map(async function (h, k) {
-          var b, m, msg, give, told = false; for (;;) { if (left || next >= B.length) return; b = B[next++]; msg = { B: { a: b.a, z: b.z, exact: b.exact, pieces: b.pieces.map(bare) }, plain: !!o.plain }; give = [];
+        var turn = nextId++, H; IDLE.busy++; warm(n, o); H = POOL.slice(0, n); B.sort(function (a, b) { return b.weight - a.weight; });
+        await Promise.all(H.map(async function (h, k) {
+          var b, m, msg, give, told = false; for (;;) { if (left || next >= B.length) return; b = B[next++]; msg = { B: { a: b.a, z: b.z, exact: b.exact, pieces: b.pieces.map(bare) }, plain: !!o.plain, run: turn }; give = [];
             if (!told) { msg.leaves = leaves; msg.src = S.blob || null; told = true; }
             if (!S.blob) { try { m = b.pieces[0]; m = [[b.a, Math.min(S.size, b.z + (m.whole ? 100 : 0))]].concat(m.first || !m.dict ? [] : [m.dict]); m = await Promise.all(m.map(async function (q) { return { from: q[0], u8: await S.read(q[0], q[1]) }; })); if (S.bytes) m.forEach(function (q) { q.u8 = new Uint8Array(q.u8); }); msg.part = { parts: m, size: S.size }; give = m.map(function (q) { return q.u8.buffer; }); } catch (e) { left = plainWords(e); return; } }
             m = await ask(h, msg, give); if (m.r) { take(b, m.r); used = Math.max(used, k + 1); } else if (m.lost) b.lost = true; else if (b.pieces[0].whole) { left = new Error(m.err); return; } else b.lost = true; }
-        })).finally(function () { IDLE.busy--; idleClose(); });
+        })).finally(function () { H.forEach(function (h) { if (!h.dead) try { h.w.postMessage({ done: turn }); } catch (e) { /* gone */ } }); IDLE.busy--; idleClose(); });
         if (left) throw left;
       }
       for (left = 0; left < B.length; left++) if (B[left].pieces.some(function (p) { return !p.r; }) && B[left].pieces[0].whole) { take(B[left], await readBundle(S, B[left], leaves, o.plain)); if (!o._quiet && typeof setTimeout === 'function' && left % 4 === 3) await new Promise(function (ok) { setTimeout(ok, 0); }); }
@@ -548,5 +550,5 @@
     return pf;
   }
 
-  return { version: '0.1.2', open: open, sniff: sniff, warm: warm, closeHelpers: closeHelpers, _readBundle: readBundle, _source: source, _setModule: function (m) { MOD = m; }, _hasWasm: function () { return compile().then(function () { return !!wasmEngine(); }); } };
+  return { version: '0.1.3', open: open, sniff: sniff, warm: warm, closeHelpers: closeHelpers, _readBundle: readBundle, _source: source, _setModule: function (m) { MOD = m; }, _hasWasm: function () { return compile().then(function () { return !!wasmEngine(); }); } };
 }));

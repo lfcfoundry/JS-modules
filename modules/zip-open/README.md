@@ -1,6 +1,6 @@
 # zip-open
 
-**Version 1.25.2 · API 1**
+**Version 1.25.3 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 

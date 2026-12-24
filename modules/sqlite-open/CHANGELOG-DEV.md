@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.4 · API 0 · 2026-12-24
+
+### Quick
+Fixes 8 and 9 of the 12.24 bug hunt.
+
+### Deep
+Fixes 8 and 9 of the 12.24 bug hunt. 90,000-row repeat: 52,429 numbers came back empty in 0.1.3. Speed level.
+
 ## 0.1.3 · API 0 · 2026-12-23
 
 ### Quick

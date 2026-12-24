@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * json-open.js: read JSON lines, or a JSON list of objects, into typed columns, with background helpers. No row objects are made.
- * Version 0.1.4 (API 0)
+ * Version 0.1.5 (API 0)
  *
  *   var t = await JsonOpen.open(file);                       // a picked File, a Blob, bytes or text -> { names, count, columns: [{ name, type, values, get(row) }], toRows() }
  *   t.columns[0].values;                                     // Float64Array for numbers (NaN where a row has none), else an array
@@ -122,6 +122,9 @@
   async function readPart(S, job) {
     if (job.gz) return readUnzipped(S, job);
     var E = job.plain ? null : engine(); if (!E) return plainPart(S, job);
+    ENG = null; try { return await readWith(E, S, job); } finally { ENG = ENG || E; }   // this call has the engine to itself: it waits for the file in between, and another call starting meanwhile makes its own
+  }
+  async function readWith(E, S, job) {
     var out = [], ncap = 32, IN = 0, SCR, OUT, room = Math.min(STEP, job.to - job.from) + 65536, at = job.from, have = 0, sep = job.sep, dec = new TextDecoder('utf-8', { ignoreBOM: true }), paths = [[]], st, p, chunk, next, i;
     function place(keep) {   // the grid, then the bytes, the scratch space and the room to lay columns out; keep: bytes that move along
       var cap = Math.max(256, Math.min(65536, Math.floor(24 * MB / (ncap * 17)))), size = ncap * cap * 17 + 65536 * 8 + 64; E.need(E.base + size); IN = E.setup(ncap, cap, E.base);
@@ -197,13 +200,14 @@
   var POOL = [], nextId = 1;
   function helperBody() {   // runs inside a helper; JsonOpen is this file's code loaded there
     var going = {};
+    var line = Promise.resolve();   // one job after the other: a job waits for the file in between, and a second one starting meanwhile would write into the same memory
     onmessage = function (e) {
       var m = e.data, out = 0, wake = null, stop = false; if (m.go) { if (going[m.go]) going[m.go](m.stop); return; }
       if (m.job.cut) {   // unpack and give the pieces away; at most 16 of them on their way at once
         going[m.id] = function (end) { out--; stop = stop || end; if (wake) { wake(); wake = null; } };
         JsonOpen._cutUnzipped(JsonOpen._source(m.src), m.job, function (p) { if (stop) throw new Error('stopped'); out++; postMessage({ id: m.id, piece: p }, [p.src.part.buffer]); if (out >= 16) return new Promise(function (ok) { wake = ok; }); }).then(function (r) { delete going[m.id]; postMessage({ id: m.id, end: r }); }, function (err) { delete going[m.id]; postMessage({ id: m.id, err: String(err && err.message || err) }); }); return;
       }
-      JsonOpen._readPart(JsonOpen._source(m.src), m.job).then(function (r) {
+      line = line.then(function () { return JsonOpen._readPart(JsonOpen._source(m.src), m.job); }).then(function (r) {
         var tr = []; r.forEach(function (p) { p.cols.forEach(function (c) { ['num', 'kinds', 'text', 'ends'].forEach(function (k) { if (c && c[k]) tr.push(c[k]); }); }); }); postMessage({ id: m.id, r: r, name: r.name }, tr);
       }, function (err) { postMessage(err && err.noRoom ? { id: m.id, lost: true } : { id: m.id, err: String(err && err.message || err) }); });
     };
@@ -308,5 +312,5 @@
     if (!pieces) pieces = await readPart(S, job(L.from, S.size, true, true));
     return table(pieces, used, L.name);
   }
-  return { version: '0.1.4', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _cutUnzipped: cutUnzipped, _hasWasm: function () { return !!engine(); } };
+  return { version: '0.1.5', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _cutUnzipped: cutUnzipped, _hasWasm: function () { return !!engine(); } };
 }));

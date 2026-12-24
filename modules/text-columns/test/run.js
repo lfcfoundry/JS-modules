@@ -211,6 +211,10 @@ let used = 0;
       clearTimeout(limit); F._win(w0);
     } }
   assert.ok((await F.parseParallel('a\n1\n2\n', { spawn, workers: 4 })).count === 2, 'small input is read directly');
+  { // several files read at the same time: each has to come out as it does alone (0.11.3 mixed them)
+    const T = [0, 1, 2, 3].map(q => 'a,b' + q + ',c\n' + Array.from({ length: 2000 + q * 700 }, (_, i) => i * (q + 1) + ',' + (q % 2 ? 'é' : 'e') + i + 'x'.repeat(q * 9) + ',' + (q === 2 && i > 1900 ? '"n/a, ""x"""' : i / 4 + q)).join('\n') + '\n'), alone = T.map(x => JSON.stringify(asTable(F.parse(x)))), z = require('zlib');
+    for (const [kind, make] of [['text', x => x], ['file', x => new Blob([x])], ['.gz', x => new Blob([z.gzipSync(x)])]]) for (const lazy of [false, true]) for (let r = 0; r < 4; r++) (await Promise.all(T.map(x => F.parseParallel(make(x), { spawn, minBytes: 0, workers: 3, lazy })))).forEach((t, q) => { assert.ok(JSON.stringify(asTable(t)) === alone[q], 'files read at the same time: ' + kind + ' ' + q); });
+  }
   { // sharing repeats after the parse (0.6.3): values stay the same, the queue empties, few-repeat and number columns are left alone
     const W = ['north', 'south', 'east', 'west'], rows = Array.from({ length: 9000 }, (_, i) => i + ',' + W[i % 4] + ',u' + i + ',"q""' + (i % 3) + '"');
     const txt = 'n,w,u,q\n' + rows.join('\n') + '\n';

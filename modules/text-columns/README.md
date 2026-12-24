@@ -1,6 +1,6 @@
 # text-columns
 
-**Version 0.11.3 · API 0**
+**Version 0.11.4 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
