@@ -1596,7 +1596,7 @@
   Enc.prototype.fusedRecords = function (vals, n) {
     var c = this.ctl, keys = Object.keys(vals[0]), nk = keys.length, cols, j, path = this.path;
     if (nk === 0 || nk > MAX_FUSED_KEYS) return false;
-    cols = splitColumns(function (types) { return fusedExtractor(keys, types); }, 'R' + keys.join('\u0001') + '\u0002' + nk, vals[0], keys, vals, n);
+    cols = splitColumns(function (types) { return fusedExtractor(keys, types); }, 'R' + JSON.stringify(keys), vals[0], keys, vals, n);
     if (!cols) return false;
     c.u8(CT_RECORDS); c.varint(1); c.varint(nk);
     for (j = 0; j < nk; j++) { if (wellFormed(keys[j])) { c.u8(0); c.str(keys[j]); } else { c.u8(1); this.str16(keys[j]); } }
@@ -1625,7 +1625,7 @@
   // One pass over the records: checks each (same keys in the same order, none written before or twice) and splits it into columns; the records are numbered as they pass
   // (the caller takes the numbers back if it returns -1). Values that are objects must be ones written before (not siblings) or plain and flat (collected in `nested`).
   function refSplitter(keys) {
-    var sig = 'g' + keys.join('\u0001') + '\u0002' + keys.length, f = GEN_CACHE[sig], j, src, nk = keys.length;
+    var sig = 'g' + JSON.stringify(keys), f = GEN_CACHE[sig], j, src, nk = keys.length;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var r=[],i,o,k,p,v,t,id;';
@@ -1725,7 +1725,7 @@
     };
   }
   function extractor(keys) {
-    var sig = 'x' + keys.join('\u0001'), f = GEN_CACHE[sig], j, src;
+    var sig = 'x' + JSON.stringify(keys), f = GEN_CACHE[sig], j, src;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var r=[],i,o;';
@@ -1773,7 +1773,7 @@
     function(rows,from,to,ks,ty,cols){var i,o,q,p,v,k0=ks[0],c0=cols[0],n0=ty[0]==='n',k1=ks[1],c1=cols[1],n1=ty[1]==='n',k2=ks[2],c2=cols[2],n2=ty[2]==='n',k3=ks[3],c3=cols[3],n3=ty[3]==='n',k4=ks[4],c4=cols[4],n4=ty[4]==='n',k5=ks[5],c5=cols[5],n5=ty[5]==='n',k6=ks[6],c6=cols[6],n6=ty[6]==='n',k7=ks[7],c7=cols[7],n7=ty[7]==='n',k8=ks[8],c8=cols[8],n8=ty[8]==='n',k9=ks[9],c9=cols[9],n9=ty[9]==='n',k10=ks[10],c10=cols[10],n10=ty[10]==='n',k11=ks[11],c11=cols[11],n11=ty[11]==='n',k12=ks[12],c12=cols[12],n12=ty[12]==='n',k13=ks[13],c13=cols[13],n13=ty[13]==='n',k14=ks[14],c14=cols[14],n14=ty[14]==='n',k15=ks[15],c15=cols[15],n15=ty[15]==='n';for(i=from;i<to;i++){o=rows[i];if(typeof o!=='object'||o===null||Object.getPrototypeOf(o)!==OP)return -1;q=0;for(p in o){if(p!==ks[q++])return -1;}if(q!==16)return -1;v=o[k0];if(n0&&typeof v!=='number')return -2;c0[i]=v;v=o[k1];if(n1&&typeof v!=='number')return -3;c1[i]=v;v=o[k2];if(n2&&typeof v!=='number')return -4;c2[i]=v;v=o[k3];if(n3&&typeof v!=='number')return -5;c3[i]=v;v=o[k4];if(n4&&typeof v!=='number')return -6;c4[i]=v;v=o[k5];if(n5&&typeof v!=='number')return -7;c5[i]=v;v=o[k6];if(n6&&typeof v!=='number')return -8;c6[i]=v;v=o[k7];if(n7&&typeof v!=='number')return -9;c7[i]=v;v=o[k8];if(n8&&typeof v!=='number')return -10;c8[i]=v;v=o[k9];if(n9&&typeof v!=='number')return -11;c9[i]=v;v=o[k10];if(n10&&typeof v!=='number')return -12;c10[i]=v;v=o[k11];if(n11&&typeof v!=='number')return -13;c11[i]=v;v=o[k12];if(n12&&typeof v!=='number')return -14;c12[i]=v;v=o[k13];if(n13&&typeof v!=='number')return -15;c13[i]=v;v=o[k14];if(n14&&typeof v!=='number')return -16;c14[i]=v;v=o[k15];if(n15&&typeof v!=='number')return -17;c15[i]=v;}return 0;}];
   var KEYS_CHECK = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent || '');   // measured: Firefox 158 split 0.79-0.86x with Object.keys; Chromium 156 1.1-1.2x slower, so for-in there
   function fusedExtractor(keys, types) {
-    var sig = 'f' + keys.join('\u0001') + '\u0002' + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
+    var sig = 'f' + JSON.stringify(keys) + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var r=[],i,o,k,p,v;';
@@ -2954,7 +2954,7 @@
     return Math.max(min || 256, Math.min(65536, Math.floor(step * (dt > 0.05 ? Math.max(0.25, left) / dt : 2))));
   }
   function fusedSlicer(keys, types) {                                    // fills columns from row `from` up to `to`: 0, -1 (a row does not fit) or -(2 + j) (key j held a non-number), like fusedExtractor
-    var sig = 'g' + keys.join('\u0001') + '\u0002' + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
+    var sig = 'g' + JSON.stringify(keys) + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var i,o,k,p,v;';
@@ -3116,7 +3116,7 @@
   Enc.prototype.fusedRecordsAsync = function (vals, n) {
     var e = this, c = e.ctl, keys = Object.keys(vals[0]), nk = keys.length, path = e.path;
     if (nk === 0 || nk > MAX_FUSED_KEYS) return Promise.resolve(false);
-    return extractSliced(vals, n, keys, 'R' + keys.join('\u0001') + '\u0002' + nk).then(function (cols) {
+    return extractSliced(vals, n, keys, 'R' + JSON.stringify(keys)).then(function (cols) {
       if (!cols) return false;
       var j, dir = 0;
       c.u8(CT_RECORDS); c.varint(1); c.varint(nk);
@@ -3267,7 +3267,7 @@
   }
 
   function builderSlice(keys, modes) {                                    // builder() for rows from..to of an array made beforehand
-    var sig = 'S' + keys.join('\u0001') + '\u0002' + modes.join(''), f = GEN_CACHE[sig], j, src, expr, pk, params;
+    var sig = 'S' + JSON.stringify(keys) + modes.join(''), f = GEN_CACHE[sig], j, src, expr, pk, params;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var i;for(i=from;i<to;i++){out[i]={';

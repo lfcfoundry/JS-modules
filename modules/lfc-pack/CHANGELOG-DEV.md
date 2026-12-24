@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.5 · API 2 · 2026-12-24
+
+### Quick
+summary.js kept column parts on a plain object; now without inherited names (also fixes pyramids(file,'valueOf')).
+
+### Deep
+summary.js kept column parts on a plain object; now without inherited names (also fixes pyramids(file,'valueOf')). 60,000 rows 14.1 to 14.0 ms Firefox, 13.3 to 13.1 ms Chromium (bug hunt).
+
 ## 2.0.4 · API 2 · 2026-12-24
 
 ### Quick

@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.2.6 · API 4 · 2026-12-24
+
+### Quick
+Made-up functions were keyed by joined field names, so no fields and one field named '' shared a key; now keyed by JSON.stringify(keys).
+
+### Deep
+Made-up functions were keyed by joined field names, so no fields and one field named '' shared a key; now keyed by JSON.stringify(keys). From the 12.24 bug hunt; repeat in BUGS-js-modules.md #2.
+
 ## 4.2.5 · API 4 · 2026-12-24
 
 ### Quick
