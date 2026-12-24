@@ -110,6 +110,16 @@ ok('swapFast (4.2.0): records with several number columns of the same length, sm
   var sm = M.pack(f64, { mode: 'small' }); assert.deepStrictEqual(Array.from(M.unpack(M.swapFast(sm, { mode: 'small' }))), Array.from(f64));
   var c = M.pack(new Uint8Array(500).map(function (_, k) { return k * 3; })); assert.strictEqual(M.swapFast(c), c, 'a plain byte container comes back as it is');
 });
+ok('a column of short decimals keeps its large whole numbers (they came back rounded to a 32-bit float before)', function () {
+  [16777217, 33554433, 123456789, 2147483647, -16777217, -2147483647].forEach(function (x) {
+    [16, 1000, 20000].forEach(function (N) {
+      ['fast', 'balanced', 'small'].forEach(function (mode) {
+        var rows = [], i; for (i = 0; i < N; i++) rows.push({ a: i === 3 ? x : i % 8 === 7 && N > 16 ? null : (i % 4000) * 1.25, b: i });
+        assert.deepStrictEqual(M.unpack(M.pack(rows, { mode: mode })), rows, x + ' in ' + N + ' rows, ' + mode);
+      });
+    });
+  });
+});
 Promise.resolve(lazyReady).then(function (v) {
   if (lazyReady) { assert.strictEqual(v, true, 'ready() resolves true'); n++; console.log('  ok  ready() resolves true after the helper has started'); }
   console.log(n + ' checks passed');
