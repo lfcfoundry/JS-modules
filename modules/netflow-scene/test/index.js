@@ -47,4 +47,20 @@ function compare(plain, fast, R, tag) {
   compare(plain, fast, R, 'after moving items');
   const over = { nodes: new Array(1048577).fill(0).map((_, i) => ({ i: i, key: 'n' + i, x: i, y: 0, w: 1, h: 1 })), x0: 0, y0: 0, w: 1e6, h: 1 }; ok(NSI.build(over) === null, 'more than 1,048,576 items: no index');
 }
+{
+  // Exact ties in paint order (a host can give two items the same o): the later item is drawn on top, so grid and index both pick it, whatever the cells or the slop.
+  for (let trial = 0; trial < 300; trial++) {
+    const R = rng(1000 + trial), nodes = [];
+    for (let i = 0; i < 40; i++) nodes.push({ i: i, key: 'n' + i, x: R() * 900, y: R() * 600, w: 30 + R() * 200, h: 20 + R() * 120, o: R() < 0.2 ? undefined : Math.floor(R() * 3), hidden: i % 11 === 0 });
+    const mk = (spatial) => ({ nodes: nodes, x0: -30, y0: -30, w: 1200, h: 800, recStale: false, gridStale: true, spatialMod: spatial || null, spatial: null, syncRecs() {} });
+    const plain = mk(), fast = mk(small);
+    for (let t = 0; t < 50; t++) {
+      const wx = R() * 1100, wy = R() * 740, slop = [0, 3, 40][t % 3];
+      const rank = (n) => n.o !== undefined ? n.o : n.i;
+      const want = nodes.filter((n) => !n.hidden && wx >= n.x - slop && wx <= n.x + n.w + slop && wy >= n.y - slop && wy <= n.y + n.h + slop).sort((a, b) => rank(b) - rank(a) || b.i - a.i)[0];
+      const a = SC.pick(plain, wx, wy, slop), b = SC.pick(fast, wx, wy, slop), k = want ? want.key : null;
+      ok((a ? a.key : null) === k && (b ? b.key : null) === k, 'ties ' + trial + '/' + t + ': want ' + k + ', grid ' + (a && a.key) + ', index ' + (b && b.key)); picks++;
+    }
+  }
+}
 console.log('ok   netflow-scene-index: ' + boxes + ' boxes (' + viaIndex + ' with items) and ' + picks + ' picks equal to the plain scan and grid, on a real layout, 150,000 made-up items with hidden items and shapes, and after moving items');

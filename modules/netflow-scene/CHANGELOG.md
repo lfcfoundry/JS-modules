@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.14.3 · API 1 · 2026-12-24
+- Tapping two items stacked at the very same depth now picks the one drawn on top.
+
 ## 1.14.2 · API 1 · 2026-11-21
 - Charts that draw their own shapes (treemap, icicle, sunburst) are set up faster; same picture.
 
