@@ -1,6 +1,6 @@
 # LFC-regex
 
-**Version 0.2.0 · API 0**
+**Version 0.5.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -10,10 +10,10 @@ Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Found
 
 Finds text by pattern or by close spelling, in a page, without freezing. One file, no dependencies. It takes the patterns you already use in JavaScript.
 
-- A pattern becomes a small table machine written in C and compiled to WebAssembly. It reads the text once, 16 bytes at a time where it can, and jumps straight to the rarest part of the pattern.
+- A pattern becomes a small table machine written in C and compiled to WebAssembly. It reads the text once, 16 bytes at a time where it can, and jumps straight to the rarest part of the pattern. Patterns made of runs of letters or digits (words, numbers, dates) are checked 64 letters at a time. If every match needs a rare letter, only the places that hold it are searched.
 - For large texts it times the browser's own engine and itself on a sample, then uses the quicker one. Patterns that could freeze the browser's engine go to its own.
-- Close spelling is built into the same machine: up to 3 letters added, missing, wrong or swapped.
-- A pattern outside its reach (emoji sequences, counts over 1,000) is handed to the browser's engine.
+- Close spelling is built into the same machine: up to 3 letters added, missing, wrong or swapped with a neighbor. A letter or digit can only stand in for a letter or digit, and a sign or space for a sign or space.
+- A pattern outside its reach (emoji sequences, counts over 1,000, very long plain patterns) is handed to the browser's engine.
 
 ## Why it exists
 
@@ -61,34 +61,50 @@ c.all(oldCells, newCells);          // { kinds, edits, same, ignored, near, diff
 | `ignore` | patterns, or `'spaces'`, `'case'`, `'accents'`, `'signs'` |
 | `Cells` and numbers | a changed number is always "different", never a typo, unless `numbers: true` |
 | `setsApart` | a line needs 8 rows and 1% of the group, and must be far beyond luck with everything looked at counted |
+| `new List(items, { common })` | `true` when the list has the most common entries first, or a count for each entry (array or function). Near guesses then favor common entries. An exact match still comes first |
 | `find(q, { score })` | takes a scoring function such as `LfcSimilar.similarity`. Neither module loads the other |
 | `testEach(bytes, offsets, gap)` | one 0/1 per value for a column kept as UTF-8 bytes |
-| `free()` | lets a pattern's tables go. At most 24 patterns keep theirs |
-| Memory | about 6 MB after a 4 MB text, 12 MB with 30 patterns; a list of 82,000 names adds about 8 MB |
+| `free()` | lets a pattern's tables go. At most 24 patterns keep theirs, 6 with close spelling; the oldest build them again when used |
+| Memory | about 6 MB after a 4 MB text, 9 MB with 30 patterns; a list of 82,000 names adds about 8 MB |
 
-**Limits.** Close spelling does not work with look-around or back references. A pattern with back references that needs too much work stops with a `RangeError` instead of freezing. The page needs `'wasm-unsafe-eval'` in its security policy.
+**Different from the browser on purpose.** `replace`, `matchAll`, `spans` and `count` always take every match, with or without the `g` flag. Chromium 156 and Firefox 158 miss some finds of patterns such as `(\w+) \1` (nothing in `'Aa a'`); LFC-regex finds them.
+
+**Limits.** Close spelling does not work with look-around, back references or the `y` flag. Patterns with `y` always use the browser's engine. A pattern with back references that needs too much work stops with a `RangeError` instead of freezing. The page needs `'wasm-unsafe-eval'` in its security policy.
 
 ## How it compares
 Test browsers only, one at a time, 4-processor cloud machine, 2026-12-24. Times in ms, Firefox 158 / Chromium 156 / WebKitGTK 2.54.5, lower is better.
 
 | 81,947 airport names, 200 searches with 1 or 2 typos | right name first | middle time |
 |---|---:|---:|
-| LFC-regex | 99% | 2.4 / 2.6 / 2.4 |
-| [uFuzzy](https://github.com/leeoniya/uFuzzy) 1.0.19, typo mode | 60% | 5.9 / 6.2 / 8.6 |
+| LFC-regex | 99% | 2.2 / 2.2 / 2.2 |
+| [uFuzzy](https://github.com/leeoniya/uFuzzy) 1.0.19, typo mode | 60% | 6.6 / 6.4 / 8.4 |
 | [fzi](https://www.npmjs.com/package/fzi) 1.5.0 (100 searches) | 16% | 12 / 13 / 12 |
 | [fuzzysort](https://github.com/farzher/fuzzysort) 4.1.0 | 6% | 0.9 / 1.2 / 0.8 |
 | [Fuse.js](https://github.com/krisk/Fuse) 7.5.0 (12 searches, LFC-regex also 100% on them) | 100% | 2,362 / 825 / 1,176 |
 
-fzi and fuzzysort are made for shortened typing, not typos. The ranking was tuned while looking at airport typos. On two lists it was never tuned on, LFC-regex and uFuzzy got: 60,000 names of grant recipients 99.5% and 52%, 5,754 company names 99% and 54.5%, and LFC-regex was the quicker one in all three browsers.
+fzi and fuzzysort are made for shortened typing, not typos. The ranking was tuned while looking at airport typos. On two lists it was never tuned on, LFC-regex and uFuzzy got: 60,000 names of grant recipients 100% and 52%, 5,754 company names 99.5% and 54.5%, and LFC-regex was the quicker one in all three browsers.
 
 | 70 pattern searches in texts of up to 4 MB, against the browser's own engine | Firefox | Chromium | WebKitGTK |
 |---|---:|---:|---:|
-| quicker by over 5% | 48 | 29 | 19 |
-| slower by over 5% and 3 ms | 0 | 0 | 3 |
+| quicker by over 5% | 57 | 42 | 42 |
+| slower by over 5% and 3 ms | 0 | 0 | 0 |
+| all 70 together, LFC-regex | 211 ms | 385 ms | 294 ms |
+| all 70 together, the browser's own engine | 1,087 ms | 1,162 ms | 673 ms |
+| all 70 together, Rust's regex in WebAssembly | 537 ms | 1,156 ms | 1,092 ms |
 
-**Where it loses:** lines holding two words are up to 5.4 ms slower in WebKitGTK, and one search for names there took 11.6 ms longer in the full run, but not in two repeats. The first typo search on a list needs 10 to 210 ms to prepare it, and the slowest single search took 26 to 39 ms (uFuzzy 16 to 20). On English words with random letters changed (such as "prinj" for "print"), out of 82,833 words, it puts the right word first 46.5% of the time; on the 40 searches Fuse.js was given, Fuse.js got 47.5% and LFC-regex 45%.
+On 28 searches in two texts it was never tuned on, many of them with look-around, back references or long lines, all together took 90 / 128 / 110 ms (Firefox / Chromium / WebKitGTK) against 160 / 150 / 143 for the browser's own engine. On the 24 that Rust's regex can also do: 59 / 96 / 88 ms against 120 / 280 / 324.
+
+| Real misspellings, right word first out of 82,833 words | LFC-regex, with `common` | LFC-regex | SymSpell, given word counts | Fuse.js | uFuzzy |
+|---|---:|---:|---:|---:|---:|
+| school and student spelling, 3,000, never used while building | 47% | 42% | 38% | 32% | 16% |
+| people learning English, 1,823, held back | 83% | 78% | 77% | 68% | 49% |
+| typing slips in program code, 3,000, held back | 95% | 94% | 90% | 75% | 68% |
+
+Fuse.js got the first 300 of each. SymSpell ran as [node-symspell](https://www.npmjs.com/package/node-symspell) 0.1.0 with its best setting, 3 edits.
+
+**Where it loses:** SymSpell with 2 edits answers about twice as quick (0.2 against 0.4 to 0.5 ms), after more than a second of preparing its list; ours takes about 0.02 s for words and 0.06 to 0.11 s for the airports. With 3 edits, SymSpell has the right word in its first ten slightly more often than LFC-regex without `common` on some lists. Against the browser's own engine, words with hyphens in program code took 14 against 8 ms in Chromium and 20 against 10 in Firefox, a cell repeated on its line 20 against 15 in Chromium, two capital words 17 against 14 in Chromium and 19 against 15 in WebKitGTK, and links in notes 5.6 against 0.6 in WebKitGTK. A word repeated anywhere on its line took 82 against 14 ms in Chromium and 99 against 19 in Firefox when the lines are long (1 MB of a table).
 
 ## Prior art and credits
-Ideas from [Rust's regex](https://github.com/rust-lang/regex) (reading once, rare part first), [Hyperscan](https://github.com/intel/hyperscan) (the 16-byte finder), [FlashProfile](https://arxiv.org/abs/1709.05725) (shapes of values). No code was copied.
+Misspellings for tuning and scoring came from [codespell](https://github.com/codespell-project/codespell), [TOEFL-Spell](https://github.com/EducationalTestingService/TOEFL-Spell) and [Roger Mitton's corpora](https://titan.dcs.bbk.ac.uk/~roger/corpora.html). None of their words are in this module. Ideas from [Rust's regex](https://github.com/rust-lang/regex) (reading once, rare part first), [Hyperscan](https://github.com/intel/hyperscan) (the 16-byte finder), [Parabix](https://www2.cs.sfu.ca/~ashriram/papers/2014_PACT_GREP.pdf) (one bit per letter, many letters at once), [FlashProfile](https://arxiv.org/abs/1709.05725) (shapes of values). No code was copied.
 
 MIT License. Copyright (c) 2026 LFC Foundry

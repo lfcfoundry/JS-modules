@@ -33,7 +33,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.4 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
-| [lfc-regex](modules/lfc-regex/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
+| [lfc-regex](modules/lfc-regex/README.md) | 0.5.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.1.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
@@ -79,6 +79,9 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.
 - 2026-12-24 · **test-runner** 1.4.1 · API 1: A kept-open WebKitGTK now tells later checks how to send mouse clicks.
 - 2026-12-24 · **table-compare** 0.2.0 · API 0: New option for messy files: capitals, stray spaces, and date and money styles no longer count as changes when you turn it on.
+- 2026-12-24 · **lfc-regex** 0.5.0 · API 0: Patterns that look ahead or behind no longer take seconds on large files, nor do most that repeat an earlier part, and patterns that need a rare letter are found sooner. Fixed: split() left out the parts in round brackets.
+- 2026-12-24 · **lfc-regex** 0.4.0 · API 0: Finds patterns about 40% sooner in Firefox and about a quarter sooner in the other browsers. Typo search in WebKitGTK is as quick as before 0.3.0 again.
+- 2026-12-24 · **lfc-regex** 0.3.0 · API 0: Guesses real misspellings better: the right word comes first 42% of the time on school and student spelling (was 37%), or 47% when told which words are common. Preparing a list takes about half as long. Fixed: close spelling missed two added letters side by side, the y setting was ignored, hundreds of kept close-spelling searches could crash, and a few rare patterns could still take most of a minute.
 - 2026-12-24 · **lfc-regex** 0.2.0 · API 0: Searching a list with typos takes about a tenth of the time (2 to 3 ms in 82,000 names), and searching text needs about a third of the memory.
 - 2026-12-24 · **lfc-regex** 0.1.0 · API 0: New: finds text by pattern or close spelling without freezing the page. With typos in 82,000 airport names, the right one comes first 98% of the time; the next best full test got 60%.
 - 2026-12-24 · **lfc-pack** 2.0.4 · API 2: A column that mixes numbers and text, or holds true and false, now comes back from a save exactly as it was. Before, some of its values were changed or lost.
