@@ -6,7 +6,7 @@
 
 ## What it is and how it works
 
-netflow-sankey lays out a flow chart (a Sankey diagram) from a list of links (`from`, `to`, `value`) and can draw it as an SVG. One file, 28.4 KB gzipped (19.5 KB minified and gzipped), no dependencies. Version 1.x had a different name; a project on 1.x only changes the folder, file and global to `netflow-sankey`, `netflow-sankey.js` and `NetflowSankey`.
+netflow-sankey lays out a flow chart (a Sankey diagram) from a list of links (`from`, `to`, `value`) and can draw it as an SVG. One file, 29.5 KB gzipped (19.5 KB minified and gzipped), no dependencies. Version 1.x had a different name; a project on 1.x only changes the folder, file and global to `netflow-sankey`, `netflow-sankey.js` and `NetflowSankey`.
 
 - Items go into columns by flow direction, and every band is as thick as its flow.
 - It searches for the order with the fewest crossings, counting big flows crossing big flows as the worst.
