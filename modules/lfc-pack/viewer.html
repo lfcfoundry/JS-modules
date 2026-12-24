@@ -76,7 +76,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.0.3 (API 2)
+ * Version 2.0.4 (API 2)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -6181,7 +6181,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
             var want = null, q; if (o && o.keys) { want = Object.create(null); for (q = 0; q < o.keys.length; q++) want[o.keys[q]] = 1; }
             var nan2 = nullsOpt(o), dt2 = datesOpt(o), tb2 = textOpt(o); return fetch(i).then(function (x) { if (!cf) cf = makeFlatReader(S.zdec); if (tb2) { var tp2 = setTextBytes(true); try { if (!dt2) return cf.columnsOf(x, want, false, nan2); var l3 = [], p3 = setDatesLog(l3); try { var r3 = cf.columnsOf(x, want, false, nan2); datesOf(r3, l3); return r3; } finally { setDatesLog(p3); } } finally { setTextBytes(tp2); } } if (!dt2) return cf.columnsOf(x, want, false, nan2); var l2 = [], p2 = setDatesLog(l2); try { var r2 = cf.columnsOf(x, want, false, nan2); datesOf(r2, l2); return r2; } finally { setDatesLog(p2); } });   /* its own reader, not the shared arena: the arrays stay valid after the next block */
           },
-          // zone(i, key) (since 0.5.9): { min, max, count } of the number column key in block i, from the footer (nothing is decoded), or null when the block has none for that key. A filter such as id >= 7000000 can skip block i when max < 7000000
+          // zone(i, key) (since 0.5.9): { min, max, count } of the number column key in block i, from the footer (nothing is decoded), or null when the block has none for that key. count is the values stored, and in a flat block that includes null cells (LAYOUT-SPEC.md 4), so count === rows does not mean that every row has a number. A filter such as id >= 7000000 can skip block i when max < 7000000
           zone: function (i, key) {
             var z = file.zone && file.zone[i], h = fnvStr('.' + key), q; if (!z) return null;
             for (q = 0; q < z.length; q++) if (z[q][0] === h) return { min: z[q][1], max: z[q][2], count: z[q][3] };
@@ -6327,7 +6327,7 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '2.0.3', apiVersion: 2 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '2.0.4', apiVersion: 2 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -11704,10 +11704,42 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < n; i++) out[i] = td.decode(B.subarray(S[i], E[i])); return out;
   }
   var tdOne = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  function prep(cols) {
+  // Every plain list becomes one kind before a Save (since 2.0.4 every value counts, not only the first): only numbers and empty values: a Float64Array,
+  // filled in the same pass that looks (it also reaches a helper sooner than a list does); a mix, or true/false: text, value by value; an object or a
+  // list in it is refused. sure: null comes back instead when a column is a mix or holds an object, so the caller can keep it another way.
+  // Short loops, one per kind, because a first Save runs them before the browser has tuned them.
+  function pastText(c, i, n) { while (i < n && typeof c[i] === 'string') i++; return i; }
+  function pastNumbers(c, f, i, n) { for (var v; i < n && typeof (v = c[i]) === 'number'; i++) f[i] = v; return i; }
+  function oneKind(c) {   // a Float64Array, the list itself (text and empty values only), 2: a mix, 3: holds an object
+    var i = 0, n = c.length, f = null, text = false, mix = false, v, t;
+    while (i < n) {
+      v = c[i]; if (v === null || v === undefined) { if (f) f[i] = NaN; i++; continue; }
+      t = typeof v;
+      if (t === 'string') { text = true; i = pastText(c, i + 1, n); }
+      else if (t === 'number') { if (text || mix) { mix = true; i++; continue; } if (!f) { f = new Float64Array(n); f.fill(NaN, 0, i); } i = pastNumbers(c, f, i, n); }
+      else if (t === 'object' || t === 'function') return 3;
+      else { mix = true; i++; }
+    }
+    return mix || f && text ? 2 : f || c;
+  }
+  function plainCols(cols, sure) {
+    var o = null, k, c, r;
+    for (k in cols) {
+      c = cols[k]; if (!Array.isArray(c)) continue;
+      r = oneKind(c); if (r === c) continue;
+      if (typeof r === 'number') {
+        if (sure) return null;
+        if (r === 3) throw new Error('LFCP: column ' + k + ' holds an object or a list; a table column holds numbers or text');
+        r = c.map(function (v) { return v === null || v === undefined ? null : String(v); });
+      }
+      o = o || ownCopy(cols); ownSet(o, k, r);
+    }
+    return o || cols;
+  }
+  function prep(cols) {   // the lists went through plainCols: numbers are typed arrays here
     var names = Object.keys(cols), nc = names.length, n = nc ? colLen(cols[names[0]]) : 0, i;
     for (i = 0; i < nc; i++) if (colLen(cols[names[i]]) !== n) throw new Error('LFCP: columns differ in length (' + names[i] + ')');
-    var isNum = names.map(function (k) { var c = cols[k]; if (isBC(c) || isDT(c)) return false; if (ArrayBuffer.isView(c)) return true; for (var r = 0; r < c.length; r++) { var v = c[r]; if (v === null || v === undefined) continue; return typeof v === 'number'; } return false; });
+    var isNum = names.map(function (k) { var c = cols[k]; return !isBC(c) && !isDT(c) && ArrayBuffer.isView(c); });
     return { names: names, nc: nc, n: n, isNum: isNum };
   }
   // one column's base encoding plus its link groups (text only; number groups are made when needed)
@@ -11792,7 +11824,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     opts._table = tf; return out;
   }
   function pack(cols, opts) {
-    opts = quickOpts(opts || {}); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
+    opts = quickOpts(opts || {}); if (!opts._plain) cols = plainCols(cols); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     return atLevel(levelOf(opts), function () { return packAt(cols, opts); });
   }
   // one helper job's column (on a helper, or stolen by this thread): its level, quick-look and format 3 flags, then back
@@ -11866,7 +11898,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return Promise.resolve(p).then(function (r) { BUSY--; return r; }, function (e) { BUSY--; throw e; });
   }
   function packParallel(cols, opts) {
-    opts = quickOpts(opts || {}); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
+    opts = quickOpts(opts || {}); if (!opts._plain) cols = plainCols(cols); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     var many = manyCols(cols, opts); if (many) opts = noLinks(opts);
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(atLevel(levelOf(opts), function () { return packAt(cols, opts); }));   // rows already ordered above
@@ -13830,7 +13862,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { rowViewOf: function (f) { var m = PCM && PCM.get(f.buffer), v = m && m.get('v'), c = v && v.get(f.byteOffset), t = 0; if (!c) return null; for (var k in c) t += rvBytes(c[k]); return { cols: c, bytes: t }; }, rowViewBuild: rowViewBuild, rowViewAt: rowViewAt, pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, dateFeats: dateFeats, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: function (col, isNum, n, f3) { var f0 = ENC3; ENC3 = !!f3; try { return encodeColumn(col, isNum, n); } finally { ENC3 = f0; } }, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, checked: checked, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', plainCols: plainCols, head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, checked: checked, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
 
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py; since 1.0.0).
@@ -14988,8 +15020,12 @@ function v2Stream(C) {
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      try { parts = v3Parts(obj, opts); } catch (e) { return Promise.reject(e); }
-      var po = { parts: parts, plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, quickOpen: opts && opts.quickOpen, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary };
+      // since 2.0.4: a list that mixes numbers with text, or holds true/false, objects or lists, is kept exactly by format 1 (a table column would turn
+      // it into text). A file that also carries app data or parts has to be a table, so there such a column is saved as text.
+      try { a = v2().plainCols(cols, !(opts && (opts.app != null || opts.parts))); parts = v3Parts(obj, opts); } catch (e) { return Promise.reject(e); }
+      if (!a) return old.packColumnsParallel(obj, opts);
+      cols = a;
+      var po = { parts: parts, plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, quickOpen: opts && opts.quickOpen, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary, _plain: !(opts && opts.geo) };
       if (opts && opts.geo) { try { po.geo = opts.geo; var gg = v3Geo(cols, po); cols = gg.cols; po = gg.opts; po.parts = (parts || []).concat(po.parts); } catch (e) { return Promise.reject(e); } }
       return v2a().then(function () { return V2C.packParallel(cols, po); });
     };

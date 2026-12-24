@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.4 · API 2 · 2026-12-24
+
+### Quick
+packColumnsParallel saves a table with a mixed list as format 1, so every value returns as given. tables.pack keeps such a column as text and refuses objects and lists. Files of ordinary tables are the same bytes.
+
+### Deep
+The kind of a list column was taken from its first value: after a number, text became null or 0; after text, numbers became text. In packColumnsParallel since 1.0.0. Every value is now looked at once. Also written down: count in a zone map includes null cells in a flat block (LAYOUT-SPEC.md 4), so it cannot show that a block has no empty cells; saved bytes are unchanged.
+
 ## 2.0.3 · API 2 · 2026-12-24
 
 ### Quick
