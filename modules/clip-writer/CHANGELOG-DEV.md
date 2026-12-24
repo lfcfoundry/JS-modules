@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.1 · API 1 · 2026-12-24
+
+### Quick
+MP4 written from Firefox 158's H.264 encoder: it opened at 16 x 160 instead of 320 x 180 (doubled set-up bytes) and showed swapped pictures (no composition offsets); both fixed, 4 of 4 seek checks right.
+
+### Deep
+MP4 written from Firefox 158's H.264 encoder: it opened at 16 x 160 instead of 320 x 180 (doubled set-up bytes) and showed swapped pictures (no composition offsets); both fixed, 4 of 4 seek checks right. 30 FPS clips were 1% short (60 pictures lasted 1.98 s instead of 2.00 s), now exact. Files whose pictures are in order and last whole milliseconds are byte-identical. Mediabunny added to the comparison. Requested by the owner.
+
 ## 1.4.0 · API 1 · 2026-11-22
 
 ### Quick
