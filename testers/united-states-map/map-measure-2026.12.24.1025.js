@@ -1,0 +1,9 @@
+/* The same movements on every device, with the time our work takes in each picture. Copyright (c) 2026 LFC Foundry, MIT. */
+window.measureMap = async (m, moves, tell = () => {}) => {
+  const wait = t => new Promise(r => setTimeout(r, t)), dot = new Uint8Array(4), mid = a => a.length ? a.slice().sort((x, y) => x - y)[a.length >> 1] : NaN, high = a => a.length ? a.slice().sort((x, y) => x - y)[Math.floor(a.length * .95)] : NaN;
+  const idle = []; { let l = 0; await new Promise(done => { const f = () => { const t = performance.now(); if (l) idle.push(t - l); l = t; idle.length < 40 ? requestAnimationFrame(f) : done(); }; requestAnimationFrame(f); }); } const frame = mid(idle), out = [];
+  for (const { name, setup, path, ms } of moves) { tell(name); await setup(); { let q = 0; const t = performance.now(); while (q < 3 && performance.now() - t < 9000) { await wait(80); q = m.busy ? 0 : q + 1; } } const gaps = [], work = [], full = []; let n = 0;
+    await new Promise(done => { const t0 = performance.now(); let last = 0; const step = () => { const t = performance.now(), u = (t - t0) / ms; if (last) gaps.push(t - last); last = t; if (u >= 1) return done(); requestAnimationFrame(step); const a = performance.now(); m.at(path(u)); m.nudge(0, 1); m.redraw(); const b = performance.now(); work.push(b - a); if (n++ % 6 === 5) { m.gl.readPixels(0, 0, 1, 1, m.gl.RGBA, m.gl.UNSIGNED_BYTE, dot); full.push(performance.now() - a); } }; requestAnimationFrame(step); });
+    m.rest(); const s = gaps.slice().sort((x, y) => y - x); out.push({ name, fps: 1000 * gaps.length / gaps.reduce((a, b) => a + b, 0), pause: s[0], next: s[1], late: gaps.filter(g => g > frame * 1.6).length, frames: gaps.length, work: mid(work), workHigh: high(work), full: mid(full), fullHigh: high(full), spare: frame - mid(full) }); }
+  return { frame, out };
+};
