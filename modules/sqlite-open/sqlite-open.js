@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * sqlite-open.js: read the tables of an SQLite database file into typed columns, in the page, without the SQLite engine. Reading only; no SQL.
- * Version 0.1.2 (API 0)
+ * Version 0.1.3 (API 0)
  *
  *   var db = await SqliteOpen.open(file);                          // a picked File, a Blob or bytes
  *   db.tables;                                                     // [{ name, columns, types, key, links, bytes, sql, ... }]
@@ -395,11 +395,11 @@
       parts.forEach(function (p) { count += p.n; });
       var out = { name: t.name, names: want.map(function (c) { return t.columns[c]; }), count: count, workers: used, columns: null };
       out.columns = want.map(function (c, k) { return column(t.columns[c], t.types[c], t._def[c], parts, k, count, G.enc); });
-      out.toRows = function () { var rows = new Array(count), v = out.columns.map(function (c) { return c.values; }), num = out.columns.map(function (c) { return c.type === 'number'; }), r, j, x, y; for (r = 0; r < count; r++) { x = {}; for (j = 0; j < v.length; j++) { y = v[j][r]; x[out.names[j]] = num[j] && y !== y ? null : y; } rows[r] = x; } return rows; };
+      out.toRows = function () { var rows = new Array(count), v = out.columns.map(function (c) { return c.values; }), num = out.columns.map(function (c) { return c.type === 'number'; }), r, j, x, y, pq = out.names.indexOf('__proto__'); for (r = 0; r < count; r++) { x = {}; for (j = 0; j < v.length; j++) { y = v[j][r]; if (j === pq) Object.defineProperty(x, out.names[j], { value: num[j] && y !== y ? null : y, enumerable: true, writable: true, configurable: true }); else x[out.names[j]] = num[j] && y !== y ? null : y; } rows[r] = x; } return rows; };
       return out;
     };
     return db;
   }
 
-  return { version: '0.1.2', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
+  return { version: '0.1.3', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
 }));

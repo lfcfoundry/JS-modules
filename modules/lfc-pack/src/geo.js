@@ -44,7 +44,7 @@
     // since 0.23.0 the key is not stored as a column: section 24 keeps each block's key range instead (zones), which is all a box read needs (file 9% smaller, save faster)
     var P = radixPerm(miss, K, n), o2 = {}, k, so = { key: GEO_KEY, desc: false, keep: !!opts.keepOrder, hide: [GEO_KEY] }, ks = new Uint32Array(n), nk = n;
     if (so.keep && Object.prototype.hasOwnProperty.call(obj, SORT_ROW)) throw new Error('LfcPack: keepOrder adds the column ' + SORT_ROW + ', which the table already has');
-    for (k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) o2[k] = permCol(obj[k], P);
+    for (k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) setKey(o2, k, permCol(obj[k], P));
     for (i = 0; i < n; i++) { k = P[i]; if (miss && miss[k]) { nk = i; break; } ks[i] = K[k]; }
     if (so.keep) { var rw = n < 2147483648 ? new Int32Array(n) : new Float64Array(n); for (i = 0; i < n; i++) rw[i] = P[i]; o2[SORT_ROW] = rw; }
     return { obj: o2, hd: hd, ks: ks, nk: nk, P: P, opts: Object.assign({}, opts, { geo: null, sortBy: null, keepOrder: false, _presort: so, blockBytes: opts.blockBytes || GEO_BLOCK_BYTES }) };

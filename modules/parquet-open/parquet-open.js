@@ -9,7 +9,7 @@
   'use strict';
 /*!
  * parquet-open.js: read a Parquet file into typed columns, in the page, without a database engine. Reading only; no SQL.
- * Version 0.1.1 (API 0)
+ * Version 0.1.2 (API 0)
  *
  *   var pf = await ParquetOpen.open(file);                         // a picked File, a Blob, bytes, or { size, read(from, to) }
  *   pf.rows; pf.columns;                                           // 129971, [{ name, type, declared, optional }, ...]
@@ -542,11 +542,11 @@
         gs.forEach(function (g) { var parts = {}, a; leavesUnder(x, []).forEach(function (l) { var p = (byLeaf[l] || []).filter(function (p) { return p.g === g.i; })[0]; parts[l] = p ? p.r.segs : []; }); try { a = assemble(x, leaves, parts, g.rows); } catch (e) { throw plainWords(e); } if (g.lo || g.hi < g.rows) a = a.slice(g.lo, g.hi); vals = vals.length ? vals.concat(a) : a; });
         col.values = vals; col.get = function (r) { return vals[r]; }; return col;
       });
-      out.toRows = function () { var rows = new Array(out.count), r, j, x, c, day = out.columns.map(function (c) { return c.type === 'date' || c.type === 'timestamp'; }); out.columns.forEach(function (c) { return c.values; }); for (r = 0; r < out.count; r++) { x = {}; for (j = 0; j < out.names.length; j++) { c = out.columns[j].get(r); x[out.names[j]] = day[j] && c !== null ? new Date(c) : c; } rows[r] = x; } return rows; };
+      out.toRows = function () { var rows = new Array(out.count), r, j, x, c, pq = out.names.indexOf('__proto__'), day = out.columns.map(function (c) { return c.type === 'date' || c.type === 'timestamp'; }); out.columns.forEach(function (c) { return c.values; }); for (r = 0; r < out.count; r++) { x = {}; for (j = 0; j < out.names.length; j++) { c = out.columns[j].get(r); if (j === pq) Object.defineProperty(x, out.names[j], { value: day[j] && c !== null ? new Date(c) : c, enumerable: true, writable: true, configurable: true }); else x[out.names[j]] = day[j] && c !== null ? new Date(c) : c; } rows[r] = x; } return rows; };
       return out;
     };
     return pf;
   }
 
-  return { version: '0.1.1', open: open, sniff: sniff, warm: warm, closeHelpers: closeHelpers, _readBundle: readBundle, _source: source, _setModule: function (m) { MOD = m; }, _hasWasm: function () { return compile().then(function () { return !!wasmEngine(); }); } };
+  return { version: '0.1.2', open: open, sniff: sniff, warm: warm, closeHelpers: closeHelpers, _readBundle: readBundle, _source: source, _setModule: function (m) { MOD = m; }, _hasWasm: function () { return compile().then(function () { return !!wasmEngine(); }); } };
 }));

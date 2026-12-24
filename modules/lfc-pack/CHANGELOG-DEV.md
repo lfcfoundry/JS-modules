@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.2 · API 2 · 2026-12-23
+
+### Quick
+Column names that plain JavaScript objects already answer for (constructor, toString, valueOf, hasOwnProperty, __proto__) now work in every save and read call. No option or format change.
+
+### Deep
+Name-keyed tables inside the code were plain objects, so a column called constructor looked as if it was already there, and writing __proto__ set a prototype instead of a column. unpackColumns, unpackColumnsParallel, open().columns, reads with keys, stored views, table sets and changes-only files were touched. They now use objects with no prototype, own-property checks and defineProperty. Also: rows of keepOrder files that are nested or tiny no longer show the internal $row column. New test/inherited-names.cjs makes 2,440 save and read calls with such names: 2.0.1 gave 1,575 of 2,441 right, 2.0.2 all 2,440.
+
 ## 2.0.1 · API 2 · 2026-12-23
 
 ### Quick

@@ -860,7 +860,7 @@
   function intoSlot(a, k, off, n) { if (!(a instanceof Float64Array)) throw new Error('LfcPack: into.' + k + ' must be a Float64Array'); if (off + n > a.length) throw new Error('LfcPack: into.' + k + ' holds ' + a.length + ' values but the file needs ' + (off + n)); return a.subarray(off, off + n); }
   function nanCols(e) {
     var n = e.n, k, v, pr, o, i, z, y, ok;
-    for (k in e.cols) { v = e.cols[k]; pr = e.present[k];
+    for (k in e.cols) { v = e.cols[k]; pr = own(e.present, k);
       if (!Array.isArray(v)) { if (!pr) continue; o = new Float64Array(n); for (i = 0, z = 0; i < n; i++) o[i] = (pr[i >> 3] >> (i & 7)) & 1 ? v[z++] : NaN; e.cols[k] = o; e.present[k] = null; continue; }
       ok = true; for (i = 0; i < v.length; i++) { y = v[i]; if (y !== null && typeof y !== 'number') { ok = false; break; } } if (!ok) continue;
       o = new Float64Array(n); if (!pr) { for (i = 0; i < n; i++) o[i] = v[i] === null ? NaN : v[i]; } else for (i = 0, z = 0; i < n; i++) { if ((pr[i >> 3] >> (i & 7)) & 1) { y = v[z++]; o[i] = y === null ? NaN : y; } else o[i] = NaN; }
@@ -2430,11 +2430,11 @@
       if (F.ordList) throw new Error('LfcPack: columns read needs a block without key-order lists');
       for (j = 0; j < K; j++) {
         if (want && !want[meta.keys[j]]) continue;
-        var tg = into && into[meta.keys[j]] && meta.cols[j].n === n && !isByteHolder(into[meta.keys[j]]) ? intoSlot(into[meta.keys[j]], meta.keys[j], off, n) : null;   // 0.10.33 into: the caller's Float64Array, the n values of this block
+        var tg = into && own(into, meta.keys[j]) && meta.cols[j].n === n && !isByteHolder(into[meta.keys[j]]) ? intoSlot(into[meta.keys[j]], meta.keys[j], off, n) : null;   // 0.10.33 into: the caller's Float64Array, the n values of this block
         v = F.cols[j] === null ? null : F.cols[j].pre ? F.cols[j].pre : decodeColumn(meta.cols[j], zs, F.cols[j].fr, nan, tg);
         if (tg && v && v !== tg && v.length === n && (v instanceof Float64Array || v instanceof Int32Array)) { tg.set(v); v = tg; }
         if (!v) continue;
-        cols[meta.keys[j]] = v; present[meta.keys[j]] = v.length === n ? null : pl.subarray(j * pb, (j + 1) * pb);
+        setKey(cols, meta.keys[j], v); setKey(present, meta.keys[j], v.length === n ? null : pl.subarray(j * pb, (j + 1) * pb));
       }
       var out = { n: n, keys: Object.keys(cols), cols: cols, present: present };
       return nan ? nanCols(out) : out;

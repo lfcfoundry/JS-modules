@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.2 · API 2 · 2026-12-23
+- Fixed: columns named "constructor", "toString", "valueOf", "hasOwnProperty" or "__proto__" could go missing or fail when a file was saved or opened. Saved files are fine, except that some saves left "__proto__" out.
+
 ## 2.0.1 · API 2 · 2026-12-23
 - Saves and reads no longer wait forever when a helper cannot start; the work goes on without it.
 

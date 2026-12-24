@@ -18,6 +18,8 @@
   }
   function fnvStr(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; }
   function setKey(o, k, v) { if (k === '__proto__') Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }); else o[k] = v; }
+  // names of columns and keys are looked up in objects made with Object.create(null), or with own(): a plain {} answers for constructor, toString and the other names it inherits
+  function own(o, k) { return o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined; }
   function bytesOf(x) {   // Uint8Array view of ArrayBuffer, typed array, Buffer or string (UTF-8)
     if (typeof x === 'string') return te.encode(x);
     if (x instanceof Uint8Array) return x;

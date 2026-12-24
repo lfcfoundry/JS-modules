@@ -436,12 +436,12 @@
       var pg = Math.floor(rng[i][0] / 65536), i2 = i, lo = rng[i][0], hi; while (i2 + 1 < rng.length && Math.floor(rng[i2 + 1][0] / 65536) === pg && rng[i2][1] <= (pg + 1) * 65536) i2++;
       hi = Math.min(rng[i2][1], (pg + 1) * 65536); if (rng[i2][1] > hi) { rng.splice(i2 + 1, 0, [hi, rng[i2][1]]); rng[i2] = [rng[i2][0], hi]; }
       // x and y first; the other columns only for the rows inside the box
-      var cols = {}, q, j, r, X = C.readRows(b, hd.x, lo, hi, h), Y = hd.y === hd.x ? X : C.readRows(b, hd.y, lo, hi, h), xv, yv, ri, at = [], np, c;
+      var cols = Object.create(null), q, j, r, X = C.readRows(b, hd.x, lo, hi, h), Y = hd.y === hd.x ? X : C.readRows(b, hd.y, lo, hi, h), xv, yv, ri, at = [], np, c;
       for (ri = i; ri <= i2; ri++) for (j = rng[ri][0] - lo; j < rng[ri][1] - lo; j++) { xv = X[j]; yv = Y[j]; if (xv >= x0 && xv <= x1 && yv >= y0 && yv <= y1) at.push(j + lo); }
       np = at.length;
       if (np) {
         for (q = 0; q < names.length; q++) { var nm = names[q]; if (nm === hd.x || nm === hd.y) { var src = nm === hd.x ? X : Y, pick = new Float64Array(np); for (j = 0; j < np; j++) pick[j] = src[at[j] - lo]; cols[nm] = pick; } else cols[nm] = C.readRowsAt(b, nm, at, h); }
-        for (j = 0; j < np; j++) { r = {}; for (q = 0; q < names.length; q++) { c = cols[names[q]]; r[names[q]] = c ? (c[j] !== c[j] && typeof c[j] === 'number' ? null : c[j]) : undefined; } out.push(r); }
+        for (j = 0; j < np; j++) { r = {}; for (q = 0; q < names.length; q++) { c = cols[names[q]]; setKey(r, names[q], c ? (c[j] !== c[j] && typeof c[j] === 'number' ? null : c[j]) : undefined); } out.push(r); }
       }
       i = i2 + 1;
     }
@@ -477,13 +477,13 @@
     if (v2IsStream(b)) { var all = (v2s(), V2S).readAll(b), sel = {}, k0 = Object.keys(all); (keys || k0).forEach(function (k) { setKey(sel, k, all[k]); }); return { n: k0.length ? all[k0[0]].length : 0, cols: sel }; }
     var h = v2s().open(b);
     if (!keys) return { n: h.rows, cols: v2s().readAll(b, h) };
-    var cols = {}; for (var i = 0; i < keys.length; i++) cols[keys[i]] = v2s().read(b, keys[i], h);
+    var cols = {}; for (var i = 0; i < keys.length; i++) setKey(cols, keys[i], v2s().read(b, keys[i], h));
     return { n: h.rows, cols: cols };
   }
   function v2Into(cols, into) {
     if (!into) return cols;
     for (var k in into) {
-      var dst = into[k], src = cols[k]; if (!src || !ArrayBuffer.isView(dst) || !ArrayBuffer.isView(src)) continue;
+      var dst = into[k], src = own(cols, k); if (!src || !ArrayBuffer.isView(dst) || !ArrayBuffer.isView(src)) continue;
       if (dst.length < src.length) throw new Error('LfcPack: into.' + k + ' holds ' + dst.length + ' values but the file needs ' + src.length);
       dst.set(src); cols[k] = dst.length === src.length ? dst : dst.subarray(0, src.length);
     }
@@ -524,7 +524,7 @@
     api.packColumnsParallel = function (obj, opts) {
       if (wantsV1(opts)) return old.packColumnsParallel(obj, opts);
       var t = colTable(obj, 'packColumnsParallel'); if (t instanceof Error) return Promise.reject(t);
-      var cols = {}, k, a, parts;
+      var cols = Object.create(null), k, a, parts;
       for (k in obj) {
         a = obj[k];
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
@@ -619,18 +619,18 @@
       if (opts.positions) return pos;
       if (Q.rows) out = Array.prototype.map.call(pos, function (p) { return Q.rows[p]; });
       else if (rowsFile(h)) { var cols = {}; for (i = 0; i < h.cols.length; i++) setKey(cols, h.cols[i].name, m ? C.readRowsAt(b, h.cols[i].name, pos, h) : []); out = buildRows(cols, m); }
-      else { var ks = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return atomKey(c.name); }), cv = {}; ks.forEach(function (k) { cv[k] = m ? C.readRowsAt(b, k, pos, h) : []; }); out = new Array(m);
+      else { var ks = h.cols.filter(function (c) { return !c.missing; }).map(function (c) { return atomKey(c.name); }), cv = Object.create(null); ks.forEach(function (k) { cv[k] = m ? C.readRowsAt(b, k, pos, h) : []; }); out = new Array(m);
         var ca = ks.map(function (k) { return cv[k]; }), nk = ks.length;
         out = tableRows(ks, ca, m); }
-      if (opts.keys) { var kk = opts.keys; out = out.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o2 = {}; kk.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o2[k] = r[k]; }); return o2; }); }
+      if (opts.keys) { var kk = opts.keys; out = out.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o2 = {}; kk.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) setKey(o2, k, r[k]); }); return o2; }); }
       return out;
     }
     api.unpackRows = function (bytes, opts) {
       if (!isV2(bytes)) return old.unpackRows(bytes, opts);
       if (opts && (opts.equals || opts.range) && !v2IsStream(bytes)) return v3QueryRows(v2Bytes(bytes), opts);
       if (!v2IsStream(bytes)) { var hb = v2Bytes(bytes), h0 = v2s().open(hb); if (rowsFile(h0)) return v2JsonRows(hb, h0, opts || {}); }
-      var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), out = new Array(r.n), i, j, o;
-      for (i = 0; i < r.n; i++) { o = {}; for (j = 0; j < keys.length; j++) { var v = r.cols[keys[j]][i]; o[keys[j]] = v !== v ? null : v; } out[i] = o; }
+      var b = v2Bytes(bytes), keys = v2Keys(b, opts && opts.keys), r = v2Cols(b, keys), out = new Array(r.n), pq = keys.indexOf('__proto__'), i, j, o;
+      for (i = 0; i < r.n; i++) { o = {}; for (j = 0; j < keys.length; j++) { var v = r.cols[keys[j]][i]; if (j === pq) setKey(o, keys[j], v !== v ? null : v); else o[keys[j]] = v !== v ? null : v; } out[i] = o; }
       return out;
     };
     function v2JsonRows(b, h, opts) {
@@ -639,7 +639,7 @@
       if (from === 0 && cnt === n) cols = C.readAll(b, h);   // one pass: link and template sources are decoded once
       else for (i = 0; i < h.cols.length; i++) setKey(cols, h.cols[i].name, C.readRows(b, h.cols[i].name, from, from + cnt, h));
       rows = buildRows(cols, cnt);
-      if (opts.keys) { var ks = opts.keys; rows = rows.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o = {}; ks.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) o[k] = r[k]; }); return o; }); }
+      if (opts.keys) { var ks = opts.keys; rows = rows.map(function (r) { if (r === null || typeof r !== 'object' || Array.isArray(r)) return r; var o = {}; ks.forEach(function (k) { if (OP.hasOwnProperty.call(r, k)) setKey(o, k, r[k]); }); return o; }); }
       return rows;
     }
     // 2.0: one open() for every kind of file. A format 2 or 3 file (bytes, a Blob or File, or a read function with .size)

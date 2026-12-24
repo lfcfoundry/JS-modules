@@ -31,6 +31,7 @@ const step = (name, cmd, args, next) => new Promise((done) => { queue[next ? 'un
   for (const p of ['cache', 'templates', 'edited', 'files']) step('format 2 tables: reader cache, values one at a time (1.8.5), ' + p, 'node', ['v2/readcache.test.js', p]);
   step('round trips (auto, nested, flat)', 'node', ['roundtrip.cjs']);
   step('metadata section', 'node', ['meta.cjs']);
+  step('columns named constructor, toString, __proto__ and so on', 'node', ['inherited-names.cjs']);
   step('column summaries (section 20)', 'node', ['summary.cjs']);
   step('sortBy and keepOrder', 'node', ['sortby.cjs']);
   step('graph section (23)', 'node', ['graph.cjs']);

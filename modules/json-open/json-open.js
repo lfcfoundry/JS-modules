@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * json-open.js: read JSON lines, or a JSON list of objects, into typed columns, with background helpers. No row objects are made.
- * Version 0.1.3 (API 0)
+ * Version 0.1.4 (API 0)
  *
  *   var t = await JsonOpen.open(file);                       // a picked File, a Blob, bytes or text -> { names, count, columns: [{ name, type, values, get(row) }], toRows() }
  *   t.columns[0].values;                                     // Float64Array for numbers (NaN where a row has none), else an array
@@ -274,7 +274,7 @@
     order = order.filter(function (w) { return w.some || !inner.has(w.id); });   // a key that is null in some rows and an object in others is no column of its own
     out = { names: [], count: count, workers: used, from: name, columns: order.map(function (w) { var n = w.path.join('.'), base = n, k = 2; while (names.has(n)) n = base + '_' + k++; names.add(n); return column(n, w.cells, sizes, count); }) };
     out.names = out.columns.map(function (c) { return c.name; });
-    out.toRows = function () { var rows = new Array(count), v = out.columns.map(function (c) { return c.values; }), num = out.columns.map(function (c) { return c.type === 'number'; }), r, j, x, y; for (r = 0; r < count; r++) { x = {}; for (j = 0; j < v.length; j++) { y = v[j][r]; x[out.names[j]] = num[j] && y !== y ? null : y; } rows[r] = x; } return rows; };
+    out.toRows = function () { var rows = new Array(count), v = out.columns.map(function (c) { return c.values; }), num = out.columns.map(function (c) { return c.type === 'number'; }), r, j, x, y, pq = out.names.indexOf('__proto__'); for (r = 0; r < count; r++) { x = {}; for (j = 0; j < v.length; j++) { y = v[j][r]; if (j === pq) Object.defineProperty(x, out.names[j], { value: num[j] && y !== y ? null : y, enumerable: true, writable: true, configurable: true }); else x[out.names[j]] = num[j] && y !== y ? null : y; } rows[r] = x; } return rows; };
     return out;
   }
 
@@ -308,5 +308,5 @@
     if (!pieces) pieces = await readPart(S, job(L.from, S.size, true, true));
     return table(pieces, used, L.name);
   }
-  return { version: '0.1.3', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _cutUnzipped: cutUnzipped, _hasWasm: function () { return !!engine(); } };
+  return { version: '0.1.4', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _cutUnzipped: cutUnzipped, _hasWasm: function () { return !!engine(); } };
 }));

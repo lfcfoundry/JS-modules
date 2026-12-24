@@ -47,7 +47,7 @@ function v2Edit(C) {
       // (2.0) rows: changes are kept by stored row number; ord lists stored rows in read order (null: every stored row in
       // order); xcols holds the rows added since the last full Save (stored after the index's rows)
       nBase = h.rmap ? h.rmap.base : h.rows; ord = h.rmap ? Array.from(I.rowOrder(h)) : null; xcols = null; nPhys = nBase; ord0 = ord;
-      if (h.rmap) { xcols = {}; var xn = 0; for (var q = 0; q < ord.length; q++) if (ord[q] >= nBase && ord[q] + 1 > xn + nBase) xn = ord[q] + 1 - nBase;
+      if (h.rmap) { xcols = Object.create(null); var xn = 0; for (var q = 0; q < ord.length; q++) if (ord[q] >= nBase && ord[q] + 1 > xn + nBase) xn = ord[q] + 1 - nBase;
         if (h.rmap.xt[1]) { var xb = f.subarray(h.rmap.xt[0], h.rmap.xt[0] + h.rmap.xt[1]), xt = h.rmap.xt[2] ? I.Z().decompress(xb, h.rmap.xt[2]) : xb, xh = C.open(xt); xn = Math.max(xn, xh.rows);
           h.cols.forEach(function (c) { xcols[c.name] = xh.byName[c.name] !== undefined ? Array.from(C.read(xt, c.name, xh), function (v) { return c.kind === KIND_NUM && v !== v ? null : v; }) : []; }); }
         h.cols.forEach(function (c) { var a = xcols[c.name] || (xcols[c.name] = []); while (a.length < xn) a.push(null); });
@@ -100,7 +100,7 @@ function v2Edit(C) {
       if (m <= 0) return 0;
       ks.forEach(function (k) { var num = h.cols[idx(k)].kind === KIND_NUM; for (var q = 0; q < m; q++) { var v = cols[k][q]; if (v !== null && v !== undefined && !(num ? typeof v === 'number' : typeof v === 'string')) throw new TypeError('LFCP: column ' + k + ' holds ' + (num ? 'numbers' : 'text') + '; got ' + typeof v); } });
       if (!ord) { ord = new Array(nBase); for (var q2 = 0; q2 < nBase; q2++) ord[q2] = q2; }
-      if (!xcols) { xcols = {}; h.cols.forEach(function (c) { xcols[c.name] = []; }); }
+      if (!xcols) { xcols = Object.create(null); h.cols.forEach(function (c) { xcols[c.name] = []; }); }
       h.cols.forEach(function (c) { var a = xcols[c.name], src = cols[c.name]; for (var q3 = 0; q3 < m; q3++) { var v = src ? src[q3] : null; a.push(v === undefined || (typeof v === 'number' && v !== v) ? null : v); } });
       var ids = new Array(m); for (var q4 = 0; q4 < m; q4++) ids[q4] = nPhys + q4; nPhys += m;
       ord = ord.slice(0, at).concat(ids, ord.slice(at)); rowEdits++; return m;
@@ -123,7 +123,7 @@ function v2Edit(C) {
       opts = opts || {};
       var nc = h.cols.length, n = h.rows, i;
       if (opts.compact) {
-        var all = {}; for (i = 0; i < nc; i++) all[h.cols[i].name] = column(h.cols[i].name);
+        var all = Object.create(null); for (i = 0; i < nc; i++) all[h.cols[i].name] = column(h.cols[i].name);
         var Zc = I.Z(), keepParts = h.parts.filter(function (pt) { return pt.kind < 4; }).map(function (pt) { var pb = f.subarray(pt.off, pt.off + pt.len); return { name: pt.name, kind: pt.kind, bytes: pt.raw ? Zc.decompress(pb, pt.raw) : pb }; });
         var out = C.pack(all, { pairs: true, app: opts.app !== undefined ? opts.app : appState(), parts: keepParts });
         rebase(out); return out;
@@ -139,7 +139,7 @@ function v2Edit(C) {
         var here = new Uint8Array(nPhys), q9; for (q9 = 0; q9 < ord.length; q9++) here[ord[q9]] = 1;
         gone = []; if (ord0) { for (q9 = 0; q9 < ord0.length; q9++) if (!here[ord0[q9]]) gone.push(ord0[q9]); } else for (q9 = 0; q9 < nBase; q9++) if (!here[q9]) gone.push(q9);
         gone.sort(function (x, y) { return x - y; }); added = []; for (q9 = nPhys0; q9 < nPhys; q9++) if (here[q9]) added.push(q9);
-        xOld = {}; h.cols.forEach(function (c) { xOld[c.name] = xcols[c.name].slice(); });
+        xOld = Object.create(null); h.cols.forEach(function (c) { xOld[c.name] = xcols[c.name].slice(); });
         for (i = 0; i < nc; i++) if (changes[i]) { var xa = xcols[h.cols[i].name]; changes[i].forEach(function (v, r) { if (r >= nBase) xa[r - nBase] = v; }); }
       }
       for (i = 0; i < nc; i++) if (changes[i]) {
@@ -232,7 +232,7 @@ function v2Edit(C) {
         for (var q8 = 0; q8 < ord.length; q8++) { if (l0 && ord[q8] === a0 + l0) l0++; else { if (l0) runs.push(a0, l0); a0 = ord[q8]; l0 = 1; } } if (l0) runs.push(a0, l0);
         rb.vu(runs.length / 2); runs.forEach(function (x) { rb.vu(x); });
         var op = I.zpiece(rb.out()), oo = put(op), xr = [0, 0, 0];
-        if (nPhys > nBase) { var xt = {}; h.cols.forEach(function (c) { var a = xcols[c.name]; xt[c.name] = c.kind === KIND_NUM ? Float64Array.from(a, function (v) { return v === null ? NaN : v; }) : a.slice(); });
+        if (nPhys > nBase) { var xt = Object.create(null); h.cols.forEach(function (c) { var a = xcols[c.name]; xt[c.name] = c.kind === KIND_NUM ? Float64Array.from(a, function (v) { return v === null ? NaN : v; }) : a.slice(); });
           var xp = { b: C.pack(xt), raw: 0 }; xr = [put(xp), xp.b.length, 0]; }
         ix.vu(dead); ix.vu(n); ix.vu(oo); ix.vu(op.b.length); ix.vu(op.raw); ix.vu(I.pieceCheck(op)); ix.vu(xr[0]); ix.vu(xr[1]); ix.vu(xr[2]);
       } else ix.vu(dead);
