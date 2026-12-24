@@ -6463,7 +6463,7 @@
       w.busy--; var p = pending.get(m.id); pending.delete(m.id);
       if (p) { st.inflightJobs--; st.inflightBytes -= p.bytes; }
       if (m.error) { if (p) p.reject(new Error(m.error)); } else if (p) p.resolve(m.F);
-      pump();
+      pump(); rest();
     }
     function pump() {
       while (jobs.length) {
@@ -6537,10 +6537,13 @@
       // blocks are assembled in the order they finish; the result list is in block order
       return all0.then(function (all) { for (var a = 0; a < all.length; a++) for (var j = 0; j < all[a].length; j++) out.push(all[a][j]); return out; });
     }
+    var retired = false;   // _retire: close once every posted and queued block has been answered (a read may still be running when its shared helpers are let go)
+    function close() { ws.forEach(function (w) { w.kill(); }); if (url) URL.revokeObjectURL(url); }
+    function rest() { if (retired && !pending.size) { retired = false; close(); } }
     function wantOf(keys) { var w = Object.create(null); keys.forEach(function (k) { w[k] = 1; }); return w; }
     function abortError(sg) { var r = sg && sg.reason; if (r instanceof Error) return r; var e = new Error('LfcPack: pool read canceled'); e.name = 'AbortError'; return e; }
     function stats() { var o2 = {}, k2; for (k2 in st) o2[k2] = st[k2]; o2.heldCopyBytes = held(); o2.maxInflightBytes = maxInflight === Infinity ? 0 : maxInflight; return o2; }
-    return Promise.resolve({ size: size, unpack: unpackPool, stats: stats, close: function () { ws.forEach(function (w) { w.kill(); }); if (url) URL.revokeObjectURL(url); } });
+    return Promise.resolve({ size: size, unpack: unpackPool, stats: stats, close: close, _retire: function () { retired = true; rest(); } });
   }
 
   // ---- block-parallel pack (opt-in): consecutive blocks are cut exactly where one thread would cut them, each helper packs its run, and the parts are joined behind one footer; the file is the same bytes the single-thread pack writes
@@ -6691,12 +6694,14 @@
       if (nb < 2 || w < 1) return here(bytes, n);
       if (!B35_POOL && !(globalThis.__B35AUTO === 0)) {   // B35b auto start: the first read joins on this thread (no helper start-up to wait for), then helpers start for the next read
         var out0 = here(bytes, n);
-        setTimeout(function () { if (!B35_POOL) { B35_W = w; B35_POOL = makePool({ workers: w }); clearTimeout(B35_TIMER); B35_TIMER = setTimeout(function () { var q = B35_POOL; B35_POOL = null; if (q) q.then(function (p) { p.close(); }); }, 10000); if (B35_TIMER.unref) B35_TIMER.unref(); } }, 0);
+        setTimeout(function () { if (!B35_POOL) { B35_W = w; B35_POOL = makePool({ workers: w }); clearTimeout(B35_TIMER); B35_TIMER = setTimeout(function () { var q = B35_POOL; B35_POOL = null; if (q) q.then(function (p) { p._retire(); }); }, 10000); if (B35_TIMER.unref) B35_TIMER.unref(); } }, 0);
         return out0; }
       clearTimeout(B35_TIMER);
-      var pp = B35_POOL && B35_W === w ? B35_POOL : (B35_POOL ? B35_POOL.then(function (p) { p.close(); }) : Promise.resolve()).then(function () { B35_W = w; return (B35_POOL = makePool({ workers: w })); });
+      if (B35_POOL && B35_W !== w) { B35_POOL.then(function (p) { p._retire(); }); B35_POOL = null; }   // other helper count: the old helpers finish the reads they are in, then close
+      if (!B35_POOL) { B35_W = w; B35_POOL = makePool({ workers: w }); }
+      var pp = B35_POOL;
       return Promise.resolve(pp).then(function (pool) { return pool.unpack(bytes, { _columns: true, _nan: opts.nulls === 'NaN', stable: true, keys: opts.keys, _onBlock: onBlock || null }); }).then(function (blocks) {
-        B35_TIMER = setTimeout(function () { var q = B35_POOL; B35_POOL = null; if (q) q.then(function (p) { p.close(); }); }, 10000); if (B35_TIMER.unref) B35_TIMER.unref();
+        B35_TIMER = setTimeout(function () { var q = B35_POOL; B35_POOL = null; if (q) q.then(function (p) { p._retire(); }); }, 10000); if (B35_TIMER.unref) B35_TIMER.unref();
         return b35Join(blocks, n, opts.nulls === 'NaN', opts.into); });
     });
   }
@@ -6704,7 +6709,7 @@
   // Helpers decode the blocks; the calling thread builds each block's rows in block order, with a yield between blocks (as B31 does for saves), so no single pause holds the page for the whole table.
   // Auto start like B35b: the first call reads on this thread and then starts helpers for the next call; they close after 10 s idle. Any other option, a one-block file or a non-flat block goes to unpackRows.
   var B38_POOL = null, B38_TIMER = null, B38_W = 0;
-  function b38Arm() { clearTimeout(B38_TIMER); B38_TIMER = setTimeout(function () { var q = B38_POOL; B38_POOL = null; if (q) q.then(function (p) { p.close(); }); }, 10000); if (B38_TIMER.unref) B38_TIMER.unref(); }
+  function b38Arm() { clearTimeout(B38_TIMER); B38_TIMER = setTimeout(function () { var q = B38_POOL; B38_POOL = null; if (q) q.then(function (p) { p._retire(); }); }, 10000); if (B38_TIMER.unref) B38_TIMER.unref(); }
   // WebKit (not V8, UA says AppleWebKit; Chromium has Chrome/ and is V8): helper reads came out 1.28 of unpackRows in WebKitGTK 2.52.6 (owner card, 11.14), so WebKit reads on this thread
   var B38_WK = !V8 && typeof navigator === 'object' && navigator !== null && /AppleWebKit/.test(navigator.userAgent);
   function unpackRowsParallel(bytes, opts) {
@@ -6718,7 +6723,9 @@
       if (other || !flat || nb < 2 || w < 1) return unpackRows(bytes, other ? rest : undefined);
       if (!B38_POOL) { var out0 = unpackRows(bytes); setTimeout(function () { if (!B38_POOL) { B38_W = w; B38_POOL = makePool({ workers: w }); b38Arm(); } }, 0); return out0; }
       clearTimeout(B38_TIMER);
-      var pp = B38_POOL && B38_W === w ? B38_POOL : (B38_POOL ? B38_POOL.then(function (p) { p.close(); }) : Promise.resolve()).then(function () { B38_W = w; return (B38_POOL = makePool({ workers: w })); });
+      if (B38_POOL && B38_W !== w) { B38_POOL.then(function (p) { p._retire(); }); B38_POOL = null; }   // other helper count: the old helpers finish the reads they are in, then close
+      if (!B38_POOL) { B38_W = w; B38_POOL = makePool({ workers: w }); }
+      var pp = B38_POOL;
       return Promise.resolve(pp).then(function (pool) { return pool.unpack(bytes, { _frames: true, stable: true }); }).then(function (rs) {
         var rf = makeFlatReader(S.zdec), out = new Array(n), q = 0, b = 0;
         return new Promise(function (res, rej) {

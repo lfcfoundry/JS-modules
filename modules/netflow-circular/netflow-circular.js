@@ -274,7 +274,7 @@ var NetflowCircular = (function () {
       var R = ch.R, th = ch.th, cx = ch.cx, cy = ch.cy;
       /* names stand out from the ring like spokes, so two names touch when their middles are closer than one line of text along the ring (since 1.3.1).
          Bigger arcs choose first; a smaller one keeps its name only when it clears every name already placed. */
-      var named = {}, keep = [], gap = 13 * iscale / (R + th + 8);
+      var named = Object.create(null), keep = [], gap = 13 * iscale / (R + th + 8);
       ch.arcs.filter(function (A) { return A.a1 > A.a0; }).sort(function (a, b) { return (b.a1 - b.a0) - (a.a1 - a.a0) || a.k - b.k; }).forEach(function (A) {
         for (var j = 0; j < keep.length; j++) { var d = Math.abs(A.mid - keep[j]) % (2 * Math.PI); if (Math.min(d, 2 * Math.PI - d) < gap) return; }
         keep.push(A.mid); named[A.k] = true;
