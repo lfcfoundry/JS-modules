@@ -149,4 +149,9 @@ t('the file has no dependencies and builds no code from text (no eval, no new Fu
   const src = fs.readFileSync(path.join(__dirname, '..', 'netflow-engine.js'), 'utf8').replace(/'[A-Za-z0-9+/=]{200,}'/g, "''");
   ok(!/\beval\s*\(/.test(src) && !/new Function\s*\(/.test(src), 'eval or new Function found'); ok((src.match(/\brequire\(/g) || []).length <= 2, 'unexpected require');
 });
+t('items named constructor, toString and __proto__ are drawn like any others', () => {
+  const LK = [{ from: 'constructor', to: 'toString', value: 9 }, { from: 'toString', to: 'b', value: 4 }, { from: 'constructor', to: '__proto__', value: 5 }, { from: '__proto__', to: 'b', value: 2 }], SWAP = [['constructor', 'contsructor'], ['toString', 'toStrnig'], ['__proto__', '__porto__']], swap = (s) => SWAP.reduce((q, w) => q.split(w[0]).join(w[1]), s);
+  const same = (draw) => swap(draw(LK)) === draw(LK.map((e) => ({ from: swap(e.from), to: swap(e.to), value: e.value })));
+  for (const view of ['network', 'sankey']) ok(same((l) => E.toSvg(l, { view })), view + ': the picture changed');
+});
 console.log(bad ? bad + ' of ' + count + ' FAILED' : count + ' checks passed'); process.exit(bad ? 1 : 0);

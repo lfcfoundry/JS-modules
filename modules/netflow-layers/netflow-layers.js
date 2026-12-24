@@ -184,7 +184,7 @@
    * below the lowest page that leads to it. Pages the start cannot reach keep going below the rest, as in the shortest-route drawing.
    */
   function storyRows(G, layer, outs, opts, byNode) {
-    var state = {}, backE = new Set(), order = [], reach = {};
+    var state = Object.create(null), backE = new Set(), order = [], reach = Object.create(null);
     var dfs = function (r, isMain) {
       if (state[r]) return;
       state[r] = 1; if (isMain) reach[r] = true;
@@ -198,10 +198,10 @@
         } else { state[t[0]] = 2; order.push(t[0]); stack.pop(); }
       }
     };
-    if (opts.root && byNode[opts.root]) dfs(opts.root, true);
+    if (byNode[opts.root]) dfs(opts.root, true);
     G.nodes.forEach(function (n) { dfs(n.id, false); });
     order.reverse();
-    var ins = {}, lay = {}, maxMain = -1;
+    var ins = Object.create(null), lay = Object.create(null), maxMain = -1;
     G.nodes.forEach(function (n) { ins[n.id] = []; });
     G.edges.forEach(function (e) { if (e.from !== e.to && !backE.has(e.from + '>' + e.to) && !reach[e.from] === !reach[e.to]) ins[e.to].push(e.from); });
     order.forEach(function (v) {
@@ -248,7 +248,7 @@
       if (RB.crossings < RA.crossings) {   // the copies hold the winner: copy it onto G (running it again on G gave the same, at the cost of a third layout)
         G.nodes.forEach(function (n, i) { var c = GB.nodes[i]; for (var k in c) n[k] = c[k]; });
         G.edges.forEach(function (e, i) { var c = GB.edges[i]; for (var k in c) e[k] = c[k]; });
-        var pos = {}; G.nodes.forEach(function (n) { pos[n.id] = n; });
+        var pos = Object.create(null); G.nodes.forEach(function (n) { pos[n.id] = n; });
         RB.nodes = G.nodes; RB.edges = G.edges; RB.pos = pos; RA = RB;
       }
       return RA;
@@ -256,10 +256,10 @@
     var maxVertices = opts.maxVertices == null ? 90000 : opts.maxVertices;   // 0 is a real cap (refuses every nonempty graph); Infinity means no cap
     if (typeof maxVertices !== 'number' || maxVertices !== maxVertices || maxVertices < 0 || (isFinite(maxVertices) && maxVertices !== Math.floor(maxVertices))) throw new RangeError('netflow-layers: maxVertices must be a non-negative whole number (or Infinity for no cap)');
     var dir = opts.dir || 'LR', LR = dir === 'LR';
-    var byNode = {}, outs = {}, ins = {};
+    var byNode = Object.create(null), outs = Object.create(null), ins = Object.create(null);
     G.nodes.forEach(function (n) { byNode[n.id] = n; outs[n.id] = []; ins[n.id] = []; });
     G.edges.forEach(function (e) { outs[e.from].push(e.to); ins[e.to].push(e.from); });
-    var layer = {}, maxL = 0;
+    var layer = Object.create(null), maxL = 0;
     var bfsFrom = function (r, base, loose) {
       if (layer[r] !== undefined) return;
       layer[r] = base; byNode[r].loose = loose;
@@ -273,7 +273,7 @@
       }
       q.forEach(function (id) { if (layer[id] > maxL) maxL = layer[id]; });
     };
-    if (opts.root && byNode[opts.root]) bfsFrom(opts.root, 0, false);
+    if (byNode[opts.root]) bfsFrom(opts.root, 0, false);
     G.nodes.forEach(function (n) {
       if (layer[n.id] === undefined && !ins[n.id].some(function (f) { return layer[f] === undefined && f !== n.id; })) bfsFrom(n.id, maxL + 1, true);
     });
@@ -288,16 +288,16 @@
        Flat and tagged links are left alone. */
     var topOf = function (e) { return layer[e.to] > layer[e.from] ? e.from : e.to; }, botOf = function (e) { return layer[e.to] > layer[e.from] ? e.to : e.from; };
     var bundle = opts.bundle ? (function () {
-      var byTop = {}, byBot = {}, mode = new Array(G.edges.length);
+      var byTop = Object.create(null), byBot = Object.create(null), mode = new Array(G.edges.length);
       var usable = function (e) { var la = layer[e.from], lb = layer[e.to]; return e.from !== e.to && Math.abs(lb - la) >= 2 && !tagged(la, lb); };
       G.edges.forEach(function (e, i) { if (usable(e)) (byTop[topOf(e)] || (byTop[topOf(e)] = [])).push(i); });
       Object.keys(byTop).forEach(function (f) { if (byTop[f].length > 1) byTop[f].forEach(function (i) { mode[i] = 'top'; }); });
       G.edges.forEach(function (e, i) { if (usable(e) && !mode[i]) (byBot[botOf(e)] || (byBot[botOf(e)] = [])).push(i); });
       Object.keys(byBot).forEach(function (t) { if (byBot[t].length > 1) byBot[t].forEach(function (i) { mode[i] = 'bot'; }); });
-      return { mode: mode, topTrunk: {}, botTrunk: {} };
+      return { mode: mode, topTrunk: Object.create(null), botTrunk: Object.create(null) };
     })() : null;
     if (bundle) {
-      var need = {}, count = 0;
+      var need = Object.create(null), count = 0;
       G.edges.forEach(function (e, i) {
         var s0 = Math.abs(layer[e.to] - layer[e.from]) - 1, m = bundle.mode[i];
         if (e.from === e.to || tagged(layer[e.from], layer[e.to]) || s0 < 1) return;
@@ -316,7 +316,7 @@
     var L = [], vert = [];
     var addV = function (rec, k) { rec.layer = k; rec.idx = vert.length; vert.push(rec); (L[k] = L[k] || []).push(rec); return rec; };
     /* a box's own stop and a link's run of stand-in stops are kept in side lists (not as fields of the caller's objects, which would have to be deleted again: deleting a field makes every object slow) */
-    var nodeIx = {}, chains = new Array(G.edges.length);
+    var nodeIx = Object.create(null), chains = new Array(G.edges.length);
     G.nodes.forEach(function (n, ni) { nodeIx[n.id] = ni; addV({ id: n.id, node: n, dummy: false }, layer[n.id]); });
     var lkA = [], lkB = [], lkW = [];   // the stand-in links, three lists side by side (from, to, weight)
     var addLink = function (a, b, w) { lkA.push(a.idx); lkB.push(b.idx); lkW.push(w); };   // stop numbers, not the stops
@@ -363,7 +363,7 @@
     var nL = L.length;
     for (var k0 = 0; k0 < nL; k0++) L[k0] = L[k0] || [];
     /* depth-first rank without recursion */
-    var dfsRank = {}, rank = 0, seenD = new Set();
+    var dfsRank = Object.create(null), rank = 0, seenD = new Set();
     var visitFrom = function (r) {
       if (seenD.has(r)) return;
       var stack = [[r, 0]];
@@ -376,9 +376,9 @@
         } else stack.pop();
       }
     };
-    if (opts.root && byNode[opts.root]) visitFrom(opts.root);
+    if (byNode[opts.root]) visitFrom(opts.root);
     G.nodes.forEach(function (n) { visitFrom(n.id); });
-    var prev = opts.prev || {};
+    var prev = opts.prev || Object.create(null);
     var laneOfEdge = function (e) { return Math.min(opts.lane(byNode[e.from]), opts.lane(byNode[e.to])); };
     var laneOf = function (v) { return v.dummy ? (opts.lane ? laneOfEdge(v.edge) : 0) : opts.lane ? opts.lane(v.node) : 0; };
     var rn = Math.max(1, rank);
@@ -637,9 +637,9 @@
     G.nodes.forEach(function (n) { W = Math.max(W, n.x + n.w); H = Math.max(H, n.y + n.h); });
     vert.forEach(function (v) { if (v.dummy) { W = Math.max(W, v.x); H = Math.max(H, v.y); } });
     if (lanes.length) { if (LR) H = Math.max(H, lanes[lanes.length - 1].to); else W = Math.max(W, lanes[lanes.length - 1].to); }
-    var ord = {};
+    var ord = Object.create(null);
     L.forEach(function (list) { list.forEach(function (v) { if (!v.dummy) ord[v.id] = (v.pos + 0.5) / list.length; }); });
-    var pos = {};
+    var pos = Object.create(null);
     G.nodes.forEach(function (n) { pos[n.id] = n; });
     var ruler = depthOf.map(function (dm, k) { var b = wrapR ? Math.floor(k / wrapR) : 0; return { at: pad + dm[0] + dm[1] / 2 - bY[b], edge: pad + (wrapR && bLo[b] !== undefined ? bLo[b] - minC + bX[b] : 0) }; });
     var kinds = { fwd: 0, back: 0, flat: 0, self: 0, tag: 0 };
@@ -674,7 +674,7 @@
     return R;
   }
 
-  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var esc = function (s) { s = String(s); if (/[^ -\ud7ff]/.test(s)) s = s.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, function (c) { return '\\u{' + c.charCodeAt(0).toString(16).toUpperCase() + '}'; }); return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var f1 = function (x) { return Math.round(x * 10) / 10; };
   /** A plain SVG picture of a layout() result: boxes, curved links through the stops, tags with name chips. Options: gold, line, box, boxLine, text, muted (colors), taper (forward links as shapes that narrow from 5 to 1 px). */
   /** The links of any plain input: a list of { from, to, value } (weight or count also name the amount; 1 when none), or { links } or { edges }. */
@@ -688,14 +688,14 @@
   function toSvg(R, o) {
     o = o || {};
     if (!R || !R.nodes || !R.nodes.length || R.nodes[0].x === undefined || R.width === undefined) {
-      var ls = asLinks(R, o), ns = R && !Array.isArray(R) && R.nodes ? R.nodes.slice() : [], seen = {};
+      var ls = asLinks(R, o), ns = R && !Array.isArray(R) && R.nodes ? R.nodes.slice() : [], seen = Object.create(null);
       ns.forEach(function (n) { seen[n.id] = 1; }); ls.forEach(function (e) { [e.from, e.to].forEach(function (id) { if (!seen[id]) { seen[id] = 1; ns.push({ id: id }); } }); });
       ns = ns.map(function (n) { var c = {}; for (var k in n) c[k] = n[k]; var t = String(c.label !== undefined ? c.label : c.id); if (!(c.w > 0)) c.w = Math.max(60, t.length * 7.2 + 24); if (!(c.h > 0)) c.h = 32; return c; });
       R = layout({ root: R && R.root !== undefined ? R.root : (ns[0] && ns[0].id), nodes: ns, edges: ls.map(function (e) { return { from: e.from, to: e.to, count: e.value }; }) }, o);
     }
     var gold = o.gold || '#9a6a00', line = o.line || '#6b7a90', box = o.box || '#eaf0f8', boxLine = o.boxLine || '#44546a', ink = o.text || '#222', muted = o.muted || '#667', LR = R.dir !== 'TB', out = [];
     /* optional highlight (o.highlight, an id or a label): that box and every link touching it keep their colors, the rest fade toward the background (names stay readable) */
-    var hl = null, near = {}, bgc = o.background || '#ffffff';
+    var hl = null, near = Object.create(null), bgc = o.background || '#ffffff';
     if (o.highlight !== undefined && o.highlight !== null) R.nodes.forEach(function (n) { if (hl === null && (String(n.id) === String(o.highlight) || (n.label !== undefined && String(n.label) === String(o.highlight)))) hl = n.id; });
     if (hl !== null) { near[hl] = 1; R.edges.forEach(function (e) { if (e.from === hl) near[e.to] = 1; if (e.to === hl) near[e.from] = 1; }); }
     var fade = function (c) { var m = /^#([0-9a-f]{6})$/i.exec(c), b = /^#([0-9a-f]{6})$/i.exec(bgc); if (!m || !b) return c; var x = parseInt(m[1], 16), y = parseInt(b[1], 16), h = function (sh) { var u = (x >> sh) & 255, v = (y >> sh) & 255; return Math.round(u + (v - u) * 0.6); }; return '#' + ((1 << 24) | (h(16) << 16) | (h(8) << 8) | h(0)).toString(16).slice(1); };

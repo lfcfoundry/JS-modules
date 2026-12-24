@@ -350,5 +350,8 @@ t('resume (since 2.14.0): a layout with fixY resumed from an earlier result equa
     ok(JSON.stringify(RL.layout(L, o).bands) === JSON.stringify(RL.layout(L, o2).bands), 'a resume from other settings is ignored');
   }
 });
+t('items named toString and hasOwnProperty are drawn, and no character an SVG cannot hold gets in', () => {
+  const s = RL.toSvg([{ from: 'toString', to: 'hasOwnProperty', value: 3 }, { from: 'hasOwnProperty', to: 'a\u0000\ud83d', value: 2 }]); ok(s.includes('toString') && s.includes('hasOwnProperty') && !/[\u0000\ud800-\udfff]/.test(s), 'wrong picture');
+});
 warmTest.then(() => { console.log(bad ? 'netflow-sankey: ' + bad + ' FAILED' : 'netflow-sankey: all passed'); process.exit(bad ? 1 : 0); });
 
