@@ -1136,15 +1136,38 @@
       if (KWC && KWC.x.set_tbl) KWC.x.set_tbl(1);
       try { return packRun(values, opts); } finally { KWC = null; STAT = null; ALPLAST = null; }
     }
+    // packSteps(values, opts): pack() as a function(stop) that works until stop() says true between two pages or blocks (then null: call it again) and gives the same bytes at the end; other packs may run in between
+    function packSteps(values, opts) {
+      var a = values instanceof Float64Array ? values : Float64Array.from(values), nd = 0, v3 = null, cur, two = false, S = null;
+      function second() {
+        two = true; var run = null;
+        return function (stop) {
+          var r;
+          KWC = opts && opts.wasm === false ? null : kwGet(); STAT = null; ALPLAST = S; TBL2 = true;
+          if (KWC && KWC.x.set_tbl) KWC.x.set_tbl(1);
+          try { if (!run) run = packRun(a, opts, true); r = run(stop); S = ALPLAST; return r; } finally { KWC = null; STAT = null; ALPLAST = null; }
+        };
+      }
+      if (!v3For(opts)) cur = second();
+      else { if (a.length >= 64) nd = notDecimals(a); cur = nd === 2 ? second() : V3.pack(a, opts ? opts.wasm : undefined, null, !!(opts && opts.fastRead), null, true); }
+      return function (stop) {
+        var r = cur(stop);
+        if (!r) return null;
+        if (two) return v3 && v3.length <= r.length ? v3 : r;
+        if (!(!(opts && opts.fastRead) && nd === 1 || (r.length > a.length * 6 && a.length >= 64))) return r;
+        v3 = r; cur = second(); return null;
+      };
+    }
     function alpInner(part) { try { var r = new Rd(part.subarray(1)); r.u8(); r.u8(); r.vi(); return r.u8(); } catch (e) { return -1; } }
     var AUTO_MAX = 100000;
-    function packRun(values, opts) {
+    function packRun(values, opts, steps) {      // steps: gives back a function(stop) as V3.pack does
       var a = values instanceof Float64Array ? values : Float64Array.from(values), n = a.length, o = { sample: !(opts && opts.sample === false), noEntropy: !!(opts && opts.noEntropy), quick: !!(opts && opts.quick) }, w = new Wr(), i, part, k = 0, won = [], wonInts = [], full, H = opts && opts.hint;
       var autoQ = !!(opts && opts.auto), stable = false, stableD = false, prevBpn = 0, blk, qk, tplNode = null, tplCS = -1, tplMiss = 0, tplOff = false, tplK = 0, tplUseless = false, again = false;      // tplUseless (2.24.0): a search again that saved under 1% is not done again for this column   // opts.auto (2.8.0, on by default from the JSO layer): a whole-number column of up to AUTO_MAX values tries every way on its first block only
       if (H) { k = H.k || 0; won = H.won || (H.won = []); wonInts = H.wonInts || (H.wonInts = []); }       // opts.hint: what won for this column in earlier packs; a pack then counts on as if its blocks came after those
       if (autoQ && opts.tplIn && opts.tplIn.node) { tplNode = opts.tplIn.node; tplCS = opts.tplIn.cs; won = opts.tplIn.won.slice(); wonInts = opts.tplIn.wonInts.slice(); k = 1; stable = opts.tplIn.stable; stableD = opts.tplIn.stableD; }      // since 2.19.2: the ways a first pack on this column's first 8,192 numbers found, so the first block is not searched again
       w.vi(n); w.vi(CHUNK + TBL_MARK);      // since 2.24.0 the block size carries the mark of the new tables (older versions refuse it: the data does not match the column)
-      for (i = 0; i < n; i += CHUNK) {
+      function run(stop) {
+      for (; i < n; i += CHUNK) {
         k++; blk = a.subarray(i, Math.min(n, i + CHUNK)); again = false;
         qk = o.quick || (autoQ && stable && n <= AUTO_MAX);
         full = !(k > (qk || (autoQ && tplNode) ? 1 : 2) && k % (autoQ && tplNode ? 128 : autoQ && (stable || stableD) ? 32 : 8) !== 0 && won.length);
@@ -1164,10 +1187,14 @@
         if (i === 0 && n > CHUNK) w.need(Math.ceil(part.length * (n / CHUNK) * 1.25) + 64);      // one buffer for the whole column, sized from the first block
         w.need(part.length + 10); w.vi(part.length); w.bytes(part);
         if (opts && opts.labels) opts.labels.push(describe(part));
+        if (stop && i + CHUNK < n && stop()) { i += CHUNK; return null; }
       }
       if (H) H.k = k;
       if (autoQ && opts.tplOut && tplNode) { opts.tplOut.node = tplNode; opts.tplOut.cs = tplCS; opts.tplOut.won = won; opts.tplOut.wonInts = wonInts; opts.tplOut.stable = stable; opts.tplOut.stableD = stableD; }
       return w.out();
+      }
+      i = 0;
+      return steps ? run : run(null);
     }
     // unpack(bytes, count): the Float64Array, exactly as it was packed. count is checked against the data. Damaged or cut data throws an Error whose message starts with MemoryCompressionJSO:.
     function unpack(bytes, count, wasm, into) {      // into: a Float64Array of the right length that a V3 column is read straight into (no fresh memory); otherwise a new array
@@ -1271,6 +1298,6 @@
       return { n: n, c: V3.PAGE, out: out, block: function (b) { for (var k = pg[b], e = (b + 1) * V3.PAGE; k < P.ms.length && P.at[k] < e; k++) one(k); }, all: function () { for (var k = 0; k < P.ms.length; k++) one(k); return out; } };
     }
     function v3For(opts) { return LE && !(opts && (opts.noEntropy || opts.format === 2)); }      // pack() writes V3 (unless the look at the values sends it to the 2.x blocks)
-    return { pack: pack, unpack: unpack, eachPage: eachPage, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
+    return { pack: pack, packSteps: packSteps, unpack: unpack, eachPage: eachPage, available: available, unpackStart: unpackStart, unpackStep: unpackStep, windowOpen: windowOpen, v3For: v3For };
   })();
 
