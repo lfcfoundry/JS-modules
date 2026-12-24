@@ -3,7 +3,7 @@
  * Big flat maps keep their links in typed lists and reuse each link's look between pictures, so rebuilding after a move is faster with the same pixels.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.14.2 (API 1)
+ * Version 1.14.3 (API 1)
  *
  *   var L = NetflowEngine.build(graph, { view: 'network' });          // netflow-engine 2.2.2 or newer
  *   var S = NetflowScene.make(L, { theme: 'light', colorBy: 'group' }); // S.dots, S.curves, S.labels ...
@@ -532,7 +532,7 @@ var NFMScene = (function () {
       for (var j = 0; j < a.length; j++) {
         var n = S.nodes[a[j]];
         if (n.hidden) continue;
-        if (wx >= n.x - slop && wx <= n.x + n.w + slop && wy >= n.y - slop && wy <= n.y + n.h + slop) { if (!best || (n.o !== undefined ? n.o : n.i) > (best.o !== undefined ? best.o : best.i)) best = n; }
+        if (wx >= n.x - slop && wx <= n.x + n.w + slop && wy >= n.y - slop && wy <= n.y + n.h + slop) { var ro = n.o !== undefined ? n.o : n.i, bo = best ? (best.o !== undefined ? best.o : best.i) : 0; if (!best || ro > bo || (ro === bo && n.i > best.i)) best = n; }
       }
     }
     return best;

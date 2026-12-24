@@ -1,8 +1,8 @@
 # netflow-scene
 
-**Version 1.14.2 · API 1**
+**Version 1.14.3 · API 1**
 
-**Tested in:** ungoogled-chromium 156.0.8078.79, Firefox 158.0, WebKitGTK 2.52.6, one at a time (netflow-hierarchy scene step with 1.14.1 against 1.14.2 taking turns, 31 rounds at 50,000 items, 61 rounds at 1,000). Node: netflow-scene suite, 997 hierarchy, 997 circular, 741 plot and 17 engine checks; same scene lists and SVG on 912 charts against 1.14.1
+**Tested in:** not run in browsers (Node pass/fail only)
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. This is the scene builder of Netflow Map as a module you can adapt.
 
@@ -79,7 +79,7 @@ Values in the lists are 32-bit.
 var S = NetflowScene.make(L, { theme: 'light', spatial: NetflowSceneIndex });   // S.spatial is null on small maps
 ```
 
-`inRect` gives the same keys in the same order as before; `pick` gives the same item except when two overlapping boxes share the very same paint order number. After items move, the index is rebuilt together with the grid it replaces.
+`inRect` gives the same keys in the same order as before; `pick` gives the same item; if two overlapping boxes share the very same paint order number, both give the later one, which is the one drawn on top. After items move, the index is rebuilt together with the grid it replaces.
 
 1,000,000 items (Firefox 158 / Chromium 155 / WebKitGTK 2.52.6, ms; test `tests/netflow-scene-index-browser.js`):
 
