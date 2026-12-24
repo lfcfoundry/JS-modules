@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.6.0 · API 0 · 2026-12-24
+- Fewer patterns can freeze the page, and listing matches with groups is much quicker
+
 ## 0.5.0 · API 0 · 2026-12-24
 - Patterns that look ahead or behind no longer take seconds on large files, nor do most that repeat an earlier part, and patterns that need a rare letter are found sooner.
 - Fixed: split() left out the parts in round brackets.

@@ -389,7 +389,7 @@
     },
     {
       "id": "lfc-regex",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "api": 0,
       "global": "LfcRegex",
       "summary": "Finds text by pattern or by close spelling, without freezing the page. Takes JavaScript patterns, forgives up to 3 typos, searches lists of names, and describes what sets one group of table values apart. WebAssembly inside; falls back to the browser's own engine.",
@@ -403,10 +403,10 @@
     },
     {
       "id": "lfc-similar",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "api": 0,
       "global": "LfcSimilar",
-      "summary": "Scores how alike two values are, 0 to 100, and says why: names (nicknames, initials, misspellings), addresses, codes, numbers, dates and running text. Finds the closest values in a list and near-copies inside a list. Fixed rules, no AI, no network.",
+      "summary": "Scores how alike two values are, 0 to 100, and says why: names (nicknames, initials, misspellings), addresses, codes, numbers, dates and running text. Finds the closest values in a list and near-copies inside a list. Separate scorers for whole records, number columns and series over time. Fixed rules, no AI, no network.",
       "short": "Scores how alike two messy values are, 0 to 100, and finds near-copies.",
       "file": "modules/lfc-similar/lfc-similar.js",
       "readme": "modules/lfc-similar/README.md",

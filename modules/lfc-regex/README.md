@@ -1,6 +1,6 @@
 # LFC-regex
 
-**Version 0.5.0 · API 0**
+**Version 0.6.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -8,12 +8,12 @@ Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Found
 
 ## What it is and how it works
 
-Finds text by pattern or by close spelling, in a page, without freezing. One file, no dependencies. It takes the patterns you already use in JavaScript.
+Finds text by pattern or by close spelling, in a page, without freezing (the few patterns it cannot promise that for say so: `r.safe`). One file, no dependencies. It takes the patterns you already use in JavaScript.
 
 - A pattern becomes a small table machine written in C and compiled to WebAssembly. It reads the text once, 16 bytes at a time where it can, and jumps straight to the rarest part of the pattern. Patterns made of runs of letters or digits (words, numbers, dates) are checked 64 letters at a time. If every match needs a rare letter, only the places that hold it are searched.
 - For large texts it times the browser's own engine and itself on a sample, then uses the quicker one. Patterns that could freeze the browser's engine go to its own.
 - Close spelling is built into the same machine: up to 3 letters added, missing, wrong or swapped with a neighbor. A letter or digit can only stand in for a letter or digit, and a sign or space for a sign or space.
-- A pattern outside its reach (emoji sequences, counts over 1,000, very long plain patterns) is handed to the browser's engine.
+- A pattern outside its reach is handed to the browser's engine. The table under [Patterns typed by users](#patterns-typed-by-users) says which.
 
 ## Why it exists
 
@@ -24,7 +24,7 @@ The browser's own engine is quick on simple patterns, but it finds no typos, and
 - Find and replace that forgives typos.
 - Search boxes over long lists of names.
 - Saying what sets one group of rows apart, and which changed cells are only a typo or a format.
-- Patterns typed by users, which could otherwise freeze the page.
+- Patterns typed by users, which could otherwise freeze the page (see below).
 
 **Not for:** short texts and plain words, where the browser's own engine is as good or better, or scoring how alike two values are (use [lfc-similar](../lfc-similar/README.md)).
 
@@ -63,13 +63,30 @@ c.all(oldCells, newCells);          // { kinds, edits, same, ignored, near, diff
 | `setsApart` | a line needs 8 rows and 1% of the group, and must be far beyond luck with everything looked at counted |
 | `new List(items, { common })` | `true` when the list has the most common entries first, or a count for each entry (array or function). Near guesses then favor common entries. An exact match still comes first |
 | `find(q, { score })` | takes a scoring function such as `LfcSimilar.similarity`. Neither module loads the other |
+| `cost` in what `find` gives | `find` always gives its nearest guesses, even when the name is not in the list. To accept one without a person looking, keep only `cost <= 2.4` (see the wrong names table below) |
 | `testEach(bytes, offsets, gap)` | one 0/1 per value for a column kept as UTF-8 bytes |
 | `free()` | lets a pattern's tables go. At most 24 patterns keep theirs, 6 with close spelling; the oldest build them again when used |
 | Memory | about 6 MB after a 4 MB text, 9 MB with 30 patterns; a list of 82,000 names adds about 8 MB |
 
+### Patterns typed by users
+```js
+let r; try { r = new LfcRegex(typed, 'g', { strict: true }); } catch (e) { say(e.message); }  // not a valid pattern, or one it cannot run itself
+r.safe;     // false when a browser engine that could freeze will run it
+r.engine;   // 'table', 'groups' or 'browser'; r.why says why it went to the browser
+```
+
+| pattern | who runs it | can it freeze the page? |
+|---|---|---|
+| plain patterns, however badly built, such as `(a+)+$` | its own table engine, or the browser's when that is quicker and cannot blow up | no |
+| look-around and back references such as `\1` | the same choice, with its own group engine | no. It stops with a `RangeError` after too much work, about 0.5 to 2 seconds, plus a little for each letter of the text |
+| `y` flag | the browser's engine when it cannot blow up, else its own | no |
+| very long plain patterns | the browser's engine, only when it cannot blow up | no |
+| emoji sequences (`\p{RGI_Emoji}`, `\q{}`), over about 60,000 parts | the browser's engine; refused with `strict` | yes, `safe` is false |
+| any pattern when WebAssembly is blocked or `init()` has not finished | the browser's engine; refused with `strict` | badly built ones, `safe` is false |
+
 **Different from the browser on purpose.** `replace`, `matchAll`, `spans` and `count` always take every match, with or without the `g` flag. Chromium 156 and Firefox 158 miss some finds of patterns such as `(\w+) \1` (nothing in `'Aa a'`); LFC-regex finds them.
 
-**Limits.** Close spelling does not work with look-around, back references or the `y` flag. Patterns with `y` always use the browser's engine. A pattern with back references that needs too much work stops with a `RangeError` instead of freezing. The page needs `'wasm-unsafe-eval'` in its security policy.
+**Limits.** Close spelling does not work with look-around, back references or the `y` flag. Counts are written out inside, so a pattern such as `(?:a{1,1000}){1,12}` is near the largest it runs itself, and takes about a second on 30,000 letters that never match. The page needs `'wasm-unsafe-eval'` in its security policy.
 
 ## How it compares
 Test browsers only, one at a time, 4-processor cloud machine, 2026-12-24. Times in ms, Firefox 158 / Chromium 156 / WebKitGTK 2.54.5, lower is better.
@@ -78,11 +95,31 @@ Test browsers only, one at a time, 4-processor cloud machine, 2026-12-24. Times 
 |---|---:|---:|
 | LFC-regex | 99% | 2.2 / 2.2 / 2.2 |
 | [uFuzzy](https://github.com/leeoniya/uFuzzy) 1.0.19, typo mode | 60% | 6.6 / 6.4 / 8.4 |
-| [fzi](https://www.npmjs.com/package/fzi) 1.5.0 (100 searches) | 16% | 12 / 13 / 12 |
+| [fzi](https://www.npmjs.com/package/fzi) 1.5.0 | 17% | 12 / 13 / 12 |
 | [fuzzysort](https://github.com/farzher/fuzzysort) 4.1.0 | 6% | 0.9 / 1.2 / 0.8 |
-| [Fuse.js](https://github.com/krisk/Fuse) 7.5.0 (12 searches, LFC-regex also 100% on them) | 100% | 2,362 / 825 / 1,176 |
+| [Fuse.js](https://github.com/krisk/Fuse) 7.5.0 (time from 12 of the searches) | 98% | 2,362 / 825 / 1,176 |
 
 fzi and fuzzysort are made for shortened typing, not typos. The ranking was tuned while looking at airport typos. On two lists it was never tuned on, LFC-regex and uFuzzy got: 60,000 names of grant recipients 100% and 52%, 5,754 company names 99.5% and 54.5%, and LFC-regex was the quicker one in all three browsers.
+
+How often is a wrong name accepted? 200 searches with typos for names taken out of the list, so every answer is wrong:
+
+| | 60,000 grant recipients | 81,947 airports | right name accepted when it is there |
+|---|---:|---:|---:|
+| LFC-regex, `cost` up to 2.4 | 1% | 12% | 98% / 94% |
+| Fuse.js, `score` up to 0.38 / 0.35 | 5% | 29% | 93% / 94% |
+| uFuzzy, typo mode (gives no score) | 7% | 16% | 59% / 53% |
+| fzi, any answer | 12% | 20% | 16% / 15% |
+
+Without a cutoff LFC-regex and Fuse.js answer 99 to 100% of these searches, always wrongly. The cutoffs for the first two were set on half of the searches to keep 95% of the right names, and counted on the other half. Of 100 names from the other list, both accepted none with the cutoff. Most wrong airports differ by a letter or two (Mbeya for Maben).
+
+Official JavaScript pattern tests ([test262](https://github.com/tc39/test262), 2,200 of them), passed:
+
+| | Firefox | Chromium | WebKitGTK |
+|---|---:|---:|---:|
+| the browser's own engine | 2,162 | 2,163 | 2,182 |
+| with LFC-regex in its place | 2,161 | 2,162 | 2,185 |
+
+Nearly every miss is the browser's own and stays the same with LFC-regex. The one test only LFC-regex misses (`poisoned-stdlib.js`) checks that a browser's built-in `replace` touches nothing a page has tampered with. The four that only LFC-regex passes, in WebKitGTK, start a search in the middle of an emoji. 75 tests use emoji sequences, which LFC-regex hands to the browser.
 
 | 70 pattern searches in texts of up to 4 MB, against the browser's own engine | Firefox | Chromium | WebKitGTK |
 |---|---:|---:|---:|

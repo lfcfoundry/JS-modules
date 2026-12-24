@@ -75,6 +75,9 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | Zip format | PKWARE [APPNOTE](https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.9.TXT) | zip-open |
 | English nickname list | Carlton Northern and others, [nicknames](https://github.com/carltonnorthern/nicknames) (Apache 2.0) | lfc-similar |
 | Counting edits with bit operations | G. Myers, [1999](https://doi.org/10.1145/316542.316550); H. Hyyrö, 2002 | lfc-similar |
+| Rare words count more | K. Spärck Jones, 1972 | lfc-similar |
+| Odds that two records are the same, learned without examples | I. Fellegi and A. Sunter, 1969 | lfc-similar |
+| Move-split-merge distance between series | A. Stefan, V. Athitsos and G. Das, 2013; picked after [Holder, Middlehurst and Bagnall](https://arxiv.org/abs/2205.15181) | lfc-similar |
 | Three box blurs as a Gaussian | Kutskir, [2013](http://blog.ivank.net/fastest-gaussian-blur.html); Jarosz (no online copy found) | gpu-blur |
 
 ## Rivals we measure against

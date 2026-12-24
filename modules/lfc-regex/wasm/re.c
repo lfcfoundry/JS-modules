@@ -191,7 +191,8 @@ EXP(testEach) u32 testEach(Dfa*f,Pre*pf,const u8*t,const u32*off,u32 cnt,u32 gap
 EXP(stats) u32 stats(Dfa*d,u32 k){return k==0?d->nst:k==1?d->resets:d->ncls;}
 // ---- memoized backtracker. dir +1 reads forward, -1 backward (inside look-behind)
 typedef struct{u32 pc,pos;}Job;
-static u32*vis;static u32 visW,visBase;static u64 steps,limit;static Job*jst;static u32 jcap;static int over;
+static u32*vis;static u32 visW,visBase,visTop,visN;   // one bit for each part of the pattern at each place, all zero between calls; visTop: the last place looked at
+static u64 steps,limit;static Job*jst;static u32 jcap;static int over;
 static In*BI;static const u16*BT;static const u8*B;static u32 BN;static int*CAPS;static u32 NC;static u32 memo;
 static int jroom(u32 k){if(k+8<jcap)return 1;u32 nc=jcap?jcap*2:4096;Job*q=(Job*)ralloc(nc*8);if(!q){over=2;return 0;}for(u32 i=0;i<k;i++)q[i]=jst[i];rfree((u32)jst);jst=q;jcap=nc;return 1;}
 #define REST 0x80000000u
@@ -205,7 +206,7 @@ static u32 nxAt(u32 p){if(p>=BN)return F_START;u32 b=B[p];if(b<0x80)return ctx(b
 static int bt(u32 pc,u32 pos,u32 base,int dir,u32*endp){u32 k=base;if(!jroom(k))return 0;jst[k].pc=pc;jst[k++].pos=pos;
   while(k>base){Job j=jst[--k];if(j.pc&REST){CAPS[j.pc&~REST]=(int)j.pos;continue;}pc=j.pc;pos=j.pos;
     for(;;){if(++steps>limit){over=1;return 0;}In*i=BI+pc;
-      if(memo&&i->c){u64 bit=(u64)(i->c-1)*(BN+1-visBase)+(pos-visBase);u32 w=bit>>5,m=1u<<(bit&31);if(vis[w]&m)break;vis[w]|=m;}
+      if(memo&&i->c){u64 bit=(u64)(pos-visBase)*visN+(i->c-1);if(pos>visTop)visTop=pos;u32 w=bit>>5,m=1u<<(bit&31);if(vis[w]&m)break;vis[w]|=m;}
       switch(i->op){
       case CHAR:{u32 node=i->b;if(dir>0){for(;;){if(pos>=BN)goto fail;u32 t=BT[node*256+B[pos++]];if(!t)goto fail;if(t==1)break;node=t;}}
         else{for(;;){if(!pos)goto fail;u32 t=BT[node*256+B[--pos]];if(!t)goto fail;if(t==1)break;node=t;}}pc=i->a;continue;}
@@ -228,10 +229,13 @@ static int bt(u32 pc,u32 pos,u32 base,int dir,u32*endp){u32 k=base;if(!jroom(k))
   return 0;}
 // groups (or a whole search when the pattern needs this engine). returns 1 found, 0 none, 2 gave up (too much work)
 EXP(capture) u32 capture(Prog*p,u32 start,Pre*pf,const u8*t,u32 n,u32 at,u32 search,u32 ncap,int*caps,u32 useMemo,u32 nvis,double lim){
-  BI=p->in;BT=p->tri;B=t;BN=n;CAPS=caps;NC=ncap;steps=0;limit=(u64)lim;over=0;memo=useMemo;visBase=at;u32 r=0;if(pf)pf->base=0x80000000u,pf->hit=NOHIT;
-  if(memo){u64 w=((u64)nvis*(n+1-at)+31)/32;if(w>16u<<20){memo=0;}else{if(w>visW){rfree((u32)vis);vis=(u32*)ralloc(w*4);if(!vis){visW=0;return 2;}visW=w;}memset(vis,0,w*4);}}
+  BI=p->in;BT=p->tri;B=t;BN=n;CAPS=caps;NC=ncap;steps=0;limit=(u64)lim;over=0;memo=useMemo;visBase=visTop=at;visN=nvis;u32 r=0;if(pf)pf->base=0x80000000u,pf->hit=NOHIT;
+  if(memo){u64 w=((u64)nvis*(n+1-at)+31)/32;if(w>16u<<20){memo=0;}else{if(w>visW){rfree((u32)vis);vis=(u32*)ralloc(w*4);if(!vis){visW=0;return 2;}visW=w;memset(vis,0,w*4);}}}
   for(u32 s=at;s<=n;){if(search&&pf&&pf->on){u32 q=seek(pf,t,s,n);if(q>=n)break;while(q>s&&(t[q]&0xC0)==0x80)q--;s=q;}for(u32 q=0;q<ncap*2;q++)caps[q]=-1;u32 e=0;if(bt(start,s,0,1,&e)){caps[0]=s;caps[1]=e;r=1;break;}if(over){r=2;break;}if(!search)break;s+=s<n?clen(t[s]):1;}
+  if(memo)memset(vis,0,(((u64)(visTop-at+1)*visN+31)>>5)*4);   // only the part that was used, or many finds in a long text would take time that grows with its square
   return r;}
+// how much work the last capture() took, in steps of 1,024
+EXP(spent) u32 spent(){return (u32)(steps>>10)+1;}
 // ---- close spelling of plain words, 64 letters at once (Myers 1999, with neighbors swapped as in Hyyro 2003)
 // t: one byte a letter, 10 ends an entry. For each entry with a part at most k edits from the word: its number and the fewest edits. st[0] entries so far; returns how many were written
 EXP(words) u32 words(const u64*pm,u32 m,u32 k,const u8*t,u32 n,u32*out,u32 cap){u64 top=1ull<<(m-1),vp=~0ull,vn=0,d0=0,pp=0;u32 sc=m,best=m,id=0,c=0;

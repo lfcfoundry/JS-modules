@@ -33,8 +33,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.5 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
-| [lfc-regex](modules/lfc-regex/README.md) | 0.5.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
-| [lfc-similar](modules/lfc-similar/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
+| [lfc-regex](modules/lfc-regex/README.md) | 0.6.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
+| [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.4 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
@@ -112,6 +112,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **lfcp-readers** 0.3.0 · API 0: Saving a big table as CSV needs far less memory and is faster; Python gains write_csv.
 - 2026-12-24 · **lfcp-readers** 0.2.1 · API 0: Fixed: damaged files are now refused the same way by the Python, Go and page readers.
 - 2026-12-24 · **lfcp-readers** 0.2.0 · API 0: Opens every format 4 file of the final layout, including the smallest ones, which keep rows in another column's order or work a column out from others. New: answers() gives the totals saved in a file. Fixed: some good files were refused as damaged, mostly ones with word lists, date lists or edits. The layout page is final. Still a preview: no released app makes these files yet.
+- 2026-12-24 · **lfc-similar** 0.3.0 · API 0: New: match whole records, compare numbers within their own column, compare series over time, and put matches on rare words first (off unless you turn it on). Scores stay the same.
+- 2026-12-24 · **lfc-regex** 0.6.0 · API 0: Fewer patterns can freeze the page, and listing matches with groups is much quicker
 - 2026-12-24 · **lfc-regex** 0.5.0 · API 0: Patterns that look ahead or behind no longer take seconds on large files, nor do most that repeat an earlier part, and patterns that need a rare letter are found sooner. Fixed: split() left out the parts in round brackets.
 - 2026-12-24 · **lfc-regex** 0.4.0 · API 0: Finds patterns about 40% sooner in Firefox and about a quarter sooner in the other browsers. Typo search in WebKitGTK is as quick as before 0.3.0 again.
 - 2026-12-24 · **lfc-regex** 0.3.0 · API 0: Guesses real misspellings better: the right word comes first 42% of the time on school and student spelling (was 37%), or 47% when told which words are common. Preparing a list takes about half as long. Fixed: close spelling missed two added letters side by side, the y setting was ignored, hundreds of kept close-spelling searches could crash, and a few rare patterns could still take most of a minute.

@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.3.0 · API 0 · 2026-12-24
+- New: match whole records, compare numbers within their own column, compare series over time, and put matches on rare words first (off unless you turn it on). Scores stay the same.
+
 ## 0.2.0 · API 0 · 2026-12-23
 - Better with one fixed cutoff for every kind of data: 58 out of 100 on 8 new data sets, next best 54. Finds near-copies in long texts about a quarter sooner.
 
