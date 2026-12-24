@@ -52,6 +52,8 @@
           if (r === SMALL && size == null && cap < MAX_IN) { cap = Math.min(MAX_IN, cap * 4); continue; }
           break;
         }
+        if (r === FAIL && frame.length > 4 && frame[1] === 0x21 && frame[2] === 0x4C && frame[3] === 0x18 && frame[0] === 0x02) throw new Error('Lz4Kit: this is the old .lz4 format (lz4 -l), which is not supported');
+        if (r === FAIL && frame.length > 4 && frame[0] === 0x04 && frame[1] === 0x22 && frame[2] === 0x4D && frame[3] === 0x18 && frame[4] & 1) throw new Error('Lz4Kit: this frame needs a dictionary, which is not supported (or it is damaged)');
         if (r === FAIL || r === SMALL) throw new Error('Lz4Kit: damaged frame' + (r === SMALL ? ', or larger than the size given' : ''));
         if (size != null && r !== size) throw new Error('Lz4Kit: the frame holds ' + r + ' bytes, not ' + size);
         return asView ? view(outP, r) : view(outP, r).slice();
