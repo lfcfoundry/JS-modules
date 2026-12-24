@@ -23,6 +23,7 @@ const KEYS = [
   ['parent', 'Borders', 'Main borders', 'color', '#a89e8a'], ['parentWidth', 'Borders', 'Main borders, width', 'range', 1, 0, 6, .05],
   ['coast', 'Borders', 'Coast', 'color', '#8f8672'], ['coastWidth', 'Borders', 'Coast, width', 'range', 1, 0, 6, .05],
   ['band', 'Borders', 'Soft band along main borders', 'color', '#c98b5a'], ['bandWidth', 'Borders', 'Band, width', 'range', 0, 0, 20, .5], ['bandStrength', 'Borders', 'Band, strength', 'range', .3, 0, 1, .05],
+  ['around', 'Land', 'Neighbor countries', 'color', '#ece7da'], ['aroundStrength', 'Land', 'Neighbor countries, strength', 'range', 0, 0, 1, .05], ['waterLines', 'Depth', 'Water lines along the coast', 'switch', false],
   ['texture', 'Texture', 'Pattern', 'choice', 'none', ['none', 'dots', 'lines', 'crossed lines', 'grain']],
   ['textureColor', 'Texture', 'Pattern color', 'color', '#1d2b2a'], ['textureSize', 'Texture', 'Pattern size', 'range', 6, 2, 24, .5], ['textureStrength', 'Texture', 'Pattern strength', 'range', .8, 0, 1, .05],
   ['tilt', 'Depth', 'Lean back', 'range', 0, 0, 60, 1],
