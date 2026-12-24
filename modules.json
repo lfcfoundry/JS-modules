@@ -388,6 +388,20 @@
       "category": "efficiency"
     },
     {
+      "id": "lfc-similar",
+      "version": "0.2.0",
+      "api": 0,
+      "global": "LfcSimilar",
+      "summary": "Scores how alike two values are, 0 to 100, and says why: names (nicknames, initials, misspellings), addresses, codes, numbers, dates and running text. Finds the closest values in a list and near-copies inside a list. Fixed rules, no AI, no network.",
+      "short": "Scores how alike two messy values are, 0 to 100, and finds near-copies.",
+      "file": "modules/lfc-similar/lfc-similar.js",
+      "readme": "modules/lfc-similar/README.md",
+      "demo": "modules/lfc-similar/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "efficiency"
+    },
+    {
       "id": "lfcp-readers",
       "version": "0.1.0",
       "api": 0,

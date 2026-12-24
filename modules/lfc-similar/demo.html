@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : lfc-similar demo
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and 
+    associated project identities are reserved. If you fork, significantly modify, 
+    or commercially redistribute this software, you must change the external public 
+    product name and branding.
+    ===================================================================================
+    -->
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>lfc-similar demo</title>
+<style>body{font:16px/1.45 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}.row{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0;align-items:end}.row label{flex:1 1 14rem;display:grid;gap:.2rem}.big{font-size:3rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}textarea{width:100%;min-height:9rem}.wrap{overflow:auto}table{border-collapse:collapse;width:100%}th,td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--lfc-line)}td.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}</style>
+<!-- lfc-theme:start --><style>/* Copyright (c) 2026 LFC Foundry. MIT License. The shared look of the JS-modules pages (the landing's design), inlined into every demo page by tools/theme/apply-theme.py. */
+:root{--lfc-bg:#fff;--lfc-fg:#1b2433;--lfc-muted:#566277;--lfc-soft:#f1f4f9;--lfc-line:#dde3ee;--lfc-hero:#0f2a47;--lfc-hero-fg:#f3f7fc;--lfc-hero-muted:#a9bdd6;--lfc-accent:#1f7ae0;--lfc-accent-fg:#fff;--lfc-font:'Segoe UI',system-ui,sans-serif;--lfc-mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--lfc-bg:#0b1522;--lfc-fg:#e4ebf5;--lfc-muted:#9db0c8;--lfc-soft:#13233a;--lfc-line:#25364f;--lfc-hero:#08111d;--lfc-accent:#4c9bf5}}
+.lfc-band{background:var(--lfc-hero);color:var(--lfc-hero-fg);font:15px/1.4 var(--lfc-font);margin:0 0 1rem;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;max-width:none;width:100%}
+.lfc-band .lfc-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.lfc-band a{color:var(--lfc-hero-muted);text-decoration:none}.lfc-band a:hover{color:var(--lfc-hero-fg)}
+.lfc-band a:focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band .lfc-brand{font:700 18px var(--lfc-font);color:var(--lfc-hero-fg)}
+.lfc-band .lfc-here{font:600 13px var(--lfc-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--lfc-hero-muted)}
+.lfc-band nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px 18px}
+/* lfc-page: the page's own typography and controls (pages that style their own body keep their look and get the band only) */
+html body{background:var(--lfc-bg);color:var(--lfc-fg);font-family:var(--lfc-font);line-height:1.55}
+html h1,html h2,html h3{font-family:var(--lfc-font);line-height:1.15}
+html h1{font-size:clamp(26px,4vw,38px);font-weight:800;letter-spacing:-.01em}
+html a{color:var(--lfc-accent)}
+html button:not([class]),html input[type=button],html input[type=submit]{font:inherit;font-weight:600;padding:.45rem .9rem;border-radius:6px;border:1px solid var(--lfc-line);background:var(--lfc-soft);color:var(--lfc-fg);cursor:pointer}
+html button:not([class]):hover{border-color:var(--lfc-accent)}
+html textarea,html input[type=text],html input[type=number],html select{font:inherit;color:var(--lfc-fg);background:var(--lfc-bg);border:1px solid var(--lfc-line);border-radius:6px;padding:.4rem .6rem;box-sizing:border-box}
+html pre,html code,html kbd,html samp{font-family:var(--lfc-mono)}
+html pre{background:var(--lfc-soft);border-radius:6px;padding:.75rem;overflow-x:auto}
+html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band a.lfc-brand{color:var(--lfc-hero-fg)}</style><!-- lfc-theme:end -->
+<!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">lfc-similar</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
+<h1>lfc-similar demo</h1>
+<p>How alike are two values? 100 is the same value, 0 is nothing in common. Nothing you type leaves your device.</p>
+<div class="row"><label>One value <input id="a" type="text" value="Katherine Shaw"></label><label>Another <input id="b" type="text" value="Katy Shaw"></label></div>
+<p><label><input id="c" type="checkbox"> These are codes, such as ZIP codes or IDs</label></p>
+<p aria-live="polite"><span class="big" id="n"></span> <span id="w"></span></p>
+<h2>Near-copies in a list</h2>
+<div class="row"><label>One value per line <textarea id="l">Jon Reilly
+Jon C Reilly
+Reilly, Jon
+Ann Lee
+12 Main Street, Springfield
+12 Main St Springfield
+You wake in a cold room. The door is locked.
+You wake up in a cold, dark room. The door is locked.</textarea></label></div>
+<p><label>Show only this alike and higher: <input id="m" type="range" min="40" max="100" value="60"> <output id="mo"></output></label></p>
+<div class="wrap" tabindex="0"><table><thead><tr><th scope="col">Score</th><th scope="col">One</th><th scope="col">Another</th><th scope="col">Why</th></tr></thead><tbody id="t"></tbody></table></div>
+<p id="s" aria-live="polite"></p>
+<script src="lfc-similar.js"></script>
+<script>
+var $ = function (id) { return document.getElementById(id); }, stop = null;
+function one() { var r = LfcSimilar.similarity($('a').value, $('b').value, { code: $('c').checked }); $('n').textContent = r.score + '%'; $('w').textContent = 'alike (' + r.why + ')'; }
+async function many() {
+  if (stop) stop.abort(); stop = new AbortController(); var me = stop, L = $('l').value.split('\n'), min = +$('m').value, r; $('mo').textContent = min + '%';
+  try { r = await LfcSimilar.nearSoon(L, { min: min, limit: 200, signal: me.signal }); } catch (e) { return; } if (me !== stop) return;
+  $('t').textContent = ''; r.forEach(function (x) { var tr = document.createElement('tr'); [x.score + '%', L[x.a], L[x.b], x.why].forEach(function (v, i) { var td = document.createElement('td'); if (!i) td.className = 'n'; td.textContent = v; tr.appendChild(td); }); $('t').appendChild(tr); });
+  $('s').textContent = r.length + (r.length === 1 ? ' pair' : ' pairs') + (r.length === 200 ? ' (the first 200)' : '');
+}
+$('a').oninput = $('b').oninput = $('c').onchange = one; $('l').oninput = $('m').oninput = many; one(); many();
+</script>

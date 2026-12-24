@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>lfc-similar checks</title><pre id="o">running</pre><script src="../lfc-similar.js"></script><script>
+// the same checks as test/run.js, in this browser
+(async () => { const X = await (await fetch('examples.json')).json(), out = []; const src = await (await fetch('run.js')).text(); const process = { argv: [] };
+  const log = { log: (...a) => { out.push(a.join(' ')); if (/checks right/.test(a[0])) { document.getElementById('o').textContent = out.join('\n'); window.__res = out; } } };
+  new Function('require', 'process', 'console', src)(n => /json/.test(n) ? X : globalThis.LfcSimilar, process, log); })().catch(e => window.__res = [String(e.stack)]);
+</script>
