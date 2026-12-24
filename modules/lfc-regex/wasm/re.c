@@ -1,0 +1,204 @@
+// LFC-regex engine. Copyright (c) 2026 LFC Foundry. MIT License.
+// Lazy DFA (forward, leftmost-first; reverse, longest) + SIMD candidate finder + memoized backtracker for groups, lookaround and back references.
+#include <stdint.h>
+#include <wasm_simd128.h>
+typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
+#define EXP(n) __attribute__((export_name(#n)))
+extern u8 __heap_base;
+void *memset(void *d,int c,unsigned long n){__builtin_memset(d,c,n);return d;}
+void *memcpy(void *d,const void *s,unsigned long n){__builtin_memcpy(d,s,n);return d;}
+// ---- small allocator: header [size], first fit, joins neighbors on free
+typedef struct Blk{u32 size;u32 free;}Blk; static u32 heap0,heapN;
+static int growTo(u32 end){u32 have=__builtin_wasm_memory_size(0)<<16;if(end<=have)return 1;return __builtin_wasm_memory_grow(0,(end-have+65535)>>16)!=(unsigned long)-1;}
+EXP(alloc) u32 ralloc(u32 n){n=(n+31)&~15u;if(!heap0){heap0=heapN=((u32)&__heap_base+15)&~15u;}
+  u32 p=heap0;while(p<heapN){Blk*b=(Blk*)p;if(b->free){u32 q;while((q=p+b->size)<heapN&&((Blk*)q)->free)b->size+=((Blk*)q)->size;
+      if(b->size>=n){if(b->size>=n+64){Blk*c=(Blk*)(p+n);c->size=b->size-n;c->free=1;b->size=n;}b->free=0;return p+16;}
+      if(p+b->size>=heapN){heapN=p;break;}}p+=b->size;}
+  if(!growTo(heapN+n+64))return 0;p=heapN;heapN+=n;((Blk*)p)->size=n;((Blk*)p)->free=0;return p+16;}
+EXP(release) void rfree(u32 p){if(p)((Blk*)(p-16))->free=1;}
+// ---- program. inst = 4 u32: op, a, b, c
+enum{CHAR,SPLIT,LOOK,MATCH,CAP,RESET,JMP,BREF,AROUND,FAIL};
+enum{L_BOL=1,L_EOL=2,L_MBOL=4,L_MEOL=8,L_WB=16,L_NWB=32};
+enum{F_START=1,F_LF=2,F_WORD=4,F_MATCH=8,F_MID=16};
+typedef struct{u32 op,a,b,c;}In;
+typedef struct{In*in;u32 n;u16*tri;u32 looks;}Prog;     // tri: node*256 -> 0 dead, 1 done, else node
+typedef struct{Prog*p;u32 start,longest,ncls,sh;u8 cls[256];u8 rep[257];u32*trans;u32 nst,maxst;u32*soff;u32*pool;u32 npool,maxpool;u32*hash;u32 hmask;u32 init[8];u32 startLen;u32 *startEl;u32 resets;u32 noacc;u32*sp;u32*dn;u32*stk;u32*l1;u32*l2;}Dfa;
+#define UNK 0x10000000u
+#define DEAD 0x20000000u
+#define ACC 0x40000000u
+#define MAT 0x80000000u
+#define IDM 0x0fffffffu
+static inline int isw(u32 b){return (b|32)-'a'<26||b-'0'<10||b=='_';}
+static inline u32 ctx(int b){return b<0?F_START:(b=='\n'||b=='\r')?F_LF:isw(b)?F_WORD:0;}
+static int holds(u32 k,u32 pv,u32 nx){switch(k){case L_BOL:return pv&F_START;case L_EOL:return nx&F_START;case L_MBOL:return pv&(F_START|F_LF);case L_MEOL:return nx&(F_START|F_LF);
+  case L_WB:return !!(pv&F_WORD)!=!!(nx&F_WORD);default:return !!(pv&F_WORD)==!!(nx&F_WORD);}}
+EXP(newProg) Prog* newProg(u32 n,u32 nodes){Prog*p=(Prog*)ralloc(sizeof(Prog));p->in=(In*)ralloc(n*16);p->n=n;p->tri=(u16*)ralloc(nodes*512);p->looks=0;return p;}
+EXP(progIn) u32 progIn(Prog*p){return (u32)p->in;} EXP(progTri) u32 progTri(Prog*p){return (u32)p->tri;}
+EXP(freeProg) void freeProg(Prog*p){rfree((u32)p->in);rfree((u32)p->tri);rfree((u32)p);}
+static void dreset(Dfa*d){d->nst=0;d->npool=0;memset(d->hash,0,(d->hmask+1)*4);for(int i=0;i<8;i++)d->init[i]=UNK;d->resets++;}
+EXP(newDfa) Dfa* newDfa(Prog*p,u32 start,u32 longest,u32 kb){Dfa*d=(Dfa*)ralloc(sizeof(Dfa));memset(d,0,sizeof(Dfa));d->p=p;d->start=start;d->longest=longest;
+  p->looks=0;for(u32 i=0;i<p->n;i++)if(p->in[i].op==LOOK)p->looks|=p->in[i].a;
+  // byte classes: bytes that every table node treats alike
+  u32 nodes=0;for(u32 i=0;i<p->n;i++)if(p->in[i].op==CHAR&&p->in[i].b>nodes)nodes=p->in[i].b; u32 nn=p->in[0].a;(void)nodes;
+  u32 nc=0;u32 sig[256];for(u32 b=0;b<256;b++){u32 h=2166136261u;for(u32 k=2;k<nn;k++)h=(h^p->tri[k*256+b])*16777619u,h^=h>>15;if(p->looks){if(p->looks&(L_WB|L_NWB))h=h*31+isw(b);if(p->looks&(L_MBOL|L_MEOL))h=h*31+(b==10||b==13);}
+    u32 j;for(j=0;j<nc;j++)if(sig[j]==h){int ok=1;u32 r=d->rep[j];for(u32 k=2;k<nn&&ok;k++)ok=p->tri[k*256+b]==p->tri[k*256+r];if(ok&&p->looks)ok=(isw(b)==isw(r))&&((b==10||b==13)==(r==10||r==13));if(ok)break;}
+    if(j==nc){sig[nc]=h;d->rep[nc++]=b;}d->cls[b]=j;}
+  d->ncls=nc+1;u32 sh=1;while((1u<<sh)<d->ncls)sh++;d->sh=sh;                          // class nc is the end of the text
+  u32 bytes=kb<<10;d->maxst=bytes/2/(4u<<sh);if(d->maxst<64)d->maxst=64;if(d->maxst>60000)d->maxst=60000;d->maxpool=bytes/8;if(d->maxpool<p->n*70)d->maxpool=p->n*70;
+  d->trans=(u32*)ralloc((d->maxst<<sh)*4);d->soff=(u32*)ralloc((d->maxst+1)*4);d->pool=(u32*)ralloc(d->maxpool*4);u32 hs=256;while(hs<d->maxst*2)hs*=2;d->hmask=hs-1;d->hash=(u32*)ralloc(hs*4);
+  d->sp=(u32*)ralloc(p->n*4);d->dn=(u32*)ralloc(p->n*4);d->stk=(u32*)ralloc(p->n*8+64);d->l1=(u32*)ralloc(p->n*4+16);d->l2=(u32*)ralloc(p->n*4+16);d->startEl=(u32*)ralloc(p->n*4+16);d->startLen=0;
+  dreset(d);d->resets=0;return d;}
+EXP(noAcc) void noAcc(Dfa*d){d->noacc=1;}
+EXP(freeDfa) void freeDfa(Dfa*d){rfree((u32)d->trans);rfree((u32)d->soff);rfree((u32)d->pool);rfree((u32)d->hash);rfree((u32)d->sp);rfree((u32)d->dn);rfree((u32)d->stk);rfree((u32)d->l1);rfree((u32)d->l2);rfree((u32)d->startEl);rfree((u32)d);}
+static u32 dcount;
+static inline int seen(Dfa*d,u32 pc){u32 s=d->sp[pc];if(s<dcount&&d->dn[s]==pc)return 1;d->sp[pc]=dcount;d->dn[dcount++]=pc;return 0;}
+// adds pc and all it reaches without reading; look tests stay in the list unless known (nx>=0)
+static u32 closure(Dfa*d,u32 pc,u32*out,u32 n,u32 pv,int nx){u32*st=d->stk;u32 k=0;In*in=d->p->in;st[k++]=pc;
+  while(k){pc=st[--k];for(;;){if(seen(d,pc))break;In*i=in+pc;
+      if(i->op==SPLIT){st[k++]=i->b;pc=i->a;continue;}if(i->op==JMP||i->op==CAP||i->op==RESET){pc=i->a;continue;}
+      if(i->op==LOOK&&nx>=0){if(holds(i->a,pv,nx)){pc=i->b;continue;}break;}
+      if(i->op==FAIL)break;out[n++]=pc;break;}}return n;}
+static u32 intern(Dfa*d,u32*el,u32 n,u32 fl){u32 h=fl*0x9E3779B1u+n;for(u32 i=0;i<n;i++)h=(h^el[i])*0x01000193u,h^=h>>13;h^=h>>16;
+  for(u32 j=h&d->hmask;;j=(j+1)&d->hmask){u32 s=d->hash[j];if(!s){
+      if(d->nst>=d->maxst||d->npool+n+2>d->maxpool)return UNK;
+      u32 id=d->nst++;d->hash[j]=id+1;d->soff[id]=d->npool;u32*q=d->pool+d->npool;q[0]=fl;q[1]=n;for(u32 i=0;i<n;i++)q[2+i]=el[i];d->npool+=n+2;
+      u32*t=d->trans+(id<<d->sh);for(u32 i=0;i<(1u<<d->sh);i++)t[i]=UNK;u32 v=id<<d->sh;if(fl&F_MATCH)v|=MAT;
+      else if(!d->noacc&&!(fl&F_MID)&&n==d->startLen&&n){u32 i=0;while(i<n&&el[i]==d->startEl[i])i++;if(i==n)v|=ACC;}
+      return (d->trans[(id<<d->sh)+(1u<<d->sh)-1]=UNK,v);}
+    u32*q=d->pool+d->soff[s-1];if(q[0]==fl&&q[1]==n){u32 i=0;while(i<n&&q[2+i]==el[i])i++;if(i==n){u32 v=(s-1)<<d->sh;if(fl&F_MATCH)v|=MAT;else if(!d->noacc&&!(fl&F_MID)&&n==d->startLen&&n){i=0;while(i<n&&el[i]==d->startEl[i])i++;if(i==n)v|=ACC;}return v;}}}}
+static u32 needPv(Dfa*d,u32 f){u32 k=d->p->looks,m=0;if(k&(L_BOL|L_MBOL))m|=F_START;if(k&L_MBOL)m|=F_LF;if(k&(L_WB|L_NWB))m|=F_WORD;return f&m;}
+static u32 initState(Dfa*d,u32 pv){pv=needPv(d,pv);u32 v=d->init[pv];if(v!=UNK)return v;dcount=0;u32 n=closure(d,d->start,d->l1,0,pv,-1);
+  if(!d->startLen){d->startLen=n;for(u32 i=0;i<n;i++)d->startEl[i]=d->l1[i];}
+  v=intern(d,d->l1,n,pv);if(v==UNK){dreset(d);v=intern(d,d->l1,n,pv);}return d->init[pv]=v;}
+// one step of the subset construction. *full is set when the cache was emptied
+static u32 stepSlow(Dfa*d,u32 sid,u32 c){u32 id=(sid&IDM)>>d->sh;u32*q=d->pool+d->soff[id];u32 fl=q[0],n=q[1];u32*el=q+2;Prog*p=d->p;In*in=p->in;int eoi=c==d->ncls-1;u32 b=d->rep[c];
+  if(!(fl&F_MID)&&p->looks){int any=0;for(u32 i=0;i<n;i++)if(in[el[i]&0xffff].op==LOOK){any=1;break;}
+    if(any){u32 nx=eoi?F_START:ctx(b);dcount=0;u32 m=0;for(u32 i=0;i<n;i++)m=closure(d,el[i]&0xffff,d->l1,m,fl,nx);el=d->l1;n=m;}}
+  u32 nfl=0,m=0;dcount=0;int mid=0;
+  for(u32 i=0;i<n;i++){u32 pc=el[i]&0xffff,node=el[i]>>16;In*x=in+pc;if(x->op==MATCH){nfl|=F_MATCH;if(!d->longest)break;continue;}if(eoi||x->op!=CHAR)continue;
+    u32 t=p->tri[(node?node:x->b)*256+b];if(!t)continue;if(t==1)m=closure(d,x->a,d->l2,m,0,-1);else{mid=1;d->l2[m++]=pc|t<<16;}}
+  if(!m&&!nfl)return d->trans[(sid&IDM)+c]=DEAD;
+  if(mid)nfl|=F_MID;else if(!eoi)nfl|=needPv(d,ctx(b));
+  u32 v=intern(d,d->l2,m,nfl);if(v==UNK){dreset(d);v=intern(d,d->l2,m,nfl);return v;}              // the old state is gone: do not link it
+  if(!m)v=(v&~ACC);d->trans[(sid&IDM)+c]=v;return v;}
+// ---- candidate finder: up to 3 byte positions, 8 buckets, nibble tables
+typedef struct{u32 on,npos,off[3];u8 lo[3][16],hi[3][16];u8 full[3][256];u32 minLen,calls,skipped,offs,base,mask,inner,hit;u8 back[256];}Pre;
+EXP(newPre) Pre* newPre(void){Pre*p=(Pre*)ralloc(sizeof(Pre));memset(p,0,sizeof(Pre));return p;}
+#define NOHIT 0xffffffffu
+static u32 pre(Pre*f,const u8*t,u32 p,u32 n){if(n<f->minLen)return n;u32 last=n-f->minLen,np=f->npos;
+  if(p-f->base<16){u32 m=f->mask>>(p-f->base);if(m)return p+__builtin_ctz(m);p=f->base+16;}
+  const u8*a=t+f->off[0],*b=t+f->off[np>1?1:0],*c=t+f->off[np>2?2:0];
+  v128_t l0=wasm_v128_load(f->lo[0]),h0=wasm_v128_load(f->hi[0]),l1=wasm_v128_load(f->lo[1]),h1=wasm_v128_load(f->hi[1]),l2=wasm_v128_load(f->lo[2]),h2=wasm_v128_load(f->hi[2]),m=wasm_i8x16_splat(15),z=wasm_i8x16_splat(0);
+#define SH(x,L,H) wasm_v128_and(wasm_i8x16_swizzle(L,wasm_v128_and(x,m)),wasm_i8x16_swizzle(H,wasm_u8x16_shr(x,4)))
+#define HIT if(wasm_v128_any_true(r)){u32 k=~wasm_i8x16_bitmask(wasm_i8x16_eq(r,z))&0xffff;f->base=p;f->mask=k;return p+__builtin_ctz(k);}
+  if(np==1)for(;p+16<=last+1;p+=16){v128_t x=wasm_v128_load(a+p),r=SH(x,l0,h0);HIT}
+  else if(np==2)for(;p+16<=last+1;p+=16){v128_t x=wasm_v128_load(a+p),y=wasm_v128_load(b+p),r=wasm_v128_and(SH(x,l0,h0),SH(y,l1,h1));HIT}
+  else for(;p+16<=last+1;p+=16){v128_t x=wasm_v128_load(a+p),y=wasm_v128_load(b+p),w=wasm_v128_load(c+p),r=wasm_v128_and(wasm_v128_and(SH(x,l0,h0),SH(y,l1,h1)),SH(w,l2,h2));HIT}
+  for(;p<=last;p++){u32 r=f->full[0][a[p]];if(np>1)r&=f->full[1][b[p]];if(np>2)r&=f->full[2][c[p]];if(r)return p;}return n;}
+// inner finder: the rare piece sits inside the match, and only bytes of 'back' can stand between the start and it. Gives the first place a match could start
+static inline u32 seek(Pre*f,const u8*t,u32 p,u32 n){if(!f->inner)return f->calls++,pre(f,t,p,n);
+  if(f->hit!=NOHIT&&p<=f->hit)return p;f->calls++;u32 h=pre(f,t,p,n);if(h>=n)return n;f->hit=h;while(h>p&&f->back[t[h-1]])h--;return h;}
+// ---- search. text is t[0..n); returns end of the leftmost-first match at or after p, or -1
+#ifndef GAIN
+#define GAIN 10
+#endif
+static int fwd(Dfa*d,Pre*f,const u8*t,u32 p,u32 n){u32 s=initState(d,ctx(p?t[p-1]:-1));int last=-1;const u8*cls=d->cls;const u32*T=d->trans;u32 use=f&&f->on;
+  if(!d->startLen)return -1;
+  for(;;){
+    if((s&ACC)&&use&&last<0){u32 q=seek(f,t,p,n);if(q>=n)return -1;while(q>p&&(t[q]&0xC0)==0x80)q--;f->skipped+=q-p;if(f->calls>=512){if(f->skipped<512*GAIN){d->noacc=1;f->on=0;dreset(d);use=0;s=initState(d,ctx(p?t[p-1]:-1))&IDM;goto go;}f->calls=f->skipped=0;}if(q!=p){p=q;s=initState(d,ctx(p?t[p-1]:-1));}}
+    s&=IDM;go:
+    if(p>=n)break;
+    u32 v=T[s+cls[t[p]]];
+    while(v<UNK){s=v;p++;                                         // the hot loop, 4 bytes a turn
+      if(p+4<=n){u32 a=T[s+cls[t[p]]];if(a>=UNK){v=a;break;}u32 b=T[a+cls[t[p+1]]];if(b>=UNK){s=a;p++;v=b;break;}u32 c=T[b+cls[t[p+2]]];if(c>=UNK){s=b;p+=2;v=c;break;}v=T[c+cls[t[p+3]]];s=c;p+=3;}
+      else{if(p>=n)goto end;v=T[s+cls[t[p]]];}}
+    if(v==UNK)v=stepSlow(d,s,cls[t[p]]);
+    if(v==DEAD)return last;
+    if(v&MAT)last=p;
+    p++;s=v;
+  }
+end:;u32 v=T[s+d->ncls-1];if(v==UNK)v=stepSlow(d,s,d->ncls-1);if(v!=DEAD&&(v&MAT))last=n;return last;}
+// start of the match that ends at e, not before p0
+static int rev(Dfa*d,const u8*t,u32 p0,u32 e,u32 n){u32 s=initState(d,ctx(e<n?t[e]:-1))&IDM;int last=-1;u32 p=e;const u8*cls=d->cls;const u32*T=d->trans;
+  for(;;){u32 c=p>0?cls[t[p-1]]:d->ncls-1;u32 v=T[s+c];if(v>=UNK){if(v==UNK)v=stepSlow(d,s,c);if(v==DEAD)return last;if(v&MAT)last=p;}if(p<=p0)return last;p--;s=v&IDM;}}
+static inline u32 clen(u8 b){return b<0xC0?1:b<0xE0?2:b<0xF0?3:4;}
+// all matches from *pos; writes start,end pairs; returns how many. st[0]=next search place, st[1]=1 when finished
+EXP(findAll) u32 findAll(Dfa*f,Dfa*r,Pre*pf,const u8*t,u32 n,u32*out,u32 cap,u32*st){u32 p=st[0],k=0;st[1]=0;if(pf)pf->base=0x80000000u,pf->hit=NOHIT;
+  while(k<cap){if(p>n){st[1]=1;break;}int e=fwd(f,pf,t,p,n);if(e<0){st[1]=1;break;}int s=r?rev(r,t,p,e,n):e;out[k*2]=s;out[k*2+1]=e;k++;p=(u32)e>(u32)s?(u32)e:(u32)e<n?e+clen(t[e]):n+1;}
+  st[0]=p;return k;}
+// near matches: like findAll, then each match is stretched to its longest form with the same edits (x: anchored, longest)
+EXP(nearAll) u32 nearAll(Dfa*f,Dfa*r,Dfa*x,const u8*t,u32 n,u32*out,u32 cap,u32*st){u32 p=st[0],k=0;st[1]=0;
+  while(k<cap){if(p>n){st[1]=1;break;}int e=fwd(f,0,t,p,n);if(e<0){st[1]=1;break;}int s=rev(r,t,p,e,n);if(x&&e>s){int e2=fwd(x,0,t,s,n);if(e2>e)e=e2;}out[k*2]=s;out[k*2+1]=e;k++;p=(u32)e>(u32)s?(u32)e:(u32)e<n?e+clen(t[e]):n+1;}
+  st[0]=p;return k;}
+EXP(countAll) u32 countAll(Dfa*f,Dfa*r,Pre*pf,const u8*t,u32 n,u32 needStart){u32 p=0,k=0;if(pf)pf->base=0x80000000u,pf->hit=NOHIT;while(p<=n){int e=fwd(f,pf,t,p,n);if(e<0)break;k++;u32 s=needStart?(u32)rev(r,t,p,e,n):p;p=(u32)e>s?(u32)e:(u32)e<n?e+clen(t[e]):n+1;}return k;}
+// one answer per value: values are t[off[i]..off[i+1]-gap); out is one byte each
+EXP(testEach) u32 testEach(Dfa*f,Pre*pf,const u8*t,const u32*off,u32 cnt,u32 gap,u8*out){u32 k=0,N=off[cnt]-gap;const u8*cls=f->cls;u32 use=pf&&pf->on,hitsN=0,far=0;if(pf)pf->base=0x80000000u,pf->hit=NOHIT;memset(out,0,cnt);
+  if(!initState(f,F_START)&&!f->startLen)return 0;
+  for(u32 i=0;i<cnt;i++){u32 a=off[i],e=off[i+1]-gap,p=a;const u32*T=f->trans;u32 s;
+    if(use){u32 q=seek(pf,t,p,N);if(q>=N)break;far+=q-p;if(++hitsN>=512){if(far<512*12)use=0;hitsN=far=0;}if(q>=e){u32 lo=i+1,st=1;while(lo<cnt&&off[lo+1]-gap<=q){lo+=1;(void)st;}i=lo;if(i>=cnt)break;a=off[i];e=off[i+1]-gap;p=a;}
+      if(q>p){p=q;while(p>a&&(t[p]&0xC0)==0x80)p--;}}
+    s=initState(f,ctx(p>a?t[p-1]:-1))&IDM;u8 hit=0;
+    for(;p<e;p++){u32 v=T[s+cls[t[p]]];if(v>=UNK){if(v==UNK)v=stepSlow(f,s,cls[t[p]]);if(v==DEAD)goto next;if(v&MAT){hit=1;goto next;}
+        if((v&ACC)&&use&&p+1<e){u32 q=seek(pf,t,p+1,N);if(q>=e)goto next;while(q>p+1&&(t[q]&0xC0)==0x80)q--;if(q>p+1){p=q-1;v=initState(f,ctx(t[p]));}}}s=v&IDM;}
+    {u32 v=T[s+f->ncls-1];if(v==UNK)v=stepSlow(f,s,f->ncls-1);if(v!=DEAD&&(v&MAT))hit=1;}
+    next:out[i]=hit;k+=hit;}return k;}
+EXP(stats) u32 stats(Dfa*d,u32 k){return k==0?d->nst:k==1?d->resets:d->ncls;}
+// ---- memoized backtracker. dir +1 reads forward, -1 backward (inside look-behind)
+typedef struct{u32 pc,pos;}Job;
+static u32*vis;static u32 visW,visBase;static u64 steps,limit;static Job*jst;static u32 jcap;static int over;
+static In*BI;static const u16*BT;static const u8*B;static u32 BN;static int*CAPS;static u32 NC;static u32 memo;
+static int jroom(u32 k){if(k+8<jcap)return 1;u32 nc=jcap?jcap*2:4096;Job*q=(Job*)ralloc(nc*8);if(!q){over=2;return 0;}for(u32 i=0;i<k;i++)q[i]=jst[i];rfree((u32)jst);jst=q;jcap=nc;return 1;}
+#define REST 0x80000000u
+static u32 foldb(u32 c){return c-'A'<26?c+32:c;}
+static const u32*FOLD;static u32 KEL;EXP(setText) void setText(const u32*f,u32 k){FOLD=f;KEL=k;}
+static u32 dec(const u8*q,u32*len){u32 c=*q;if(c<0x80){*len=1;return c;}if(c<0xE0){*len=2;return (c&31)<<6|(q[1]&63);}if(c<0xF0){*len=3;return (c&15)<<12|(q[1]&63)<<6|(q[2]&63);}*len=4;return (c&7)<<18|(q[1]&63)<<12|(q[2]&63)<<6|(q[3]&63);}
+static u32 fold(u32 c){return c<0x20000&&FOLD?FOLD[c]:foldb(c);}
+// what stands before and after a place, with the two rare line ends and the two rare word letters
+static u32 pvAt(u32 p){if(!p)return F_START;u32 b=B[p-1];if(b<0x80)return ctx(b);if(p>2&&B[p-3]==0xE2&&B[p-2]==0x80&&(b==0xA8||b==0xA9))return F_LF;if(KEL&&((p>2&&B[p-3]==0xE2&&B[p-2]==0x84&&b==0xAA)||(B[p-2]==0xC5&&b==0xBF)))return F_WORD;return 0;}
+static u32 nxAt(u32 p){if(p>=BN)return F_START;u32 b=B[p];if(b<0x80)return ctx(b);if(p+2<BN&&b==0xE2&&B[p+1]==0x80&&(B[p+2]==0xA8||B[p+2]==0xA9))return F_LF;if(KEL&&((p+2<BN&&b==0xE2&&B[p+1]==0x84&&B[p+2]==0xAA)||(b==0xC5&&p+1<BN&&B[p+1]==0xBF)))return F_WORD;return 0;}
+static int bt(u32 pc,u32 pos,u32 base,int dir,u32*endp){u32 k=base;if(!jroom(k))return 0;jst[k].pc=pc;jst[k++].pos=pos;
+  while(k>base){Job j=jst[--k];if(j.pc&REST){CAPS[j.pc&~REST]=(int)j.pos;continue;}pc=j.pc;pos=j.pos;
+    for(;;){if(++steps>limit){over=1;return 0;}In*i=BI+pc;
+      if(memo&&i->c){u64 bit=(u64)(i->c-1)*(BN+1-visBase)+(pos-visBase);u32 w=bit>>5,m=1u<<(bit&31);if(vis[w]&m)break;vis[w]|=m;}
+      switch(i->op){
+      case CHAR:{u32 node=i->b;if(dir>0){for(;;){if(pos>=BN)goto fail;u32 t=BT[node*256+B[pos++]];if(!t)goto fail;if(t==1)break;node=t;}}
+        else{for(;;){if(!pos)goto fail;u32 t=BT[node*256+B[--pos]];if(!t)goto fail;if(t==1)break;node=t;}}pc=i->a;continue;}
+      case SPLIT:if(!jroom(k))return 0;jst[k].pc=i->b;jst[k++].pos=pos;pc=i->a;continue;
+      case JMP:pc=i->a;continue;case FAIL:goto fail;
+      case LOOK:if(!holds(i->a,pvAt(pos),nxAt(pos)))goto fail;pc=i->b;continue;
+      case CAP:if(!jroom(k))return 0;jst[k].pc=REST|i->b;jst[k++].pos=CAPS[i->b];CAPS[i->b]=pos;pc=i->a;continue;
+      case RESET:{u32 lo=i->b&0xffff,hi=i->b>>16;for(u32 q=lo;q<hi;q++)if(CAPS[q]!=-1){if(!jroom(k))return 0;jst[k].pc=REST|q;jst[k++].pos=CAPS[q];CAPS[q]=-1;}pc=i->a;continue;}
+      case BREF:{u32 was=pos;u32 g=i->b&0xffff,ci=i->b>>16;int s=CAPS[g*2],e=CAPS[g*2+1];if(s>=0&&e>=0){if(!ci){u32 L=e-s;if(dir>0){if(pos+L>BN)goto fail;for(u32 q=0;q<L;q++)if(B[s+q]!=B[pos+q])goto fail;pos+=L;}else{if(pos<L)goto fail;for(u32 q=0;q<L;q++)if(B[s+q]!=B[pos-L+q])goto fail;pos-=L;}}
+          else if(dir>0){u32 q=s;while(q<(u32)e){if(pos>=BN)goto fail;u32 l1,l2;if(fold(dec(B+q,&l1))!=fold(dec(B+pos,&l2)))goto fail;q+=l1;pos+=l2;}}
+          else{u32 q=e;while(q>(u32)s){if(!pos)goto fail;do q--;while((B[q]&0xC0)==0x80);do pos--;while((B[pos]&0xC0)==0x80);u32 l;if(fold(dec(B+q,&l))!=fold(dec(B+pos,&l)))goto fail;}}}pc=pos==was?i->c:i->a;continue;}
+      case AROUND:{ // b: inner start<<2 | negative<<1 | behind
+        u32 neg=i->b>>1&1,bh=i->b&1,x=0;int keep[64];u32 nk=NC<32?NC*2:64;for(u32 q=0;q<nk;q++)keep[q]=CAPS[q];u32 sm=memo;memo=0;int ok=bt(i->b>>2,pos,k,bh?-1:1,&x);memo=sm;if(over)return 0;
+        if(neg){if(ok){for(u32 q=0;q<nk;q++)CAPS[q]=keep[q];goto fail;}pc=i->a;continue;}
+        if(!ok)goto fail;for(u32 q=0;q<nk;q++)if(CAPS[q]!=keep[q]){if(!jroom(k))return 0;jst[k].pc=REST|q;jst[k++].pos=keep[q];}pc=i->a;continue;}
+      case MATCH:*endp=pos;return 1;}
+    }
+    fail:;}
+  return 0;}
+// groups (or a whole search when the pattern needs this engine). returns 1 found, 0 none, 2 gave up (too much work)
+EXP(capture) u32 capture(Prog*p,u32 start,Pre*pf,const u8*t,u32 n,u32 at,u32 search,u32 ncap,int*caps,u32 useMemo,u32 nvis,double lim){
+  BI=p->in;BT=p->tri;B=t;BN=n;CAPS=caps;NC=ncap;steps=0;limit=(u64)lim;over=0;memo=useMemo;visBase=at;u32 r=0;if(pf)pf->base=0x80000000u,pf->hit=NOHIT;
+  if(memo){u64 w=((u64)nvis*(n+1-at)+31)/32;if(w>16u<<20){memo=0;}else{if(w>visW){rfree((u32)vis);vis=(u32*)ralloc(w*4);if(!vis){visW=0;return 2;}visW=w;}memset(vis,0,w*4);}}
+  for(u32 s=at;s<=n;){if(search&&pf&&pf->on){u32 q=seek(pf,t,s,n);if(q>=n)break;while(q>s&&(t[q]&0xC0)==0x80)q--;s=q;}for(u32 q=0;q<ncap*2;q++)caps[q]=-1;u32 e=0;if(bt(start,s,0,1,&e)){caps[0]=s;caps[1]=e;r=1;break;}if(over){r=2;break;}if(!search)break;s+=s<n?clen(t[s]):1;}
+  return r;}
+// ---- text helpers
+// how many UTF-16 units in t[a..b)
+EXP(units) u32 units(const u8*t,u32 a,u32 b){u32 k=0;while(a+16<=b){v128_t acc=wasm_i8x16_splat(0);u32 m=0;for(;m<127&&a+16<=b;m++,a+=16){v128_t x=wasm_v128_load(t+a);acc=wasm_i8x16_sub(acc,wasm_i8x16_gt(x,wasm_i8x16_splat(-65)));acc=wasm_i8x16_sub(acc,wasm_u8x16_ge(x,wasm_u8x16_splat(0xF0)));}
+    v128_t s=wasm_u32x4_extadd_pairwise_u16x8(wasm_u16x8_extadd_pairwise_u8x16(acc));k+=wasm_i32x4_extract_lane(s,0)+wasm_i32x4_extract_lane(s,1)+wasm_i32x4_extract_lane(s,2)+wasm_i32x4_extract_lane(s,3);}
+  for(;a<b;a++)k+=((signed char)t[a]>-65)+(t[a]>=0xF0);return k;}
+EXP(toUnits) void toUnits(const u8*t,u32*o,u32 cnt,u32*st){u32 b=st[0],u=st[1];for(u32 i=0;i<cnt;i++){u32 x=o[i];u+=units(t,b,x);b=x;o[i]=u;}st[0]=b;st[1]=u;}
+// bit 1: has 4-byte characters, bit 2: has U+2028/2029, bit 4: has U+017F or U+212A
+EXP(scan) u32 scan(const u8*t,u32 n){u32 r=0,i=0;while(i<n){if(i+16<=n){u32 m=wasm_i8x16_bitmask(wasm_v128_load(t+i));if(!m){i+=16;continue;}i+=__builtin_ctz(m);}u8 c=t[i];if(c>=0xF0)r|=1;else if(c==0xE2&&i+2<n&&((t[i+1]==0x80&&(t[i+2]==0xA8||t[i+2]==0xA9))))r|=2;else if(c==0xEF&&i+2<n&&t[i+1]==0xBF&&t[i+2]==0xBD)r|=8;else if((c==0xE2&&i+2<n&&t[i+1]==0x84&&t[i+2]==0xAA)||(c==0xC5&&i+1<n&&t[i+1]==0xBF))r|=4;i+=c<0x80?1:clen(c);}return r;}
+// UTF-16 units to bytes. pairs=1 joins surrogate pairs (4 bytes), 0 keeps each half as 3 bytes
+EXP(fromUnits) u32 fromUnits(const u16*s,u32 n,u8*o,u32 pairs){u8*q=o;for(u32 i=0;i<n;i++){u32 c=s[i];if(c<0x80)*q++=c;else if(c<0x800){*q++=0xC0|c>>6;*q++=0x80|(c&63);}
+  else if(pairs&&c>=0xD800&&c<0xDC00&&i+1<n&&(s[i+1]&0xFC00)==0xDC00){c=0x10000+((c-0xD800)<<10)+(s[++i]-0xDC00);*q++=0xF0|c>>18;*q++=0x80|(c>>12&63);*q++=0x80|(c>>6&63);*q++=0x80|(c&63);}
+  else{*q++=0xE0|c>>12;*q++=0x80|(c>>6&63);*q++=0x80|(c&63);}}return q-o;}
+// 4-byte characters become two halves of 3 bytes each, in place (there is room); returns the new length
+EXP(halves) u32 halves(u8*t,u32 n){u32 k=0,i=0;for(;i+16<=n;i+=16){v128_t x=wasm_v128_load(t+i);k+=__builtin_popcount(wasm_i8x16_bitmask(wasm_u8x16_ge(x,wasm_u8x16_splat(0xF0))));}for(;i<n;i++)k+=t[i]>=0xF0;u32 o=n+2*k,m=o;i=n;
+  while(o!=i){if(i>=16&&!wasm_i8x16_bitmask(wasm_u8x16_ge(wasm_v128_load(t+i-16),wasm_u8x16_splat(0xF0)))&&o-i>=16){wasm_v128_store(t+o-16,wasm_v128_load(t+i-16));i-=16;o-=16;continue;}
+    u8 c=t[--i];if(c<0xF0){t[--o]=c;continue;}u32 q=o;u32 cp=(c&7)<<18|(t[q+0]&63)<<12|(t[q+1]&63)<<6|(t[q+2]&63);cp-=0x10000;u32 h=0xD800+(cp>>10),l=0xDC00+(cp&1023);o=q-3;t[o]=0xED;t[o+1]=0x80|(h>>6&63);t[o+2]=0x80|(h&63);t[o+3]=0xED;t[o+4]=0x80|(l>>6&63);t[o+5]=0x80|(l&63);}
+  return m;}

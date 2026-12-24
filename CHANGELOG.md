@@ -33,6 +33,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.2 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-regex](modules/lfc-regex/README.md) | 0.1.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.1.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
@@ -74,6 +75,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.
+- 2026-12-24 · **lfc-regex** 0.1.0 · API 0: New: finds text by pattern or close spelling without freezing the page. With typos in 82,000 airport names, the right one comes first 98% of the time; the next best full test got 60%.
 - 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.0 · API 0: Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.
