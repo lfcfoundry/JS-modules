@@ -1,5 +1,5 @@
 // Package lfcp4 reads LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.0 (API 0)
+// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.1 (API 0)
 //
 // Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
 //
@@ -12,7 +12,6 @@ package lfcp4
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -170,9 +169,9 @@ type pieceRef struct {
 }
 type colHead struct {
 	Name  *string    `json:"n"`
-	T     string     `json:"t"`
+	T     *string    `json:"t"`
 	F     []pieceRef `json:"f"`
-	Segs  [][2]int64 `json:"segs"`
+	Segs  pairs      `json:"segs"`
 	FK    []int64    `json:"fk"` // segments in each frame
 	Words *pieceRef  `json:"words"`
 	LT    string     `json:"lt"`
@@ -196,7 +195,7 @@ type header struct {
 	RP     []int64         `json:"rp"` // rows of each piece, when cells are reordered
 	More   json.RawMessage `json:"more"`
 	Ed     *struct {
-		V     int  `json:"v"`
+		V     *int `json:"v"`
 		Patch *ref `json:"patch"`
 		Hist  *ref `json:"hist"`
 	} `json:"ed"`
@@ -215,12 +214,73 @@ const own = 255
 
 func bad(f string, a ...any) error { return fmt.Errorf("damaged file: "+f, a...) }
 
+// whole reads the usual spelling of a list of whole numbers, [12,0,7], and returns what comes after it. For any other
+// spelling ok is false and encoding/json decides; for these short lists it takes many times longer.
+func whole(b []byte, to []int64) (a []int64, rest []byte, ok bool) {
+	if len(b) == 0 || b[0] != '[' {
+		return nil, nil, false
+	}
+	for b = b[1:]; ; b = b[1:] {
+		i, x := 0, int64(0)
+		for ; i < len(b) && i < 16 && b[i] >= '0' && b[i] <= '9'; i++ {
+			x = x*10 + int64(b[i]-'0')
+		}
+		if i == 0 || i == 16 || i == len(b) || b[0] == '0' && i > 1 {
+			return nil, nil, false
+		}
+		to, b = append(to, x), b[i:]
+		if b[0] == ']' {
+			return to, b[1:], true
+		} else if b[0] != ',' {
+			return nil, nil, false
+		}
+	}
+}
+
 func (r *ref) UnmarshalJSON(b []byte) error {
-	var a []int64
-	if json.Unmarshal(b, &a) != nil || len(a) != 4 || a[0] < 0 || a[1] < 0 || a[2] < 0 || a[3] < 0 || a[3] > math.MaxUint32 {
+	var four [4]int64
+	a, rest, ok := whole(b, four[:0])
+	if !ok || len(rest) > 0 {
+		a = nil
+		if json.Unmarshal(b, &a) != nil {
+			a = nil
+		}
+	}
+	if len(a) != 4 || a[0] < 0 || a[1] < 0 || a[2] < 0 || a[3] < 0 || a[3] > math.MaxUint32 {
 		return errors.New("a frame's place is not four whole numbers")
 	}
 	copy(r[:], a)
+	return nil
+}
+
+// pairs: a list of [number, number]. Go alone would fill up a short one and cut a long one.
+type pairs [][2]int64
+
+func (d *pairs) UnmarshalJSON(b []byte) error {
+	*d = nil
+	for rest, ok := b, len(b) > 1 && b[1] == '['; ok; {
+		var two [2]int64
+		var a []int64
+		if a, rest, ok = whole(rest[1:], two[:0]); !ok || len(a) != 2 || len(rest) == 0 {
+			break
+		}
+		*d = append(*d, [2]int64(a))
+		if len(rest) == 1 && rest[0] == ']' {
+			return nil
+		}
+		ok = rest[0] == ','
+	}
+	var a [][]int64
+	if json.Unmarshal(b, &a) != nil {
+		return errors.New("a list of number pairs is something else")
+	}
+	*d = make(pairs, len(a))
+	for i, x := range a {
+		if len(x) != 2 {
+			return errors.New("a list of number pairs is something else")
+		}
+		(*d)[i] = [2]int64(x)
+	}
 	return nil
 }
 
@@ -229,9 +289,9 @@ type runs [][2]int64
 
 func (d *runs) UnmarshalJSON(b []byte) error {
 	var one int64
-	if json.Unmarshal(b, &one) == nil {
+	if b[0] != '[' && json.Unmarshal(b, &one) == nil {
 		*d = runs{{0, one}}
-	} else if json.Unmarshal(b, (*[][2]int64)(d)) != nil {
+	} else if (*pairs)(d).UnmarshalJSON(b) != nil {
 		return errors.New("a column's writing style is not described")
 	}
 	for i, x := range *d {
@@ -326,38 +386,24 @@ func New(r io.ReaderAt, size int64) (*File, error) {
 	if want, _ := strconv.ParseUint(string(j[m[2]:m[3]]), 10, 64); uint64(crc32.ChecksumIEEE(j[:m[0]])) != want {
 		return nil, bad("the header does not match its checksum")
 	}
-	// first the parts that say a newer reader is needed, so such a file is never called damaged
-	var first struct {
-		F4   int
-		Need []string
-		Cols []struct{ T string }
-	}
-	if err := json.Unmarshal(j, &first); err != nil {
+	if j, err = tidy(j); err != nil {
 		return nil, bad("header: %v", err)
 	}
-	if first.F4 != 1 {
-		return nil, fmt.Errorf("this file needs a newer reader (f4 = %d)", first.F4)
-	}
-	for _, n := range first.Need {
-		if n != "ed" && n != "ro" && n != "rc" {
-			return nil, fmt.Errorf("this file needs a newer reader (%s)", n)
+	err = json.Unmarshal(j, &f.h)
+	if err != nil || !f.h.known() {
+		if err := newer(j); err != nil {
+			return nil, err
 		}
-	}
-	for _, c := range first.Cols {
-		if c.T != "packed" && c.T != "list" {
-			return nil, fmt.Errorf("this file needs a newer reader (column kind %q)", c.T)
-		}
-	}
-	if err := json.Unmarshal(j, &f.h); err != nil {
 		return nil, bad("header: %v", err)
 	}
+
 	f.base, f.size = 12+hz, size-12-hz
 	h := &f.h
 	if h.Rows == nil || *h.Rows < 0 || *h.Rows > math.MaxUint32 {
 		return nil, bad("row count missing or out of range")
 	}
-	if len(h.Cols) == 0 && *h.Rows > 0 {
-		return nil, bad("rows but no columns")
+	if h.Cols == nil || len(h.Cols) == 0 && *h.Rows > 0 {
+		return nil, bad("columns are missing")
 	}
 	for i := range h.Groups {
 		if err := f.inFile(&h.Groups[i]); err != nil {
@@ -384,8 +430,11 @@ func New(r io.ReaderAt, size int64) (*File, error) {
 	}
 	f.Rows = int(*h.Rows)
 	if h.Ed != nil {
-		if h.Ed.V != 1 {
-			return nil, fmt.Errorf("this file needs a newer reader (edits version %d)", h.Ed.V)
+		if h.Ed.V == nil {
+			return nil, bad("the edits are not described")
+		}
+		if *h.Ed.V != 1 {
+			return nil, fmt.Errorf("this file needs a newer reader (edits version %d)", *h.Ed.V)
 		}
 		if h.Ed.Patch != nil {
 			if err := f.readPatch(); err != nil {
@@ -394,6 +443,193 @@ func New(r io.ReaderAt, size int64) (*File, error) {
 		}
 	}
 	return f, nil
+}
+
+// known says whether this reader knows everything the header needs.
+func (h *header) known() bool {
+	if h.F4 != 1 || slices.ContainsFunc(h.Need, func(n string) bool { return n != "ed" && n != "ro" && n != "rc" }) {
+		return false
+	}
+	return !slices.ContainsFunc(h.Cols, func(c colHead) bool { return c.T == nil || *c.T != "packed" && *c.T != "list" })
+}
+
+// newer looks at a header that could not be used: first the parts that say a newer reader is needed, so such a file is never called damaged.
+func newer(j []byte) error {
+	var first struct {
+		F4   *int              `json:"f4"`
+		Need []string          `json:"need"`
+		Cols []json.RawMessage `json:"cols"`
+	}
+	var version struct {
+		F4 *int `json:"f4"`
+	}
+	if json.Unmarshal(j, &version) != nil || version.F4 == nil {
+		return bad("the header is not a format 4 header")
+	}
+	if *version.F4 != 1 {
+		return fmt.Errorf("this file needs a newer reader (f4 = %d)", *version.F4)
+	}
+	if err := json.Unmarshal(j, &first); err != nil {
+		return bad("header: %v", err)
+	}
+	for _, n := range first.Need {
+		if n != "ed" && n != "ro" && n != "rc" {
+			return fmt.Errorf("this file needs a newer reader (%s)", n)
+		}
+	}
+	for i, b := range first.Cols {
+		var c struct {
+			T *string `json:"t"`
+		}
+		if json.Unmarshal(b, &c) != nil || c.T == nil {
+			return bad("column %d is not described", i)
+		}
+		if *c.T != "packed" && *c.T != "list" {
+			return fmt.Errorf("this file needs a newer reader (column kind %q)", *c.T)
+		}
+	}
+	return nil
+}
+
+// level names the keys of one kind of header object, and the kind of the objects inside them.
+type level map[string]level
+
+var headerKeys = level{"f4": nil, "rows": nil, "groups": nil, "need": nil, "rp": nil, "more": nil,
+	"ed": {"v": nil, "patch": nil, "hist": nil},
+	"cols": {"n": nil, "t": nil, "f": nil, "segs": nil, "fk": nil, "words": nil, "lt": nil, "W": nil, "list": nil, "ty": nil, "nz": nil, "tx": nil, "fs": nil, "pad": nil, "dp": nil, "ro": nil,
+		"rc": {"k": nil, "a": nil, "c": nil, "d": nil, "e": nil, "t": nil}}}
+
+// foldKey is the form in which encoding/json compares keys: no capitals, and two odd letters count as s and k.
+func foldKey(k string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			return r + 32
+		case r == 0x17f:
+			return 's'
+		case r == 0x212a:
+			return 'k'
+		}
+		return r
+	}, k)
+}
+
+// tidy makes the header safe for encoding/json, which takes "ROWS" for "rows", lets a repeated key win and reads null as 0.
+// It refuses keys that repeat or differ only in capitals, and null inside a list (but not in the parts of a recipe),
+// and leaves out what a reader ignores: unknown keys, and keys that are null, which count as missing. "more" is kept as it is.
+func tidy(j []byte) ([]byte, error) {
+	if !utf8.Valid(j) || !json.Valid(j) {
+		return nil, errors.New("not readable")
+	}
+	i, out := 0, make([]byte, 0, len(j))
+	next := func() byte { // the next byte that is not a space
+		for j[i] == ' ' || j[i] == '\t' || j[i] == '\n' || j[i] == '\r' {
+			i++
+		}
+		return j[i]
+	}
+	skip := func() []byte { // steps over one value (j is known to be right)
+		next()
+		for from, depth := i, 0; ; {
+			switch c := j[i]; c {
+			case '"':
+				for i++; j[i] != '"'; i++ {
+					if j[i] == '\\' {
+						i++
+					}
+				}
+				i++
+			case '[', '{':
+				depth++
+				i++
+			case ']', '}':
+				depth--
+				i++
+			case ',', ':', ' ', '\t', '\n', '\r':
+				i++
+			default:
+				for i < len(j) && strings.IndexByte(",:]} \t\n\r", j[i]) < 0 {
+					i++
+				}
+			}
+			if depth == 0 {
+				return j[from:i]
+			}
+		}
+	}
+	var value func(l level, nulls bool) error
+	value = func(l level, nulls bool) error {
+		switch c := next(); {
+		case c == '[':
+			i++
+			out = append(out, '[')
+			for next() != ']' {
+				if j[i] == ',' {
+					i++
+					out = append(out, ',')
+				}
+				if next() == 'n' && !nulls {
+					return errors.New("a list holds null")
+				}
+				if err := value(l, false); err != nil {
+					return err
+				}
+			}
+			i++
+			out = append(out, ']')
+		case c == '{' && l != nil:
+			i++
+			out = append(out, '{')
+			var seen []string
+			var many map[string]bool
+			for next() != '}' {
+				if j[i] == ',' {
+					i++
+				}
+				raw := skip()
+				key := string(raw[1 : len(raw)-1])
+				if strings.IndexByte(key, '\\') >= 0 {
+					if err := json.Unmarshal(raw, &key); err != nil {
+						return err
+					}
+				}
+				f := foldKey(key)
+				if many == nil && slices.Contains(seen, f) || many[f] {
+					return fmt.Errorf("the key %q is there twice, perhaps in other capitals", key)
+				}
+				if seen = append(seen, f); len(seen) == 50 { // a map costs more than looking through a few
+					many = map[string]bool{}
+					for _, k := range seen {
+						many[k] = true
+					}
+				} else if many != nil {
+					many[f] = true
+				}
+				next()
+				i++ // the colon
+				if in, known := l[key]; !known || next() == 'n' {
+					skip()
+				} else {
+					if out[len(out)-1] != '{' {
+						out = append(out, ',')
+					}
+					out = append(append(out, raw...), ':')
+					if key == "more" {
+						out = append(out, skip()...)
+					} else if err := value(in, key == "a"); err != nil {
+						return err
+					}
+				}
+			}
+			i++
+			out = append(out, '}')
+		default:
+			out = append(out, skip()...)
+		}
+		return nil
+	}
+	err := value(headerKeys, false)
+	return out, err
 }
 
 var endCRC = regexp.MustCompile(`,"crc":(\d{1,10})\}$`)
@@ -413,8 +649,8 @@ func (f *File) inFile(rs ...*ref) error {
 
 func (f *File) checkHead(i int) error {
 	c := &f.h.Cols[i]
-	if c.Name == nil {
-		return bad("column %d has no name", i)
+	if c.Name == nil || c.F == nil {
+		return bad("column %d is not described", i)
 	}
 	if err := f.inFile(c.NZ, c.TX); err != nil {
 		return err
@@ -458,10 +694,10 @@ func (f *File) checkHead(i int) error {
 			return bad("column %d has a piece with an impossible size", i)
 		}
 	}
-	if rows := *f.h.Rows; c.T == "packed" && raw < (rows+1023)/1024*16 || c.T == "list" && raw != rows*int64(c.W) {
+	if rows := *f.h.Rows; *c.T == "packed" && raw < (rows+1023)/1024*16 || *c.T == "list" && raw != rows*int64(c.W) {
 		return bad("column %d cannot hold %d rows", i, rows)
 	}
-	switch c.T {
+	switch *c.T {
 	case "packed":
 		n := int64(0)
 		for _, s := range c.Segs {
@@ -474,6 +710,9 @@ func (f *File) checkHead(i int) error {
 		}
 		if n != *f.h.Rows {
 			return bad("column %d has %d rows, the table has %d", i, n, *f.h.Rows)
+		}
+		if len(c.Segs) == 0 && c.Segs == nil {
+			return bad("column %d has no segment list", i)
 		}
 	case "list":
 		if c.W < 1 || c.W > 4 || c.List == nil || c.LT != "n" && c.LT != "s" {
@@ -559,9 +798,9 @@ var typeNames = [5]string{"whole numbers", "dates", "numbers", "words", "text"}
 func (f *File) Describe(i int) string {
 	c := f.h.Cols[i]
 	if c.RC != nil {
-		return typeNames[c.RC.T] + ", worked out from other columns"
+		return typeNames[*c.RC.T] + ", worked out from other columns"
 	}
-	if c.T == "list" {
+	if *c.T == "list" {
 		return map[string]string{"n": "number list", "s": "text list"}[c.LT]
 	}
 	seen, s := [5]bool{}, ""
@@ -651,7 +890,7 @@ func (f *File) Column(i int) (*Column, error) {
 func (f *File) stored(i int) (*Column, error) {
 	h, c := &f.h.Cols[i], &Column{}
 	err := error(nil)
-	if h.T == "list" {
+	if *h.T == "list" {
 		err = f.listColumn(h, c)
 	} else {
 		err = f.packedColumn(h, c)
@@ -1165,7 +1404,7 @@ func (f *File) applyPatch(i uint32, c *Column) {
 		return
 	}
 	p, isNum := f.patch[i], uint8(Number)
-	if h := f.h.Cols[i]; h.RC != nil && h.RC.T == 1 || h.RC == nil && (h.Ty != nil || slices.ContainsFunc(h.Segs, func(s [2]int64) bool { return s[1] == 1 })) {
+	if h := f.h.Cols[i]; h.RC != nil && *h.RC.T == 1 || h.RC == nil && (h.Ty != nil || slices.ContainsFunc(h.Segs, func(s [2]int64) bool { return s[1] == 1 })) {
 		isNum = Date // in a date column an edited number is a date too
 	}
 	if f.order != nil {
@@ -1252,14 +1491,14 @@ func (f *File) checkOrder() error {
 	moved := map[int]bool{}
 	for i := range h.Cols {
 		c := &h.Cols[i]
-		if c.T == "packed" && !slices.EqualFunc(c.Segs, h.RP, func(s [2]int64, n int64) bool { return s[0] == n }) {
+		if *c.T == "packed" && !slices.EqualFunc(c.Segs, h.RP, func(s [2]int64, n int64) bool { return s[0] == n }) {
 			return bad("the pieces do not match the rows")
 		}
 		if c.RO == nil {
 			continue
 		}
 		k := *c.RO
-		if k < -1 || k >= len(h.Cols) || k == -1 && c.T == "list" || k >= 0 && h.Cols[k].T != "list" && h.Cols[k].RO == nil {
+		if k < -1 || k >= len(h.Cols) || k == -1 && *c.T == "list" || k >= 0 && *h.Cols[k].T != "list" && h.Cols[k].RO == nil {
 			return bad("column %d has a broken row order", i)
 		}
 		if moved[i] = true; k >= 0 {
@@ -1359,7 +1598,7 @@ func (f *File) keyCodes(k int) ([][]uint32, error) {
 		return nil, err
 	}
 	var out [][]uint32
-	if h.T == "list" {
+	if *h.T == "list" {
 		b, err := f.listCodes(h, places)
 		if err != nil {
 			return nil, err
@@ -1509,12 +1748,12 @@ func (c *Column) oneBlock(data []byte, n int, ty uint32, div float64, words []*s
 // ---- recipe columns (layout page, section 8c)
 
 type recipe struct {
-	K string            `json:"k"`
+	K *string           `json:"k"`
 	A []json.RawMessage `json:"a"`
 	C *float64          `json:"c"`
 	D *int              `json:"d"`
 	E int               `json:"e"`
-	T int               `json:"t"`
+	T *int              `json:"t"`
 
 	parts []part
 }
@@ -1530,50 +1769,48 @@ func (f *File) checkRecipe(i int) error {
 		return nil
 	}
 	broken := bad("column %d has a broken recipe", i)
-	if !slices.Contains(f.h.Need, "rc") {
+	if !slices.Contains(f.h.Need, "rc") || rc.K == nil || rc.A == nil || rc.T == nil {
 		return broken
 	}
 	vary := 0
 	for _, a := range rc.A {
 		p, err := part{factor: 1}, error(nil)
-		if rc.K != "cat" && bytes.Contains(a, []byte("null")) {
+		if *rc.K != "cat" && string(a) == "null" {
 			return broken
 		}
 		switch {
-		case rc.K == "sum":
-			var x []float64
-			if err = json.Unmarshal(a, &x); err == nil && (len(x) != 2 || x[0] != math.Trunc(x[0]) || math.Abs(x[0]) > 1e6) {
+		case *rc.K == "sum":
+			var x []json.RawMessage
+			if json.Unmarshal(a, &x) != nil || len(x) != 2 || json.Unmarshal(x[0], &p.col) != nil || json.Unmarshal(x[1], &p.factor) != nil || math.Abs(p.factor) >= 1e300 {
 				return broken
-			} else if err == nil {
-				p.col, p.factor = int(x[0]), x[1]
 			}
-		case rc.K == "cat" && string(a) == "null":
+		case *rc.K == "cat" && string(a) == "null":
 			p.col = -2
 			vary++
-		case rc.K == "cat" && a[0] == '"':
+		case *rc.K == "cat" && a[0] == '"':
 			p.col = -1
 			err = json.Unmarshal(a, &p.text)
-		case rc.K == "cat" || rc.K == "mul" || rc.K == "div":
+		case *rc.K == "cat" || *rc.K == "mul" || *rc.K == "div":
 			err = json.Unmarshal(a, &p.col)
 			if err == nil && p.col < 0 {
 				return broken
 			}
 		default:
-			return fmt.Errorf("this file needs a newer reader (recipe kind %q)", rc.K)
+			return fmt.Errorf("this file needs a newer reader (recipe kind %q)", *rc.K)
 		}
-		if err != nil || p.col >= len(f.h.Cols) || p.col < 0 && rc.K != "cat" || p.col == i || p.col >= 0 && f.h.Cols[p.col].RC != nil {
+		if err != nil || p.col >= len(f.h.Cols) || p.col < 0 && *rc.K != "cat" || p.col == i || p.col >= 0 && f.h.Cols[p.col].RC != nil {
 			return broken
 		}
-		if rc.K == "cat" && p.col >= 0 && (f.h.Cols[p.col].TX != nil || f.h.Cols[p.col].NZ != nil) {
+		if *rc.K == "cat" && p.col >= 0 && (f.h.Cols[p.col].TX != nil || f.h.Cols[p.col].NZ != nil) {
 			return bad("the recipe of column %d uses a column it cannot use", i)
 		}
 		rc.parts = append(rc.parts, p)
 	}
-	text := rc.K == "cat"
-	if !text && rc.K != "sum" && rc.K != "mul" && rc.K != "div" {
-		return fmt.Errorf("this file needs a newer reader (recipe kind %q)", rc.K)
+	text := *rc.K == "cat"
+	if !text && *rc.K != "sum" && *rc.K != "mul" && *rc.K != "div" {
+		return fmt.Errorf("this file needs a newer reader (recipe kind %q)", *rc.K)
 	}
-	if text != (rc.T == 4) || rc.T < 0 || rc.T == 3 || rc.T > 4 || vary > 1 || text && len(rc.parts) == 0 || (rc.K == "mul" || rc.K == "div") && (len(rc.parts) != 2 || rc.C == nil) || rc.D != nil && (*rc.D < 0 || *rc.D > 12) {
+	if t := *rc.T; text != (t == 4) || t < 0 || t == 3 || t > 4 || rc.E < 0 || rc.E > 1 || rc.C != nil && math.Abs(*rc.C) >= 1e300 || vary > 1 || text && len(rc.parts) == 0 || (*rc.K == "mul" || *rc.K == "div") && (len(rc.parts) != 2 || rc.C == nil) || rc.D != nil && (*rc.D < 0 || *rc.D > 12) {
 		return broken
 	}
 	return nil
@@ -1594,7 +1831,7 @@ func (f *File) workOut(rc *recipe, left *Column) (*Column, error) {
 	}
 	n := len(left.Kind)
 	out := &Column{Kind: make([]uint8, n)}
-	if rc.K == "cat" {
+	if *rc.K == "cat" {
 		out.Str = make([]string, n)
 		for _, s := range src {
 			if s != nil && slices.Contains(s.Kind, uint8(Date)) {
@@ -1646,7 +1883,7 @@ func (f *File) workOut(rc *recipe, left *Column) (*Column, error) {
 		c = *rc.C
 	}
 	is, nan := uint8(Number), math.NaN()
-	if rc.T == 1 {
+	if *rc.T == 1 {
 		is = Date
 	}
 	num := func(c *Column, r int) float64 {
@@ -1663,7 +1900,7 @@ func (f *File) workOut(rc *recipe, left *Column) (*Column, error) {
 		if x != math.Trunc(x) || math.Abs(x) > 1<<53 {
 			return nil, bad("a recipe's leftover is not a whole number")
 		}
-		if rc.K == "sum" {
+		if *rc.K == "sum" {
 			for i, s := range src {
 				if v := num(s, r); v == v {
 					y := v * rc.parts[i].factor // its own step: never joined with the addition
@@ -1676,7 +1913,7 @@ func (f *File) workOut(rc *recipe, left *Column) (*Column, error) {
 		} else {
 			a, b := num(src[0], r), num(src[1], r)
 			gap = a != a || b != b
-			if p = float64(a * c); rc.K == "mul" {
+			if p = float64(a * c); *rc.K == "mul" {
 				p = float64(p * b)
 			} else {
 				p /= b
@@ -1721,16 +1958,15 @@ type Totals struct{ Values, Sum, Min, Max []float64 }
 
 // Answers gives the totals saved in the file, or none when there are none or the table was edited.
 func (f *File) Answers() ([]Answer, error) {
-	var m struct {
-		Ans struct {
-			V int
-			B [][]json.RawMessage
-		}
-	}
-	if len(f.h.More) == 0 || f.h.Ed != nil || json.Unmarshal(f.h.More, &m) != nil || m.Ans.V != 1 {
+	var more, ans map[string]json.RawMessage // maps, because a struct would also take ANS for ans
+	v, list := 0, [][]json.RawMessage(nil)
+	if len(f.h.More) == 0 || f.h.Ed != nil || json.Unmarshal(f.h.More, &more) != nil || json.Unmarshal(more["ans"], &ans) != nil || json.Unmarshal(ans["v"], &v) != nil || v != 1 {
 		return nil, nil
 	}
 	broken := bad("the saved answers cannot be read")
+	if json.Unmarshal(ans["b"], &list) != nil || list == nil {
+		return nil, broken
+	}
 	planes := func(b []byte, n int) []float64 {
 		out := make([]float64, n)
 		for i := range out {
@@ -1743,7 +1979,7 @@ func (f *File) Answers() ([]Answer, error) {
 		return out
 	}
 	var out []Answer
-	for _, b := range m.Ans.B {
+	for _, b := range list {
 		a, n, r, of := Answer{Of: map[int]Totals{}}, 0, ref{}, [][]json.RawMessage(nil)
 		if len(b) != 5 || json.Unmarshal(b[0], &a.By) != nil || json.Unmarshal(b[1], &n) != nil || json.Unmarshal(b[2], &a.Rows) != nil || r.UnmarshalJSON(b[3]) != nil || json.Unmarshal(b[4], &of) != nil || a.By < 0 || a.By >= len(f.h.Cols) || n < 0 || int64(n) > r[2]/8 {
 			return nil, broken

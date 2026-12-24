@@ -115,6 +115,33 @@ function compare(who, name, csv, w) {
       for (const [who, x] of [['page build', m], ['Go', run(go, ['csv', f]).err], ['Python', run('python3', [path.join(M, 'python/lfcp4.py'), 'csv', f]).err]]) check(what + ', ' + who, re.test(x), x || 'was read');
     }
   }
+  { // header values of the wrong type, null, and keys that repeat or differ only in capitals, with right checksums: all three readers must give the same answer
+    const Z = require('zlib'), f = path.join(T, 'types.f4d'), files = {};
+    for (const n of ['odd.edit', 'moved', 'recipes']) { const u = fs.readFileSync(path.join(S, n + '.small.f4d')), z = u.readUInt32LE(4), t = L.open(u); files[n] = [Z.zstdDecompressSync(u.subarray(12, 12 + z)).toString().replace(/,"crc":\d+\}$/, '}'), u.subarray(12 + z), Buffer.from(t.csv()).toString('latin1')]; t.close(); }
+    const swap = (a, b) => j => { if (!j.includes(a)) throw new Error('the sample has no ' + a); return j.replace(a, () => b); }, add = (a, b) => swap(a, a + b), end = b => j => j.slice(0, -1) + ',' + b + '}', set = edit => j => { const h = JSON.parse(j); edit(h); return JSON.stringify(h); };
+    const list = h => h.cols.find(c => c.t === 'list'), pack = h => h.cols.find(c => c.t === 'packed'), rc = h => h.cols.find(c => c.rc && c.rc.k !== 'cat').rc;
+    const bad = true, cases = [];
+    for (const v of [false, 0, '', {}]) for (const k of ['need', 'groups']) cases.push(['odd.edit', k + ' is ' + JSON.stringify(v), set(h => { h[k] = v; }), bad]);
+    for (const v of [false, '', {}]) for (const k of ['fs', 'pad', 'dp']) cases.push(['odd.edit', k + ' is ' + JSON.stringify(v), set(h => { h.cols[0][k] = v; }), bad]);
+    cases.push(
+      ['odd.edit', 'f4 and F4', add('"f4":1', ',"F4":2'), bad], ['odd.edit', 'F4 before f4', swap('"f4":1', '"F4":2,"f4":1'), bad], ['odd.edit', 'the same key twice', end('"rows":1500'), bad], ['odd.edit', 'cols and COLS', end('"COLS":[]'), bad],
+      ['odd.edit', 'n and N in a column', set(h => { h.cols[1].N = 'x'; }), bad], ['odd.edit', 'segs and \\u017fegs', set(h => { pack(h)['\u017fegs'] = []; }), bad], ['recipes', 'k and K in a recipe', set(h => { rc(h).K = 'sum'; }), bad], ['odd.edit', 'v and V in the edits', set(h => { h.ed.V = 2; }), bad], ['odd.edit', 'unknown keys zz and ZZ', end('"zz":1,"ZZ":2'), bad],
+      ['odd.edit', 'only F4', swap('"f4":', '"F4":'), bad], ['odd.edit', 'only ROWS', swap('"rows":', '"ROWS":'), bad], ['odd.edit', 'no f4', set(h => { delete h.f4; }), bad], ['odd.edit', 'f4 is null', set(h => { h.f4 = null; }), bad],
+      ['odd.edit', 'a need that is a number', set(h => { h.need.push(1); }), bad], ['odd.edit', 'a column kind that is a number', set(h => { h.cols[1].t = 1; }), bad], ['odd.edit', 'a column that is null', set(h => { h.cols[1] = null; }), bad],
+      ['odd.edit', 'null in a place', set(h => { h.groups[0][0] = null; }), bad], ['odd.edit', 'null in a run list', set(h => { h.cols[0].dp = [null]; }), bad], ['odd.edit', 'a segment of three', set(h => { pack(h).segs[0].push(0); }), bad], ['odd.edit', 'a segment of one', set(h => { pack(h).segs[0].length = 1; }), bad],
+      ['odd.edit', 'a word list that is a number', set(h => { list(h).words = 2; }), bad], ['moved', 'a value list on a packed column', set(h => { pack(h).list = []; }), bad], ['recipes', 'a recipe with no cell type', set(h => { delete rc(h).t; }), bad], ['odd.edit', 'NaN', swap('"f4":1', '"f4":1,"zz":NaN'), bad],
+      // read as before: a key that is null counts as missing, and a key in other capitals is an unknown key
+      ['moved', 'keys that are null', set(h => { h.ed = null; h.zz = null; for (const c of h.cols) for (const k of ['words', 'ty', 'nz', 'tx', 'fs', 'pad', 'dp', 'rc', 'ro']) if (c[k] === undefined) c[k] = null; }), false],
+      ['moved', 'unknown keys in capitals', set(h => { h.ED = { v: 2 }; h.ZZ = [null]; const c = h.cols.find(c => !c.dp && !c.nz && !c.tx); c.DP = 5; c.NZ = 2; c.TX = 'x'; }), false],
+      ['moved', 'capitals inside "more"', set(h => { h.more = Object.assign({}, h.more, { zz: 1, ZZ: [null] }); }), false]);
+    for (const [n, what, edit, refuse] of cases) {
+      const [head, body, right] = files[n]; let j = Buffer.from(edit(head).slice(0, -1)); j = Buffer.concat([j, Buffer.from(',"crc":' + Z.crc32(j) + '}')]);
+      const z = Z.zstdCompressSync(j, { pledgedSrcSize: j.length }), b = Buffer.alloc(12); b.write('F4D1', 'latin1'); b.writeUInt32LE(z.length, 4); b.writeUInt32LE(j.length, 8); const u = Buffer.concat([b, z, body]); fs.writeFileSync(f, u);
+      let m = '', out = ''; try { const t = L.open(u); try { out = Buffer.from(t.csv()).toString('latin1'); } finally { t.close(); } } catch (e) { m = e.message; }
+      const g = run(go, ['csv', f], { encoding: 'latin1' }), p = run('python3', [path.join(M, 'python/lfcp4.py'), 'csv', f], { encoding: 'latin1' });
+      for (const [who, x, o] of [['page build', m, out], ['Go', g.err, g.out], ['Python', p.err, p.out]]) check(what + ', ' + who, refuse ? /damaged file: /.test(x) && !/newer reader|Traceback|panic/.test(x) : !x && o === right, x || (refuse ? 'was read' : 'other values'));
+    }
+  }
   { // a made-up wrong file: numbers that are not whole seconds stored as dates. Every reader must refuse it, not show them
     const f = path.join(S, 'bad-date.f4d'); let m = ''; try { const t = L.open(fs.readFileSync(f)); try { t.csv(); } finally { t.close(); } } catch (e) { m = e.message; } check('wrong dates, page build', /packing does not fit its type/.test(m), m);
     const g = run(go, ['csv', f]), p = run('python3', [path.join(M, 'python/lfcp4.py'), 'csv', f]); check('wrong dates, Go', g.code === 1 && /packing does not fit/.test(g.err), g.err); check('wrong dates, Python', p.code === 1 && /packing does not fit/.test(p.err), p.err);

@@ -53,10 +53,19 @@ var knownSections = map[int]bool{1: true, 2: true, 3: true, 4: true, 5: true, 6:
 
 func num(v any) int {
 	f, ok := v.(float64)
-	if !ok || f != math.Trunc(f) {
+	if !ok || f != math.Trunc(f) || math.Abs(f) > 1<<53 {
 		fail("expected an integer, got %v", v)
 	}
 	return int(f)
+}
+
+// count is num for something that cannot be negative
+func count(v any) int {
+	n := num(v)
+	if n < 0 {
+		fail("expected a whole number, got %d", n)
+	}
+	return n
 }
 
 // Open checks the trailer, footer and block table (spec 2.1 to 2.4).
@@ -113,6 +122,9 @@ func Open(data []byte) (f *File, err error) {
 			fail("footer section %d cut off", id)
 		}
 		if knownSections[id] {
+			if f.sec[id] != nil {
+				fail("damaged file: footer section %d is there twice", id)
+			}
 			f.sec[id] = body[p+8 : p+8+ln]
 		} else if flags&1 != 0 {
 			fail("required section %d not supported by this reader", id)
@@ -130,25 +142,53 @@ func Open(data []byte) (f *File, err error) {
 	if perr != nil {
 		fail("block table: %v", perr)
 	}
-	list, _ := tv.([]any)
+	list, ok := tv.([]any)
+	if !ok {
+		fail("damaged file: the block table is not a list")
+	}
+	total := 0
 	for i, e := range list {
-		a, _ := e.([]any)
-		if len(a) < 5 {
+		a, ok := e.([]any)
+		if !ok || len(a) < 5 {
 			fail("block table entry %d is short", i)
 		}
-		be := blockEntry{off: num(a[0]), ln: num(a[1]), crc: uint32(num(a[2])), rows: num(a[3])}
-		be.kind, _ = a[4].(string)
-		if len(a) > 5 {
-			be.table = num(a[5])
+		be := blockEntry{off: count(a[0]), ln: count(a[1]), rows: count(a[3])}
+		if be.off+be.ln > f.bodyEnd {
+			fail("block %d out of range", i)
 		}
+		crc := count(a[2])
+		if crc > math.MaxUint32 {
+			fail("block table entry %d has an impossible checksum", i)
+		}
+		be.crc = uint32(crc)
+		if be.kind, ok = a[4].(string); !ok || len(be.kind) != 1 {
+			fail("block table entry %d has no block kind", i)
+		}
+		if len(a) > 5 {
+			be.table = count(a[5])
+		}
+		total += be.rows
 		f.blocks = append(f.blocks, be)
 	}
-	if h, ok := f.sec[1]; ok {
-		hv, perr := parseJSON(h)
-		if perr != nil {
-			fail("header: %v", perr)
+	for _, id := range []int{1, 12} { // both are JSON objects, and every file has them (spec 2.2)
+		s, ok := f.sec[id]
+		if !ok {
+			fail("damaged file: footer section %d missing", id)
 		}
-		f.header, _ = hv.(*Obj)
+		v, perr := parseJSON(s)
+		if perr != nil {
+			fail("footer section %d: %v", id, perr)
+		}
+		o, ok := v.(*Obj)
+		if !ok {
+			fail("damaged file: footer section %d is not an object", id)
+		}
+		if id == 1 {
+			f.header = o
+		}
+	}
+	if v, ok := f.header.Get("rows"); ok && count(v) != total {
+		fail("damaged file: the header says %d rows, the block table %d", count(v), total)
 	}
 	return f, nil
 }
@@ -194,6 +234,9 @@ func (f *File) blockRows(i int) (rows []any) {
 		}
 	default:
 		fail("block %d has unknown kind %q", i, kind)
+	}
+	if kind != "r" && len(rows) != f.blocks[i].rows { // a raw block's count can include blank lines, which are not rows
+		fail("damaged file: block %d holds %d rows, the block table says %d", i, len(rows), f.blocks[i].rows)
 	}
 	return rows
 }

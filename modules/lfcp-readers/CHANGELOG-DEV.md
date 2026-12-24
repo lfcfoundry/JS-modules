@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.2.1 · API 0 · 2026-12-24
+
+### Quick
+lfcp-readers 0.2.1 (issue 1154): all three format 4 readers refuse malformed headers and block tables; the lfc-pack Go reader checks its block table too.
+
+### Deep
+lfcp-readers 0.2.1 (issue 1154): all three format 4 readers refuse malformed headers and block tables; the lfc-pack Go reader checks its block table too. Python and Go disagreed on 1,388 of 11,663 damaged files before, 0 after. run.js 408 of 408. Chromium 156, Firefox 158, WebKitGTK 2.54.5: 44 header cases, 16 wrong before, 0 after; opening level with 0.2.0. No released app makes format 4 files yet.
+
 ## 0.2.0 · API 0 · 2026-12-24
 
 ### Quick
