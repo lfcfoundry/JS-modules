@@ -24,8 +24,11 @@
     ===================================================================================
     -->
 <meta charset="utf-8"><title>test-isolation install, fresh, seed and snippet check</title>
-<script>var REAL = window.localStorage; REAL.clear(); REAL.setItem('save', 'REAL'); REAL.setItem('opt', 'O'); REAL.setItem('lab:old', 'stale');</script>
 <script src="../test-isolation.js"></script>
+<script>/* This page is public and shares its address with every LFC Foundry app: keep it to its own names, so it can never read, change or clear a saved game or file. */
+Object.defineProperty(window, 'localStorage', { configurable: true, value: TestIsolation.wrap(window.localStorage, 'ti-page:') });
+</script>
+<script>var REAL = window.localStorage; REAL.clear(); REAL.setItem('save', 'REAL'); REAL.setItem('opt', 'O'); REAL.setItem('lab:old', 'stale');</script>
 <script>
 var r = {};
 var inst = TestIsolation.install({ prefix: 'lab:', fresh: true, seed: true });

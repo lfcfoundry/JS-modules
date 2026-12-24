@@ -24,6 +24,10 @@
     ===================================================================================
     -->
 <meta charset="utf-8"><title>test-isolation browser check</title>
-<script>window.__real = window.localStorage; window.__real.setItem('save', 'REAL');</script>
 <script src="../test-isolation.js"></script>
+<script>/* This page is public and shares its address with every LFC Foundry app: keep it to its own names, so it can never read, change or clear a saved game or file. */
+Object.defineProperty(window, 'localStorage', { configurable: true, value: TestIsolation.wrap(window.localStorage, 'ti-page:') });
+Object.defineProperty(window, 'sessionStorage', { configurable: true, value: TestIsolation.wrap(window.sessionStorage, 'ti-page:') });
+</script>
+<script>window.__real = window.localStorage; window.__real.setItem('save', 'REAL');</script>
 <script>window.__r = TestIsolation.install({ prefix: 'speedtest:', names: ['localStorage', 'sessionStorage'] });</script>
