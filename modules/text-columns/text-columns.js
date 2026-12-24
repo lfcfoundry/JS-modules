@@ -3,7 +3,7 @@
  * The field scan runs in WebAssembly (SIMD when the browser has it, 16 bytes at a time); plain JavaScript gives the same answers when it does not. No dependencies, no network.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.11.4 (API 0)
+ * Version 0.12.0 (API 0)
  *
  *   var t = TextColumns.parse(bytesOrString, { delimiter: ',', header: true });   // delimiter '\t' for TSV
  *   t.names;  t.count;                                                              // column names, number of data rows
@@ -549,7 +549,7 @@
       } catch (err) { postMessage({ id: m.id, err: String(err && err.message || err), fit: m.fit, par: m.q ? m.q[0] : 0 }); }
     }
   }
-  var POOL = [], nextId = 1, PAR_MIN = 14000000, WARM_MIN = 4000000, GZ_MIN = 9500000;   // floors: helpers still to start (14 MB since 0.11.3; WebKitGTK keeps 32 MB, where a text-heavy file under that loses on a first read) / helpers already running
+  var POOL = [], nextId = 1, PAR_MIN = 4000000;   // from this size the helpers read the file, running or not, so the page never stops for it (since 0.12.0; it was 14 MB, 32 MB in WebKit and 9.5 MB of zipped text while the helpers were still to start)
   function planHelpers(keep, cap) {   // default helper count, the core-plan rule (modules/core-plan 1.0): real cores (threads / 2 from 8 threads up) minus keep,
     // at most half of the memory at 256 MB a helper (memory unknown: 4 GB), at most cap, at least 1. A count the caller gives still wins.
     var nav = typeof navigator === 'object' && navigator || {}, t = Math.floor(+nav.hardwareConcurrency) || 4, c = t >= 8 ? Math.ceil(t / 2) : t, m = +nav.deviceMemory || 4;
@@ -662,7 +662,7 @@
     else { SPARE.timer = setTimeout(go, 0); if (SPARE.timer.unref) SPARE.timer.unref(); }
   }
   /* Since 0.6.2: helpers hold their memory (and a thread) while they live, so _helperIdle(ms) closes them after ms with no call (-1 = never, the default and the 0.6.1 way).
-     The next call starts them again (and, like a fresh page, a file under 14 MB, or 32 MB in WebKit, is then read on the page). */
+     The next call starts them again (about 20 to 50 ms). */
   var HIDLE = { ms: -1, timer: 0, busy: 0 };
   function idleClose() {
     if (HIDLE.busy || !POOL.length || HIDLE.ms < 0 || typeof setTimeout !== 'function') return;
@@ -696,7 +696,7 @@
     var blob = isBlob(input) ? input : null, n = helperCount(opts), T = opts._timing, t0 = T ? performance.now() : 0, len = blob ? blob.size : 0;
     var noHelpers = opts.plain || n < 2 || (!opts.spawn && (typeof Worker !== 'function' || typeof Blob !== 'function' || typeof URL !== 'function' || !URL.createObjectURL));
     var delim = (opts.delimiter || ',').charCodeAt(0), header = opts.header !== false, badDelim = opts.delimiter && opts.delimiter.length !== 1 || delim > 127 || delim === 10 || delim === 13 || delim === 34;
-    var floor = opts.minBytes === undefined ? (POOL.length >= n ? WARM_MIN : ONESCAN ? 32000000 : PAR_MIN) : opts.minBytes, u = null, sel, lazy = !!opts.lazy, dch = String.fromCharCode(delim), k, i, j, r, jobs = [], res;
+    var floor = opts.minBytes === undefined ? PAR_MIN : opts.minBytes, u = null, sel, lazy = !!opts.lazy, dch = String.fromCharCode(delim), k, i, j, r, jobs = [], res;
     var gz = false, bh = blob ? blob.slice(0, 2).arrayBuffer() : input;
     if (blob && !noHelpers && !badDelim && len >= floor && opts._file !== false) warm(n, opts);   // the helpers start while the first two bytes come in
     if (blob) bh = new Uint8Array(await bh);
@@ -705,7 +705,6 @@
       if (len < blob.size || len > blob.size * 1040) len = 0;   // several .gz files in one, over 4 GB, or damaged: unpacked in one go below
       if (!(opts.workers > 0) && ONESCAN) n = planHelpers(1, 8);   // the unpacking helper mostly waits there, so one more is worth it
     }
-    if (gz && opts.minBytes === undefined) floor = POOL.length < n ? GZ_MIN : ONESCAN ? 7000000 : WARM_MIN;   // since 0.11.2, by the size of the text: the helpers start while one of them unpacks, so they pay off much earlier than for a plain file (timed 2026.12.23 on pieces of 1 to 28 MB)
     var whole = function () { return gz ? unzipAll(blob) : blob.arrayBuffer(); };
     if (blob && (noHelpers || badDelim || len < floor || gz && len < 2 || opts._file === false)) { input = new Uint8Array(await whole()); blob = null; gz = false; }   // _file: false = read the whole file on the page, the 0.5.2 way (test switch)
     if (!blob) { u = stripBom(toBytes(input)); len = u.length; }
@@ -886,5 +885,5 @@
     return col;
   }
 
-  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.11.4', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
+  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.12.0', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
 }));

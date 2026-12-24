@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.12.0 · API 0 · 2026-12-24
+
+### Quick
+parseParallel() uses the helpers from 4 MB on, running or not (issue 1063).
+
+### Deep
+parseParallel() uses the helpers from 4 MB on, running or not (issue 1063). Before, the first file under 14 MB (32 MB in WebKit, 9.5 MB of text in a .gz) was read on the page in one go, and as the helpers were then never started, so was every later one. Fresh page per read, middle of 6 (10 in Chromium), total and longest stop in ms, old to new. Airports 5 MB: ungoogled Chromium 156 76 to 94, stop 70 to 11; Firefox 158 63 to 88, 62 to 10; WebKitGTK 2.54.5 61 to 84, 53 to 9. Airports 8 MB: 123 to 142, 116 to 17; 87 to 83, 85 to 8; 99 to 141, 87 to 10. Airports 12.8 MB: 220 to 196, 202 to 20; 234 to 168, 203 to 9; 178 to 173, 160 to 9. Exoplanets 5 MB: 64 to 116, 58 to 10; 63 to 91, 61 to 9; 62 to 93, 52 to 8. Exoplanets 12 MB: 164 to 179, 155 to 10; 199 to 185, 195 to 15; 171 to 129, 150 to 8. The slower total was approved by the owner on a card, 2026.12.24 4:57 PM. minBytes: 14000000 gives the old way in Chromium and Firefox. The .gz floor moved with it and was not timed. Very big files: 634 MB opens in all three browsers with 4.1 to 5.3 GB of memory above the empty page (two columns only: 2.9 to 5.1 GB); 2.2 GB with two columns opens in Chromium and Firefox with 10.4 and 10.8 GB and loses the page in WebKitGTK. No page of ours opens files that big with this module, so no streaming mode was built.
+
 ## 0.11.4 · API 0 · 2026-12-24
 
 ### Quick
