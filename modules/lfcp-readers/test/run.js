@@ -64,6 +64,7 @@ function compare(who, name, csv, w) {
     const g = cp.spawnSync(go, ['csv', file], { maxBuffer: 1 << 28 }); check('Go opens ' + f, g.status === 0, String(g.stderr)); if (g.status === 0) compare('Go', f, g.stdout, w);
     for (const how of ['csv', 'plain']) { const o = path.join(T, 'o.csv'), r = run('python3', [PY, how, file, o]); check('Python opens ' + f, r.code === 0, r.err.slice(-300)); if (r.code === 0) compare('Python ' + how, f, fs.readFileSync(o), w); }
   }
+  for (const f of names) { const r = run('python3', [PY, 'stretch', path.join(S, f)]); check('Python, a stretch of rows at a time, ' + f, r.code === 0, r.err.slice(-300)); }
   for (const [f, n] of [['moved.small', '1'], ['recipes.small', '1'], ['moved.edit.small', '0']]) { const r = run('python3', [PY, 'answers', path.join(S, f + '.f4d')]); check('Python, saved totals of ' + f, r.code === 0 && r.out.trim() === n, r.out + r.err.slice(-300)); }
   // damage: cut off, one bit, eight bits. A reader must say so, or give the same table (a change in unread bytes); never crash, never a wrong value
   let seed = 7, refused = 0, same = 0; const rnd = k => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor(seed / 4294967296 * k); };

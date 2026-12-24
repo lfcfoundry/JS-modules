@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.3.0 · API 0 · 2026-12-24
+
+### Quick
+lfcp-readers 0.3.0: Go WriteCSV, Python csv/records/write_csv and the page csv() read at most 65,536 rows at a time, checksums checked first.
+
+### Deep
+lfcp-readers 0.3.0: Go WriteCSV, Python csv/records/write_csv and the page csv() read at most 65,536 rows at a time, checksums checked first. 21 million rows: Go 4,285 to 317 MB, 16.3 to 7.1 s; Python 5,391 to 530 MB, 127 to 23 s. Page csv() 1.7 to 3.4x faster in Chromium 156, Firefox 158, WebKitGTK 2.54.5; page file +1.2%. A crafted file with right checksums can now fail after part of the CSV was written. run.js 431 of 431.
+
 ## 0.2.1 · API 0 · 2026-12-24
 
 ### Quick

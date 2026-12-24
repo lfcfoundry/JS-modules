@@ -35,7 +35,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.4 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.5.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
-| [lfcp-readers](modules/lfcp-readers/README.md) | 0.2.1 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
+| [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.11.4 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -84,6 +84,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **sqlite-open** 0.1.4 · API 0: Fixes mixed-up rows when tables are read at the same time, and lost numbers in a column whose first words come far down.
 - 2026-12-24 · **parquet-open** 0.1.3 · API 0: Fixes mixed-up rows when several files, small ones too, are read at the same time.
 - 2026-12-24 · **memory-compression** 4.2.5 · API 4: Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
+- 2026-12-24 · **lfcp-readers** 0.3.0 · API 0: Saving a big table as CSV needs far less memory and is faster; Python gains write_csv.
 - 2026-12-24 · **lfcp-readers** 0.2.1 · API 0: Fixed: damaged files are now refused the same way by the Python, Go and page readers.
 - 2026-12-24 · **lfcp-readers** 0.2.0 · API 0: Opens every format 4 file of the final layout, including the smallest ones, which keep rows in another column's order or work a column out from others. New: answers() gives the totals saved in a file. Fixed: some good files were refused as damaged, mostly ones with word lists, date lists or edits. The layout page is final. Still a preview: no released app makes these files yet.
 - 2026-12-24 · **lfc-regex** 0.5.0 · API 0: Patterns that look ahead or behind no longer take seconds on large files, nor do most that repeat an earlier part, and patterns that need a rare letter are found sooner. Fixed: split() left out the parts in round brackets.

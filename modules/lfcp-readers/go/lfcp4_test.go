@@ -2,7 +2,10 @@
 package lfcp4
 
 import (
+	"bytes"
 	"math"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +79,60 @@ func TestAnswers(t *testing.T) {
 		t.Fatal(err)
 	} else if a, err := f.Answers(); a != nil || err != nil {
 		t.Error("an edited table has saved totals", err)
+	}
+}
+
+// WriteCSV, which reads a stretch of rows at a time, must write what the whole columns hold, and nothing at all when a checksum is wrong.
+func TestWriteCSVInStretches(t *testing.T) {
+	defer func(n int) { stretch = n }(stretch)
+	names, _ := filepath.Glob("../test/samples/*.f4d")
+	if len(names) < 20 {
+		t.Fatal("the samples are missing")
+	}
+	for _, name := range names {
+		if strings.Contains(name, "bad-date") {
+			continue
+		}
+		f, err := Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []byte
+		cols := make([]*Column, len(f.Names()))
+		for i, n := range f.Names() {
+			if cols[i], err = f.Column(i); err != nil {
+				t.Fatal(err)
+			}
+			if i > 0 {
+				want = append(want, ',')
+			}
+			want = appendQuoted(want, n)
+		}
+		want = append(want, '\n')
+		for r := range f.Rows {
+			for i, c := range cols {
+				if i > 0 {
+					want = append(want, ',')
+				}
+				if c.Kind[r] != Empty {
+					want = appendQuoted(want, c.Written(r))
+				}
+			}
+			want = append(want, '\n')
+		}
+		for _, stretch = range []int{1 << 16, 1000, 7} {
+			var got bytes.Buffer
+			if err := f.WriteCSV(&got); err != nil || !bytes.Equal(got.Bytes(), want) {
+				t.Error(name, "in stretches of", stretch, "is not the same:", err)
+			}
+		}
+		if f.h.Ed == nil && len(f.h.Groups) > 0 {
+			f.h.Groups[len(f.h.Groups)-1][3] ^= 1
+			var got bytes.Buffer
+			if err := f.WriteCSV(&got); err == nil || got.Len() > 0 {
+				t.Error(name, "wrote", got.Len(), "bytes before it saw the wrong checksum:", err)
+			}
+		}
+		f.Close()
 	}
 }

@@ -1,5 +1,5 @@
 """Read LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.1 (API 0)
+Copyright (c) 2026 LFC Foundry. MIT License. Version 0.3.0 (API 0)
 
 Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
 
@@ -14,7 +14,7 @@ Preview: format 4 is not final yet, so a later version may be needed for the fil
 Needs `zstandard` (pip install zstandard) or Python 3.14's compression.zstd. numpy is optional and makes it much faster.
 A damaged file raises lfcp4.DamagedFile; a file made for a newer reader raises lfcp4.NewerFile. Both are ValueError.
 """
-import array, bisect, builtins, datetime, hashlib, json, math, os, re, struct, sys, zlib
+import array, bisect, builtins, datetime, hashlib, itertools, json, math, os, re, struct, sys, zlib
 
 try:
     import numpy as np
@@ -30,6 +30,7 @@ NEED = ("ed", "ro", "rc")    # what a file may need that this reader knows
 MAX_FRAME = 1 << 30          # a bigger single piece is refused
 MAX_ROWS = 250_000_000       # a tiny file can claim billions of empty rows; raise lfcp4.MAX_ROWS to read more
 MAX_DATE = 8_640_000_000_000  # seconds, either way: the range of a date in the layout page
+STRETCH = 65536              # write_csv() and records() hand out this many rows at a time
 _BIG = sys.byteorder == "big"
 _OWN = object()              # "the stored value" in a patch
 
@@ -135,6 +136,9 @@ class _Numbers:
     def values(self):
         return [None if v != v else v for v in self.nums.tolist()]
 
+    def cut(self, a, b):
+        return self if b - a == self.rows else _Numbers(self.nums[a:b], self.kind)
+
 
 class _Texts:
     kind = TEXT
@@ -144,6 +148,9 @@ class _Texts:
 
     def values(self):
         return self.items
+
+    def cut(self, a, b):
+        return self if b - a == self.rows else _Texts(self.items[a:b])
 
 
 class Table:
@@ -182,7 +189,8 @@ class Table:
             raise DamagedFile("damaged file: the file is cut off")
         return b
 
-    def _frame(self, r):
+    def _squeezed(self, r):
+        """The bytes of a frame as they are in the file, sizes and checksum checked."""
         at, z, raw = r[:3]
         if at + z > self._size:
             raise DamagedFile("damaged file: the file is cut off (a piece ends past the end of the file)")
@@ -191,6 +199,10 @@ class Table:
         b = self._read(self._base + at, z)
         if len(r) == 4 and zlib.crc32(b) != r[3]:
             raise DamagedFile("damaged file: a piece does not match its checksum")
+        return b
+
+    def _frame(self, r):
+        b, raw = self._squeezed(r), r[2]
         try:
             ok = b[:4] == b"\x28\xb5\x2f\xfd" and _content_size(b) == raw
             out = _unzstd(b, raw) if ok and raw else b""
@@ -712,19 +724,7 @@ class Table:
         """One column as a list: None, float, datetime or str. Text that is not UTF-8 is read as Windows-1252, like browsers do; text="bytes" keeps the stored bytes."""
         out = []
         for p in self._parts(self._index(c)):
-            v = p.values()
-            kinds = p.kinds if isinstance(p, _Mixed) else None
-            if kinds is None and p.kind == NUMBER or kinds is None and p.kind == TEXT and text == "bytes":
-                out.extend(v)
-            elif kinds is None and p.kind == TEXT:
-                seen = {}
-                for x in v:
-                    if x is not None and x not in seen:
-                        seen[x] = _text(x)
-                out.extend([None if x is None else seen[x] for x in v])
-            else:
-                for x, k in zip(v, kinds or (DATE,) * len(v)):
-                    out.append(None if x is None else _date(x) if k == DATE else _text(x) if k == TEXT and text != "bytes" else x)
+            out.extend(_cells(p, text))
         return out
 
     def written(self, c):
@@ -754,8 +754,76 @@ class Table:
         return [(n, self.column(i, text)) for i, n in enumerate(self.names)]
 
     def records(self, text=None):
-        """Rows as tuples."""
-        return zip(*(v for _, v in self.columns(text))) if self.names else iter(())
+        """Rows as tuples. An unedited table is read a stretch of rows at a time, so the first rows come soon and big tables fit.
+        All checksums are checked at the call; a file that is wrong in another way can raise DamagedFile later."""
+        if not self.names:
+            return iter(())
+        if self.edited:
+            return zip(*(v for _, v in self.columns(text)))
+        self._sums()
+        return itertools.chain.from_iterable(zip(*(_cells(p, text) for p, _ in row)) for _, row in self._stretches())
+
+    def write_csv(self, file):
+        """Writes the table as CSV to an open binary file, every cell the way the original had it. Memory and late errors: as in records()."""
+        names = b",".join(_quote(n.encode("utf-8", "surrogatepass")) for n in self.names) + b"\n"
+        if self.edited:
+            cols = [[b"" if x is None else _quote(x.encode()) for x in self.written(i)] for i in range(len(self.names))]
+            file.write(names)
+            for at in range(0, len(cols[0]) if cols else 0, STRETCH):
+                _write_rows(file, [c[at:at + STRETCH] for c in cols])
+            return
+        self._sums()
+        file.write(names)
+        for at, row in self._stretches():
+            _write_rows(file, [_csv_cells(p, own, h, at) for (p, own), h in zip(row, self._h["cols"])])
+
+    def _flow(self, i):
+        """The parts of one column of an unedited table, as (part, own texts), read when they are asked for."""
+        h, rows = self._h["cols"][i], 0
+        if "rc" in h or h.get("nz") is not None or h.get("tx") is not None:
+            parts = self._parts(i)                   # these need the whole column
+            own = self._own
+            parts.reverse()
+            while parts:
+                yield parts.pop(), own
+            return
+        for p in self._stored(h):
+            rows += p.rows
+            yield p, {}
+        if rows != self._h["rows"]:
+            raise DamagedFile("damaged file: column %d does not have %d rows" % (i, self._h["rows"]))
+
+    def _stretches(self):
+        """(first row, [(part, own texts) of every column]): the whole unedited table, at most STRETCH rows at a time."""
+        n = self._h["rows"]
+        flows, now, at = [self._flow(i) for i in range(len(self.names))], [(_Texts([]), {}, 0)] * len(self.names), 0
+        while at < n and now:
+            for i, (p, own, k) in enumerate(now):
+                while k == p.rows:
+                    p, own = next(flows[i], (None, None))
+                    if p is None:
+                        raise DamagedFile("damaged file: column %d does not have %d rows" % (i, n))
+                    k = 0
+                now[i] = p, own, k
+            m = min(STRETCH, min(p.rows - k for p, _, k in now))
+            yield at, [(p.cut(k, k + m), own) for p, own, k in now]
+            now, at = [(p, own, k + m) for p, own, k in now], at + m
+        for f in flows:
+            for p, _ in f:
+                if p.rows:
+                    raise DamagedFile("damaged file: a column has too many rows")
+
+    def _sums(self):
+        """Checks the size of the table and the checksum of every piece the columns use, before anything is given out."""
+        if self._h["rows"] > MAX_ROWS:
+            raise ValueError("the table has %d rows, more than the limit of %d (raise lfcp4.MAX_ROWS to read it)" % (self._h["rows"], MAX_ROWS))
+        seen, groups = set(), self._h["groups"]
+        for h in self._h["cols"]:
+            ps = list(h["f"]) + [h[k] for k in ("words", "list") if h.get(k) is not None]
+            for r in [groups[p[1]] if p[0] == "g" else p for p in ps] + [h[k] for k in ("nz", "tx") if h.get(k) is not None]:
+                if tuple(r) not in seen:
+                    seen.add(tuple(r))
+                    self._squeezed(r)
 
     def fingerprint(self, c):
         """The same fingerprint as `lfcp4-read sums` (Go): SHA-256 over kinds, numbers, text lengths and text bytes."""
@@ -1104,6 +1172,66 @@ def _num(v, pad=0, dp=0):
     return ("-" if math.copysign(1, v) < 0 else "") + s.rjust(pad, "0")
 
 
+def _cells(p, text=None):
+    """The cells of a part as people get them: None, float, datetime or str (bytes when text is "bytes")."""
+    v, kinds = p.values(), p.kinds if isinstance(p, _Mixed) else None
+    if kinds is None and (p.kind == NUMBER or p.kind == TEXT and text == "bytes"):
+        return v
+    if kinds is None and p.kind == TEXT:
+        seen = {x: _text(x) for x in set(v) if x is not None}
+        seen[None] = None
+        return [seen[x] for x in v]
+    return [None if x is None else _date(x) if k == DATE else _text(x) if k == TEXT and text != "bytes" else x for x, k in zip(v, kinds or (DATE,) * len(v))]
+
+
+def _csv_cells(p, own, h, at):
+    """The cells of a part that starts in row `at`, as CSV bytes, written the way the original had them."""
+    if p.kind == TEXT:
+        try:                                         # all plain: as they are
+            if b"" not in p.items:
+                all_ = b" ".join([x for x in p.items if x is not None])
+                all_.decode("utf-8")
+                if not any(c in all_ for c in b',"\r\n'):
+                    return [x or b"" for x in p.items]
+        except UnicodeDecodeError:
+            pass
+        seen = {x: _quote(_text(x).encode()) for x in set(p.items) if x is not None}
+        seen[None] = b""
+        return [seen[x] for x in p.items]
+    style, end, out = ("fs",) if p.kind == DATE else ("pad", "dp"), at + p.rows, []
+    cuts = sorted({at, end} | {r for k in style for r, _ in h[k] if at < r < end})
+    for a, b in zip(cuts, cuts[1:]):                 # rows written in one style
+        now = [([0] + [d for r, d in h[k] if r <= a])[-1] for k in style]
+        nums = p.nums[a - at:b - at]
+        if np is not None:                           # every different value once
+            bits, back = np.unique(np.ascontiguousarray(nums).view("i8"), return_inverse=True)
+            if len(bits) * 2 < len(nums):
+                out.extend(np.array(_number_texts(bits.view("f8"), p.kind, now), "O")[back].tolist())
+                continue
+        out.extend(_number_texts(nums, p.kind, now))
+    if own:
+        for r in own.keys() & range(at, end) if len(own) < p.rows else [r for r in range(at, end) if r in own]:
+            out[r - at] = _quote(own[r].encode())
+    return out
+
+
+def _number_texts(nums, kind, now):
+    if kind == DATE:
+        tail = b"." + b"0" * now[0] if now[0] else b""
+        return [b"" if x != x else str(d).encode() + tail if type(d := _date(x)) is not float else _num(x).encode() for x in nums.tolist()]
+    pad, dp = now
+    if np is not None and not pad and not dp and len(nums):
+        with np.errstate(invalid="ignore"):
+            whole = nums.astype("i8")
+        if (whole == nums).all() and abs(whole).max() < 10 ** 15 and not (np.signbit(nums) & (nums == 0)).any():
+            return [b"%d" % x for x in whole.tolist()]
+    return [b"" if x != x else _num(x, pad, dp).encode() for x in nums.tolist()]
+
+
+def _write_rows(file, cols):
+    file.write(b"\n".join(map(b",".join, zip(*cols))) + b"\n")
+
+
 def _quote(b):
     return b'"' + b.replace(b'"', b'""') + b'"' if not b or any(c in b for c in b',"\r\n') else b
 
@@ -1122,11 +1250,7 @@ def main(argv):
                 for i in range(len(t.names)):
                     print("%d\t%s" % (i, t.fingerprint(i)))
             else:
-                w = sys.stdout.buffer
-                cols = [[b"" if x is None else _quote(x.encode()) for x in t.written(i)] for i in range(len(t.names))]
-                w.write(b",".join(_quote(n.encode("utf-8", "surrogatepass")) for n in t.names) + b"\n")
-                for row in zip(*cols):
-                    w.write(b",".join(row) + b"\n")
+                t.write_csv(sys.stdout.buffer)
     except (ValueError, OSError) as e:
         print("lfcp4:", e, file=sys.stderr)
         return 1

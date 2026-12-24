@@ -2,7 +2,7 @@
  * lfcp-readers.js: opens LFCP format 4 files in a web page with the Go reader (compiled to WebAssembly). For looking into and checking files.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.2.1 (API 0)
+ * Version 0.3.0 (API 0)
  *
  * Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
  * Needs WebAssembly (page policy 'wasm-unsafe-eval' and nothing else) and DecompressionStream('gzip'). One file, no other dependency, no network.
@@ -69,7 +69,7 @@
         close: function () { call('close', [t.id]); }
       };
     },
-    version: '0.2.1',
+    version: '0.3.0',
     apiVersion: 0
   };
 });
