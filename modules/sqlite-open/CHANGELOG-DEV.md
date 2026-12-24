@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.3 · API 0 · 2026-12-23
+
+### Quick
+toRows() keeps a column named "__proto__" as an own property.
+
+### Deep
+toRows() keeps a column named __proto__ (defineProperty for that one name; every other name is written as before). A new line in test/run.js fails on the version before.
+
 ## 0.1.2 · API 0 · 2026-12-23
 
 ### Quick

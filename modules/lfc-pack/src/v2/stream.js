@@ -155,7 +155,7 @@ function v2Stream(C) {
         return [st[0], mb];
       }
       if (c === 'T') {   // the page as a small saved table
-        var one = {}; one[cols[i].name] = v; var pf = C.pack(one); cb.vu(FT_TABLE); cb.vu(pf.length); cb.bytes(pf);
+        var one = Object.create(null); one[cols[i].name] = v; var pf = C.pack(one); cb.vu(FT_TABLE); cb.vu(pf.length); cb.bytes(pf);
         var ph = C.head(pf).cols[0], lg = ph.longest;   // the small table's head already counted nulls, longest and plain-ASCII
         if (!ph.ascii && ph.nulls < n) R.ascii = false;
         if (lg > R.longest) R.longest = lg; return [ph.nulls, 0, lg];
@@ -292,7 +292,7 @@ function v2Stream(C) {
     }
     // facts (filled in): per column { nulls, min, max } for numbers or { nulls, newWords, longestNew } for text
     function decodeGroup3(body, facts) {
-      var r = new Rd(body), n = r.vu(), out = {}, i, j, o = rowsSeen, nc = head.cols.length;
+      var r = new Rd(body), n = r.vu(), out = Object.create(null), i, j, o = rowsSeen, nc = head.cols.length;
       var pl = r.vu(); if (pl) { P = JSON.parse(td.decode(body.subarray(r.p, r.p + pl))); r.p += pl; LM = head.cols.map(function () { return []; }); P.isSrc = []; P.cls.forEach(function (k, q) { if (k === 'L') P.isSrc[P.src[q]] = 1; }); }
       if (!P) throw new Error('LFCP: joined mid-stream (format 3 streams need their first page group)');
       rowsSeen += n;
@@ -351,7 +351,7 @@ function v2Stream(C) {
     var dv = new DataView(file.buffer, file.byteOffset, n), ilen = dv.getUint32(n - 24, true);
     if (dv.getUint32(n - 4, true) !== I.MAGIC || ilen > n - 24 - h.headBytes) throw new Error(bad);
     var ib = file.subarray(n - 24 - ilen, n - 24); if ((Z().crc32(ib) >>> 0) !== dv.getUint32(n - 16, true)) throw new Error(bad);
-    var rows = new Rd(ib).vu(), out = {};
+    var rows = new Rd(ib).vu(), out = Object.create(null);
     h.cols.forEach(function (c) { out[c.name] = c.encoding === 8 ? new Array(rows).fill(null) : new Float64Array(rows); });
     var rd = reader(function () {}, out); rd.feed(file.subarray(0, n - 24 - ilen));
     if (rd.rows() !== rows) throw new Error('LFCP: stream pages hold ' + rd.rows() + ' rows, its end index says ' + rows + ' (damaged)');

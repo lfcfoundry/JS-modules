@@ -254,7 +254,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // the part: u32 index length, JSON index { column: { page: [offset, length] } }, then the words of every page
   function jumpJob(names, enc, link, tmpl, n, opts) {
     if (root.__NOJUMP || n < HEAD_MIN || opts._inHead || !jw()) return null;
-    var ix = {}, parts = [], off = 0, any = false, i, j;
+    var ix = Object.create(null), parts = [], off = 0, any = false, i, j;
     for (i = 0; i < names.length; i++) {
       var e = enc[i]; if (link[i] || tmpl[i] || !e || !(e.enc === E_MC || e.enc === E_DATE && e.params[1] === E_MC && !root.__NODJUMPW) || !e.ps) continue;   // (2.0 part 6) date-time pages too (their memory-compression pages are mostly running differences); __NODJUMPW off
       for (j = 0; j < e.ps.length; j++) {
@@ -2514,7 +2514,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function headFits(n, nc) { return n >= HEAD_MIN || n >= 1024 && n * nc >= HEAD_CELLS && !root.__NOHEADW; }
   function headJob(cols, names, n, opts) {
     if (!headFits(n, names.length) || opts._inHead || root.__NOHEAD) return null;
-    var hd = {}, ho = {}, i, k;
+    var hd = Object.create(null), ho = {}, i, k;
     for (i = 0; i < names.length; i++) { var hs = headSlice(cols[names[i]], n); if (!hs) return null; hd[names[i]] = hs; }
     for (k in opts) if (typeof opts[k] !== 'function' && k !== 'parts' && k !== 'pairs' && k !== 'timing' && k !== 'workers' && k !== '_headBytes' && k !== '_low') ho[k] = opts[k];
     ho.facts = false; ho._inHead = true;
@@ -2537,10 +2537,10 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // (2.0) the sorted-first-page part: { ix (JSON bytes: union rows r, per column [up positions, down positions]), hd (the union rows as columns) } or null
   function sortJob(cols, names, n, opts) {
     if (n < HEAD_MIN || opts._inHead || root.__SORT === false) return null;   // on for every table (owner card 12.17); globalThis.__SORT = false turns it off for timing
-    var tops = {}, seen = new Uint8Array(n), rows = [], i, k, a, t, q;
+    var tops = Object.create(null), seen = new Uint8Array(n), rows = [], i, k, a, t, q;
     for (i = 0; i < names.length; i++) { a = cols[names[i]]; var up = sortTop(a, n, 0), dn = up && sortTop(a, n, 1); if (!dn) return null; tops[names[i]] = [up, dn];
       for (k = 0; k < 2; k++) { t = tops[names[i]][k]; for (q = 0; q < t.length; q++) if (!seen[t[q]]) { seen[t[q]] = 1; rows.push(t[q]); } } }
-    rows.sort(function (x, y) { return x - y; }); var at = new Map(), hd = {}, ix = { r: rows, c: {} };
+    rows.sort(function (x, y) { return x - y; }); var at = new Map(), hd = Object.create(null), ix = { r: rows, c: Object.create(null) };
     for (i = 0; i < rows.length; i++) at.set(rows[i], i);
     for (i = 0; i < names.length; i++) { a = cols[names[i]]; var g = ArrayBuffer.isView(a) ? new a.constructor(rows.length) : new Array(rows.length); for (q = 0; q < rows.length; q++) g[q] = a[rows[q]]; hd[names[i]] = g;
       ix.c[names[i]] = tops[names[i]].map(function (tt) { return Array.prototype.map.call(tt, function (r) { return at.get(r); }); }); }
@@ -2830,7 +2830,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   function checkColumnFacts(cf, names) {
     if (cf === undefined || cf === null) return null;
     if (typeof cf !== 'object' || Array.isArray(cf)) throw new TypeError('LFCP: columnFacts must be { column name: { decimals, dateLayout, type, unit, label } }');
-    var o = {}, k, q, v;
+    var o = Object.create(null), k, q, v;
     for (k in cf) {
       if (names.indexOf(k) < 0) throw new TypeError('LFCP: columnFacts names a column the table does not have: ' + k);
       v = cf[k]; if (!v || typeof v !== 'object') throw new TypeError('LFCP: columnFacts.' + k + ' must be an object');
@@ -3234,7 +3234,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
       whole = whole || (h.file.byteLength === h.file.buffer.byteLength ? h.file : h.file.slice());   // sent as a copy each time
       pl.run({ rv: whole, names: parts[q], sw: sw }, true, 1).then(function (r) {
         if (h._rd) return; if (!r) { setTimeout(function () { lane(l, q, whole); }, 30); return; }
-        if (r.rv) for (var k in r.rv) { cols[k] = r.rv[k]; pieceCache.bytes += rvBytes(r.rv[k]); }
+        if (r.rv) for (var k in r.rv) { ownSet(cols, k, r.rv[k]); pieceCache.bytes += rvBytes(r.rv[k]); }
         lane(l, q + nw, whole);
       }, function () { lane(l, q + nw, whole); });
     };
@@ -3463,12 +3463,12 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   // names (all when not given). Read from the sorted-first-page part when end <= SORTN; null when the file has no such part.
   function sortedRows(file, name, down, start, end, names, h) {
     h = h || open(file); var sp = sortPart(h); start = Math.max(0, start | 0); end = end === undefined ? SORTN : end | 0;
-    if (!sp || end > SORTN || !sp.ix.c[name]) return null;
+    if (!sp || end > SORTN || !Object.prototype.hasOwnProperty.call(sp.ix.c, name)) return null;
     var pos = sp.ix.c[name][down ? 1 : 0].slice(start, end), m = pos.length, ord = pos.map(function (p, i) { return i; }), i, k;
     ord.sort(function (x, y) { return pos[x] - pos[y]; }); var at = new Int32Array(m); for (i = 0; i < m; i++) at[i] = pos[ord[i]];
     var out = { rows: new Int32Array(m), cols: {} }; for (i = 0; i < m; i++) out.rows[i] = sp.ix.r[pos[i]];
     names = names || h.cols.map(function (c) { return c.name; });
-    for (k = 0; k < names.length; k++) { var v = m ? readRowsAt(sp.b, names[k], at, sp.h) : [], o = ArrayBuffer.isView(v) ? new v.constructor(m) : new Array(m); for (i = 0; i < m; i++) o[ord[i]] = v[i]; out.cols[names[k]] = o; }
+    for (k = 0; k < names.length; k++) { var v = m ? readRowsAt(sp.b, names[k], at, sp.h) : [], o = ArrayBuffer.isView(v) ? new v.constructor(m) : new Array(m); for (i = 0; i < m; i++) o[ord[i]] = v[i]; ownSet(out.cols, names[k], o); }
     return out;
   }
   function readRows(file, name, start, end, h) {

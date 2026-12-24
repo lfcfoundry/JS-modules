@@ -154,7 +154,7 @@
     if (so.key !== null && !Object.prototype.hasOwnProperty.call(obj, so.key)) throw new Error('LfcPack: sortBy column "' + so.key + '" is not in the table');
     if (so.keep && Object.prototype.hasOwnProperty.call(obj, SORT_ROW)) throw new Error('LfcPack: keepOrder adds the column ' + SORT_ROW + ', which the table already has');
     var k0 = so.key !== null ? so.key : Object.keys(obj)[0], c = obj[k0], n = c === undefined ? 0 : colLen(c), P = so.key === null ? scramblePerm(n, so.scr) : sortPermCol(c, n, so.desc), out = {}, k, i, r;
-    for (k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) out[k] = permCol(obj[k], P);
+    for (k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) setKey(out, k, permCol(obj[k], P));
     if (so.keep) { r = n < 2147483648 ? new Int32Array(n) : new Float64Array(n); for (i = 0; i < n; i++) r[i] = P[i]; out[SORT_ROW] = r; }
     return { obj: out, P: P };
   }
@@ -165,7 +165,7 @@
       r = rows[P[i]];
       if (so.keep) { if (r === null || typeof r !== 'object' || Array.isArray(r)) throw new Error('LfcPack: keepOrder needs every row to be an object (row ' + P[i] + ')');
         if (Object.prototype.hasOwnProperty.call(r, SORT_ROW)) throw new Error('LfcPack: keepOrder adds the key ' + SORT_ROW + ', which row ' + P[i] + ' already has');
-        o = {}; for (k in r) { o[k] = r[k]; if (!seen.has(k)) seen.add(k); } o[SORT_ROW] = P[i]; r = o; }
+        o = {}; for (k in r) { setKey(o, k, r[k]); if (!seen.has(k)) seen.add(k); } o[SORT_ROW] = P[i]; r = o; }
       out[i] = r;
     }
     return { rows: out, keys: seen ? Array.from(seen) : null };

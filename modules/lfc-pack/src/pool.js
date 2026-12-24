@@ -120,7 +120,7 @@
       // which skips non-matching blocks and builds only the matching rows (Chromium 156, 300,000 rows: 54 ms there against 203 ms for the helpers' read-everything path)
       if (o.equals && !o._columns) { if (o.signal && o.signal.aborted) return Promise.reject(abortError(o.signal)); try { return Promise.resolve(unpack(bytes, o)); } catch (e) { return Promise.reject(e); } }
       var file = openFile(bytes), rn = makeNestedReader(S.zdec, sharedOf(file)), rf = makeFlatReader(S.zdec), range = o.range || null, want = null, k, n = file.blocks.length, i2;
-      if (o.keys) { want = {}; for (k = 0; k < o.keys.length; k++) want[o.keys[k]] = 1; if (range) want[range.key] = 1; }
+      if (o.keys) { want = Object.create(null); for (k = 0; k < o.keys.length; k++) want[o.keys[k]] = 1; if (range) want[range.key] = 1; }
       var results = new Array(n), out = [], t0 = tmNow(), call = {}, signal = o.signal || null, lazy = !!o.stable;   // stable: true = the caller keeps these bytes unchanged until the call settles, so private copies are made only when a block is sent
       if (signal && signal.aborted) return Promise.reject(abortError(signal));
       for (i2 = 0; i2 < n; i2++) (function (i) {
@@ -156,7 +156,7 @@
       // blocks are assembled in the order they finish; the result list is in block order
       return all0.then(function (all) { for (var a = 0; a < all.length; a++) for (var j = 0; j < all[a].length; j++) out.push(all[a][j]); return out; });
     }
-    function wantOf(keys) { var w = {}; keys.forEach(function (k) { w[k] = 1; }); return w; }
+    function wantOf(keys) { var w = Object.create(null); keys.forEach(function (k) { w[k] = 1; }); return w; }
     function abortError(sg) { var r = sg && sg.reason; if (r instanceof Error) return r; var e = new Error('LfcPack: pool read cancelled'); e.name = 'AbortError'; return e; }
     function stats() { var o2 = {}, k2; for (k2 in st) o2[k2] = st[k2]; o2.heldCopyBytes = held(); o2.maxInflightBytes = maxInflight === Infinity ? 0 : maxInflight; return o2; }
     return Promise.resolve({ size: size, unpack: unpackPool, stats: stats, close: function () { ws.forEach(function (w) { w.kill(); }); if (url) URL.revokeObjectURL(url); } });
@@ -254,27 +254,27 @@
   // A key missing from some rows gives undefined at those rows. Flat-row blocks only, like unpackColumns.
   var B35_POOL = null, B35_TIMER = null, B35_W = 0;
   // B42: with nulls: 'NaN' every block's number column is already a typed array of one value per row (nanCols); a key that some block lacks entirely is NaN there
-  function b35Num(blocks, k) { for (var i = 0; i < blocks.length; i++) { var v = blocks[i].cols[k]; if (v && (Array.isArray(v) || blocks[i].present[k])) return false; } return true; }
+  function b35Num(blocks, k) { for (var i = 0; i < blocks.length; i++) { var v = own(blocks[i].cols, k); if (v && (Array.isArray(v) || own(blocks[i].present, k))) return false; } return true; }
   function b35Target(into, k, n, T) {   // since 0.15.0: the caller's Float64Array for key k (unpackColumnsParallel { into }), checked as unpackColumns checks it; the joined column is written there instead of into a new array
-    var t = into && into[k]; if (!t) return new T(n);
+    var t = into && own(into, k); if (!t) return new T(n);
     if (!(t instanceof Float64Array)) throw new Error('LfcPack: into.' + k + ' must be a Float64Array');
     if (t.length < n) throw new Error('LfcPack: into.' + k + ' holds ' + t.length + ' values but the file needs ' + n);
     return t.length === n ? t : t.subarray(0, n);
   }
   function b35Join(blocks, n, nan, into) {
-    var keys = [], seen = {}, i, j, k, out = {}, b, v, T, off, a;
+    var keys = [], seen = Object.create(null), i, j, k, out = {}, b, v, T, off, a;
     for (i = 0; i < blocks.length; i++) for (j = 0; j < blocks[i].keys.length; j++) { k = blocks[i].keys[j]; if (!seen[k]) { seen[k] = 1; keys.push(k); } }
     for (j = 0; j < keys.length; j++) { k = keys[j]; T = undefined;
-      for (i = 0; i < blocks.length; i++) { b = blocks[i]; v = b.cols[k]; if (!v || b.present[k] || Array.isArray(v)) { T = Array; break; } var C = Array.isArray(v) ? Array : v.constructor; if (T === undefined) T = C; else if (T !== C) T = (T === Array || C === Array) ? Array : Float64Array; }
-      if (T !== Array) { a = b35Target(into, k, n, T); off = 0; for (i = 0; i < blocks.length; i++) { v = blocks[i].cols[k]; a.set(v, off); off += v.length; } out[k] = a; continue; }
-      if (nan && b35Num(blocks, k)) { a = b35Target(into, k, n, Float64Array); off = 0; for (i = 0; i < blocks.length; i++) { v = blocks[i].cols[k]; if (v) a.set(v, off); else a.fill(NaN, off, off + blocks[i].n); off += blocks[i].n; } out[k] = a; continue; }
+      for (i = 0; i < blocks.length; i++) { b = blocks[i]; v = own(b.cols, k); if (!v || own(b.present, k) || Array.isArray(v)) { T = Array; break; } var C = Array.isArray(v) ? Array : v.constructor; if (T === undefined) T = C; else if (T !== C) T = (T === Array || C === Array) ? Array : Float64Array; }
+      if (T !== Array) { a = b35Target(into, k, n, T); off = 0; for (i = 0; i < blocks.length; i++) { v = own(blocks[i].cols, k); a.set(v, off); off += v.length; } setKey(out, k, a); continue; }
+      if (nan && b35Num(blocks, k)) { a = b35Target(into, k, n, Float64Array); off = 0; for (i = 0; i < blocks.length; i++) { v = own(blocks[i].cols, k); if (v) a.set(v, off); else a.fill(NaN, off, off + blocks[i].n); off += blocks[i].n; } setKey(out, k, a); continue; }
       a = new Array(n); off = 0;
-      for (i = 0; i < blocks.length; i++) { b = blocks[i]; v = b.cols[k]; var pr = b.present[k], m = b.n, q, z = 0;
+      for (i = 0; i < blocks.length; i++) { b = blocks[i]; v = own(b.cols, k); var pr = own(b.present, k), m = b.n, q, z = 0;
         if (!v) { for (q = 0; q < m; q++) a[off + q] = undefined; }
         else if (!pr) { for (q = 0; q < m; q++) a[off + q] = v[q]; }
         else for (q = 0; q < m; q++) a[off + q] = (pr[q >> 3] >> (q & 7)) & 1 ? v[z++] : undefined;
         off += m; }
-      out[k] = a; }
+      setKey(out, k, a); }
     return out;
   }
   function unpackColumnsParallel(bytes, opts) {   // since 0.16.0: a keepOrder file's row-position column only when asked for by name
@@ -300,7 +300,7 @@
     try { nullsOpt(opts); datesOpt(opts); if (textOpt(opts)) throw new Error("LfcPack: text: 'bytes' is not supported by unpackColumnsParallel (blocks keep their own labels); use unpackColumns or open().columns"); } catch (e) { return Promise.reject(e); }
     if (opts.dates) return init({ readOnly: true }).then(function () {   // dates: 'numbers' (since 0.13.6): read on the calling thread; the result's non-enumerable `dates` says each date column's unit and fmt
       var blocks = emit(unpackColumns(bytes, { keys: opts.keys, nulls: opts.nulls, dates: 'numbers' })), n = 0, i, res, info = {}, k;
-      for (i = 0; i < blocks.length; i++) { n += blocks[i].n; for (k in blocks[i].dates) info[k] = blocks[i].dates[k]; }
+      for (i = 0; i < blocks.length; i++) { n += blocks[i].n; for (k in blocks[i].dates) setKey(info, k, blocks[i].dates[k]); }
       res = b35Join(blocks, n, opts.nulls === 'NaN', opts.into); Object.defineProperty(res, 'dates', { value: info }); return res;
     });
     return init({ readOnly: true }).then(function () {
@@ -373,7 +373,8 @@
       var len = isTsCol(a) ? a.values.length : isDictCol(a) ? a.ids.length : isByteCol(a) ? a.start.length : a.length;
       if (n < 0) n = len; else if (len !== n) return new Error('LfcPack: ' + who + ' columns must all have the same length'); A.push(a); }
     if (n < 0) n = 0;
-    function rowsOf(i0, i1) { var out = new Array(Math.max(0, i1 - i0)), i, r, q; for (i = i0; i < i1; i++) { r = {}; for (q = 0; q < keys.length; q++) r[keys[q]] = G[q] ? G[q](i) : A[q][i]; out[i - i0] = r; } return out; }
+    var pq = keys.indexOf('__proto__');
+    function rowsOf(i0, i1) { var out = new Array(Math.max(0, i1 - i0)), i, r, q; for (i = i0; i < i1; i++) { r = {}; for (q = 0; q < keys.length; q++) if (q === pq) setKey(r, keys[q], G[q] ? G[q](i) : A[q][i]); else r[keys[q]] = G[q] ? G[q](i) : A[q][i]; out[i - i0] = r; } return out; }
     var CT = { __ct: { keys: keys, A: A }, length: n, slice: function (s0, s1) { if (s0 < 0) s0 = Math.max(0, n + s0); if (s1 == null || s1 > n) s1 = n; return rowsOf(s0, s1); } }, z;
     var anyTs = false; for (z = 0; z < A.length; z++) if (isTsCol(A[z])) anyTs = true;
     // a timestamp value in the first 256 rows that does not fit its fmt is refused here; since 1.6.1 only the timestamp columns are formatted for
@@ -401,7 +402,7 @@
       var bs = te.encode(lab.join('\0')), st = new Int32Array(lab.length), en = new Int32Array(lab.length), q = 0, z;   // one encode, the labels are split at their 0 bytes
       for (z = 0; z < bs.length; z++) if (bs[z] === 0) { en[q++] = z; st[q] = z + 1; }
       en[q] = bs.length; if (q !== lab.length - 1) continue;
-      if (!out) { out = {}; for (k in obj) out[k] = obj[k]; }
+      if (!out) { out = {}; for (k in obj) setKey(out, k, obj[k]); }
       out[keys[j]] = { kind: 'dict', labels: { bytes: bs, start: st, end: en }, ids: ids }; any = true; }
     return any ? out : obj;
   }

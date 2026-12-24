@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.3 · API 0 · 2026-12-23
+- Fixed: a column named "__proto__" was left out of the rows from toRows().
+
 ## 0.1.2 · API 0 · 2026-12-23
 - When a helper has no memory to start, the page reads its part instead of stopping with an error.
 

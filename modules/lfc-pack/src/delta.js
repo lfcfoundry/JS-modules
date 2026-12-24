@@ -43,13 +43,13 @@
   function fullDiff(a, v) { var t = new Array(v.length), j; for (j = 0; j < v.length; j++) t[j] = rowText(v[j]) || 'null'; return diffRows(a, t); }
   function rowText(r) { var t = JSON.stringify(r); return t === undefined ? null : t; }
   function deltaBaseInfo(base) {
-    var bytes = bytesOf(base), h, f, t, names, strs = {}, i, j, a, s;
+    var bytes = bytesOf(base), h, f, t, names, strs = Object.create(null), i, j, a, s;
     if (DELTA_BASE && (DELTA_BASE.bytes === bytes || (DELTA_BASE.bytes.length === bytes.length && DELTA_BASE.hash === hash(bytes, 'xxh64')))) return DELTA_BASE;
     f = openFile(bytes);
     if (f.footer.sec[SEC_DELTA]) throw new Error('LfcPack: base must be a full save, not a delta');
     h = hash(bytes, 'xxh64'); t = unpackTables(bytes); names = Object.keys(t);
     for (i = 0; i < names.length; i++) { a = t[names[i]]; if (Array.isArray(a)) { s = new Array(a.length); for (j = 0; j < a.length; j++) s[j] = rowText(a[j]) || 'null'; strs[names[i]] = s; } else strs[names[i]] = rowText(a); }
-    return (DELTA_BASE = { bytes: bytes, hash: h, strs: strs, cs: {} });
+    return (DELTA_BASE = { bytes: bytes, hash: h, strs: strs, cs: Object.create(null) });
   }
   // rows of a (base texts) to rows of b (new texts) -> { ops: [at, del, count, ...], ins: indices of the new rows that are put in }; the common start and end are not listed
   function diffRows(a, b) {
@@ -77,12 +77,12 @@
     return { secs: out, bodyEnd: n - 16 - flen };
   }
   function packDelta(obj, opts) {
-    var B = deltaBaseInfo(opts.base), names = Object.keys(obj), meta = [], P = {}, vals = {}, nv = 0, i, j, v, d, rows, texts, popts = {}, k, any = 0, out, fp, zs;
+    var B = deltaBaseInfo(opts.base), names = Object.keys(obj), meta = [], P = {}, vals = Object.create(null), nv = 0, i, j, v, d, rows, texts, popts = {}, k, any = 0, out, fp, zs;
     for (k in opts) if (k !== 'base' && k !== 'meta' && k !== 'dirty') popts[k] = opts[k];
     for (i = 0; i < names.length; i++) {
       v = obj[names[i]];
       if (Array.isArray(v)) {
-        d = !Array.isArray(B.strs[names[i]]) ? fullDiff([], v) : (opts.dirty && Array.isArray(opts.dirty[names[i]]) && v.length === B.strs[names[i]].length) ? dirtyDiff(B.strs[names[i]], v, opts.dirty[names[i]]) : diffTable(B, names[i], v);
+        d = !Array.isArray(B.strs[names[i]]) ? fullDiff([], v) : (opts.dirty && Array.isArray(own(opts.dirty, names[i])) && v.length === B.strs[names[i]].length) ? dirtyDiff(B.strs[names[i]], v, opts.dirty[names[i]]) : diffTable(B, names[i], v);
         rows = new Array(d.ins.length); for (j = 0; j < d.ins.length; j++) rows[j] = v[d.ins[j]];
         meta.push({ n: names[i], k: 'r', len: v.length, ops: d.ops }); P['t' + i] = rows;
       } else {
@@ -109,7 +109,7 @@
     P = unpackTablesPlain(bytes, {}); bt = opts.baseTables || unpackTables(base); // opts.baseTables: the tables the base was saved from or read into (unmodified); their rows are shared with the result, not copied
     for (i = 0; i < P.meta.d.length; i++) {
       m = P.meta.d[i];
-      if (m.k === 'v') { out[m.n] = m.same ? bt[m.n] : P.vals[m.n]; continue; }
+      if (m.k === 'v') { setKey(out, m.n, m.same ? bt[m.n] : P.vals[m.n]); continue; }
       a = Array.isArray(bt[m.n]) ? bt[m.n] : []; ins = P['t' + i] || []; res = []; ai = 0; ii = 0;
       for (j = 0; j < m.ops.length; j += 3) {
         for (; ai < m.ops[j]; ai++) res.push(a[ai]);
@@ -118,7 +118,7 @@
       }
       for (; ai < a.length; ai++) res.push(a[ai]);
       if (res.length !== m.len) throw new Error('LfcPack: the delta does not fit its base (table ' + m.n + ')');
-      out[m.n] = res;
+      setKey(out, m.n, res);
     }
     return out;
   }
