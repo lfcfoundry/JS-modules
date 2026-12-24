@@ -3,7 +3,7 @@
  * The field scan runs in WebAssembly (SIMD when the browser has it, 16 bytes at a time); plain JavaScript gives the same answers when it does not. No dependencies, no network.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.11.1 (API 0)
+ * Version 0.11.2 (API 0)
  *
  *   var t = TextColumns.parse(bytesOrString, { delimiter: ',', header: true });   // delimiter '\t' for TSV
  *   t.names;  t.count;                                                              // column names, number of data rows
@@ -436,16 +436,19 @@
 
   /* ---- parallel parse (since 0.2.0): a big file is cut at line ends, each helper reads its piece with this same code, and the typed columns are joined ---- */
   function workerBody() {   // runs inside a helper; `TextColumns` is this file's code loaded there
-    var held = null, kept = null, strict = null;
-    // Since 0.6.0, for a piece with non-ASCII text: the piece's text is decoded once here (strictly, so positions stay exact) and sent as one string, with every text column's positions in that string;
-    // the page then only cuts substrings, instead of decoding the piece itself or (non-ASCII text) every field one by one. A piece that is not valid UTF-8 keeps the byte positions.
+    var held = null, kept = null, whole = null;
+    // Since 0.6.0, for a piece with non-ASCII text: the piece's text is decoded once here and sent as one string, with every text column's positions in that string;
+    // the page then only cuts substrings, instead of decoding the piece itself or (non-ASCII text) every field one by one.
     function withText(out, h, again) {
       var j, any = false;
       for (j = 0; j < out.types.length; j++) if (out.types[j] === 3) any = true;   // plain-ASCII pieces keep 0.5.1's way (the page decodes the piece once): sending their text was slower
       if (!any || h.bad) return true;
-      if (h.text === undefined) { try { strict = strict || new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); h.text = strict.decode(h.bytes); } catch (x) { h.bad = true; return false; } }
-      if (h.text === undefined) { try { strict = strict || new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }); h.text = strict.decode(h.bytes); } catch (x) { h.bad = true; return; } }
-      for (j = 0; j < out.types.length; j++) if (out.types[j] === 3) out.types[j] = 2;
+      if (h.text === undefined) { try { whole = whole || new TextDecoder('utf-8', { ignoreBOM: true }); h.text = whole.decode(h.bytes); } catch (x) { h.bad = true; return false; } }   // since 0.11.2 also for bytes that are not UTF-8: the positions count each bad sequence as the one U+FFFD it decodes to
+      if (h.mark === undefined) h.mark = h.text.indexOf('\uFEFF') >= 0;
+      for (j = 0; j < out.types.length; j++) if (out.types[j] === 3) {
+        out.types[j] = 2;
+        if (h.mark) for (var z = 0, os = out.cols[j][0], oe = out.cols[j][1]; z < os.length; z++) if (os[z] < oe[z] && h.text.charCodeAt(os[z]) === 0xFEFF) os[z]++;   // since 0.11.2: a cell that starts with a byte order mark loses it, as parse() has always done
+      }
       if (!again || !h.sent) out.text = h.text;
       h.sent = true;
       return true;
@@ -544,7 +547,7 @@
       } catch (err) { postMessage({ id: m.id, err: String(err && err.message || err), fit: m.fit, par: m.q ? m.q[0] : 0 }); }
     }
   }
-  var POOL = [], nextId = 1, PAR_MIN = 32000000, WARM_MIN = 4000000;   // floors: helpers still to start (about 30 to 130 ms) / helpers already running
+  var POOL = [], nextId = 1, PAR_MIN = 32000000, WARM_MIN = 4000000, GZ_MIN = 9500000;   // floors: helpers still to start (about 30 to 130 ms) / helpers already running
   function planHelpers(keep, cap) {   // default helper count, the core-plan rule (modules/core-plan 1.0): real cores (threads / 2 from 8 threads up) minus keep,
     // at most half of the memory at 256 MB a helper (memory unknown: 4 GB), at most cap, at least 1. A count the caller gives still wins.
     var nav = typeof navigator === 'object' && navigator || {}, t = Math.floor(+nav.hardwareConcurrency) || 4, c = t >= 8 ? Math.ceil(t / 2) : t, m = +nav.deviceMemory || 4;
@@ -698,6 +701,7 @@
       if (len < blob.size || len > blob.size * 1040) len = 0;   // several .gz files in one, over 4 GB, or damaged: unpacked in one go below
       if (!(opts.workers > 0) && ONESCAN) n = planHelpers(1, 8);   // the unpacking helper mostly waits there, so one more is worth it
     }
+    if (gz && opts.minBytes === undefined) floor = POOL.length < n ? GZ_MIN : ONESCAN ? 7000000 : WARM_MIN;   // since 0.11.2, by the size of the text: the helpers start while one of them unpacks, so they pay off much earlier than for a plain file (timed 2026.12.23 on pieces of 1 to 28 MB)
     var whole = function () { return gz ? unzipAll(blob) : blob.arrayBuffer(); };
     if (blob && (noHelpers || badDelim || len < floor || gz && len < 2 || opts._file === false)) { input = new Uint8Array(await whole()); blob = null; gz = false; }   // _file: false = read the whole file on the page, the 0.5.2 way (test switch)
     if (!blob) { u = stripBom(toBytes(input)); len = u.length; }
@@ -878,5 +882,5 @@
     return col;
   }
 
-  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.11.1', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
+  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.11.2', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
 }));
