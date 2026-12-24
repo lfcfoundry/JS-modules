@@ -50,7 +50,7 @@ Needs async functions and, in a browser, `DecompressionStream("deflate-raw")`. I
 ## What it protects you from
 Every limit is counted on the bytes that really come out, not on what the zip says about itself, so a zip bomb stops at the limit.
 - One text file at most 60 MB, one sheet 150 MB, everything from one drop 400 MB, 5,000 text files, 20,000 listed entries, zips inside zips 3 deep (all changeable with the options above).
-- Wrong checksums, cut-off data, sizes that lie, a count of files that lies, offsets that point nowhere, password-protected entries and unusual compression methods are skipped with a note, not thrown.
+- Wrong checksums, cut-off data, sizes that lie, a count of files that lies, offsets that point nowhere, password-protected entries and unusual compression methods are skipped with a note, not thrown. The note names the method (Deflate64, bzip2, LZMA, Zstandard, XZ, PPMd, AES encryption); saving the zip again with ordinary compression makes it readable.
 - Names such as `__proto__` cannot reach an object's inner workings; macOS and editor junk (`__MACOSX`, `.DS_Store`, `.git`) is ignored.
 - XML is read by a small scanner that does not load outside files or expand entities beyond the basic five.
 
