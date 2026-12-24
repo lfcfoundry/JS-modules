@@ -1324,10 +1324,12 @@
     catch (e) { if (e && (e.code === 'ERR_BUFFER_TOO_LARGE' || /larger than|maxOutputLength/i.test(e.message))) throw new Error('TOOBIG'); throw e; }
   }
 
+  /** The name of a method this module does not open, for its message: ' (Zstandard)', or ' (method 7)' when the number has no name here. */
+  function methodName(m) { return ' (' + ({ 9: 'Deflate64', 12: 'bzip2', 14: 'LZMA', 93: 'Zstandard', 95: 'XZ', 98: 'PPMd', 99: 'AES encryption' }[m] || 'method ' + m) + ')'; }
   /** Bytes of one entry, or { skip: 'plain-words reason' }. Verifies size and checksum against what the file promised. */
   async function readEntry(u8, e, limit, sc) {
     if (e.flags & 1) return { skip: 'is password-protected' };
-    if (e.method !== 0 && e.method !== 8) return { skip: 'uses a compression method I can\'t open' };
+    if (e.method !== 0 && e.method !== 8) return { skip: 'uses a compression method I can\'t open' + methodName(e.method) };
     if (e.usize > limit) return { skip: 'is too large to open (over ' + Math.round(limit / 1e6) + ' MB)' };
     var d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     if (e.start + 30 > u8.length || u32(d, e.start) !== 0x04034b50) return { skip: 'looks damaged' };
@@ -1434,7 +1436,7 @@
       stream fail with a plain-words Error. Since 1.22.0, from the LFCP Workbench's zip reader. Needs DecompressionStream. */
   async function entryStream(blob, e, opts) {
     if (e.flags & 1) throw new Error('This zip entry is password-protected.');
-    if (e.method !== 0 && e.method !== 8) throw new Error('This zip entry uses a compression method I can\'t open.');
+    if (e.method !== 0 && e.method !== 8) throw new Error('This zip entry uses a compression method I can\'t open' + methodName(e.method) + '.');
     if (typeof DecompressionStream !== 'function') throw new Error('This browser cannot unpack a zip entry as a stream.');
     var h = await bytesOf(blob, e.start, e.start + 30), hd = new DataView(h.buffer, h.byteOffset, h.byteLength);
     if (h.length < 30 || u32(hd, 0) !== 0x04034b50) throw new Error('This zip entry looks damaged.');
@@ -1480,7 +1482,7 @@
   }
   async function readBlobEntry(blob, e, limit, cache, sc) {
     if (e.flags & 1) return { skip: 'is password-protected' };
-    if (e.method !== 0 && e.method !== 8) return { skip: 'uses a compression method I can\'t open' };
+    if (e.method !== 0 && e.method !== 8) return { skip: 'uses a compression method I can\'t open' + methodName(e.method) };
     if (e.usize > limit) return { skip: 'is too large to open (over ' + Math.round(limit / 1e6) + ' MB)' };
     if (e.start + 30 > blob.size) return { skip: 'looks damaged' };
     if (e.csize <= SMALL_ENTRY) {   // a small entry comes in one read (header and data together); the read-and-check code is the in-memory one

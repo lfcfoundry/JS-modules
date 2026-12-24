@@ -95,6 +95,9 @@ t('hostile: bad checksum, cut off data, wrong sizes, password flag, odd method, 
   var z = Z.makeZip([good, { name: 'crc.csv', data: csv, crc: 1234 }, { name: 'pw.csv', data: csv, flags: 1 }, { name: 'm.csv', data: csv, method: 14 }, { name: 'off.csv', data: csv, offset: 9999999 }, { name: 'us.csv', data: csv, usize: 3 }]);
   var r = await U.expand(u8(z), 'bad.zip');
   assert.deepEqual(r.files.map(function (f) { return f.name; }), ['ok.csv']);
+  assert.ok(r.notes.some(function (q) { return /m\.csv/.test(q) && /LZMA/.test(q); }), 'the note names the method');
+  var odd = await U.expand(u8(Z.makeZip([good, { name: 'z.csv', data: csv, method: 93 }, { name: 'q.csv', data: csv, method: 77 }])), 'odd.zip');
+  assert.ok(/Zstandard/.test(odd.notes.join()) && /method 77/.test(odd.notes.join()), odd.notes.join());
   ['crc.csv', 'pw.csv', 'm.csv', 'off.csv', 'us.csv'].forEach(function (nm) { assert.ok(r.notes.some(function (q) { return q.indexOf(nm) >= 0; }), nm); });
   var whole = Z.makeZip([good]);
   await assert.rejects(U.expand(u8(whole.subarray(0, whole.length - 10)), 'cut.zip'), /not a zip/);
