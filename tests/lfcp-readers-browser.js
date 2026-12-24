@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), T = require('../tools/test-runner/runner.js');
 const M = path.resolve(__dirname, '../modules/lfcp-readers'), S = M + '/test/samples', files = {};
-const plain = ['crlf', 'latin1', 'norows', 'odd', 'onerow', 'orders', 'quot', 'tworow'];   // samples without edits: what they must give is the CSV itself (the edited ones: modules/lfcp-readers/test/run.js)
+const plain = ['crlf', 'latin1', 'lowcode', 'moved', 'norows', 'odd', 'onerow', 'orders', 'quot', 'recipes', 'tworow'];   // samples without edits: what they must give is the CSV itself (the edited ones: modules/lfcp-readers/test/run.js)
 for (const f of fs.readdirSync(S)) if (/\.(f4d|csv)$/.test(f)) files[f] = fs.readFileSync(path.join(S, f)).toString('base64');
 
 async function pageWork(arg) {

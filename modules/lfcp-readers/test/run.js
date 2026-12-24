@@ -55,7 +55,7 @@ function compare(who, name, csv, w) {
   const L = require('../web/lfcp-readers.js'); await L.init();
   const go = path.join(T, 'lfcp4-read'), b = run('go', ['build', '-o', go, './cmd/lfcp4-read'], { cwd: path.join(M, 'go') });
   check('the Go reader builds', b.code === 0, b.err.slice(0, 300));
-  check('go vet', run('go', ['vet', '.', './cmd/...'], { cwd: path.join(M, 'go') }).code === 0);
+  check('go test', run('go', ['test', '.'], { cwd: path.join(M, 'go') }).code === 0); check('go vet', run('go', ['vet', '.', './cmd/...'], { cwd: path.join(M, 'go') }).code === 0);
   const p = run('python3', ['-c', 'import zstandard, numpy']); check('python3 has zstandard and numpy (pip install zstandard numpy)', p.code === 0, p.err.trim().split('\n').pop());
   const names = fs.readdirSync(S).filter(f => f.endsWith('.f4d') && f !== 'bad-date.f4d').sort(); let cells = 0;
   for (const f of names) {
@@ -64,9 +64,10 @@ function compare(who, name, csv, w) {
     const g = cp.spawnSync(go, ['csv', file], { maxBuffer: 1 << 28 }); check('Go opens ' + f, g.status === 0, String(g.stderr)); if (g.status === 0) compare('Go', f, g.stdout, w);
     for (const how of ['csv', 'plain']) { const o = path.join(T, 'o.csv'), r = run('python3', [PY, how, file, o]); check('Python opens ' + f, r.code === 0, r.err.slice(-300)); if (r.code === 0) compare('Python ' + how, f, fs.readFileSync(o), w); }
   }
+  for (const [f, n] of [['moved.small', '1'], ['recipes.small', '1'], ['moved.edit.small', '0']]) { const r = run('python3', [PY, 'answers', path.join(S, f + '.f4d')]); check('Python, saved totals of ' + f, r.code === 0 && r.out.trim() === n, r.out + r.err.slice(-300)); }
   // damage: cut off, one bit, eight bits. A reader must say so, or give the same table (a change in unread bytes); never crash, never a wrong value
   let seed = 7, refused = 0, same = 0; const rnd = k => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor(seed / 4294967296 * k); };
-  for (const f of ['odd.f4d', 'odd.edit.small.f4d', 'latin1.clean.f4d']) {
+  for (const f of ['odd.f4d', 'odd.edit.small.f4d', 'latin1.clean.f4d', 'moved.small.f4d', 'recipes.edit.small.f4d']) {
     const good = fs.readFileSync(path.join(S, f)), t0 = L.open(good), right = Buffer.from(t0.csv()); t0.close();
     for (let i = 0; i < 400; i++) {
       let u = Uint8Array.from(good); if (i % 3 === 0) u = u.slice(0, rnd(u.length)); else for (let k = i % 3 === 1 ? 1 : 8; k--;) u[rnd(u.length)] ^= 1 << rnd(8);
@@ -75,7 +76,7 @@ function compare(who, name, csv, w) {
     }
     const r = run('python3', [PY, 'damage', path.join(S, f), '60', '11']); check('Python, damaged ' + f, r.code === 0, r.err.slice(-300));
   }
-  check('damaged files refused', refused > 1000, refused + ' refused, ' + same + ' the same');
+  check('damaged files refused', refused > 1700, refused + ' refused, ' + same + ' the same');
   for (const [what, u, re] of [['empty', new Uint8Array(0), /not an LFCP format 4 file|cut off/], ['another kind of file', new TextEncoder().encode('a,b\n1,2\n3,4\n5,6\n'), /not an LFCP format 4 file/]]) { let m = ''; try { L.open(u); } catch (e) { m = e.message; } check(what, re.test(m), m); }
   { // room for later additions: an unknown optional part is skipped, an unknown need, version or column kind is refused by name and not called damage
     const Z = require('zlib'), src = fs.readFileSync(path.join(S, 'odd.small.f4d')), hz = src.readUInt32LE(4), t0 = L.open(src), right = Buffer.from(t0.csv()); t0.close();
@@ -86,8 +87,33 @@ function compare(who, name, csv, w) {
     };
     const f = path.join(T, 'room.f4d'), three = u => { fs.writeFileSync(f, u); let m, out = ''; try { const t = L.open(u); out = Buffer.from(t.csv()).toString('latin1'); t.close(); } catch (e) { m = e.message; } const g = run(go, ['csv', f], { encoding: 'latin1' }), p = run('python3', [path.join(M, 'python/lfcp4.py'), 'csv', f], { encoding: 'latin1' }); return [['page build', m || '', out], ['Go', g.err, g.out], ['Python', p.err, p.out]]; };
     for (const [who, m, out] of three(make(h => { h.more = { at: body.length, zz: [body.length, extra.length, 13, Z.crc32(extra)] }; }, extra))) check('extra part skipped, ' + who, !m && out === right.toString('latin1'), m);
+    { // a date list may have unused entries (NaN); an entry that is not a whole second is damage
+      const h0 = JSON.parse(head), c = h0.cols.findIndex(x => x.ty === 1 && x.lt === 'n'), g = h0.groups[h0.cols[c].list[1]], old = Z.zstdDecompressSync(body.subarray(g[0], g[0] + g[1])).subarray(h0.cols[c].list[2], h0.cols[c].list[2] + h0.cols[c].list[3]);
+      for (const [what, v] of [['unused entry', NaN], ['part second', 0.5]]) {
+        const x = Buffer.alloc(8); x.writeDoubleLE(v); const raw = Buffer.concat([old, x]), z = Z.zstdCompressSync(raw, { pledgedSrcSize: raw.length });
+        for (const [who, m, out] of three(make(h => { h.cols[c].list = [body.length, z.length, raw.length, Z.crc32(z)]; }, z))) check('date list with an ' + what + ', ' + who, v !== v ? !m && out === right.toString('latin1') : /not a whole second/.test(m), m);
+      }
+    }
     for (const [what, edit, re] of [['need', h => { h.need = (h.need || []).concat('zz'); h.cols[0].f = 'other'; }, /newer reader \(zz\)/], ['version', h => { h.f4 = 2; h.cols[0].f = {}; }, /newer reader \(f4 = 2\)/], ['column kind', h => { h.cols[1] = { n: 'x', t: 'odd', f: 5 }; }, /newer reader \(column kind .odd.\)/]])
       for (const [who, m] of three(make(edit))) check('unknown ' + what + ' refused by name, ' + who, re.test(m) && !/damaged/.test(m), m);
+  }
+  { // broken recipes and row orders, with right checksums
+    const Z = require('zlib'), f = path.join(T, 'aimed.f4d'), open = n => { const u = fs.readFileSync(path.join(S, n)), z = u.readUInt32LE(4); return [JSON.parse(Z.zstdDecompressSync(u.subarray(12, 12 + z))), u.subarray(12 + z)]; };
+    const rc = (h, k) => h.cols.findIndex(c => c.rc && (!k || c.rc.k === k)), ro = h => h.cols.findIndex(c => c.ro >= 0);
+    for (const [what, n, edit, re] of [
+      ['a recipe that uses itself', 'recipes', h => { const i = rc(h, 'mul'); h.cols[i].rc.a[0] = i; }, /broken recipe/],
+      ['a recipe that uses a recipe', 'recipes', h => { h.cols[rc(h, 'mul')].rc.a[0] = rc(h, 'div'); }, /broken recipe/],
+      ['a recipe with a missing column', 'recipes', h => { h.cols[rc(h, 'mul')].rc.a[0] = 99; }, /broken recipe/],
+      ['a recipe not announced', 'recipes', h => { h.need = h.need.filter(x => x !== 'rc'); }, /broken recipe/],
+      ['a new kind of recipe', 'recipes', h => { h.cols[rc(h)].rc.k = 'pow'; }, /newer reader \(recipe kind .pow.\)/],
+      ['a row order in a circle', 'moved', h => { const i = ro(h), k = h.cols[i].ro; h.cols[k].ro = k; }, /circle/],
+      ['a row order by a missing column', 'moved', h => { h.cols[ro(h)].ro = 99; }, /broken row order/],
+      ['a row order not announced', 'moved', h => { h.need = h.need.filter(x => x !== 'ro'); }, /not announced/],
+      ['pieces that do not add up', 'moved', h => { h.rp[0]++; }, /do not match the rows/]]) {
+      const [h, body] = open(n + '.small.f4d'); delete h.crc; edit(h); let j = JSON.stringify(h).slice(0, -1); j = Buffer.from(j + ',"crc":' + Z.crc32(j) + '}'); const z = Z.zstdCompressSync(j, { pledgedSrcSize: j.length }), b = Buffer.alloc(12); b.write('F4D1', 'latin1'); b.writeUInt32LE(z.length, 4); b.writeUInt32LE(j.length, 8); const u = Buffer.concat([b, z, body]); fs.writeFileSync(f, u);
+      let m = ''; try { const t = L.open(u); try { t.csv(); } finally { t.close(); } } catch (e) { m = e.message; }
+      for (const [who, x] of [['page build', m], ['Go', run(go, ['csv', f]).err], ['Python', run('python3', [path.join(M, 'python/lfcp4.py'), 'csv', f]).err]]) check(what + ', ' + who, re.test(x), x || 'was read');
+    }
   }
   { // a made-up wrong file: numbers that are not whole seconds stored as dates. Every reader must refuse it, not show them
     const f = path.join(S, 'bad-date.f4d'); let m = ''; try { const t = L.open(fs.readFileSync(f)); try { t.csv(); } finally { t.close(); } } catch (e) { m = e.message; } check('wrong dates, page build', /packing does not fit its type/.test(m), m);

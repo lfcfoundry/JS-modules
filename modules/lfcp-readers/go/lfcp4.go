@@ -1,5 +1,5 @@
 // Package lfcp4 reads LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.1.0 (API 0)
+// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.0 (API 0)
 //
 // Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
 //
@@ -12,6 +12,7 @@ package lfcp4
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -153,6 +154,7 @@ type File struct {
 	dec      *zstd.Decoder
 	group    int // last shared frame unsqueezed
 	groupRaw []byte
+	places   map[int][][]uint32 // for a key column: where each stored cell belongs, per piece
 	patch    map[uint32]patchCol
 	order    []uint32 // stored row for each visible row; nil = all rows in order
 }
@@ -182,13 +184,17 @@ type colHead struct {
 	FS    runs       `json:"fs"` // zeros after a date's seconds
 	Pad   runs       `json:"pad"`
 	DP    runs       `json:"dp"`
+	RO    *int       `json:"ro"` // the cells are stored in the order of this column's codes; -1: only in the one-block form
+	RC    *recipe    `json:"rc"` // worked out from other columns; the frames hold what the recipe gets wrong
 }
 type header struct {
-	F4     int       `json:"f4"`
-	Rows   *int64    `json:"rows"`
-	Cols   []colHead `json:"cols"`
-	Groups []ref     `json:"groups"`
-	Need   []string  `json:"need"`
+	F4     int             `json:"f4"`
+	Rows   *int64          `json:"rows"`
+	Cols   []colHead       `json:"cols"`
+	Groups []ref           `json:"groups"`
+	Need   []string        `json:"need"`
+	RP     []int64         `json:"rp"` // rows of each piece, when cells are reordered
+	More   json.RawMessage `json:"more"`
 	Ed     *struct {
 		V     int  `json:"v"`
 		Patch *ref `json:"patch"`
@@ -333,7 +339,7 @@ func New(r io.ReaderAt, size int64) (*File, error) {
 		return nil, fmt.Errorf("this file needs a newer reader (f4 = %d)", first.F4)
 	}
 	for _, n := range first.Need {
-		if n != "ed" {
+		if n != "ed" && n != "ro" && n != "rc" {
 			return nil, fmt.Errorf("this file needs a newer reader (%s)", n)
 		}
 	}
@@ -365,6 +371,14 @@ func New(r io.ReaderAt, size int64) (*File, error) {
 	}
 	for i := range h.Cols {
 		if err := f.checkHead(i); err != nil {
+			return nil, err
+		}
+	}
+	if err := f.checkOrder(); err != nil {
+		return nil, err
+	}
+	for i := range h.Cols {
+		if err := f.checkRecipe(i); err != nil {
 			return nil, err
 		}
 	}
@@ -539,13 +553,17 @@ func (f *File) Names() []string {
 	return out
 }
 
+var typeNames = [5]string{"whole numbers", "dates", "numbers", "words", "text"}
+
 // Describe says in a few words how a column is stored.
 func (f *File) Describe(i int) string {
 	c := f.h.Cols[i]
+	if c.RC != nil {
+		return typeNames[c.RC.T] + ", worked out from other columns"
+	}
 	if c.T == "list" {
 		return map[string]string{"n": "number list", "s": "text list"}[c.LT]
 	}
-	names := [5]string{"whole numbers", "dates", "numbers", "words", "text"}
 	seen, s := [5]bool{}, ""
 	for _, g := range c.Segs {
 		if g[0] > 0 && !seen[g[1]] {
@@ -553,7 +571,7 @@ func (f *File) Describe(i int) string {
 			if s != "" {
 				s += " + "
 			}
-			s += names[g[1]]
+			s += typeNames[g[1]]
 		}
 	}
 	return s
@@ -607,19 +625,14 @@ func (f *File) Column(i int) (*Column, error) {
 	if *f.h.Rows > f.MaxRows {
 		return nil, fmt.Errorf("the table has %d rows, more than the limit of %d (raise File.MaxRows to read it)", *f.h.Rows, f.MaxRows)
 	}
-	c := &Column{Name: *h.Name, head: h, order: f.order}
-	var err error
-	if h.T == "list" {
-		err = f.listColumn(h, c)
-	} else {
-		err = f.packedColumn(h, c)
+	c, err := f.stored(i)
+	if err == nil && h.RC != nil {
+		c, err = f.workOut(h.RC, c)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("column %d: %w", i, err)
+		return nil, err
 	}
-	if len(c.Kind) != int(*f.h.Rows) {
-		return nil, bad("column %d has %d rows, the table has %d", i, len(c.Kind), *f.h.Rows)
-	}
+	c.Name, c.head, c.order = *h.Name, h, f.order
 	if h.NZ != nil {
 		if err := f.minusZero(*h.NZ, c); err != nil {
 			return nil, fmt.Errorf("column %d: %w", i, err)
@@ -631,6 +644,24 @@ func (f *File) Column(i int) (*Column, error) {
 		}
 	}
 	f.applyPatch(uint32(i), c)
+	return c, nil
+}
+
+// stored reads a column's own cells, in row order: no recipe, no edits.
+func (f *File) stored(i int) (*Column, error) {
+	h, c := &f.h.Cols[i], &Column{}
+	err := error(nil)
+	if h.T == "list" {
+		err = f.listColumn(h, c)
+	} else {
+		err = f.packedColumn(h, c)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("column %d: %w", i, err)
+	}
+	if len(c.Kind) != int(*f.h.Rows) {
+		return nil, bad("column %d has %d rows, the table has %d", i, len(c.Kind), *f.h.Rows)
+	}
 	return c, nil
 }
 
@@ -716,10 +747,48 @@ func (f *File) packedColumn(h *colHead, c *Column) error {
 			return err
 		}
 	}
+	places, err := f.placesFor(h)
+	if err != nil {
+		return err
+	}
+	var tmp []int64
+	return f.segments(h, func(i, n int, ty uint32, pk, scale byte, data []byte) (err error) {
+		var to []uint32
+		if places != nil {
+			to = places[i]
+		}
+		switch pk {
+		case 2:
+			if len(data) != n*8 {
+				return bad("a number segment has the wrong size")
+			}
+			kind, nums, _ := c.grow(n, true, false)
+			for i := range nums {
+				if v := math.Float64frombits(binary.LittleEndian.Uint64(data[8*i:])); v == v {
+					if to != nil {
+						i = int(to[i])
+					}
+					kind[i], nums[i] = Number, v
+				}
+			}
+		case 3:
+			return textSegment(data, n, c, to)
+		default:
+			if h.RO != nil {
+				return c.oneBlock(data, n, ty, pow10[scale], words, to)
+			}
+			tmp, err = c.blocks(data, n, ty, pow10[scale], words, tmp)
+		}
+		return err
+	})
+}
+
+// segments hands on every segment of a packed column, checked against the header.
+func (f *File) segments(h *colHead, do func(i, n int, ty uint32, pk, scale byte, data []byte) error) error {
 	if h.FK != nil && len(h.FK) != len(h.F) {
 		return bad("the segment counts do not match the frames")
 	}
-	si, tmp := 0, []int64(nil)
+	si := 0
 	for fi, p := range h.F {
 		first := si
 		b, err := f.piece(p)
@@ -744,26 +813,8 @@ func (f *File) packedColumn(h *colHead, c *Column) error {
 			if want := [5]string{"\x00", "\x00", "\x01\x02", "\x00", "\x03"}[ty]; strings.IndexByte(want, pk) < 0 || pk != 1 && scale != 0 || scale > 22 {
 				return bad("a segment's packing does not fit its type")
 			}
-			n := int(rows)
-			switch pk {
-			case 2:
-				if size != uint64(n)*8 {
-					return bad("a number segment has the wrong size")
-				}
-				kind, nums, _ := c.grow(n, true, false)
-				for i := range nums {
-					if v := math.Float64frombits(binary.LittleEndian.Uint64(data[8*i:])); v == v {
-						kind[i], nums[i] = Number, v
-					}
-				}
-			case 3:
-				if err := textSegment(data, n, c); err != nil {
-					return err
-				}
-			default:
-				if tmp, err = c.blocks(data, n, ty, pow10[scale], words, tmp); err != nil {
-					return err
-				}
+			if err := do(si-1, int(rows), ty, pk, scale, data); err != nil {
+				return err
 			}
 		}
 		if h.FK != nil && int64(si-first) != h.FK[fi] {
@@ -872,7 +923,7 @@ func (c *Column) blocks(b []byte, n int, ty uint32, div float64, words []*string
 	return tmp, nil
 }
 
-func textSegment(b []byte, n int, c *Column) error {
+func textSegment(b []byte, n int, c *Column, to []uint32) error {
 	if len(b)/4 < n {
 		return bad("a text segment is too short for its rows")
 	}
@@ -887,7 +938,11 @@ func textSegment(b []byte, n int, c *Column) error {
 		if uint64(l) > uint64(len(s)-at) {
 			return bad("a text ends past its segment")
 		}
-		kind[i], strs[i] = Text, s[at:at+int(l)]
+		r := i
+		if to != nil {
+			r = int(to[i])
+		}
+		kind[r], strs[r] = Text, s[at:at+int(l)]
 		at += int(l)
 	}
 	if len(s)-at > 3 {
@@ -938,7 +993,7 @@ func (f *File) listColumn(h *colHead, c *Column) error {
 		keys = make([]float64, len(b)/8)
 		for i := range keys {
 			v := math.Float64frombits(binary.LittleEndian.Uint64(b[8*i:]))
-			if h.Ty != nil && (v != math.Trunc(v) || math.Abs(v) > maxDate || v == 0 && math.Signbit(v)) {
+			if h.Ty != nil && v == v && (v != math.Trunc(v) || math.Abs(v) > maxDate || v == 0 && math.Signbit(v)) {
 				return bad("a date is not a whole second or is out of range")
 			}
 			keys[i] = v
@@ -950,8 +1005,21 @@ func (f *File) listColumn(h *colHead, c *Column) error {
 	if h.Ty != nil {
 		isNum = Date
 	}
-	for _, p := range h.F {
-		b, err := f.piece(p)
+	places, err := f.placesFor(h)
+	if err != nil {
+		return err
+	}
+	pieces := h.F
+	if places != nil {
+		pieces = make([]pieceRef, 1) // all codes at once: they are put back piece by piece
+	}
+	for _, p := range pieces {
+		var b []byte
+		if places != nil {
+			b, err = f.listCodes(h, places)
+		} else {
+			b, err = f.piece(p)
+		}
 		if err != nil {
 			return err
 		}
@@ -1097,7 +1165,7 @@ func (f *File) applyPatch(i uint32, c *Column) {
 		return
 	}
 	p, isNum := f.patch[i], uint8(Number)
-	if h := f.h.Cols[i]; h.Ty != nil || slices.ContainsFunc(h.Segs, func(s [2]int64) bool { return s[1] == 1 }) {
+	if h := f.h.Cols[i]; h.RC != nil && h.RC.T == 1 || h.RC == nil && (h.Ty != nil || slices.ContainsFunc(h.Segs, func(s [2]int64) bool { return s[1] == 1 })) {
 		isNum = Date // in a date column an edited number is a date too
 	}
 	if f.order != nil {
@@ -1155,4 +1223,553 @@ func (f *File) applyPatch(i uint32, c *Column) {
 			c.Str[at] = v.str
 		}
 	}
+}
+
+// ---- cells stored in another column's order (layout page, section 8b)
+
+const unit = 65536 // rows are reordered inside units of this many
+
+func (f *File) checkOrder() error {
+	h := &f.h
+	if !slices.Contains(h.Need, "ro") {
+		if slices.ContainsFunc(h.Cols, func(c colHead) bool { return c.RO != nil }) {
+			return bad("the row order is not announced")
+		}
+		return nil
+	}
+	sum := int64(0)
+	for _, n := range h.RP {
+		if n < 0 || n > *h.Rows {
+			return bad("the pieces do not match the rows")
+		}
+		if sum += n; sum > *h.Rows {
+			break
+		}
+	}
+	if sum != *h.Rows {
+		return bad("the pieces do not match the rows")
+	}
+	moved := map[int]bool{}
+	for i := range h.Cols {
+		c := &h.Cols[i]
+		if c.T == "packed" && !slices.EqualFunc(c.Segs, h.RP, func(s [2]int64, n int64) bool { return s[0] == n }) {
+			return bad("the pieces do not match the rows")
+		}
+		if c.RO == nil {
+			continue
+		}
+		k := *c.RO
+		if k < -1 || k >= len(h.Cols) || k == -1 && c.T == "list" || k >= 0 && h.Cols[k].T != "list" && h.Cols[k].RO == nil {
+			return bad("column %d has a broken row order", i)
+		}
+		if moved[i] = true; k >= 0 {
+			moved[k] = true
+		}
+	}
+	for i := range moved { // a key can lean on another key, but not for long and never in a circle
+		for k, steps := h.Cols[i].RO, 0; k != nil && *k >= 0; k = h.Cols[*k].RO {
+			if steps++; steps > 8 {
+				return bad("column %d has a row order that goes in a circle", i)
+			}
+		}
+	}
+	use := map[int]bool{} // a shared frame holds cells of these columns, or anything else, never both
+	for i := range h.Cols {
+		c := &h.Cols[i]
+		check := func(p *pieceRef, cells bool) bool {
+			if p == nil || !p.shared {
+				return true
+			}
+			was, seen := use[p.group]
+			use[p.group] = cells
+			return !seen || was == cells
+		}
+		ok := check(c.Words, false) && check(c.List, false)
+		for j := range c.F {
+			ok = ok && check(&c.F[j], moved[i])
+		}
+		if !ok {
+			return bad("a shared frame mixes reordered cells with others")
+		}
+	}
+	return nil
+}
+
+// placesFor gives, per piece, the row each stored cell belongs to; nil when the cells are in row order.
+func (f *File) placesFor(h *colHead) ([][]uint32, error) {
+	if h.RO == nil || *h.RO < 0 {
+		return nil, nil
+	}
+	k := *h.RO
+	if p, ok := f.places[k]; ok {
+		return p, nil
+	}
+	codes, err := f.keyCodes(k)
+	if err != nil {
+		return nil, fmt.Errorf("column %d: %w", k, err)
+	}
+	out, tmp := make([][]uint32, len(codes)), make([]uint32, unit)
+	for i, v := range codes {
+		p := make([]uint32, len(v))
+		for a := 0; a < len(v); a += unit {
+			sortUnit(v[a:min(a+unit, len(v))], p[a:min(a+unit, len(v))], tmp, uint32(a))
+		}
+		out[i] = p
+	}
+	if f.places == nil {
+		f.places = map[int][][]uint32{}
+	}
+	f.places[k] = out
+	return out, nil
+}
+
+// sortUnit writes the rows of one unit sorted by code, equal codes in row order (a counting sort, one byte at a time).
+func sortUnit(v, p, tmp []uint32, first uint32) {
+	all := uint32(0)
+	for i, x := range v {
+		p[i] = uint32(i)
+		all |= x
+	}
+	for s := uint(0); s < 32 && all>>s != 0; s += 8 {
+		var at [256]int
+		for _, x := range v {
+			at[x>>s&255]++
+		}
+		n := 0
+		for b, c := range at {
+			at[b], n = n, n+c
+		}
+		for _, r := range p {
+			b := v[r] >> s & 255
+			tmp[at[b]] = r
+			at[b]++
+		}
+		copy(p, tmp)
+	}
+	for i := range p {
+		p[i] += first
+	}
+}
+
+// keyCodes: the stored codes of a key column in normal row order, per piece.
+func (f *File) keyCodes(k int) ([][]uint32, error) {
+	h := &f.h.Cols[k]
+	places, err := f.placesFor(h)
+	if err != nil {
+		return nil, err
+	}
+	var out [][]uint32
+	if h.T == "list" {
+		b, err := f.listCodes(h, places)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range f.h.RP {
+			v := make([]uint32, n)
+			for i := range v {
+				v[i] = uint32(code(b[i*h.W:], h.W))
+			}
+			b, out = b[int(n)*h.W:], append(out, v)
+		}
+		return out, nil
+	}
+	err = f.segments(h, func(i, n int, ty uint32, pk, scale byte, data []byte) error {
+		v := make([]uint32, n)
+		out = append(out, v)
+		if n == 0 {
+			return nil
+		}
+		b, err := newBlock(data, n)
+		if err != nil {
+			return err
+		}
+		if pk > 1 || b.w > 4 {
+			return bad("a column that gives the row order cannot be used for it")
+		}
+		for j := range v {
+			r := j
+			if places != nil {
+				r = int(places[i][j])
+			}
+			v[r] = uint32(b.code(j))
+		}
+		return nil
+	})
+	return out, err
+}
+
+func code(b []byte, w int) (x uint64) {
+	for j := w - 1; j >= 0; j-- {
+		x = x<<8 | uint64(b[j])
+	}
+	return x
+}
+
+// listCodes: all codes of a value-list column, W bytes each, in normal row order.
+func (f *File) listCodes(h *colHead, places [][]uint32) ([]byte, error) {
+	w, all := h.W, []byte(nil)
+	for _, p := range h.F {
+		b, err := f.piece(p)
+		if err != nil {
+			return nil, err
+		}
+		if len(b)%w != 0 {
+			return nil, bad("a list column has the wrong number of rows")
+		}
+		all = append(all, b...)
+	}
+	if len(all) != int(*f.h.Rows)*w {
+		return nil, bad("a list column has the wrong number of rows")
+	}
+	if places == nil {
+		return all, nil
+	}
+	out, at := make([]byte, len(all)), 0
+	for _, p := range places {
+		for i, r := range p {
+			copy(out[at+int(r)*w:at+int(r)*w+w], all[at+i*w:])
+		}
+		at += len(p) * w
+	}
+	return out, nil
+}
+
+// block: a reordered number segment is one block for all its rows, whole bytes per code.
+type block struct {
+	low    int64
+	w, n   int
+	empty  bool // the code with all bits set is an empty cell
+	planes bool
+	b      []byte
+}
+
+func newBlock(b []byte, n int) (block, error) {
+	if len(b) < 16 {
+		return block{}, bad("a block is cut short")
+	}
+	w := int(b[8]) / 8
+	if b[8]%8 != 0 || w < 1 || w > 8 || b[9] > 1 || b[10] > 1 || b[11] != 0 || binary.LittleEndian.Uint32(b[12:]) != 0 || (len(b)-16)/w != n || (len(b)-16)%w != 0 {
+		return block{}, bad("a block header is wrong")
+	}
+	return block{int64(binary.LittleEndian.Uint64(b)), w, n, b[9] == 1, b[10] == 1, b[16:]}, nil
+}
+
+func (b *block) code(i int) (x uint64) {
+	if !b.planes {
+		return code(b.b[i*b.w:], b.w)
+	}
+	for j := b.w - 1; j >= 0; j-- {
+		x = x<<8 | uint64(b.b[j*b.n+i])
+	}
+	return x
+}
+
+func (c *Column) oneBlock(data []byte, n int, ty uint32, div float64, words []*string, to []uint32) error {
+	kind, nums, strs := c.grow(n, ty != 3, ty == 3)
+	if n == 0 {
+		return nil
+	}
+	b, err := newBlock(data, n)
+	if err != nil {
+		return err
+	}
+	none := ^uint64(0) >> (64 - 8*b.w)
+	for i := 0; i < n; i++ {
+		v, r := b.code(i), i
+		if b.empty && v == none {
+			continue
+		}
+		if to != nil {
+			r = int(to[i])
+		}
+		if _, carry := bits.Add64(uint64(b.low)^1<<63, v, 0); carry != 0 {
+			return bad("a block holds a number that is too large")
+		}
+		x := b.low + int64(v)
+		switch ty {
+		case 3:
+			if x < 0 || x >= int64(len(words)) {
+				return bad("a word number is not in the word list")
+			}
+			if s := words[x]; s != nil {
+				kind[r], strs[r] = Text, *s
+			}
+		case 1:
+			if x > maxDate || x < -maxDate {
+				return bad("a date is out of range")
+			}
+			kind[r], nums[r] = Date, float64(x)
+		default:
+			kind[r], nums[r] = Number, float64(x)/div
+		}
+	}
+	return nil
+}
+
+// ---- recipe columns (layout page, section 8c)
+
+type recipe struct {
+	K string            `json:"k"`
+	A []json.RawMessage `json:"a"`
+	C *float64          `json:"c"`
+	D *int              `json:"d"`
+	E int               `json:"e"`
+	T int               `json:"t"`
+
+	parts []part
+}
+type part struct {
+	col    int     // -1: fixed text, -2: the part that varies
+	factor float64 // sum only
+	text   string
+}
+
+func (f *File) checkRecipe(i int) error {
+	rc := f.h.Cols[i].RC
+	if rc == nil {
+		return nil
+	}
+	broken := bad("column %d has a broken recipe", i)
+	if !slices.Contains(f.h.Need, "rc") {
+		return broken
+	}
+	vary := 0
+	for _, a := range rc.A {
+		p, err := part{factor: 1}, error(nil)
+		if rc.K != "cat" && bytes.Contains(a, []byte("null")) {
+			return broken
+		}
+		switch {
+		case rc.K == "sum":
+			var x []float64
+			if err = json.Unmarshal(a, &x); err == nil && (len(x) != 2 || x[0] != math.Trunc(x[0]) || math.Abs(x[0]) > 1e6) {
+				return broken
+			} else if err == nil {
+				p.col, p.factor = int(x[0]), x[1]
+			}
+		case rc.K == "cat" && string(a) == "null":
+			p.col = -2
+			vary++
+		case rc.K == "cat" && a[0] == '"':
+			p.col = -1
+			err = json.Unmarshal(a, &p.text)
+		case rc.K == "cat" || rc.K == "mul" || rc.K == "div":
+			err = json.Unmarshal(a, &p.col)
+			if err == nil && p.col < 0 {
+				return broken
+			}
+		default:
+			return fmt.Errorf("this file needs a newer reader (recipe kind %q)", rc.K)
+		}
+		if err != nil || p.col >= len(f.h.Cols) || p.col < 0 && rc.K != "cat" || p.col == i || p.col >= 0 && f.h.Cols[p.col].RC != nil {
+			return broken
+		}
+		if rc.K == "cat" && p.col >= 0 && (f.h.Cols[p.col].TX != nil || f.h.Cols[p.col].NZ != nil) {
+			return bad("the recipe of column %d uses a column it cannot use", i)
+		}
+		rc.parts = append(rc.parts, p)
+	}
+	text := rc.K == "cat"
+	if !text && rc.K != "sum" && rc.K != "mul" && rc.K != "div" {
+		return fmt.Errorf("this file needs a newer reader (recipe kind %q)", rc.K)
+	}
+	if text != (rc.T == 4) || rc.T < 0 || rc.T == 3 || rc.T > 4 || vary > 1 || text && len(rc.parts) == 0 || (rc.K == "mul" || rc.K == "div") && (len(rc.parts) != 2 || rc.C == nil) || rc.D != nil && (*rc.D < 0 || *rc.D > 12) {
+		return broken
+	}
+	return nil
+}
+
+// workOut gives a recipe column: the recipe's value, put right by the leftover.
+func (f *File) workOut(rc *recipe, left *Column) (*Column, error) {
+	src := make([]*Column, len(rc.parts))
+	for i, p := range rc.parts {
+		if p.col < 0 {
+			continue
+		}
+		var err error
+		if src[i], err = f.stored(p.col); err != nil {
+			return nil, err
+		}
+		src[i].head = &f.h.Cols[p.col]
+	}
+	n := len(left.Kind)
+	out := &Column{Kind: make([]uint8, n)}
+	if rc.K == "cat" {
+		out.Str = make([]string, n)
+		for _, s := range src {
+			if s != nil && slices.Contains(s.Kind, uint8(Date)) {
+				return nil, bad("a recipe uses a column it cannot use")
+			}
+		}
+		var b []byte
+		for r := range out.Kind {
+			mid := ""
+			switch k := left.Kind[r]; {
+			case k == Text && left.Str[r] == "":
+				continue // the cell is empty
+			case k == Text && left.Str[r][0] == '=':
+				out.Kind[r], out.Str[r] = Text, left.Str[r][1:]
+				continue
+			case k == Text && left.Str[r][0] == '+':
+				mid = left.Str[r][1:]
+			case k != Empty:
+				return nil, bad("a recipe's leftover does not start as it should")
+			}
+			if len(src) == 1 && src[0] != nil && src[0].Kind[r] == Empty {
+				continue
+			}
+			b = b[:0]
+			for i, p := range rc.parts {
+				switch {
+				case p.col == -1:
+					b = append(b, p.text...)
+				case p.col == -2:
+					b = append(b, mid...)
+				case src[i].Kind[r] == Text:
+					b = append(b, src[i].Str[r]...)
+				case src[i].Kind[r] == Number:
+					b = append(b, src[i].Written(r)...)
+				}
+			}
+			out.Kind[r], out.Str[r] = Text, string(b)
+		}
+		return out, nil
+	}
+	for _, s := range append(src, left) {
+		if slices.Contains(s.Kind, uint8(Text)) {
+			return nil, bad("a recipe uses a column it cannot use")
+		}
+	}
+	out.Num = make([]float64, n)
+	c := 0.0
+	if rc.C != nil {
+		c = *rc.C
+	}
+	is, nan := uint8(Number), math.NaN()
+	if rc.T == 1 {
+		is = Date
+	}
+	num := func(c *Column, r int) float64 {
+		if c.Kind[r] == Empty {
+			return nan
+		}
+		return c.Num[r]
+	}
+	for r := range out.Kind {
+		if left.Kind[r] == Empty {
+			continue
+		}
+		x, p, gap := left.Num[r], 0.0, false
+		if x != math.Trunc(x) || math.Abs(x) > 1<<53 {
+			return nil, bad("a recipe's leftover is not a whole number")
+		}
+		if rc.K == "sum" {
+			for i, s := range src {
+				if v := num(s, r); v == v {
+					y := v * rc.parts[i].factor // its own step: never joined with the addition
+					p = float64(p) + float64(y)
+				} else {
+					gap = true
+				}
+			}
+			p += c
+		} else {
+			a, b := num(src[0], r), num(src[1], r)
+			gap = a != a || b != b
+			if p = float64(a * c); rc.K == "mul" {
+				p = float64(p * b)
+			} else {
+				p /= b
+			}
+			if p-p != 0 {
+				p = 0
+			}
+		}
+		if gap && rc.E != 0 && x == 0 {
+			continue
+		}
+		var v float64
+		if rc.D == nil {
+			v = math.Float64frombits(math.Float64bits(p) + uint64(int64(x)))
+		} else {
+			q := pow10[*rc.D]
+			v = (math.Floor(float64(p*q)+.5) + x) / q
+		}
+		if v != v {
+			continue
+		}
+		if is == Date && (v != math.Trunc(v) || math.Abs(v) > maxDate) {
+			return nil, bad("a date is not a whole second or is out of range")
+		}
+		out.Kind[r], out.Num[r] = is, v
+	}
+	return out, nil
+}
+
+// ---- totals saved in the file (layout page, section 8a)
+
+// Answer holds, for every value of column By, the number of rows and totals of other columns.
+type Answer struct {
+	By, Rows int
+	Keys     []any     // string, float64, bool, or nil for empty cells
+	Count    []float64 // rows per key
+	Of       map[int]Totals
+}
+
+// Totals has one entry per key: cells that hold a value, their sum, the smallest and the largest.
+type Totals struct{ Values, Sum, Min, Max []float64 }
+
+// Answers gives the totals saved in the file, or none when there are none or the table was edited.
+func (f *File) Answers() ([]Answer, error) {
+	var m struct {
+		Ans struct {
+			V int
+			B [][]json.RawMessage
+		}
+	}
+	if len(f.h.More) == 0 || f.h.Ed != nil || json.Unmarshal(f.h.More, &m) != nil || m.Ans.V != 1 {
+		return nil, nil
+	}
+	broken := bad("the saved answers cannot be read")
+	planes := func(b []byte, n int) []float64 {
+		out := make([]float64, n)
+		for i := range out {
+			x := uint64(0)
+			for y := 7; y >= 0; y-- {
+				x = x<<8 | uint64(b[y*n+i])
+			}
+			out[i] = math.Float64frombits(x)
+		}
+		return out
+	}
+	var out []Answer
+	for _, b := range m.Ans.B {
+		a, n, r, of := Answer{Of: map[int]Totals{}}, 0, ref{}, [][]json.RawMessage(nil)
+		if len(b) != 5 || json.Unmarshal(b[0], &a.By) != nil || json.Unmarshal(b[1], &n) != nil || json.Unmarshal(b[2], &a.Rows) != nil || r.UnmarshalJSON(b[3]) != nil || json.Unmarshal(b[4], &of) != nil || a.By < 0 || a.By >= len(f.h.Cols) || n < 0 || int64(n) > r[2]/8 {
+			return nil, broken
+		}
+		k, err := f.frame(r)
+		if err != nil {
+			return nil, err
+		}
+		cut := len(k) - 8*n
+		if cut%8 != 0 || json.Unmarshal(k[:cut], &a.Keys) != nil || len(a.Keys) != n {
+			return nil, broken
+		}
+		a.Count = planes(k[cut:], n)
+		for _, x := range of {
+			var c int
+			if len(x) != 2 || json.Unmarshal(x[0], &c) != nil || c < 0 || c >= len(f.h.Cols) || r.UnmarshalJSON(x[1]) != nil || r[2] != int64(32*n) {
+				return nil, broken
+			}
+			b, err := f.frame(r)
+			if err != nil {
+				return nil, err
+			}
+			v := planes(b, 4*n)
+			a.Of[c] = Totals{v[:n], v[n : 2*n], v[2*n : 3*n], v[3*n:]}
+		}
+		out = append(out, a)
+	}
+	return out, nil
 }

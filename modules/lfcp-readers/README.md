@@ -1,12 +1,12 @@
 # lfcp-readers
 
-**Version 0.1.0 · API 0**
+**Version 0.2.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-Reads LFCP format 4 table files in Python and in Go. **This is a preview:** format 4 is not final, the layout can still change, and no released app makes these files yet.
+Reads LFCP format 4 table files in Python and in Go. **This is a preview:** the layout is final since 2026.12.24, but no released app makes these files yet.
 
 - An LFCP file holds one table. Each column is packed on its own, so a reader can fetch one column and leave the rest.
 - Python: one file, `python/lfcp4.py`. Go: one package, `go/`, with a small command-line program.
@@ -18,9 +18,11 @@ Reads LFCP format 4 table files in Python and in Go. **This is a preview:** form
 
 | File | Opens? |
 |---|---|
-| Format 4 tables (the file starts with `F4D1`) that follow the layout page of 2026.12.23 | yes |
+| Format 4 tables (the file starts with `F4D1`) that follow the layout page of 2026.12.24 | yes |
 | The same with edits: changed cells, added and deleted rows (edits version 1) | yes, the edited table is shown |
 | Clean copies (edits folded in, no undo history) and files made smaller afterwards | yes |
+| Files made smaller by keeping rows in another column's order, or by working a column out from others | yes, since 0.2.0 |
+| Files with saved answers (totals worked out when the file was made) | yes; `answers()` gives them |
 | Format 4 test files made before checksums were added | no, refused with a message |
 | LFCP format 3 tables and packed JSON rows (format 1) | no, use the readers in [lfc-pack](../lfc-pack/README.md) |
 | LFCP format 2 tables | no; lfc-pack 1.8.9 is the last version that opens them |
@@ -37,7 +39,7 @@ A file format is only safe to keep data in if it can be read without the app tha
 - Checking that a file is whole and holds what the CSV held.
 - Writing a reader in another language: the layout page has the rules, `test/samples/` has files to try.
 
-**Not for:** making or editing files, or older LFCP files (see the table above). Do not build anything lasting on it before format 4 is final.
+**Not for:** making or editing files, or older LFCP files (see the table above). No released app makes these files yet, so there is little to read so far.
 
 ## Try it and test it
 **Try it:** `demo.html` (press the sample button, or drop a `.f4d` file). **Test it:** `node modules/lfcp-readers/test/run.js` compares every sample file with its original CSV in both readers, then feeds them over a thousand damaged files; it needs Go and Python with `zstandard` and `numpy`. `node tests/lfcp-readers-browser.js firefox` checks the page copy in a real browser.
@@ -86,6 +88,7 @@ t.rows; t.names; t.cells('price', 0, 100); t.csv(); t.close();
 | `t.column(c, text=None)` | one column by name or number; `text="bytes"` keeps the stored bytes |
 | `t.written(c)` | the cells as text, spelled as in the CSV; `None` = empty |
 | `t.columns()`, `t.records()` | every column, or rows as tuples |
+| `t.answers()` | totals saved in the file, a list: `by` (column number), `rows`, `keys`, `count`, and `of[column]` with `values`, `sum`, `min`, `max`; empty when there are none or the table was edited |
 | `DamagedFile`, `NewerFile` | the two errors, both kinds of `ValueError` |
 | `lfcp4.MAX_ROWS` | tables with more rows are refused (250 million); raise it to read more |
 
@@ -96,6 +99,7 @@ t.rows; t.names; t.cells('price', 0, 100); t.csv(); t.close();
 | `f.Column(i)` | a `*Column`: `Kind`, `Num` (dates are seconds since 1970, no time zone), `Str` |
 | `c.Written(r)`, `c.Text(r)` | a cell spelled as in the CSV; a text cell as UTF-8 |
 | `f.WriteCSV(w)` | the whole table |
+| `f.Answers()` | totals saved in the file: `By`, `Rows`, `Keys`, `Count`, `Of[column]`; none when the table was edited |
 | `f.MaxRows`, `f.MaxFrame` | limits for hostile files (250 million rows, 1 GB for one piece) |
 
 | Page | what it does |
@@ -111,19 +115,17 @@ t.rows; t.names; t.cells('price', 0, 100); t.csv(); t.close();
 
 ## Limits
 
-**What was checked** (2026.12.23, on test files from the app that is being built): nine public tables with 116 million values and twelve made-up awkward ones, compared cell by cell with the CSV text, and edited, clean and shrunk copies of the smaller ones. No wrong values were left at the end.
+**What was checked** (2026.12.24, on files from the final format 4 source): nine public tables with 116 million values and 22 made-up awkward ones, compared cell by cell with the CSV text. Each table was tried as saved, made smaller, edited, as a clean copy, and with the edited and clean copies made smaller again (four tables of four rows or fewer were not edited). No wrong values.
 
 **Not tested yet:**
-- Files from the finished format 4 app, since it is not finished.
-- Clean copies of tables where an edit put something other than a date into a date column. The test app wrote those wrongly; both readers refuse such a file, and a corrected one has not been tried yet.
-- Edited and clean copies of files that had already been made smaller.
+- Files from a released app, since there is none.
 - The undo history inside a file. Neither reader reads it; they show the table as it is now.
 - Python 3.14's built-in zstd instead of `zstandard`, and computers that store numbers in the opposite byte order.
 - Speed.
 
 **By design:**
 - Reading only.
-- `web/lfcp-readers.js` is 2.1 MB because it carries the Go runtime. It is for looking at files and checking them, not for shipping in an app.
+- `web/lfcp-readers.js` is 2.2 MB because it carries the Go runtime. It is for looking at files and checking them, not for shipping in an app.
 - The CSV it writes puts quotes only where they are needed and ends lines with one character, so it can differ from the original file in those two ways. The cells are the same.
 - Text that is not UTF-8 is read as Windows-1252, as browsers do. The stored bytes are kept.
 
@@ -133,4 +135,4 @@ t.rows; t.names; t.cells('price', 0, 100); t.csv(); t.close();
 - [Zstandard](https://github.com/facebook/zstd) by Meta, format in [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878).
 
 ## For AI agents
-Preview: say so to the user before building on it. Copy `python/lfcp4.py`, or import the Go package. Read one column at a time with `column`. Never catch `DamagedFile` and carry on with part of a table. To write another reader, follow `LAYOUT-format4.md` and compare with the files and CSVs in `test/samples/` (`bad-date.f4d` must be refused).
+Preview: no released app makes these files yet; say so to the user before building on it. Copy `python/lfcp4.py`, or import the Go package. Read one column at a time with `column`. Never catch `DamagedFile` and carry on with part of a table. To write another reader, follow `LAYOUT-format4.md` and compare with the files and CSVs in `test/samples/` (`bad-date.f4d` must be refused).

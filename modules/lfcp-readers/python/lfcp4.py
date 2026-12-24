@@ -1,5 +1,5 @@
 """Read LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-Copyright (c) 2026 LFC Foundry. MIT License. Version 0.1.0 (API 0)
+Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.0 (API 0)
 
 Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
 
@@ -25,6 +25,8 @@ __all__ = ["open", "Table", "DamagedFile", "NewerFile"]
 EMPTY, NUMBER, DATE, TEXT = 0, 1, 2, 3
 NONE = 0xFFFFFFFF
 ROW_MARK = 65535
+UNIT = 65536                 # rows are reordered inside units of this many
+NEED = ("ed", "ro", "rc")    # what a file may need that this reader knows
 MAX_FRAME = 1 << 30          # a bigger single piece is refused
 MAX_ROWS = 250_000_000       # a tiny file can claim billions of empty rows; raise lfcp4.MAX_ROWS to read more
 MAX_DATE = 8_640_000_000_000  # seconds, either way: the range of a date in the layout page
@@ -126,7 +128,7 @@ class Table:
         self._check(h)
         self._h, self.rows, self.edited = h, h["rows"], False
         self.names = [c["n"] for c in h["cols"]]
-        self._patch, self._order = {}, None
+        self._patch, self._order, self._places = {}, None, {}
         if h.get("ed") and h["ed"].get("patch") is not None:
             self._read_patch(h["ed"]["patch"])
 
@@ -193,7 +195,7 @@ class Table:
         if type(need) is not list:
             no("the list of needed features is not a list")
         for n in need:
-            if n != "ed":
+            if n not in NEED:
                 raise NewerFile("this file needs a newer reader (%s)" % (n,))
         for c in h.get("cols") if type(h.get("cols")) is list else ():
             if type(c) is dict and c.get("t") not in ("packed", "list"):
@@ -237,6 +239,9 @@ class Table:
                 piece(c.get("list"), i)
                 if raw != rows * c["W"]:
                     no("column %d does not have %d rows" % (i, rows))
+            if "rc" in c:
+                self._check_recipe(h, i, no)
+        self._check_order(h, no)
         ed = h.get("ed")
         if ed is not None:
             if type(ed) is not dict or type(ed.get("v")) is not int:
@@ -257,11 +262,186 @@ class Table:
             raise IndexError("no column %d" % c)
         return c
 
+    def _check_recipe(self, h, i, no):
+        """rc: the column is worked out from others, and its frames hold only what the recipe gets wrong."""
+        rc, cols = h["cols"][i]["rc"], h["cols"]
+        real = lambda x: type(x) in (int, float) and abs(x) < 1e300
+        if "rc" not in (h.get("need") or []) or type(rc) is not dict or type(rc.get("a")) is not list:
+            no("column %d has a broken recipe" % i)
+        k, a = rc.get("k"), rc["a"]
+        if k not in ("cat", "sum", "mul", "div"):
+            raise NewerFile("this file needs a newer reader (recipe kind %r)" % (k,))
+        if k == "cat":
+            src = [x for x in a if x is not None and type(x) is not str]
+            ok = len(a) > 0 and a.count(None) < 2 and rc.get("t") == 4
+        else:
+            pairs = k == "sum" and all(type(x) is list and len(x) == 2 and real(x[1]) for x in a)
+            src = [x[0] for x in a] if pairs else a
+            ok = (pairs or k != "sum" and len(a) == 2 and real(rc.get("c"))) and rc.get("t") in (0, 1, 2)
+        ok = ok and real(rc.get("c", 0)) and type(rc["t"]) is int and type(rc.get("e", 0)) is int and (rc.get("d") is None or _whole(rc["d"]) and rc["d"] <= 12)
+        if not ok or not all(_whole(x) and x < len(cols) and x != i and type(cols[x]) is dict and "rc" not in cols[x] for x in src):
+            no("column %d has a broken recipe" % i)
+        if k == "cat" and any(cols[x].get(s) is not None for x in src for s in ("tx", "nz")):
+            no("the recipe of column %d uses a column it cannot use" % i)
+
+    def _check_order(self, h, no):
+        """ro: the column's cells are stored in the order of another column's codes. rp: rows of each piece."""
+        cols, moved = h["cols"], set()
+        if "ro" not in (h.get("need") or []):
+            if any("ro" in c for c in cols):
+                no("the row order is not announced")
+            return
+        rp = h.get("rp")
+        if type(rp) is not list or not _whole(*rp) or sum(rp) != h["rows"] or any([s[0] for s in c["segs"]] != rp for c in cols if c["t"] == "packed"):
+            no("the pieces do not match the rows")
+        for i, c in enumerate(cols):
+            if "ro" not in c:
+                continue
+            k = c["ro"]
+            if type(k) is not int or not -1 <= k < len(cols) or k == -1 and c["t"] == "list" or k >= 0 and cols[k]["t"] != "list" and "ro" not in cols[k]:
+                no("column %d has a broken row order" % i)
+            moved.add(i)
+            if k >= 0:
+                moved.add(k)
+        for i in moved:                              # a key can lean on another key, but not for long and never in a circle
+            steps, k = 0, cols[i].get("ro", -1)
+            while k >= 0:
+                steps += 1
+                if steps > 8:
+                    no("column %d has a row order that goes in a circle" % i)
+                k = cols[k].get("ro", -1)
+        use = {}                                     # a shared frame holds cells of these columns, or anything else, never both
+        for i, c in enumerate(cols):
+            for p, kind in [(p, i in moved) for p in c["f"]] + [(c[k], False) for k in ("words", "list") if c.get(k) is not None]:
+                if p[0] == "g" and use.setdefault(p[1], kind) != kind:
+                    no("a shared frame mixes reordered cells with others")
+
+    def _places_of(self, k):
+        """For key column k: where each stored cell belongs, one list per piece."""
+        if k not in self._places:
+            out = []
+            for v in self._codes(k):
+                if np is not None:
+                    v = np.concatenate([np.argsort(v[a:a + UNIT], kind="stable") + a for a in range(0, len(v), UNIT)] or [v[:0].astype("i8")])
+                else:
+                    v = [r for a in range(0, len(v), UNIT) for r in sorted(range(a, min(a + UNIT, len(v))), key=v.__getitem__)]
+                out.append(v)
+            self._places[k] = out
+        return self._places[k]
+
+    def _codes(self, k):
+        """The stored codes of key column k in normal row order, one list per piece."""
+        h, out = self._h["cols"][k], []
+        if h["t"] == "list":
+            codes = self._list_codes(h)
+            r = 0
+            for n in self._h["rp"]:
+                out.append(codes[r:r + n])
+                r += n
+            return out
+        places = self._places_of(h["ro"]) if h["ro"] >= 0 else None
+        for i, (rows, ty, pk, scale, data) in enumerate(self._segments(h)):
+            if pk > 1:
+                raise DamagedFile("damaged file: a column that gives the row order cannot be used for it")
+            low, w, codes, top = _one_block(data, rows)
+            if w > 4:
+                raise DamagedFile("damaged file: a column that gives the row order cannot be used for it")
+            out.append(codes if places is None else _put_back(codes, places[i]))
+        return out
+
+    def answers(self):
+        """Totals saved in the file: [{"by": column number, "rows", "keys", "count", "of": {column number: {"values", "sum", "min", "max"}}}]; [] when there are none or the table was edited."""
+        more, out = self._h.get("more"), []
+        ans = more.get("ans") if type(more) is dict and self._h.get("ed") is None else None
+        if type(ans) is not dict or ans.get("v") != 1:
+            return out
+        try:
+            for by, n, rows, keys, of in ans["b"]:
+                if not (_whole(by, n, rows) and by < len(self.names) and all(_whole(c) and c < len(self.names) for c, _ in of)):
+                    raise ValueError
+                b = self._loose(keys)
+                cut = len(b) - 8 * n
+                names = json.loads(b[:max(cut, 0)].decode("utf-8"))
+                one = {"by": by, "rows": rows, "keys": names, "count": _planes(b[cut:], n), "of": {}}
+                if cut < 0 or cut % 8 or len(names) != n:
+                    raise ValueError
+                for c, r in of:
+                    v = _planes(self._loose(r), 4 * n)
+                    one["of"][c] = {k: v[i * n:i * n + n] for i, k in enumerate(("values", "sum", "min", "max"))}
+                out.append(one)
+        except DamagedFile:
+            raise
+        except (ValueError, TypeError, KeyError):
+            raise DamagedFile("damaged file: the saved answers cannot be read") from None
+        return out
+
+    def _loose(self, r):
+        if type(r) is not list or len(r) != 4 or not _whole(*r) or max(r) >= 1 << 53:
+            raise ValueError
+        return self._frame(r)
+
+    def _worked_out(self, h):
+        """A recipe column: the recipe's value, put right by the leftover."""
+        rc, cols, n = h["rc"], self._h["cols"], self._h["rows"]
+        left = list(self._stored(h))
+        if rc["k"] == "cat":
+            if any(p.kind != TEXT for p in left):
+                raise DamagedFile("damaged file: a recipe's leftover has the wrong type")
+            src = []
+            for x in rc["a"]:
+                if x is None or type(x) is str:
+                    src.append(x if x is None else x.encode("utf-8", "surrogatepass"))
+                    continue
+                c, items, r = cols[x], [], 0
+                for p in self._stored(c):
+                    v = p.values()
+                    if p.kind == DATE:
+                        raise DamagedFile("damaged file: a recipe uses a column it cannot use")
+                    if p.kind == NUMBER:
+                        pad, dp = _run_list(c["pad"], r, p.rows), _run_list(c["dp"], r, p.rows)
+                        v = [None if y is None else _num(y, a, b).encode() for y, a, b in zip(v, pad, dp)]
+                    items.extend(v)
+                    r += p.rows
+                if len(items) != n:
+                    raise DamagedFile("damaged file: a recipe uses a column with the wrong number of rows")
+                src.append(items)
+            out, r, one = [], 0, len(src) == 1
+            for p in left:
+                for y in p.values():
+                    if y is None or y[:1] == b"+":
+                        v = [(y or b"")[1:] if s is None else s if type(s) is bytes else s[r] for s in src]
+                        out.append(v[0] if one else b"".join(s for s in v if s is not None))
+                    elif not y:
+                        out.append(None)
+                    elif y[:1] == b"=":
+                        out.append(y[1:])
+                    else:
+                        raise DamagedFile("damaged file: a recipe's leftover does not start as it should")
+                    r += 1
+            return [_Texts(out)]
+        if any(p.kind == TEXT for p in left):
+            raise DamagedFile("damaged file: a recipe's leftover has the wrong type")
+
+        def nums(c):
+            parts = list(self._stored(c))
+            if any(p.kind == TEXT for p in parts) or sum(p.rows for p in parts) != n:
+                raise DamagedFile("damaged file: a recipe uses a column it cannot use")
+            return _join([p.nums for p in parts])
+        a = rc["a"]
+        v = _work_out(rc, [nums(cols[x[0] if rc["k"] == "sum" else x]) for x in a], _join([p.nums for p in left]), n)
+        kind = DATE if rc["t"] == 1 else NUMBER
+        if kind == DATE and not _dates_ok(v):
+            raise DamagedFile("damaged file: a date is out of range")
+        return [_Numbers(v, kind)]
+
+    def _stored(self, h):
+        return self._list_parts(h) if h["t"] == "list" else self._packed_parts(h)
+
     def _parts(self, i):
         h = self._h["cols"][i]
         if self._h["rows"] > MAX_ROWS:
             raise ValueError("the table has %d rows, more than the limit of %d (raise lfcp4.MAX_ROWS to read it)" % (self._h["rows"], MAX_ROWS))
-        parts = list(self._list_parts(h) if h["t"] == "list" else self._packed_parts(h))
+        parts = list(self._stored(h) if "rc" not in h else self._worked_out(h))
         if sum(p.rows for p in parts) != self._h["rows"]:
             raise DamagedFile("damaged file: column %d does not have %d rows" % (i, self._h["rows"]))
         if h.get("nz") is not None:
@@ -309,8 +489,8 @@ class Table:
             own[row] = t
         return own
 
-    def _packed_parts(self, h):
-        words = _text_list(self._piece(h["words"])) if h.get("words") is not None else []
+    def _segments(self, h):
+        """(rows, cell type, packing, scale, body) of each segment, checked against the header."""
         si, segs = 0, h["segs"]
         for fi, p in enumerate(h["f"]):
             b, at, first = self._piece(p), 0, si
@@ -327,36 +507,37 @@ class Table:
                     raise DamagedFile("damaged file: a segment's packing does not fit its type")
                 data = b[at + 20:at + 20 + size]
                 at += 20 + size
-                if pk == 2:
-                    if size != 8 * rows:
-                        raise DamagedFile("damaged file: a number segment has the wrong size")
-                    yield _Numbers(_f64s(data, 0, rows))
-                elif pk == 3:
-                    yield _Texts(_text_segment(data, rows))
-                elif ty == 3:
-                    yield _pick(_blocks(data, rows, 0, True), words)
-                else:
-                    v = _blocks(data, rows, scale, False)
-                    if ty == 1 and not _dates_ok(v):
-                        raise DamagedFile("damaged file: a date is out of range")
-                    yield _Numbers(v, DATE if ty == 1 else NUMBER)
+                yield rows, ty, pk, scale, data
             if h.get("fk") is not None and si - first != h["fk"][fi]:
                 raise DamagedFile("damaged file: a frame does not hold the number of segments the header says")
         if si != len(segs):
             raise DamagedFile("damaged file: segments are missing")
 
-    def _list_parts(self, h):
-        b, W = self._piece(h["list"]), h["W"]
-        if h["lt"] == "n":
-            if len(b) % 8:
-                raise DamagedFile("damaged file: a number list has the wrong size")
-            keys = _f64s(b, 0, len(b) // 8)
-            if h.get("ty") and not all(k % 1 == 0 and abs(k) <= MAX_DATE and (k or math.copysign(1, k) > 0) for k in keys.tolist()):
-                raise DamagedFile("damaged file: a date is not a whole second or is out of range")
-        else:
-            keys = _text_list(b)
-        for p in h["f"]:
-            b = self._piece(p)
+    def _packed_parts(self, h):
+        words = _text_list(self._piece(h["words"])) if h.get("words") is not None else []
+        ro = h.get("ro")
+        places = self._places_of(ro) if ro is not None and ro >= 0 else None
+        for i, (rows, ty, pk, scale, data) in enumerate(self._segments(h)):
+            back = places[i] if places else None
+            if pk == 2:
+                if len(data) != 8 * rows:
+                    raise DamagedFile("damaged file: a number segment has the wrong size")
+                yield _Numbers(_put_back(_f64s(data, 0, rows), back))
+            elif pk == 3:
+                yield _Texts(_put_back(_text_segment(data, rows), back))
+            else:
+                v = _blocks(data, rows, scale, ty == 3) if ro is None else _block_values(data, rows, scale, ty == 3, back)
+                if ty == 3:
+                    yield _pick(v, words)
+                    continue
+                if ty == 1 and not _dates_ok(v):
+                    raise DamagedFile("damaged file: a date is out of range")
+                yield _Numbers(v, DATE if ty == 1 else NUMBER)
+
+    def _list_codes(self, h, only=None):
+        """The codes of a value-list column in normal row order."""
+        W, all_ = h["W"], []
+        for b in ([self._piece(p) for p in h["f"]] if only is None else [only]):
             n = len(b) // W
             if len(b) % W:
                 raise DamagedFile("damaged file: a list column has the wrong size")
@@ -367,6 +548,31 @@ class Table:
                     codes |= u[:, k].astype("i8") << (8 * k)
             else:
                 codes = list(b) if W == 1 else [int.from_bytes(b[r:r + W], "little") for r in range(0, len(b), W)]
+            all_.append(codes)
+        codes = _join(all_) if len(all_) != 1 else all_[0]
+        if h.get("ro") is not None and only is None:
+            if len(codes) != self._h["rows"]:
+                raise DamagedFile("damaged file: a list column has the wrong size")
+            r, out = 0, []
+            for back in self._places_of(h["ro"]):
+                out.append(_put_back(codes[r:r + len(back)], back))
+                r += len(back)
+            codes = _join(out)
+        return codes
+
+    def _list_parts(self, h):
+        b = self._piece(h["list"])
+        if h["lt"] == "n":
+            if len(b) % 8:
+                raise DamagedFile("damaged file: a number list has the wrong size")
+            keys = _f64s(b, 0, len(b) // 8)
+            if h.get("ty") and not all(k != k or k % 1 == 0 and abs(k) <= MAX_DATE and (k or math.copysign(1, k) > 0) for k in keys.tolist()):
+                raise DamagedFile("damaged file: a date is not a whole second or is out of range")
+        else:
+            keys = _text_list(b)
+        for p in h["f"] if h.get("ro") is None else (None,):
+            codes = self._list_codes(h, None if p is None else self._piece(p))
+            n = len(codes)
             if h["lt"] == "s":
                 yield _pick(codes, keys, 1)
                 continue
@@ -421,7 +627,7 @@ class Table:
             return parts
         cells, out, r0 = self._patch.get(i, {}), [], 0
         h = self._h["cols"][i]                       # in a date column an edited number is a date too
-        num = DATE if h.get("ty") or any(s[1] == 1 for s in h.get("segs", ())) else NUMBER
+        num = DATE if (h["rc"]["t"] == 1 if "rc" in h else h.get("ty") or any(s[1] == 1 for s in h.get("segs", ()))) else NUMBER
         gone = self._gone if self._order else []
         touched, g = sorted(r for r, v in cells.items() if v is not _OWN), 0
         for r in touched:                            # an edited cell no longer has its old text
@@ -539,6 +745,145 @@ class _Mixed:                                        # a part with edits in it
 _EPOCH = datetime.datetime(1970, 1, 1)
 
 
+def _join(parts):
+    if np is not None:
+        return np.concatenate(parts) if parts else np.zeros(0, "i8")
+    return [x for p in parts for x in p]
+
+
+def _put_back(v, places):
+    """Stored cell i belongs in row places[i]."""
+    if places is None:
+        return v
+    if len(v) != len(places):
+        raise DamagedFile("damaged file: reordered cells have the wrong number of rows")
+    if np is not None and type(v) is not list:
+        out = np.empty_like(v)
+        out[places] = v
+        return out
+    out = [None] * len(v)
+    for x, r in zip(v, places.tolist() if hasattr(places, "tolist") else places):
+        out[r] = x
+    return array.array("d", out) if type(v) is array.array else out
+
+
+def _one_block(b, n):
+    """A reordered number segment: one block for all rows, whole bytes per code. (smallest, bytes per code, codes, the code of an empty cell or None)"""
+    if not n:
+        return 0, 1, np.zeros(0, "u8") if np is not None else [], None
+    if len(b) < 16:
+        raise DamagedFile("damaged file: a block is cut short")
+    low, w, hn, planes, z1, z2 = struct.unpack_from("<qBBBBI", b, 0)
+    if w % 8 or not 8 <= w <= 64 or hn > 1 or planes > 1 or z1 or z2 or len(b) != 16 + n * (w // 8):
+        raise DamagedFile("damaged file: a block header is wrong")
+    W, top = w // 8, (1 << w) - 1
+    if np is not None:
+        u = np.frombuffer(b, "u1", offset=16)
+        u = u.reshape(W, n).T if planes else u.reshape(n, W)
+        codes = np.zeros(n, "u8")
+        for k in range(W):
+            codes |= u[:, k].astype("u8") << np.uint64(8 * k)
+    elif planes:
+        codes = [int.from_bytes(bytes(b[16 + i::n]), "little") for i in range(n)]
+    else:
+        codes = [int.from_bytes(b[i:i + W], "little") for i in range(16, len(b), W)]
+    return low, W, codes, top if hn else None
+
+
+def _block_values(b, n, scale, words, back):
+    """Values of a reordered number segment in normal order, as _blocks gives them."""
+    low, _, codes, none = _one_block(b, n)
+    codes, div = _put_back(codes, back), 10.0 ** scale
+    if np is not None:
+        empty = codes == np.uint64(none) if none is not None else np.zeros(n, "?")
+        any_full = not empty.all()
+        most, least = (int(codes[~empty].max()), int(codes[~empty].min())) if any_full else (0, 0)
+        x = codes.astype("i8") + low if low + most <= 0x7FFFFFFFFFFFFFFF else None      # wraps the right way for codes past 2^63
+        out = x if words or x is None else x.astype("f8") / div
+        if out is not None:
+            out[empty] = -1 if words else math.nan
+    else:
+        full = [c for c in codes if c != none]
+        any_full, most, least = bool(full), max(full, default=0), min(full, default=0)
+        out = [(-1 if words else math.nan) if c == none else c + low if words else float(c + low) / div for c in codes]
+        out = out if words else array.array("d", out)
+    if low + most > 0x7FFFFFFFFFFFFFFF:
+        raise DamagedFile("damaged file: a block holds a number that is too large")
+    if words and low + least < 0 and any_full:
+        raise DamagedFile("damaged file: a code is not in the word list")
+    return out
+
+
+def _run_list(x, r, n):
+    """The number that holds for each of the rows r to r+n of a run list."""
+    out, k = [], -1
+    for i in range(r, r + n):
+        while k + 1 < len(x) and x[k + 1][0] <= i:
+            k += 1
+        out.append(x[k][1] if k >= 0 else 0)
+    return out
+
+
+def _work_out(rc, src, left, n):
+    """A number recipe, worked out exactly as a browser does (IEEE doubles, left to right)."""
+    d, c, k = rc.get("d"), float(rc.get("c") or 0), rc["k"]
+    fs = [float(x[1]) for x in rc["a"]] if k == "sum" else ()
+    if np is not None:
+        with np.errstate(all="ignore"):
+            nan = np.zeros(n, "?")
+            for v in src:
+                nan |= v != v
+            if k == "sum":
+                p = np.zeros(n)
+                for v, f in zip(src, fs):
+                    p += np.where(v == v, v * f, 0)
+                if c:
+                    p += c
+            else:
+                p = src[0] * c * src[1] if k == "mul" else src[0] * c / src[1]
+                p[~np.isfinite(p)] = 0
+            full = left == left
+            if (np.floor(left[full]) != left[full]).any() or full.any() and np.abs(left[full]).max() > 2 ** 53:
+                raise DamagedFile("damaged file: a recipe's leftover is not a whole number")
+            if d is None:
+                out = (p.view("i8") + np.where(full, left, 0).astype("i8")).view("f8").copy()
+            else:
+                out = (np.floor(p * 10.0 ** d + .5) + left) / 10.0 ** d
+            out[~full | (left == 0) & (nan if rc.get("e") else False)] = math.nan
+        return out
+    out = array.array("d")
+    for i, x in enumerate(left):
+        if x != x or not x and rc.get("e") and any(v[i] != v[i] for v in src):
+            out.append(math.nan)
+            continue
+        if x % 1 or abs(x) > 2 ** 53:
+            raise DamagedFile("damaged file: a recipe's leftover is not a whole number")
+        if k == "sum":
+            p = 0.0
+            for v, f in zip(src, fs):
+                p += v[i] * f if v[i] == v[i] else 0
+            p += c
+        else:
+            b = src[1][i]
+            p = src[0][i] * c * b if k == "mul" else src[0][i] * c / b if b else math.nan
+            p = p if math.isfinite(p) else 0.0
+        if d is None:
+            bits = (struct.unpack("<q", struct.pack("<d", p))[0] + int(x)) & 0xFFFFFFFFFFFFFFFF
+            out.append(struct.unpack("<d", struct.pack("<Q", bits))[0])
+        else:
+            y = p * 10.0 ** d + .5
+            out.append(((math.floor(y) if math.isfinite(y) else y) + x) / 10.0 ** d)
+    return out
+
+
+def _planes(b, n):
+    """n doubles stored as 8 byte planes."""
+    if len(b) != 8 * n:
+        raise ValueError
+    b = bytes(b)
+    return list(struct.unpack("<%dd" % n, b"".join(b[i::n] for i in range(n)))) if n else []
+
+
 def _dates_ok(v):
     if np is not None:
         return not (np.abs(v) > MAX_DATE).any()
@@ -645,11 +990,13 @@ def _blocks(b, rows, scale, codes):
         at += size
         if low + top - hn > 0x7FFFFFFFFFFFFFFF:
             raise DamagedFile("damaged file: a block holds a number that is too large")
+        if codes and low < 0:                        # the smallest filled code must not be negative; the block's minimum alone may be
+            least = min(v) if type(v) is list else int(v.min())
+            if low + least < 0 and not (hn and least == top):
+                raise DamagedFile("damaged file: a code is not in the word list")
         if type(v) is list:
             if codes:
                 v = [-1 if hn and x == top else x + low for x in v]
-                if min(v) < -1 or low < 0:
-                    raise DamagedFile("damaged file: a code is not in the word list")
             else:
                 v = [math.nan if hn and x == top else (x + low) / div if scale == 0 else float(x + low) / div for x in v]
             if np is not None:
@@ -658,10 +1005,7 @@ def _blocks(b, rows, scale, codes):
                 out.extend(v)
             continue
         x = v + low
-        if codes:
-            if low < 0:
-                raise DamagedFile("damaged file: a code is not in the word list")
-        else:
+        if not codes:
             x = x.astype("f8") if scale == 0 else x.astype("f8") / div
         if hn:
             x[v == top] = -1 if codes else math.nan
