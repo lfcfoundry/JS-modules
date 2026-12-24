@@ -1,8 +1,8 @@
 # clip-writer
 
-**Version 1.4.0 · API 1**
+**Version 1.4.1 · API 1**
 
-**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Cut from Netflow Map, where it saves animations next to [gif-writer](../gif-writer/README.md).
 
@@ -48,21 +48,23 @@ ClipWriter.support(640, 360, 25).then(function (s) {          // which formats t
 **Sound** (MP4 and fragmented MP4, one track): `writeMp4(samples, w, h, avcC, audio)` and `writeFmp4(..., audio)` take `audio = { samples: [{ data, ticks }], sampleRate, channels, config, codec }`: `data` is one encoded packet, `ticks` its length in 1 / sampleRate seconds (1024 for AAC, 960 for Opus), `config` the encoder's setup bytes (AAC: AudioSpecificConfig; Opus: the OpusHead record, `codec: 'opus'`, sample rate 48000). With the encoder doing the work: `createWriter({ ..., format: 'mp4' or 'fmp4', audio: { sampleRate: 48000, channels: 2, codec: 'opus', bitrate: 96000 } })`, then `wr.addAudio([left, right])` (Float32Array per channel, samples in -1..1) next to each `add`. `support()` reports `aac` and `opus` (Firefox 158 and ungoogled Chromium 155 here: Opus only). In a live `onSegment` stream the sound that has arrived goes into the next piece, each with its own start time.
 
 ## Limits
-- Needs the browser's video encoder: Chromium has both MP4 and WebM, Firefox 158 both, WebKitGTK 2.52.6 WebM only here. Ask `support()` first and keep a GIF for the rest.
-- On Firefox 158 for Linux the MP4 made from Firefox's own H.264 encoder opens in Firefox at the wrong size (16 x 160); the same writer's MP4 from Chromium's encoder opens in Firefox at 320 x 180, so use WebM there.
+- Needs the browser's video encoder: Chromium 156 has both MP4 and WebM, Firefox 158 both, WebKitGTK 2.54.5 WebM only here. Ask `support()` first and keep a GIF for the rest.
+- Firefox 158's H.264 encoder hands over pictures out of order and writes its set-up bytes wrongly; since 1.4.1 the writer puts both right in the MP4 it makes. Files saved with an older copy from Firefox's encoder open at the wrong size or show some pictures in swapped places.
+- Frame times that are not whole milliseconds (30 pictures a second) are rounded on the running total in MP4, so the clip keeps its full length.
 - WebKitGTK ignores the bitrate for VP9 and needs pictures that came from a canvas (this module always goes through one).
 - Frame durations must be finite and nonnegative. MP4 clips longer than 4,294,967,295 ms do not fit its 32-bit time field and are refused.
 - One sound track at most, in MP4 only (not WebM). AAC needs a browser AAC encoder (none in the test browsers here; use Opus or bring packets from your own encoder).
 
 ## How it compares
 
-The nearest open-source substitutes are [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) and [webm-muxer](https://github.com/Vanilagy/webm-muxer) (both MIT, same author), which also wrap the browser's WebCodecs output in a file. Sizes are the whole library builds, minified with terser 5.51.2 (`-c passes=2 -m`) and gzipped with `gzip -9`, as in the other modules.
+The nearest open-source substitute is [Mediabunny](https://mediabunny.dev/) (MPL-2.0), by the author of [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) and [webm-muxer](https://github.com/Vanilagy/webm-muxer) (both MIT, now marked deprecated in its favor). All wrap the browser's WebCodecs output in a file. Sizes are minified and gzipped with `gzip -9`.
 
 | Alternative | Size (smaller is better) | Features | Where it wins or loses |
 |---|---|---|---|
-| clip-writer 1.3.0 (MIT, this module) | 17,146 bytes minified, 6,776 gzipped, for MP4 and WebM together (terser 5.51.2; 1.0.1 was 7,059 and 3,237) | MP4 (H.264) and WebM (VP9) from RGBA pictures; the encoder is driven for you (`support()`, `add()`, `finish()`); no sound, one track | Wins on size and on being one call per picture. Loses: no audio, no streaming output, and the MP4 index is written after the pictures (not fast-start), so a player needs the whole file first |
-| [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2 (MIT) | 31,783 bytes minified, 9,174 gzipped, MP4 only | MP4 only; takes encoded chunks you get from your own `VideoEncoder`; sound tracks, several fast-start modes, streaming and in-memory targets | Wins when you need sound, fragmented or streamed output. Loses: you write the encoder loop yourself and a WebM needs a second library |
-| [webm-muxer](https://github.com/Vanilagy/webm-muxer) 5.1.4 (MIT) | 29,904 bytes minified, 8,346 gzipped, WebM only | WebM only; same style (your own encoder, sound, streaming and in-memory targets) | Same trade as mp4-muxer; both together are 61,687 bytes minified, 17,520 gzipped |
+| clip-writer 1.4.1 (MIT, this module) | 19,716 bytes minified, 7,539 gzipped, for MP4 and WebM together (terser 5.51.4, `-c passes=2 -m`) | MP4, fragmented MP4 and WebM from RGBA pictures; the encoder is driven for you (`support()`, `add()`, `finish()`); one sound track in MP4 | Wins on size and on being one call per picture. Loses: one sound track only, none in WebM, few codecs, and the whole clip is held in memory unless you stream fragmented MP4 |
+| [Mediabunny](https://mediabunny.dev/) 1.66.8 (MPL-2.0) | 165,344 bytes minified, 44,046 gzipped: only the MP4 and WebM writing parts, encoded packets in (esbuild 2026.12.24) | A full media toolkit: many containers and codecs, several tracks, streaming, reading and converting files | Wins when you need more than one short clip with one sound track. Costs about 6 times the download here, and MPL-2.0 asks that changes to its files be shared |
+| [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) 5.2.2 (MIT, deprecated) | 31,783 bytes minified, 9,174 gzipped, MP4 only (terser 5.51.2) | MP4 only; takes encoded chunks from your own `VideoEncoder`; sound tracks, fast-start, streaming | Older, smaller choice for MP4 with sound. You write the encoder loop, and WebM needs a second library |
+| [webm-muxer](https://github.com/Vanilagy/webm-muxer) 5.1.4 (MIT, deprecated) | 29,904 bytes minified, 8,346 gzipped, WebM only (terser 5.51.2) | WebM only; same style | Same trade; both together are 61,687 bytes minified, 17,520 gzipped |
 
 Speed (laptop Firefox 160, 16 cores, 2026.10.30, 250 pictures, writing the file only, not encoding): WebM about 2 times as fast as webm-muxer with a 4.5% smaller file, MP4 about 6 times as fast as mp4-muxer at the same size. In the three cloud test browsers: not measured yet.
 
