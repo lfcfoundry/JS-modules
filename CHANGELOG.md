@@ -19,7 +19,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [field-report](modules/field-report/README.md) | 1.1.1 · API 1 | [changelog](modules/field-report/CHANGELOG.md) |
 | [sprite-baker](modules/sprite-baker/README.md) | 1.11.1 · API 1 | [changelog](modules/sprite-baker/CHANGELOG.md) |
 | [pad-nav](modules/pad-nav/README.md) | 1.1.1 · API 1 | [changelog](modules/pad-nav/CHANGELOG.md) |
-| [image-decode](modules/image-decode/README.md) | 1.2.3 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
+| [image-decode](modules/image-decode/README.md) | 1.3.0 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
 | [tab-guard](modules/tab-guard/README.md) | 2.0.0 · API 2 | [changelog](modules/tab-guard/CHANGELOG.md) |
 | [core-plan](modules/core-plan/README.md) | 1.1.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
 | [back-close](modules/back-close/README.md) | 1.2.0 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
@@ -38,7 +38,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.4 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
-| [text-columns](modules/text-columns/README.md) | 0.11.4 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [text-columns](modules/text-columns/README.md) | 0.12.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.5 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
 | [json-open](modules/json-open/README.md) | 0.1.6 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
 | [parquet-open](modules/parquet-open/README.md) | 0.1.3 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
@@ -78,6 +78,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **zip-open** 1.25.3 · API 1: With the workers option, fixes mixed-up rows when several files are read at the same time.
 - 2026-12-24 · **webkit-driver** 1.5.0 · API 1: Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
 - 2026-12-24 · **walker-sim** 2.5.1 · API 2: Runs with uncertain link weights no longer stop too early with ranges that are too narrow.
+- 2026-12-24 · **text-columns** 0.12.0 · API 0: The first CSV file of 4 to 14 MB on a page (to 32 MB in Safari-family browsers) no longer freezes the page; small first files may finish up to 52 ms later.
 - 2026-12-24 · **text-columns** 0.11.4 · API 0: Fixes mixed-up rows or a false damaged-file error when several files are read at the same time.
 - 2026-12-24 · **text-columns** 0.11.3 · API 0: CSV files of 14 to 32 MB open 5 to 42% sooner in Firefox and Chromium, because the helpers now start for them too.
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.
@@ -119,6 +120,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **lfc-pack** 2.0.3 · API 2: The idle repack (pairs: true) of tables with text given as bytes finishes 3 to 26% sooner and holds the page up far less. Files are the same.
 - 2026-12-24 · **json-open** 0.1.6 · API 0: Fixes refusing a good file that ends near half an emoji.
 - 2026-12-24 · **json-open** 0.1.5 · API 0: Fixes mixed-up rows when several files are read at the same time.
+- 2026-12-24 · **image-decode** 1.3.0 · API 1: JPEG XL pictures are recognized, and supports() and pick() can choose them where the browser reads them (Chromium 156 and Firefox 158).
 - 2026-12-24 · **clip-writer** 1.4.1 · API 1: MP4 files made with Firefox now open at the right size with pictures in order; 30 FPS clips keep their full length.
 - 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.
