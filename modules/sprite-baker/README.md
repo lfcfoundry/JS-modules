@@ -58,6 +58,18 @@ A full example that bakes a turning sprite and plays it on a canvas:
 
 To keep the page moving while it loads, use `var b = SB.baker(scene, 96, { frames: 12 })` and call `b.next()` once per tick (it returns `null` when all frames are done).
 
+**How long one picture holds the page** (slowest frame of a warm 12-frame roll at the default `ss: 2`, median of 5 rolls, ms; Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, 2026.12.24; lower is better). A 60 FPS game has 16.7 ms per tick:
+
+| Picture | Exact (default) | `fast: true` |
+|---|---:|---:|
+| 96 px ring and ball with outline | 6.1 / 7 / 5 | 3.4 / 5 / 5 |
+| 140 px ridged coin | 10.2 / 9 / 6 | 6.9 / 9 / 9 |
+| 140 px ball | 5.7 / 7 / 6 | 2.9 / 5 / 4 |
+| 256 px ball, four times the triangles | 31 / 33 / 24 | 12 / 20 / 15 |
+| 512 px ball, sixteen times the triangles | 104 / 147 / 106 | 48 / 76 / 55 |
+
+`baker()` itself takes 0 to 1 ms at the first four sizes (up to 9 ms the first time). The very first picture on a page is slower, 18 to 31 ms, because the browser is still compiling the code: bake it before play starts. Above about 200 px use `fast: true` or bake before play; ridged pictures gain nothing from it in WebKitGTK.
+
 In Node (no canvas) the result is `{ width, height, data }` with RGBA bytes: `SB.bakeSprite(scene, 32)`.
 
 On high-density screens, bake at `Math.round(96 * devicePixelRatio)` pixels and draw at 96 CSS pixels, or the browser upscales it.

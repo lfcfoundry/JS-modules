@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## Unreleased
+
+- Documentation: how long one picture holds the page, by size, in the current test browsers. No code change.
+
 ## 1.11.0 · API 1 · 2026-11-07
 - Opt-in release() frees the wasm engine's 16 MB of memory between bakes
 
