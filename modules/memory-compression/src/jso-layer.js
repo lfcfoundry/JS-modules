@@ -234,6 +234,7 @@
     if (opts && opts.wasm === false) this.mcOpts.wasm = false;
     this.hints = opts && opts.hints && typeof opts.hints === 'object' ? opts.hints : null;         // what won for each column in earlier packs of the same kind of list (pager pages): later packs try those ways first
     this.blobBytes = 0;
+    this.given = null;
     this.defer = opts && opts.defer || null;                          // packAsync: the picker runs later (on workers); the plain form is written now and its place in the streams is noted
   }
   Enc.prototype.lightOpts = function () { return this.light || (this.light = Object.assign({}, this.mcOpts, { lightTrial: true, trialMemo: {} })); };
@@ -296,13 +297,13 @@
       if (kind < 0) jfail(v instanceof DataView ? 'cannot pack a DataView' : 'cannot pack 64-bit integer arrays yet');
       carrier = kind <= 2 ? new Uint8Array(v.buffer, v.byteOffset, v.length) : kind === 3 ? new Uint16Array(v.buffer, v.byteOffset, v.length) : kind === 5 ? new Uint32Array(v.buffer, v.byteOffset, v.length) : v;
       if (kind === 8 && this.picker && v.length >= ADAPT_MIN) {      // since 2.19.0 a Float64Array also goes through the number picker (it only reached columns of records before); kept only when smaller
-        var ab2 = this.adaptBytes(carrier), pre2 = null;
-        if (!(ab2 && ab2.bytes.length < v.length * (ab2.v3 ? 6 : 4) && ab2.gain >= 1.3)) pre2 = MC.pack(carrier, this.mcOpts);      // since 3.0.0 a V3 column under 6 bytes a number skips it too      // since 2.19.2 the general compressor is skipped when the chooser already beat it on the first 8,192 numbers by 30% and packs the column under half
+        var ab2 = this.given ? this.given.ab : this.adaptBytes(carrier), pre2 = this.given ? this.given.pre : null;      // given: packAsync made both in slices before
+        if (!this.given && !(ab2 && ab2.bytes.length < v.length * (ab2.v3 ? 6 : 4) && ab2.gain >= 1.3)) pre2 = MC.pack(carrier, this.mcOpts);      // since 3.0.0 a V3 column under 6 bytes a number skips it too      // since 2.19.2 the general compressor is skipped when the chooser already beat it on the first 8,192 numbers by 30% and packs the column under half
         if (ab2 && (pre2 === null || ab2.bytes.length < Math.min(pre2.length, v.length * 8))) {
           this.needsV5 = true; c.u8(T_TYPEDA); c.u8(ab2.z); c.varint(v.length); c.varint(ab2.bytes.length); this.blobs.bytes(ab2.bytes);
           if (this.report) this.report.push({ path: this.path, part: 'picker', count: v.length, rawBytes: v.length * 8, bytes: ab2.bytes.length });
         } else { c.u8(T_TYPED); c.u8(kind); c.varint(v.length); this.blob(carrier, 'typed', pre2); }
-      } else { c.u8(T_TYPED); c.u8(kind); c.varint(v.length); this.blob(carrier, 'typed'); }
+      } else { c.u8(T_TYPED); c.u8(kind); c.varint(v.length); this.blob(carrier, 'typed', this.given && this.given.pre); }
     } else if (v instanceof ArrayBuffer) { c.u8(T_ABUF); c.varint(v.byteLength); this.blob(new Uint8Array(v), 'bytes'); }
     else if (v instanceof Map) {
       n = v.size; c.u8(T_MAP); c.varint(n);
@@ -509,7 +510,7 @@
   Enc.prototype.altStore = function (src, n, e, plainLen) {
     var ab, c = this.ctl, t0 = this.report ? performance.now() : 0;
     if (this.defer) {                                                 // packAsync: note where the plain form goes (the caller writes it next); deferEnd() closes the note
-      this.defer.cur = { src: new Float64Array(src), n: n, e: e, plainLen: plainLen, c0: c.p, b0: this.blobs.pos(), c1: -1, b1: -1, res: null };
+      this.defer.cur = { src: this.defer.local ? src : new Float64Array(src), n: n, e: e, plainLen: plainLen, c0: c.p, b0: this.blobs.pos(), c1: -1, b1: -1, res: null };
       this.defer.jobs.push(this.defer.cur);
       return false;
     }
@@ -523,7 +524,7 @@
   };
   Enc.prototype.deferNumbers = function (vals, n, allInt, f32, min, max, neg0) {   // packAsync: the whole number column is encoded elsewhere; only its place is kept
     var src, i, at = this.blobs.pos();
-    if (vals instanceof Float64Array && vals.length === n) src = vals.slice(); else { src = new Float64Array(n); for (i = 0; i < n; i++) src[i] = vals[i]; }
+    if (vals instanceof Float64Array && vals.length === n) src = this.defer.local ? vals : vals.slice(); else { src = new Float64Array(n); for (i = 0; i < n; i++) src[i] = vals[i]; }
     this.defer.jobs.push({ kind: 1, src: src, n: n, a: [allInt, f32, min, max, neg0], c0: this.ctl.p, c1: this.ctl.p, b0: at, b1: at });
   };
   Enc.prototype.deferEnd = function () { var j = this.defer.cur; if (j) { j.c1 = this.ctl.p; j.b1 = this.blobs.pos(); this.defer.cur = null; } };
@@ -1596,12 +1597,13 @@
   Enc.prototype.fusedRecords = function (vals, n) {
     var c = this.ctl, keys = Object.keys(vals[0]), nk = keys.length, cols, j, path = this.path;
     if (nk === 0 || nk > MAX_FUSED_KEYS) return false;
-    cols = splitColumns(function (types) { return fusedExtractor(keys, types); }, 'R' + keys.join('\u0001') + '\u0002' + nk, vals[0], keys, vals, n);
+    cols = splitColumns(function (types) { return fusedExtractor(keys, types); }, 'R' + JSON.stringify(keys), vals[0], keys, vals, n);
     if (!cols) return false;
     c.u8(CT_RECORDS); c.varint(1); c.varint(nk);
     for (j = 0; j < nk; j++) { if (wellFormed(keys[j])) { c.u8(0); c.str(keys[j]); } else { c.u8(1); this.str16(keys[j]); } }
     this.dirColumns(cols, n, keys, path);
-    giveF64(cols); giveArr(cols);
+    if (!this.defer || !this.defer.local) giveF64(cols);                  // packAsync on the page reads these columns again after a yield: another pack must not get them meanwhile
+    giveArr(cols);
     return true;
   };
   // refs: true. Objects are numbered in the order they are written. A column whose values are all objects written before is just their numbers;
@@ -1625,7 +1627,7 @@
   // One pass over the records: checks each (same keys in the same order, none written before or twice) and splits it into columns; the records are numbered as they pass
   // (the caller takes the numbers back if it returns -1). Values that are objects must be ones written before (not siblings) or plain and flat (collected in `nested`).
   function refSplitter(keys) {
-    var sig = 'g' + keys.join('\u0001') + '\u0002' + keys.length, f = GEN_CACHE[sig], j, src, nk = keys.length;
+    var sig = 'g' + JSON.stringify(keys), f = GEN_CACHE[sig], j, src, nk = keys.length;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var r=[],i,o,k,p,v,t,id;';
@@ -1725,7 +1727,7 @@
     };
   }
   function extractor(keys) {
-    var sig = 'x' + keys.join('\u0001'), f = GEN_CACHE[sig], j, src;
+    var sig = 'x' + JSON.stringify(keys), f = GEN_CACHE[sig], j, src;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var r=[],i,o;';
@@ -1741,6 +1743,21 @@
         for (i = 0; i < n; i++) { o = rows[i]; for (jj = 0; jj < keys.length; jj++) r[jj][i] = o[keys[jj]]; }
         return r;
       };
+    }
+    genStore(sig, f);
+    return f;
+  }
+  function extractorSlice(keys) {                                        // extractor() for rows from..to into columns made beforehand
+    var sig = 'y' + keys.join('\u0001'), f = GEN_CACHE[sig], j, src;
+    if (f) return f;
+    if (CAN_EVAL && keys.length) {
+      src = 'var i,o';
+      for (j = 0; j < keys.length; j++) src += ',c' + j + '=cols[' + j + ']';
+      src += ';for(i=from;i<to;i++){o=rows[i];';
+      for (j = 0; j < keys.length; j++) src += 'c' + j + '[i]=o[' + JSON.stringify(keys[j]) + '];';
+      f = new Function('rows', 'from', 'to', 'cols', src + '}');
+    } else {
+      f = function (rows, from, to, cols) { for (var i = from, jj, o; i < to; i++) { o = rows[i]; for (jj = 0; jj < keys.length; jj++) cols[jj][i] = o[keys[jj]]; } };
     }
     genStore(sig, f);
     return f;
@@ -1773,7 +1790,7 @@
     function(rows,from,to,ks,ty,cols){var i,o,q,p,v,k0=ks[0],c0=cols[0],n0=ty[0]==='n',k1=ks[1],c1=cols[1],n1=ty[1]==='n',k2=ks[2],c2=cols[2],n2=ty[2]==='n',k3=ks[3],c3=cols[3],n3=ty[3]==='n',k4=ks[4],c4=cols[4],n4=ty[4]==='n',k5=ks[5],c5=cols[5],n5=ty[5]==='n',k6=ks[6],c6=cols[6],n6=ty[6]==='n',k7=ks[7],c7=cols[7],n7=ty[7]==='n',k8=ks[8],c8=cols[8],n8=ty[8]==='n',k9=ks[9],c9=cols[9],n9=ty[9]==='n',k10=ks[10],c10=cols[10],n10=ty[10]==='n',k11=ks[11],c11=cols[11],n11=ty[11]==='n',k12=ks[12],c12=cols[12],n12=ty[12]==='n',k13=ks[13],c13=cols[13],n13=ty[13]==='n',k14=ks[14],c14=cols[14],n14=ty[14]==='n',k15=ks[15],c15=cols[15],n15=ty[15]==='n';for(i=from;i<to;i++){o=rows[i];if(typeof o!=='object'||o===null||Object.getPrototypeOf(o)!==OP)return -1;q=0;for(p in o){if(p!==ks[q++])return -1;}if(q!==16)return -1;v=o[k0];if(n0&&typeof v!=='number')return -2;c0[i]=v;v=o[k1];if(n1&&typeof v!=='number')return -3;c1[i]=v;v=o[k2];if(n2&&typeof v!=='number')return -4;c2[i]=v;v=o[k3];if(n3&&typeof v!=='number')return -5;c3[i]=v;v=o[k4];if(n4&&typeof v!=='number')return -6;c4[i]=v;v=o[k5];if(n5&&typeof v!=='number')return -7;c5[i]=v;v=o[k6];if(n6&&typeof v!=='number')return -8;c6[i]=v;v=o[k7];if(n7&&typeof v!=='number')return -9;c7[i]=v;v=o[k8];if(n8&&typeof v!=='number')return -10;c8[i]=v;v=o[k9];if(n9&&typeof v!=='number')return -11;c9[i]=v;v=o[k10];if(n10&&typeof v!=='number')return -12;c10[i]=v;v=o[k11];if(n11&&typeof v!=='number')return -13;c11[i]=v;v=o[k12];if(n12&&typeof v!=='number')return -14;c12[i]=v;v=o[k13];if(n13&&typeof v!=='number')return -15;c13[i]=v;v=o[k14];if(n14&&typeof v!=='number')return -16;c14[i]=v;v=o[k15];if(n15&&typeof v!=='number')return -17;c15[i]=v;}return 0;}];
   var KEYS_CHECK = typeof navigator !== 'undefined' && /Firefox\//.test(navigator.userAgent || '');   // measured: Firefox 158 split 0.79-0.86x with Object.keys; Chromium 156 1.1-1.2x slower, so for-in there
   function fusedExtractor(keys, types) {
-    var sig = 'f' + keys.join('\u0001') + '\u0002' + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
+    var sig = 'f' + JSON.stringify(keys) + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var r=[],i,o,k,p,v;';
@@ -2921,11 +2938,12 @@
   function packAsync(value, opts) {
     opts = opts || {};
     if (!TEXT_ENC) jfail('this environment has no TextEncoder');
-    var defer = { jobs: [], dirs: [], cur: null }, o = {}, k, e, runner, T = opts.timing || null, tA = T ? performance.now() : 0, encoded;
+    var defer = { jobs: [], dirs: [], cur: null, local: !(opts.workers && typeof opts.workers.run === 'function') }, o = {}, k, e, runner, T = opts.timing || null, tA = T ? performance.now() : 0, encoded;
     SLICE_T = PIECE_T = performance.now();
     for (k in opts) o[k] = opts[k];
     o.defer = defer; o.hints = null;
     e = new Enc(o);
+    if (value && ArrayBuffer.isView(value) && value.byteLength >= 262144 && !e.refs && !e.report && carrierOf(value)) return packTypedAsync(value, opts, o);
     if (Array.isArray(value) && value.length >= SLICE_MIN && !e.refs && !e.report) encoded = encodeSliced(e, value);     // a long list: row-to-column pass and column encodes in short slices, yielding between them
     else {
       POOL_ON = opts.pool !== false && !opts.workers;
@@ -2954,7 +2972,7 @@
     return Math.max(min || 256, Math.min(65536, Math.floor(step * (dt > 0.05 ? Math.max(0.25, left) / dt : 2))));
   }
   function fusedSlicer(keys, types) {                                    // fills columns from row `from` up to `to`: 0, -1 (a row does not fit) or -(2 + j) (key j held a non-number), like fusedExtractor
-    var sig = 'g' + keys.join('\u0001') + '\u0002' + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
+    var sig = 'g' + JSON.stringify(keys) + types.join(''), f = GEN_CACHE[sig], j, src, nk = keys.length;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var i,o,k,p,v;';
@@ -3028,6 +3046,88 @@
       }
       go();
     });
+  }
+  function sliceStop() { return performance.now() - SLICE_T >= SLICE_MS; }
+  function drive(step) {                                                  // step(stop) again and again until it gives an answer, a yield each time the slice is used up: a promise for the answer
+    return new Promise(function (resolve, reject) {
+      function go() {
+        var r;
+        try { do { r = step(sliceStop); } while (!r && !sliceStop()); } catch (err) { reject(err); return; }
+        if (r) resolve(r); else nextTask().then(go);
+      }
+      go();
+    });
+  }
+  function corePack(data, opts) { var s = MC.packSteps(data, opts); return s ? drive(s.step) : Promise.resolve(MC.pack(data, opts)); }      // MC.pack() in slices
+  // adaptBytes() in slices, on the page: the same answer, a promise
+  function adaptSliced(src, mode, wasm, quick, fastRead, auto, level) {
+    var seed = {}, probe, got, got0, ne, p, plain, i, gain = 0, tryNe = true, best, z = 0;
+    var mo = { mode: mode }; if (level !== undefined) mo.level = level; if (wasm === false) mo.wasm = false;
+    function none() { return null; }
+    if (mode !== 'small' && PK.v3For(null)) return drive(PK.packSteps(src, { wasm: mo.wasm, fastRead: !!fastRead })).then(function (b) { return { bytes: b, z: 0, gain: b.length < src.length * 6 ? 99 : 0, v3: true }; }, none);
+    if (mode !== 'small') return Promise.resolve(adaptFor(src, mode, wasm, quick, fastRead, auto, level));
+    return Promise.resolve().then(function () {
+      if (src.length < 32768) return true;
+      probe = src.subarray(0, 8192); got = got0 = PK.pack(probe, { sample: true, quick: !!quick, auto: auto, wasm: mo.wasm, tplOut: seed });
+      p = MC.pack(got, mo); if (p.length < got.length) got = p;
+      plain = MC.pack(probe, mo); gain = plain.length / got.length;
+      if (got.length > plain.length * 0.95) return false;
+      ne = PK.pack(probe, { sample: true, quick: !!quick, auto: auto, noEntropy: true, wasm: mo.wasm });
+      if (ne.length === got0.length) { for (i = 0; i < ne.length && ne[i] === got0[i]; i++); tryNe = i < ne.length; }
+      if (tryNe) { p = MC.pack(ne, mo); tryNe = p.length < got.length * 1.02; }
+      return pause().then(function () { return true; });
+    }).then(function (go) {
+      if (!go) return null;
+      return drive(PK.packSteps(src, { sample: true, quick: !!quick, auto: auto, wasm: mo.wasm, tplIn: seed })).then(function (b) { best = b; return corePack(b, mo); }).then(function (q) {
+        if (q.length < best.length) { best = q; z = 1; }
+        if (!tryNe) return null;
+        return drive(PK.packSteps(src, { sample: true, quick: !!quick, auto: auto, noEntropy: true })).then(function (b2) { return corePack(b2, mo); }).then(function (q2) { if (q2.length < best.length) { best = q2; z = 1; } });
+      }).then(function () { return { bytes: best, z: z, gain: gain }; });
+    }).then(null, none);
+  }
+  function colsSliced(src, n, a, wopts) {                                 // colsFor() in slices: the plain form first (a note of what the picker would try, as packAsync does), a yield, the picker page by page, the smaller one kept
+    var o = {}, k, d = { jobs: [], dirs: [], cur: null, local: true }, e2, flat, ctl;
+    for (k in wopts || {}) o[k] = wopts[k];
+    o.defer = d; e2 = new Enc(o); e2.numbers(src, n, a[0], a[1], a[2], a[3], a[4]);
+    flat = new Uint8Array(e2.blobs.size()); e2.blobs.copyTo(flat, 0); ctl = e2.ctl.done().slice();
+    if (!d.jobs.length) return Promise.resolve({ ctl: ctl, blob: flat, v5: !!e2.needsV5 });
+    if (d.jobs.length > 1 || d.jobs[0].c0 !== 0 || d.jobs[0].b0 !== 0 || d.jobs[0].c1 !== ctl.length || d.jobs[0].b1 !== flat.length) return Promise.resolve(colsFor(src, n, a, wopts));      // never seen: a number column is one try
+    var j = d.jobs[0], tag;
+    return pause().then(function () { return adaptSliced(j.src, e2.mode, e2.mcOpts.wasm, e2.quick, e2.fastRead, e2.auto, e2.level); }).then(function (r) {
+      if (!r || r.bytes.length >= j.plainLen) return { ctl: ctl, blob: flat, v5: !!e2.needsV5 };
+      tag = new Out(); tag.u8(CT_ADAPT); tag.u8(j.e); tag.u8(r.z); tag.varint(r.bytes.length);
+      return { ctl: tag.done().slice(), blob: r.bytes, v5: true };
+    });
+  }
+  function pageJobs(jobs) {                                               // the pool's work done on the page: one job after another in slices, so a page without helpers is not held for all of it
+    var res = [], i = 0;
+    function next() {
+      if (i >= jobs.length) return res;
+      var j = jobs[i++];
+      return (j.kind === 1 ? colsSliced(j.src, j.n, j.a, j.wopts) : adaptSliced(j.src, j.mode, j.wasm, j.quick, j.fastRead, j.auto, j.level)).then(function (r) { res.push(r); return pause(); }).then(next);
+    }
+    return Promise.resolve().then(next);
+  }
+  function carrierOf(v) {                                                 // the array object() hands to the packer for a typed array; null for the kinds it refuses
+    var i, kind = -1;
+    for (i = 0; i < TYPED_CTORS.length; i++) if (v instanceof TYPED_CTORS[i]) { kind = i; break; }
+    if (kind < 0) return null;
+    return kind <= 2 ? new Uint8Array(v.buffer, v.byteOffset, v.length) : kind === 3 ? new Uint16Array(v.buffer, v.byteOffset, v.length) : kind === 5 ? new Uint32Array(v.buffer, v.byteOffset, v.length) : v;
+  }
+  function packTypedAsync(value, opts, o) {                               // one big typed array: the number picker and the general packer in slices, then the bytes pack() writes. Not sent to a helper: one column cannot be shared out, and copying it there took longer (16 MB: 59 to 84 ms against 65 to 68)
+    var e, k, o2 = {}, carrier = carrierOf(value), n = value.length, pick;
+    for (k in o) o2[k] = o[k]; o2.defer = null;
+    e = new Enc(o2); pick = value instanceof Float64Array && e.picker && n >= ADAPT_MIN;
+    return (pick ? adaptSliced(value, e.mode, e.mcOpts.wasm, e.quick, e.fastRead, e.auto, e.level) : Promise.resolve(null)).then(function (ab) {
+      if (pick && ab && ab.bytes.length < n * (ab.v3 ? 6 : 4) && ab.gain >= 1.3) return { ab: ab, pre: null };
+      return corePack(carrier, e.mcOpts).then(function (p) { return { ab: ab, pre: p }; });
+    }).then(function (g) { e.given = g; e.value(value); return finishPack(e, e.ctl.done(), e.blobs, opts); });
+  }
+  function retryOnPage(value, opts) {                                     // a helper failed: the same bytes made on the page, still in slices; the plain pack only when that fails too
+    var o = {}, k;
+    if (!opts.workers) return pack(value, opts);
+    for (k in opts) o[k] = opts[k]; o.workers = null;
+    return nextTask().then(function () { return packAsync(value, o); });
   }
   function tupleSplitSlice(k, types) {                                    // tupleSplitter in slices: fills columns from row `from` to `to`; 0, -1 or -(2 + j)
     var sig = 'p' + k + types.join(''), f = GEN_CACHE[sig], j, src;
@@ -3109,14 +3209,14 @@
     if (Array.isArray(first)) {
       p = first.length > 0 && first.length <= 8 ? e.fusedTuplesAsync(vals, n, first.length) : Promise.resolve(false);
       p = p.then(function (ok) { return ok ? true : e.fusedArraysAsync(vals, n); });
-    } else if (Object.getPrototypeOf(first) === OP) p = e.fusedRecordsAsync(vals, n);
+    } else if (Object.getPrototypeOf(first) === OP) p = e.fusedRecordsAsync(vals, n).then(function (ok) { return ok || e.mixedRecordsAsync(vals, n); });
     else p = Promise.resolve(false);
     return p.then(function (ok) { e.depth--; if (!ok) e.column(vals, n); });
   };
   Enc.prototype.fusedRecordsAsync = function (vals, n) {
     var e = this, c = e.ctl, keys = Object.keys(vals[0]), nk = keys.length, path = e.path;
     if (nk === 0 || nk > MAX_FUSED_KEYS) return Promise.resolve(false);
-    return extractSliced(vals, n, keys, 'R' + keys.join('\u0001') + '\u0002' + nk).then(function (cols) {
+    return extractSliced(vals, n, keys, 'R' + JSON.stringify(keys)).then(function (cols) {
       if (!cols) return false;
       var j, dir = 0;
       c.u8(CT_RECORDS); c.varint(1); c.varint(nk);
@@ -3128,6 +3228,47 @@
         return e.columnAsync(cols[j], n).then(function () { e.dirColumnEnd(dir, st, jj); j++; return pause(); }).then(step);
       }
       return step();
+    });
+  };
+  // records() for plain objects of 2 to a few layouts, in slices: rows sorted by layout, then each layout's columns one at a time. False (nothing written) when it is anything else.
+  Enc.prototype.mixedRecordsAsync = function (vals, n) {
+    var e = this, c = e.ctl, shapes = [], last = null, shapeOf = new Uint8Array(n), cap = e.mode === 'small' ? MAX_SHAPES : MAX_SHAPES_FAST, path = e.path;
+    if (e.report) return Promise.resolve(false);
+    function fits(keys, lk) { for (var j = 0; j < lk.length; j++) if (keys[j] !== lk[j]) return false; return keys.length === lk.length; }
+    return slicedLoop(n, function (from, to) {
+      var i, m, o, keys;
+      for (i = from; i < to; i++) {
+        o = vals[i]; if (typeof o !== 'object' || o === null || Object.getPrototypeOf(o) !== OP) return -1;
+        keys = Object.keys(o);
+        if (last === null || !fits(keys, last.keys)) {
+          for (m = 0; m < shapes.length; m++) if (fits(keys, shapes[m].keys)) break;
+          if (m === shapes.length) { if (m >= cap) return -1; shapes.push({ id: m, keys: keys, rows: [] }); }
+          last = shapes[m];
+        }
+        shapeOf[i] = last.id; last.rows.push(o);
+      }
+      return true;
+    }).then(function (r) {
+      var i, j, sh, si = 0;
+      if (r !== true || shapes.length < 2) return false;
+      c.u8(CT_RECORDS); c.varint(shapes.length);
+      for (i = 0; i < shapes.length; i++) {
+        sh = shapes[i]; c.varint(sh.keys.length);
+        for (j = 0; j < sh.keys.length; j++) { if (wellFormed(sh.keys[j])) { c.u8(0); c.str(sh.keys[j]); } else { c.u8(1); e.str16(sh.keys[j]); } }
+      }
+      e.blob(shapeOf, 'shape-index');
+      function nextShape() {
+        if (si >= shapes.length) { e.path = path; return true; }
+        var s = shapes[si++], cnt = s.rows.length, nk = s.keys.length, cols = null, jj = 0;
+        c.varint(cnt);
+        cols = []; for (var q = 0; q < nk; q++) cols.push(new Array(cnt));
+        var f = extractorSlice(s.keys);
+        return slicedLoop(cnt, function (from, to) { f(s.rows, from, to, cols); return true; }).then(function nextCol() {
+          if (jj >= nk) return nextShape();
+          return e.columnAsync(cols[jj++], cnt).then(function () { return pause(); }).then(nextCol);
+        });
+      }
+      return nextShape();
     });
   };
   Enc.prototype.fusedTuplesAsync = function (vals, n, k) {
@@ -3176,12 +3317,10 @@
     var runner;
     if (T) T.encode = performance.now() - tA;
     if (!defer.jobs.length) return Promise.resolve(finishPack(e, e.ctl.done(), e.blobs, opts));
-    runner = opts.workers && typeof opts.workers.run === 'function' ? opts.workers.run : function (jobs) {
-      return Promise.resolve().then(function () { return jobs.map(function (j) { return j.kind === 1 ? colsFor(j.src, j.n, j.a, j.wopts) : adaptFor(j.src, e.mode, e.mcOpts.wasm, e.quick); }); });
-    };
+    runner = opts.workers && typeof opts.workers.run === 'function' ? opts.workers.run : pageJobs;
     var tB = T ? performance.now() : 0, wopts = { mode: opts.mode, picker: opts.picker, level: opts.level, float32: opts.float32, quickTries: opts.quickTries, autoTries: opts.autoTries, wasm: opts.wasm, fastRead: opts.fastRead };
-    var jobsMsg = defer.jobs.map(function (j) { return j.kind === 1 ? { kind: 1, src: j.src, n: j.n, a: j.a, wopts: wopts, mode: e.mode, wasm: e.mcOpts.wasm } : { kind: 0, src: j.src, n: j.n, e: j.e, plainLen: j.plainLen, mode: e.mode, wasm: e.mcOpts.wasm, quick: e.quick }; });
-    var pr = runner(jobsMsg); if (T) T.post = performance.now() - tB;
+    var jobsMsg = defer.jobs.map(function (j) { return j.kind === 1 ? { kind: 1, src: j.src, n: j.n, a: j.a, wopts: wopts, mode: e.mode, wasm: e.mcOpts.wasm } : { kind: 0, src: j.src, n: j.n, e: j.e, plainLen: j.plainLen, mode: e.mode, wasm: e.mcOpts.wasm, quick: e.quick, fastRead: e.fastRead, auto: e.auto, level: e.level }; });
+    var pr = Promise.resolve().then(function () { return runner(jobsMsg); }); if (T) T.post = performance.now() - tB;
     return pr.then(function (res) {
       var tC = T ? performance.now() : 0, ctl = e.ctl.done(), flat, pos = 0, ctlOut = new Out(), blobOut = [], bpos = 0, i, j, r, tag, acc = [], d, at, dc, db, t, total = 0;
       for (i = 0; i < res.length; i++) if ((!res[i] && defer.jobs[i].kind === 1) || (res[i] && res[i].fail)) throw new Error('worker answer missing');          // caught below: the plain pack
@@ -3212,7 +3351,7 @@
       }
       var joined = { size: function () { return total; }, copyTo: function (dst, at2) { for (var q = 0; q < blobOut.length; q++) { dst.set(blobOut[q], at2); at2 += blobOut[q].length; } return at2; } };
       var outp = finishPack(e, newCtl, joined, opts); if (T) T.finish = performance.now() - tC; return outp;
-    }).catch(function () { return pack(value, opts); });                // a worker failed: the same bytes the slow way
+    }).catch(function () { return retryOnPage(value, opts); });                // a worker failed: the same bytes on the page
   }
   function colsFor(src, n, a, wopts) {                                  // a whole number column, encoded on its own: its control bytes, data bytes and whether it needs format 5
     var e2 = new Enc(wopts || {}), blobs = e2.blobs, flat;
@@ -3220,9 +3359,9 @@
     flat = new Uint8Array(blobs.size()); blobs.copyTo(flat, 0);
     return { ctl: e2.ctl.done().slice(), blob: flat, v5: !!e2.needsV5 };
   }
-  function adaptFor(src, mode, wasm, quick) {                                 // what the picker answers for one column, for a worker or the page
-    var mcOpts = { mode: mode }; if (wasm === false) mcOpts.wasm = false;
-    return Enc.prototype.adaptBytes.call({ mode: mode, mcOpts: mcOpts, hints: null, path: '', quick: !!quick }, src);
+  function adaptFor(src, mode, wasm, quick, fastRead, auto, level) {                                 // what the picker answers for one column, for a worker or the page
+    var mcOpts = { mode: mode }; if (level !== undefined) mcOpts.level = level; if (wasm === false) mcOpts.wasm = false;
+    return Enc.prototype.adaptBytes.call({ mode: mode, mcOpts: mcOpts, hints: null, path: '', quick: !!quick, auto: auto, fastRead: !!fastRead }, src);
   }
   function open(bytes, opts) {
     opts = opts || {};
@@ -3267,7 +3406,7 @@
   }
 
   function builderSlice(keys, modes) {                                    // builder() for rows from..to of an array made beforehand
-    var sig = 'S' + keys.join('\u0001') + '\u0002' + modes.join(''), f = GEN_CACHE[sig], j, src, expr, pk, params;
+    var sig = 'S' + JSON.stringify(keys) + modes.join(''), f = GEN_CACHE[sig], j, src, expr, pk, params;
     if (f) return f;
     if (CAN_EVAL) {
       src = 'var i;for(i=from;i<to;i++){out[i]={';

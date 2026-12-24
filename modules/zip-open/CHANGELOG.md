@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.4 · API 1 · 2026-12-24
+- A skipped file's note names its compression method (Zstandard, Deflate64 and others) instead of only its number.
+- Excel times and lengths of time now read as 07:19:25 or 204:00:00, not as 1899 or 1900 dates.
+
 ## 1.25.3 · API 1 · 2026-12-24
 - With the workers option, fixes mixed-up rows when several files are read at the same time.
 

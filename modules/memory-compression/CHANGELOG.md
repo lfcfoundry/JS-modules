@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.3.0 · API 4 · 2026-12-24
+- Background packing no longer freezes the page
+
+## 4.2.6 · API 4 · 2026-12-24
+- Fixes a rare case where a packed list with an empty field name would not open again.
+
 ## 4.2.5 · API 4 · 2026-12-24
 - Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
 

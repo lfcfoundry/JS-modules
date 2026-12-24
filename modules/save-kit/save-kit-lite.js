@@ -1,4 +1,4 @@
-/*! save-kit-lite, new in save-kit 1.6.0 (API 1). Copyright (c) 2026 LFC Foundry. MIT License. Version 2.6.0 (API 2) */
+/*! save-kit-lite, new in save-kit 1.6.0 (API 1). Copyright (c) 2026 LFC Foundry. MIT License. Version 2.6.1 (API 2) */
 /* The small version of save-kit: checked fields (num, int, flag, str), a backup slot, a save that refuses broken numbers. No counts, raw, codes,
  * autosave, versions, other-tab notice or IndexedDB: use save-kit.js for those. Same stored format and same answers as save-kit's create() for these types.
  *
@@ -43,7 +43,12 @@ var SaveKitLite = function (o) {
       try {
         if (!ls || !isObj(s) || bad(s)) return false;
         s[stamp] = Date.now();
-        var t = JSON.stringify(s); ls.setItem(key, t);
+        var t = JSON.stringify(s);
+        try { ls.setItem(key, t); } catch (e) {
+          var spare = ls.getItem(bak); if (spare === null) throw e;
+          ls.removeItem(bak);
+          try { ls.setItem(key, t); } catch (e2) { try { ls.setItem(bak, spare); } catch (e3) {} throw e2; }
+        }
         if (Date.now() - at > every) { try { ls.setItem(bak, t); at = Date.now(); } catch (e) {} }
         return true;
       } catch (e) { return false; }

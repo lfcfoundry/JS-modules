@@ -22,7 +22,7 @@
     },
     {
       "id": "save-kit",
-      "version": "2.6.0",
+      "version": "2.6.1",
       "api": 2,
       "global": "SaveKit",
       "summary": "Safe localStorage saves, backup slot, checksummed copy-paste save codes with a size limit on what a paste may unpack to; createLarge() does big saves in IndexedDB, about 2 to 5 times faster saves and 1.3 to 3 times faster loads than localForage and idb-keyval at 16 MB in Chromium, Firefox and WebKitGTK (cloud browsers), with an optional copy that survives a browser crash. The small build (save-kit-small.min.js, 5.8 KB gzipped, create() only) opens a page with a saved game about a third faster than localForage on a laptop and an Android phone.",
@@ -168,7 +168,7 @@
     },
     {
       "id": "sprite-baker",
-      "version": "1.11.0",
+      "version": "1.11.1",
       "api": 1,
       "global": "SpriteBaker",
       "summary": "Tiny software 3D rasterizer that bakes shaded sprites to canvases once at load, or one frame per tick; also makes silhouette masks and packs sprite sheets. Optional WebAssembly fill add-on (same pixels, about 1.0 to 1.45 times faster baking in Chromium and Firefox).",
@@ -196,7 +196,7 @@
     },
     {
       "id": "image-decode",
-      "version": "1.2.3",
+      "version": "1.3.0",
       "api": 1,
       "global": "ImageDecode",
       "summary": "Loads PNG, JPEG, WebP and AVIF pictures so the page does not freeze when they are first drawn: picks the right off-thread way for each browser, loads a list in order, and tells whether the browser can read WebP or AVIF.",
@@ -252,7 +252,7 @@
     },
     {
       "id": "lzma-decode",
-      "version": "1.7.1",
+      "version": "1.7.2",
       "api": 1,
       "global": "lzmaDecode",
       "summary": "LZMA1 decoder that uses WebAssembly first (14 to 30 times faster than the npm lzma package on 3 MB of text in Chromium 155, Firefox 158 and WebKitGTK 2.52.6; 4 to 19 times with its plain JavaScript fallback) and falls back to a small readable ES5 JavaScript decoder; tested against Python's lzma. Browsers can only unpack gzip and deflate natively.",
@@ -266,7 +266,7 @@
     },
     {
       "id": "ppmd-decode",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "api": 1,
       "global": "ppmd7Decode",
       "summary": "A PPMd (7-Zip PPMd7) decoder that uses WebAssembly first (about 1.4 to 1.8 times faster to open a page in Chromium 155, Firefox 158, WebKitGTK 2.52.6, and 1.8 to 1.9 times on a laptop in Firefox 160 and Chromium 156) and falls back to one ES5 JavaScript function, about 6.6 KB packed. It unpacks web-page data about 10% smaller than LZMA, but slower. PPMd is by Dmitry Shkarin; the public-domain code it follows is Igor Pavlov's, from 7-Zip.",
@@ -306,7 +306,7 @@
     },
     {
       "id": "clip-writer",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "api": 1,
       "global": "ClipWriter",
       "summary": "Turns pictures into a short MP4 or WebM video in the browser with the browser's own video encoder and two small file writers, no libraries; the same add/finish shape as gif-writer, and about 8 times smaller than a GIF of the same pictures in Netflow Map.",
@@ -320,7 +320,7 @@
     },
     {
       "id": "zip-open",
-      "version": "1.25.3",
+      "version": "1.25.4",
       "api": 1,
       "global": "ZipOpen",
       "summary": "Opens .zip and Excel .xlsx files safely: limits counted on what really unpacks, so a zip bomb stops at the limit with a plain-words note.",
@@ -334,7 +334,7 @@
     },
     {
       "id": "memory-compression",
-      "version": "4.2.5",
+      "version": "4.3.0",
       "api": 4,
       "global": "MemoryCompression",
       "summary": "Keeps big data packed in memory and brings it back exactly, in one file with one pack/unpack: bytes and typed arrays (measured on the 1.0.0 core: a 120 MB scene shrinks to 52%, 41% in small mode, and restores in about 239 ms in Firefox 158.0, against 312 ms with lz4-wasm and 1.5 s with fflate; lower is better) and big lists of plain JavaScript objects (measured on 2.0.1: 300,000 link objects shrink to 14% of their JSON text, 35% for msgpackr with records). Picks the right layer by itself; MemoryCompressionJSO stays as an alias.",
@@ -375,7 +375,7 @@
     },
     {
       "id": "lfc-pack",
-      "version": "2.0.4",
+      "version": "2.0.5",
       "api": 2,
       "global": "LfcPack",
       "summary": "Saves tables as LFCP format 2 (since 1.0.0): metadata at the start of every file and stream, files about two thirds the size of Parquet, cell edits saved as small patches, streams. Also packs newline-delimited JSON (logs, events, API dumps) into LFC-pack (.json.lfc): every field becomes a typed column inside zstd blocks, with a footer of per-block number ranges. Reads back the same rows as JSON.parse (or the exact original bytes), only some keys, or only a time range, with helper workers for big files. WebAssembly is required; a Python reader is included.",
@@ -445,7 +445,7 @@
     },
     {
       "id": "lz4-kit",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "api": 1,
       "global": "Lz4Kit",
       "summary": "LZ4 compression and decompression (raw blocks and the .lz4 frame) in the browser and Node, from one WebAssembly build of the official LZ4 1.11.1 release, the first one without the 1.11.0 overflow in LZ4_resetStreamHC at levels 10 and up. Fast mode and levels 1 to 12; checked against an independent decoder.",
@@ -458,7 +458,7 @@
     },
     {
       "id": "text-columns",
-      "version": "0.11.4",
+      "version": "0.12.0",
       "api": 0,
       "global": "TextColumns",
       "summary": "Reads CSV or TSV text into typed columns: plain decimal columns come out as Float64Array straight from the bytes, the rest as text. The field scan runs in WebAssembly SIMD; plain JavaScript gives the same answers.",
@@ -472,7 +472,7 @@
     },
     {
       "id": "sqlite-open",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "api": 0,
       "global": "SqliteOpen",
       "summary": "Reads the tables of an SQLite database file into typed columns, in the page, without the SQLite engine: number columns as Float64Array, text as strings, with keys and declared links. Big tables are read by background helpers. Reading only, no SQL.",
@@ -486,7 +486,7 @@
     },
     {
       "id": "json-open",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "api": 0,
       "global": "JsonOpen",
       "summary": "Reads JSON rows (JSON lines, a list of objects, or a list inside an object, also as .gz) straight into typed columns, in the page, without making an object for each row: number columns as Float64Array, inner objects as dotted columns. Big files are read by background helpers. WebAssembly with a plain JavaScript twin.",
@@ -542,7 +542,7 @@
     },
     {
       "id": "pcodec-js",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "api": 1,
       "global": "PcodecJS",
       "summary": "Pcodec for web pages: unpacks (and optionally packs) big lists of numbers in a browser, one file, same bytes as any other Pcodec. The unpack-only file is 61 KB gzipped (the other JavaScript build of Pcodec is 324 KB), streams a 4,000,000-number file in 6.3 MB of memory, and WebAssembly is required (no plain-JavaScript backup).",
@@ -556,7 +556,7 @@
     },
     {
       "id": "netflow-sankey",
-      "version": "2.16.0",
+      "version": "2.16.1",
       "api": 2,
       "global": "NetflowSankey",
       "summary": "Lays out a flow chart (Sankey) from a plain list of links, with about half the weighted crossings of d3-sankey on the charts measured, backward links drawn instead of crashing, and an SVG drawer.",
@@ -570,7 +570,7 @@
     },
     {
       "id": "netflow-engine",
-      "version": "2.7.0",
+      "version": "2.7.1",
       "api": 2,
       "global": "NetflowEngine",
       "summary": "The engine of Netflow Map as a module you can copy and adapt: nine views of a map and eleven network layouts, no two items on top of each other, WebAssembly twins for Force and Distances, and a use() hand-over for the layers and Sankey add-ons; a 30,000-item network lays out in about 0.8 s in the Netflow Map app (Firefox).",
@@ -597,7 +597,7 @@
     },
     {
       "id": "netflow-chord",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api": 1,
       "global": "NetflowChord",
       "summary": "The chord layout of Netflow Map as one small file with nothing to load first: arcs around a circle and a band for each pair as wide as the amount it carries, as typed lists. Layout only (no picture); 1.6 KB gzipped, the same as d3-chord alone and smaller than d3-chord with d3-path.",
@@ -610,7 +610,7 @@
     },
     {
       "id": "netflow-circular",
-      "version": "1.5.2",
+      "version": "1.5.3",
       "api": 1,
       "global": "NetflowCircular",
       "summary": "The circular views of Netflow Map as a netflow-engine add-on: Chord (arcs and bands as wide as what each link carries, with an order searched for fewer crossing bands) and Bundles (links bent along the tree so links that go the same way run together).",
@@ -623,7 +623,7 @@
     },
     {
       "id": "netflow-hierarchy",
-      "version": "1.12.0",
+      "version": "1.12.1",
       "api": 1,
       "global": "NetflowHierarchy",
       "summary": "The nested views of Netflow Map as a netflow-engine add-on: Treemap, Sunburst, Icicle, Circle pack and Tree, nested by links or by groups and drawn as netflow-scene drawing lists; ahead of d3-hierarchy on 35 of 36 measured cases; one call, toSvg(data), draws a picture.",
@@ -636,7 +636,7 @@
     },
     {
       "id": "netflow-layers",
-      "version": "1.13.0",
+      "version": "1.13.1",
       "api": 1,
       "global": "NetflowLayers",
       "summary": "Lays out a graph in rows (top to bottom or left to right) with story order, tags instead of very long links, a column for the pages every route passes, and tall maps cut into columns.",
@@ -650,7 +650,7 @@
     },
     {
       "id": "netflow-scene",
-      "version": "1.14.2",
+      "version": "1.15.0",
       "api": 1,
       "global": "NetflowScene",
       "summary": "Turns a Netflow Map layout into plain drawing lists (dots, links, labels, ribbons, shapes) that Canvas 2D, WebGL2, WebGPU or SVG can draw the same way; big flat maps keep links in typed lists and reuse link looks between pictures.",
@@ -664,7 +664,7 @@
     },
     {
       "id": "netflow-plot",
-      "version": "2.23.0",
+      "version": "2.23.1",
       "api": 2,
       "global": "NetflowPlot",
       "summary": "Plain charts from a table's columns, 22 types from bars and lines to box plots, hexbins, density, Q-Q, Voronoi cells and word clouds, drawn as netflow-scene drawing lists so the map's renderer, themes and SVG export draw them; the charts of Netflow Map's Charts tab; one call, toSvg(rows), draws a picture.",
@@ -677,7 +677,7 @@
     },
     {
       "id": "walker-sim",
-      "version": "2.5.0",
+      "version": "2.5.1",
       "api": 2,
       "global": "WalkerSim",
       "summary": "Simulates random walkers on a network with seeded, repeatable runs, 16 random-number distributions, 95% ranges and the exact odds to check against (1,000,000 walkers in about 52 ms with the WebAssembly loop in Chromium 155 and Firefox 158, lower is better). Big runs use a WebAssembly loop first, JavaScript when it cannot.",
@@ -735,7 +735,7 @@
   "tools": [
     {
       "id": "single-file-tools",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "api": 1,
       "summary": "Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer for one-file games.",
       "short": "Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer.",
@@ -750,7 +750,7 @@
     },
     {
       "id": "lzma-pack",
-      "version": "2.0.4",
+      "version": "2.0.5",
       "api": 2,
       "summary": "Packs one HTML file into a smaller self-unpacking file with LZMA and a hash check (Python 3 standard library).",
       "short": "Packs one HTML file into a smaller self-unpacking file with LZMA (Python 3).",
@@ -763,7 +763,7 @@
     },
     {
       "id": "ppmd-pack",
-      "version": "2.0.3",
+      "version": "2.0.4",
       "api": 2,
       "summary": "Packs one HTML file into a self-unpacking file with PPMd, the 7-Zip text compressor (PPMd by Dmitry Shkarin; public-domain code by Igor Pavlov, 7-Zip). Pure Python; pays off above about 60 KB of compressed data.",
       "short": "Packs one HTML file into a self-unpacking file with PPMd (pure Python).",

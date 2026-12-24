@@ -33,6 +33,7 @@ const step = (name, cmd, args, next) => new Promise((done) => { queue[next ? 'un
   step('metadata section', 'node', ['meta.cjs']);
   step('columns named constructor, toString, __proto__ and so on', 'node', ['inherited-names.cjs']);
   step('column summaries (section 20)', 'node', ['summary.cjs']);
+  step('column summaries with inherited names', 'node', ['summary-names.cjs']);
   step('sortBy and keepOrder', 'node', ['sortby.cjs']);
   step('graph section (23)', 'node', ['graph.cjs']);
   step('quantile, countAbove, countBelow from the summary', 'node', ['quantile.cjs']);
@@ -44,6 +45,7 @@ const step = (name, cmd, args, next) => new Promise((done) => { queue[next ? 'un
   step('deflated wasm: zlib and JS inflater', 'node', ['inflate.cjs']);
   step('packParallel dispatch', 'node', ['dispatch.cjs']);
   step('overlapping helper calls', 'node', ['overlap.cjs']);
+  step('overlapping reads with different helper counts', 'node', ['pool-switch.cjs']);
   step('frame arena', 'node', ['arena.cjs']);
   step('byte-exact switch', 'node', ['exact.cjs']);
   step('per-path strings pick', 'node', ['pathspick.cjs']);

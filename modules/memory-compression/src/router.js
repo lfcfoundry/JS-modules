@@ -49,10 +49,13 @@
     SWAPV3 = { take: true, list: [] };
     try { v = jso.unpack(bytes, opts); SWAPV3.take = false; return jso.pack(v, o); } finally { SWAPV3 = null; }
   };
+  function coreAsync(value, opts) { try { return corePack(value, opts); } catch (err) { return Promise.reject(err); } }      // bytes and typed arrays through the core, a chunk (1 MiB) at a time with a yield between chunks
   unified.packAsync = function (value, opts) {                                               // the same bytes as pack(); the number picker runs on workers (opts.workers: a pool from MemoryCompression.pool())
     opts = opts || {}; var layer = opts.layer === undefined ? 'auto' : opts.layer;
-    if (layer === 'core' || (layer === 'auto' && isBytesLike(value) && !(isNumberArray(value) && (opts.mode === 'balanced' || opts.picker === true)))) return Promise.resolve(autoPack(value, opts));
-    if (opts.mode === 'small' && isBytesLike(value)) return Promise.resolve(autoPack(value, opts));
+    if (opts.mode === 'small' && layer === 'auto' && isNumberArray(value)) return coreAsync(value, opts).then(function (a) {        // smallest wins, as in pack(): the core, the picker with deflate, the picker alone
+      return jso.packAsync(value, opts).then(function (b) { if (b.length < a.length) a = b; return jso.packAsync(value, withMode(opts, 'balanced')); }, function () { return jso.packAsync(value, withMode(opts, 'balanced')); }).then(function (b) { return b.length < a.length ? b : a; }, function () { return a; });
+    });
+    if (layer === 'core' || (layer === 'auto' && isBytesLike(value) && !(isNumberArray(value) && (opts.mode === 'balanced' || opts.picker === true)))) return coreAsync(value, layer === 'core' && opts.mode === 'balanced' || layer === 'auto' && opts.mode === 'balanced' ? withMode(opts, 'fast') : opts);
     return jso.packAsync(value, opts);
   };
   unified.unpackAsync = function (bytes, opts) {                                              // the same value as unpack(); a long list of records is opened in short slices

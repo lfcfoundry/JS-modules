@@ -266,4 +266,11 @@ t('sift: never more crossings than without it, stops stay in their lanes, same r
   ok(fp(P) === fp(Q), 'sift: 0 changed the picture');
   return gained + ' of 8 cases gained';
 });
+t('items named constructor, toString and __proto__ are drawn like any others, and a number 0 works as a name', () => {
+  const LK = [{ from: 'constructor', to: 'toString', value: 9 }, { from: 'toString', to: 'b', value: 4 }, { from: 'constructor', to: '__proto__', value: 5 }, { from: '__proto__', to: 'b', value: 2 }], SWAP = [['constructor', 'contsructor'], ['toString', 'toStrnig'], ['__proto__', '__porto__']], swap = (s) => SWAP.reduce((q, w) => q.split(w[0]).join(w[1]), s);
+  const same = (draw) => swap(draw(LK)) === draw(LK.map((e) => ({ from: swap(e.from), to: swap(e.to), value: e.value })));
+  ok(same((l) => NL.toSvg(l, {})), 'the picture changed');
+  const z = [{ from: 0, to: 2, value: 3 }, { from: 2, to: 1, value: 4 }, { from: 0, to: 0, value: 1 }]; ok(NL.toSvg(z, {}) === NL.toSvg(z.map((e) => ({ from: '' + e.from, to: '' + e.to, value: e.value })), {}), 'number names are not the same as text names');
+  ok(!/[\u0000\ud800-\udfff]/.test(NL.toSvg([{ from: 'a\u0000', to: 'b\ud83d', value: 1 }], {})), 'a character an SVG cannot hold');
+});
 console.log(bad ? bad + ' FAILED' : 'all netflow-layers checks passed'); process.exit(bad ? 1 : 0);

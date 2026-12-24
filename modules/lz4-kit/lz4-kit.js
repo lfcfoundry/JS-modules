@@ -1,7 +1,7 @@
 /*!
  * lz4-kit.js: LZ4 compression and decompression (blocks and the .lz4 frame) in the browser and Node, from one WebAssembly build of the official library.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
- * Version 1.1.3 (API 1)
+ * Version 1.1.4 (API 1)
  * Copyright (c) 2026 LFC Foundry. MIT License (this wrapper and wasm/lz4-glue.c).
  * The WebAssembly inside is LZ4 1.11.1 by Yann Collet, compiled unchanged, BSD-2-Clause: https://lz4.org/ (see NOTICE-lz4.txt).
  * Release 1.11.1 is the first one without the 1.11.0 overflow in LZ4_resetStreamHC at high compression levels (10 and up).
@@ -64,6 +64,8 @@
           if (r === SMALL && size == null && cap < MAX_IN) { cap = Math.min(MAX_IN, cap * 4); continue; }
           break;
         }
+        if (r === FAIL && frame.length > 4 && frame[1] === 0x21 && frame[2] === 0x4C && frame[3] === 0x18 && frame[0] === 0x02) throw new Error('Lz4Kit: this is the old .lz4 format (lz4 -l), which is not supported');
+        if (r === FAIL && frame.length > 4 && frame[0] === 0x04 && frame[1] === 0x22 && frame[2] === 0x4D && frame[3] === 0x18 && frame[4] & 1) throw new Error('Lz4Kit: this frame needs a dictionary, which is not supported (or it is damaged)');
         if (r === FAIL || r === SMALL) throw new Error('Lz4Kit: damaged frame' + (r === SMALL ? ', or larger than the size given' : ''));
         if (size != null && r !== size) throw new Error('Lz4Kit: the frame holds ' + r + ' bytes, not ' + size);
         return asView ? view(outP, r) : view(outP, r).slice();
@@ -98,7 +100,7 @@
     return level;
   }
   return {
-    version: '1.1.3',
+    version: '1.1.4',
     lz4Version: '1.11.1',
     init: init,
     ready: function () { return !!Z; },

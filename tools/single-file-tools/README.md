@@ -1,8 +1,8 @@
 # single-file-tools
 
-**Version 1.3.0 · API 1**
+**Version 1.4.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 155, WebKitGTK 2.52.6
+**Tested in:** Python test/run.py (27 cases); no browser run: pages built without --notice are unchanged
 
 ## What it is and how it works
 
@@ -30,7 +30,7 @@ In a one-file game every extra byte is part of the one download. General minifie
 |---|---|---|
 | `optfonts.py in.html out.html` | cuts every base64 `@font-face` down to the characters the file can actually show (typed, `\uXXXX`, `\u{...}`, JavaScript surrogate pairs like `😀`, CSS escapes like `content:"\2605"`, `&entity;`), keeps kerning, ligatures and tabular digits, re-embeds as woff2. Keeps each font's copyright and license text and warns about the SIL Open Font License. `--extra "ñé"` for text loaded later, `--format woff` when brotli is missing. `--report` also lists the characters the page prints that a font lacks; `--costs` measures what each layout feature costs in bytes per font. The `data:` type and `format()` hint are rewritten to say woff2 (or woff) | `pip install fonttools brotli` |
 | `optsvg.js in.html out.html [--report]` | tightens inline `<svg>` anywhere in the page's markup with svgo, **without** merging, moving or renaming anything a style rule or script could point at; SVG text inside scripts, styles, textareas and comments is left alone. A picture with its own `<style>` is handled; one with a script inside, or never closed, is left as written and listed. `--report` adds the gzip-9 size of the whole file before and after, so you can see what the step really saves | `npm i svgo` |
-| `pack.py in.html out.html "Title" [--bg COLOR|auto] [--encoding base64\|bytes] [--fast \| --best \| --passes N]` | Zopfli-squeezes the page into a tiny self-extracting page that unpacks with the browser's own `DecompressionStream`; while it unpacks, a centered "Loading…" line shows on a dark background (`--bg`, default `#101018`). `--encoding bytes` is about 23% smaller but only for a file you open directly (see below). Zopfli passes: 15 by default, `--fast` 5, `--best` 60 | `pip install zopfli` |
+| `pack.py in.html out.html "Title" [--bg COLOR|auto] [--notice FILE] [--encoding base64\|bytes] [--fast \| --best \| --passes N]` | Zopfli-squeezes the page into a tiny self-extracting page that unpacks with the browser's own `DecompressionStream`; while it unpacks, a centered "Loading…" line shows on a dark background (`--bg`, default `#101018`). `--notice FILE` puts one HTML comment (your license or copyright note) at the top of the small page, readable without unpacking. `--encoding bytes` is about 23% smaller but only for a file you open directly (see below). Zopfli passes: 15 by default, `--fast` 5, `--best` 60 | `pip install zopfli` |
 | `build-example.sh game.html` | the whole pipeline in order; works from any folder and writes next to the input | the above plus terser, html-minifier-terser |
 
 ## Quick start

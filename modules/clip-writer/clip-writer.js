@@ -3,7 +3,7 @@
  * The writers hold the whole file in memory, which is fine for a slide-sized clip. About 8 times smaller than a GIF of the same pictures.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules. Cut from Netflow Map.
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.4.0 (API 1)
+ * Version 1.4.1 (API 1)
  *
  *   ClipWriter.support(w, h, fps).then(function (s) { ... s.mp4, s.webm ... });       // which formats this browser can make
  *   var wr = ClipWriter.createWriter({ w: 640, h: 360, fps: 25, format: 'mp4', bitsPerPixel: 0.1 });
@@ -32,6 +32,14 @@
     }
     return total;
   }
+  /* MP4 holds whole milliseconds: fractions (30 pictures a second is 33.33 ms each) are rounded on the running total, so the clip stays as long as it was asked to be and in step with the sound */
+  function whole(samples) {
+    var t = 0, prev = 0, i;
+    for (i = 0; i < samples.length && samples[i].ms === Math.floor(samples[i].ms); i++) ;
+    if (i === samples.length) return samples;
+    return samples.map(function (s) { t += s.ms; var end = Math.round(t), o = { data: s.data, key: s.key, ms: end - prev, cts: s.cts }; prev = end; return o; });
+  }
+  function reordered(samples, a, b) { for (var i = a; i < b; i++) if (samples[i].cts) return true; return false; }
   function cat(parts) {   /* byte arrays (plain arrays or Uint8Arrays) into one Uint8Array */
     var n = 0, i, o, p = 0; for (i = 0; i < parts.length; i++) n += parts[i].length;
     o = new Uint8Array(n); for (i = 0; i < parts.length; i++) { o.set(parts[i], p); p += parts[i].length; } return o;
@@ -41,7 +49,23 @@
   function box(type, parts) { var body = cat(parts); return cat([u32(body.length + 8), str(type), body]); }
   function full(type, flags, parts) { return box(type, [[0, (flags >>> 16) & 255, (flags >>> 8) & 255, flags & 255]].concat(parts)); }   /* version 0, then the 24-bit flags */
   var MATRIX = [].concat(u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000));
-  function avc1Box(w, h, avcC) { return box('avc1', [[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], u32(0), u32(0), u32(0), u16(w), u16(h), u32(0x480000), u32(0x480000), u32(0), u16(1), new Array(32).fill(0), u16(0x18), u16(0xffff), box('avcC', [avcC])]); }
+  /* Firefox 158's H.264 encoder gives settings in which the first byte of each picture and stream set-up unit is written twice (67 67 64 ..); players then read a wrong picture size. A good set-up unit never repeats it (0x67 is not a profile), so only that fault is touched. */
+  function fixAvcC(c) {
+    if (!c || c.length < 10 || c[0] !== 1 || c[8] !== c[9] || (c[8] & 31) !== 7) return c;
+    var out = Array.prototype.slice.call(c, 0, 6), p = 6, set, i, len, nal, count = c[5] & 31;
+    for (set = 0; set < 2; set++) {
+      if (set === 1) { count = c[p]; out.push(c[p++]); }
+      for (i = 0; i < count; i++) {
+        len = (c[p] << 8) | c[p + 1]; p += 2;
+        if (p + len > c.length) return c;
+        nal = Array.prototype.slice.call(c, p, p + len); p += len;
+        if (nal[0] === nal[1]) nal.shift();
+        out.push(nal.length >> 8, nal.length & 255); out = out.concat(nal);
+      }
+    }
+    return new Uint8Array(out.concat(Array.prototype.slice.call(c, p)));
+  }
+  function avc1Box(w, h, avcC) { avcC = fixAvcC(avcC); return box('avc1', [[0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0], u32(0), u32(0), u32(0), u16(w), u16(h), u32(0x480000), u32(0x480000), u32(0), u16(1), new Array(32).fill(0), u16(0x18), u16(0xffff), box('avcC', [avcC])]); }
   function trakBox(w, h, dur, stbl) {   /* the video track around a sample table (dur in milliseconds) */
     var minf = box('minf', [full('vmhd', 1, [u16(0), u16(0), u16(0), u16(0)]), box('dinf', [full('dref', 0, [u32(1), full('url ', 1, [])])]), stbl]);
     var mdia = box('mdia', [full('mdhd', 0, [u32(0), u32(0), u32(1000), u32(dur), u16(0x55c4), u16(0)]), full('hdlr', 0, [u32(0), str('vide'), u32(0), u32(0), u32(0), str('Video'), [0]]), minf]);
@@ -77,6 +101,7 @@
   }
   /** samples: [{ data: Uint8Array (length-prefixed H.264), ms: how long it shows, key: bool }]; avcC: the decoder configuration record. audio: optional sound track (see checkAudio). opts: { fastStart: true } puts the index before the pictures so a player can start early; { blob: true } returns a Blob without copying the picture bytes. */
   function writeMp4(samples, w, h, avcC, audio, opts) {
+    durationTotal(samples, MAX_MP4_DURATION, 'MP4'); samples = whole(samples);
     var n = samples.length, total = 0, i, dur = durationTotal(samples, MAX_MP4_DURATION, 'MP4'), atotal = 0, aticks = 0, atrak = null, movieDur = dur;
     for (i = 0; i < n; i++) total += samples[i].data.length;
     if (audio) { checkAudio(audio); for (i = 0; i < audio.samples.length; i++) atotal += audio.samples[i].data.length; aticks = audioTicks(audio); movieDur = Math.max(dur, Math.round(aticks * 1000 / audio.sampleRate)); if (movieDur > MAX_MP4_DURATION) throw new RangeError('clip-writer: MP4 duration exceeds its supported range'); }
@@ -85,6 +110,8 @@
     var stts = [], run = 0, last = -1, runs = [];
     for (i = 0; i < n; i++) { if (samples[i].ms === last) run++; else { if (run) runs.push([run, last]); run = 1; last = samples[i].ms; } } if (run) runs.push([run, last]);
     runs.forEach(function (r) { stts.push(u32(r[0]), u32(r[1])); });
+    var ctts = null;   /* only when the encoder handed pictures over in another order than they are shown */
+    if (reordered(samples, 0, n)) { var offs = [u32(n)]; for (i = 0; i < n; i++) offs.push(u32(1), u32((samples[i].cts || 0) >>> 0)); ctts = box('ctts', [[1, 0, 0, 0]].concat(offs)); }
     var stss = [], szs = []; for (i = 0; i < n; i++) { if (samples[i].key) stss.push(u32(i + 1)); szs.push(u32(samples[i].data.length)); }
     var m = audio ? audio.samples.length : 0, astts = [], aszs = [];
     if (audio) {
@@ -94,7 +121,7 @@
       var aruns_n = aruns.length;
     }
     var buildMoov = function (start) {   /* start: where the first picture lies in the file */
-      var stbl = box('stbl', [full('stsd', 0, [u32(1), avc1Box(w, h, avcC)]), full('stts', 0, [u32(runs.length)].concat(stts)), full('stss', 0, [u32(stss.length)].concat(stss)), full('stsc', 0, [u32(1), u32(1), u32(n), u32(1)]), full('stsz', 0, [u32(0), u32(n)].concat(szs)), full('stco', 0, [u32(1), u32(start)])]);
+      var stbl = box('stbl', [full('stsd', 0, [u32(1), avc1Box(w, h, avcC)]), full('stts', 0, [u32(runs.length)].concat(stts))].concat(ctts ? [ctts] : [], [full('stss', 0, [u32(stss.length)].concat(stss)), full('stsc', 0, [u32(1), u32(1), u32(n), u32(1)]), full('stsz', 0, [u32(0), u32(n)].concat(szs)), full('stco', 0, [u32(1), u32(start)])]));
       var trak = trakBox(w, h, dur, stbl), at = null;
       if (audio) at = audioTrakBox(audio, aticks, box('stbl', [full('stsd', 0, [u32(1), mp4aBox(audio)]), full('stts', 0, [u32(aruns_n)].concat(astts)), full('stsc', 0, [u32(1), u32(1), u32(m), u32(1)]), full('stsz', 0, [u32(0), u32(m)].concat(aszs)), full('stco', 0, [u32(1), u32(start + total)])]));
       var mv = at ? mvhdBox(movieDur, 3) : mvhdBox(dur), mo = box('moov', at ? [mv, trak, at] : [mv, trak]);
@@ -129,11 +156,11 @@
   function dataSize(samples, a, b) { var data = 0, i; for (i = a; i < b; i++) data += samples[i].data.length; return data; }
   /** the audio part of one fragment: { s: audio samples, a, b: which ones, t: ticks before the first, data: their bytes } or null */
   function audioPart(s, a, b, t) { return b > a ? { s: s, a: a, b: b, t: t, data: dataSize(s, a, b) } : null; }
-  function fragSize(n, u, data, au) { return 24 + (n ? 8 + (u ? 24 : 20) + 20 + 24 + n * (u ? 4 : 8) : 0) + (au ? 64 + (au.b - au.a) * 8 : 0) + 8 + data + (au ? au.data : 0); }   /* moof header + mfhd, video traf (header, tfhd, tfdt, trun), audio traf (header 8, tfhd 16, tfdt 20, trun 20 + 8 per sample), mdat header, bytes */
+  function fragSize(n, u, data, au, co) { return 24 + (n ? 8 + (u ? 24 : 20) + 20 + 24 + n * ((u ? 4 : 8) + (co ? 4 : 0)) : 0) + (au ? 64 + (au.b - au.a) * 8 : 0) + 8 + data + (au ? au.data : 0); }   /* moof header + mfhd, video traf (header, tfhd, tfdt, trun), audio traf (header 8, tfhd 16, tfdt 20, trun 20 + 8 per sample), mdat header, bytes */
   function w32(o, p, v) { o[p] = v >>> 24; o[p + 1] = (v >>> 16) & 255; o[p + 2] = (v >>> 8) & 255; o[p + 3] = v & 255; }
   /** writes pictures a..b-1 (none when a = b) and the audio part as one moof + mdat pair at out[pos]; t = the first picture's start in ms; u = every time the same (see uniform); data = total picture bytes; returns the end position */
   function putFragment(samples, a, b, seq, t, out, pos, u, data, au, noData) {
-    var n = b - a, tfhd = u ? 24 : 20, trunV = n ? 24 + n * (u ? 4 : 8) : 0, trafV = n ? 8 + tfhd + 20 + trunV : 0, m = au ? au.b - au.a : 0, trafA = au ? 64 + m * 8 : 0, moof = 24 + trafV + trafA, p = pos, i, s;
+    var co = reordered(samples, a, b), n = b - a, tfhd = u ? 24 : 20, trunV = n ? 24 + n * ((u ? 4 : 8) + (co ? 4 : 0)) : 0, trafV = n ? 8 + tfhd + 20 + trunV : 0, m = au ? au.b - au.a : 0, trafA = au ? 64 + m * 8 : 0, moof = 24 + trafV + trafA, p = pos, i, s;
     w32(out, p, moof); w32(out, p + 4, 0x6d6f6f66);                 /* moof */
     w32(out, p + 8, 16); w32(out, p + 12, 0x6d666864); w32(out, p + 16, 0); w32(out, p + 20, seq);   /* mfhd */
     p += 24;
@@ -143,8 +170,8 @@
       if (u) { w32(out, p, samples[a].ms >>> 0); p += 4; }
       w32(out, p, FDELTA); p += 4;
       w32(out, p, 20); w32(out, p + 4, 0x74666474); w32(out, p + 8, 0x01000000); w32(out, p + 12, Math.floor(t / 4294967296)); w32(out, p + 16, t >>> 0); p += 20;   /* tfdt */
-      w32(out, p, trunV); w32(out, p + 4, 0x7472756e); w32(out, p + 8, u ? 0x205 : 0x305); w32(out, p + 12, n); w32(out, p + 16, moof + 8); w32(out, p + 20, samples[a].key ? FKEY : FDELTA); p += 24;
-      for (i = a; i < b; i++) { if (!u) { w32(out, p, samples[i].ms >>> 0); p += 4; } w32(out, p, samples[i].data.length); p += 4; }
+      w32(out, p, trunV); w32(out, p + 4, 0x7472756e); w32(out, p + 8, (u ? 0x205 : 0x305) + (co ? 0x01000800 : 0)); w32(out, p + 12, n); w32(out, p + 16, moof + 8); w32(out, p + 20, samples[a].key ? FKEY : FDELTA); p += 24;
+      for (i = a; i < b; i++) { if (!u) { w32(out, p, samples[i].ms >>> 0); p += 4; } w32(out, p, samples[i].data.length); p += 4; if (co) { w32(out, p, (samples[i].cts || 0) >>> 0); p += 4; } }
     }
     if (au) {
       w32(out, p, trafA); w32(out, p + 4, 0x74726166); p += 8;   /* traf of track 2 */
@@ -160,8 +187,8 @@
     return p;
   }
   function fmp4Build(samples, w, h, avcC, audio, opts) {   /* one buffer: init, then every fragment; returns it with where each part starts */
+    durationTotal(samples, MAX_WEBM_INTEGER, 'MP4'); samples = whole(samples);
     var n = samples.length, init = fmp4Init(w, h, avcC, audio), cuts = [init.length], starts = [], us = [], datas = [], times = [], total = init.length, i, a = 0, ms, first = 0, u = true, data = 0, out, p, t = 0, ta = 0, aus = [], ai = 0, at = 0, as = audio ? audio.samples : null, end;
-    durationTotal(samples, MAX_WEBM_INTEGER, 'MP4');
     for (i = 0; i <= n; i++) {   /* one pass: a run ends at every key picture, and at the end */
       if (i === n || (i > a && samples[i].key)) {
         if (i > a) { starts.push(a); us.push(u); datas.push(data); times.push(ta); }
@@ -177,7 +204,7 @@
         while (ai < as.length && (at * 1000 / audio.sampleRate < end)) { at += as[ai].ticks >>> 0; ai++; }
         au = audioPart(as, a0, ai, t0);
       }
-      aus.push(au); total += fragSize(starts[i + 1] === undefined ? n - starts[i] : starts[i + 1] - starts[i], us[i], datas[i], au); cuts.push(total);
+      aus.push(au); end = i + 1 < starts.length ? starts[i + 1] : n; total += fragSize(end - starts[i], us[i], datas[i], au, reordered(samples, starts[i], end)); cuts.push(total);
     }
     var blob = !!(opts && opts.blob), sidx = null, k;
     if (opts && opts.sidx && starts.length) {   /* a segment index after the header: where each piece is and how long it lasts, so a player can jump around */
@@ -187,7 +214,7 @@
     if (blob) {   /* headers in small buffers, the picture and sound bytes are referenced, not copied */
       var parts = [init]; if (sidx) parts.push(sidx);
       for (i = 0; i < starts.length; i++) {
-        end = i + 1 < starts.length ? starts[i + 1] : n; var au2 = aus[i], hb = new Uint8Array(fragSize(end - starts[i], us[i], 0, au2 && { a: au2.a, b: au2.b, data: 0 }));
+        end = i + 1 < starts.length ? starts[i + 1] : n; var au2 = aus[i], hb = new Uint8Array(fragSize(end - starts[i], us[i], 0, au2 && { a: au2.a, b: au2.b, data: 0 }, reordered(samples, starts[i], end)));
         putFragment(samples, starts[i], end, i + 1, times[i], hb, 0, us[i], datas[i], au2, true); parts.push(hb);
         for (k = starts[i]; k < end; k++) parts.push(samples[k].data);
         if (au2) for (k = au2.a; k < au2.b; k++) parts.push(au2.s[k].data);
@@ -281,7 +308,7 @@
     return test('mp4').then(function () { return test('webm'); }).then(audio).then(function () { out.fmp4 = out.mp4; return out; });
   }
   function createWriter(o) {
-    var w = o.w & ~1, h = o.h & ~1, format = o.format, samples = [], desc = null, err = null, pending = [], count = 0, t = 0;
+    var w = o.w & ~1, h = o.h & ~1, format = o.format, samples = [], desc = null, err = null, pending = [], count = 0, t = 0, decodeT = 0, decodeMs = 0;
     var mp4ish = format === 'mp4' || format === 'fmp4', ao = o.audio, aenc = null, asamples = [], adesc = null, aPos = 0;
     if (ao && !mp4ish) throw new Error('clip-writer: sound goes into MP4 only (format mp4 or fmp4)');
     var opus = !!(ao && ao.codec === 'opus'), wopts = { fastStart: !!o.fastStart, sidx: !!o.sidx, blob: o.output === 'blob' };
@@ -293,7 +320,7 @@
       if (!run.length && !(last && aq.length)) return;
       if (!sentInit) { sentInit = true; o.onSegment(fmp4Init(w, h, desc, audioObj([])), true); }
       if (aq.length) { if (!adesc) throw new Error('the audio encoder gave no settings'); au = audioPart(aq, 0, aq.length, aSent); for (i = 0; i < aq.length; i++) aSent += aq[i].ticks >>> 0; }
-      buf = new Uint8Array(fragSize(run.length, u, data, au));
+      buf = new Uint8Array(fragSize(run.length, u, data, au, reordered(run, 0, run.length)));
       putFragment(run, 0, run.length, seq++, runT, buf, 0, u, data, au); for (i = 0; i < run.length; i++) runT += run[i].ms >>> 0; run = []; aq = []; o.onSegment(buf, false);
     };
     var cfg = { codec: codecFor(format, w, h), width: w, height: h, framerate: o.fps, bitrate: Math.max(100000, Math.round(w * h * o.fps * (o.bitsPerPixel || 0.1))), latencyMode: 'quality' };
@@ -302,10 +329,14 @@
       output: function (chunk, meta) {
         var d = new Uint8Array(chunk.byteLength); chunk.copyTo(d);
         if (meta && meta.decoderConfig && meta.decoderConfig.description) desc = new Uint8Array(meta.decoderConfig.description instanceof ArrayBuffer ? meta.decoderConfig.description : meta.decoderConfig.description.buffer.slice(meta.decoderConfig.description.byteOffset, meta.decoderConfig.description.byteOffset + meta.decoderConfig.description.byteLength));
+        /* MP4 lists pictures in the order they are decoded; cts is how much later (or earlier) than that each one is shown */
+        var cts = mp4ish ? Math.round(chunk.timestamp / 1000) - Math.round(decodeT) : 0, ms = pending[got++];
+        decodeT += ms;
         if (live) {
           if (chunk.type === 'key') { try { sendRun(); } catch (e) { err = e; } }
-          run.push({ data: d, key: chunk.type === 'key', ms: pending[got++] });
-        } else samples.push({ data: d, key: chunk.type === 'key', ts: chunk.timestamp });
+          var end = Math.round(decodeT);
+          run.push({ data: d, key: chunk.type === 'key', ms: end - decodeMs, cts: cts }); decodeMs = end;
+        } else samples.push({ data: d, key: chunk.type === 'key', ms: ms, cts: cts });
       },
       error: function (e) { err = e; }
     });
@@ -352,7 +383,6 @@
           if (err) throw err; enc.close(); if (aenc) aenc.close();
           if (live) { if (got !== pending.length) throw new Error('the video encoder gave ' + got + ' pictures for ' + pending.length); sendRun(true); return null; }
           if (samples.length !== pending.length) throw new Error('the video encoder gave ' + samples.length + ' pictures for ' + pending.length);
-          samples.forEach(function (s, i) { s.ms = pending[i]; });
           if (mp4ish) { if (!desc) throw new Error('the encoder gave no H.264 settings'); return (format === 'mp4' ? writeMp4 : writeFmp4)(samples, w, h, desc, asamples.length ? audioObj(asamples) : null, wopts); }
           return wopts.blob ? writeWebmBlob(samples, w, h) : writeWebm(samples, w, h);
         });
@@ -360,5 +390,5 @@
       cancel: function () { try { enc.close(); } catch (e) { /* closed */ } try { if (aenc) aenc.close(); } catch (e) { /* closed */ } }
     };
   }
-  return { version: '1.4.0', api: 1, support: support, createWriter: createWriter, writeMp4: writeMp4, writeFmp4: writeFmp4, writeFmp4Segments: writeFmp4Segments, writeWebm: writeWebm, writeWebmBlob: writeWebmBlob };
+  return { version: '1.4.1', api: 1, support: support, createWriter: createWriter, writeMp4: writeMp4, writeFmp4: writeFmp4, writeFmp4Segments: writeFmp4Segments, writeWebm: writeWebm, writeWebmBlob: writeWebmBlob };
 }));

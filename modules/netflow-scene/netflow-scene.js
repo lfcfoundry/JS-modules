@@ -3,7 +3,7 @@
  * Big flat maps keep their links in typed lists and reuse each link's look between pictures, so rebuilding after a move is faster with the same pixels.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.14.2 (API 1)
+ * Version 1.15.0 (API 1)
  *
  *   var L = NetflowEngine.build(graph, { view: 'network' });          // netflow-engine 2.2.2 or newer
  *   var S = NetflowScene.make(L, { theme: 'light', colorBy: 'group' }); // S.dots, S.curves, S.labels ...
@@ -532,7 +532,7 @@ var NFMScene = (function () {
       for (var j = 0; j < a.length; j++) {
         var n = S.nodes[a[j]];
         if (n.hidden) continue;
-        if (wx >= n.x - slop && wx <= n.x + n.w + slop && wy >= n.y - slop && wy <= n.y + n.h + slop) { if (!best || (n.o !== undefined ? n.o : n.i) > (best.o !== undefined ? best.o : best.i)) best = n; }
+        if (wx >= n.x - slop && wx <= n.x + n.w + slop && wy >= n.y - slop && wy <= n.y + n.h + slop) { var ro = n.o !== undefined ? n.o : n.i, bo = best ? (best.o !== undefined ? best.o : best.i) : 0; if (!best || ro > bo || (ro === bo && n.i > best.i)) best = n; }
       }
     }
     return best;
@@ -823,13 +823,13 @@ var NFMScene = (function () {
     if (cb === 'group') {
       var gset = X.groupsSeen || (X.groupsSeen = new Set(L.nodes.map(function (q) { return q.group || ''; })));
       if (gset.size > 1 && n.group && n.group !== '(none)') return X.gcol(n.group);
-      if (!X.idxOf) { X.idxOf = {}; L.nodes.slice().sort(function (a, b) { return a.layer - b.layer || a.y - b.y; }).forEach(function (q, i) { X.idxOf[q.id] = i; }); }
+      if (!X.idxOf) { X.idxOf = Object.create(null); L.nodes.slice().sort(function (a, b) { return a.layer - b.layer || a.y - b.y; }).forEach(function (q, i) { X.idxOf[q.id] = i; }); }
       return T.groups[X.idxOf[n.id] % T.groups.length];
     }
     var f = X.fillOf(n); return [f[0], f[1], f[2], 1];
   }
   function sankeyBands(X) {
-    var S = X.S, L = X.L, T = X.T, K = L.sk, sk = X.o.sk || {}, mode = sk.color || 'target', base = sk.opacity === undefined ? 0.45 : sk.opacity, seen = {};
+    var S = X.S, L = X.L, T = X.T, K = L.sk, sk = X.o.sk || {}, mode = sk.color || 'target', base = sk.opacity === undefined ? 0.45 : sk.opacity, seen = Object.create(null);
     var look = function (ei) {
       if (seen[ei] !== undefined) return seen[ei];
       var e = L.edges[ei], a = L.pos[e.from], b = L.pos[e.to], r = null;
@@ -857,7 +857,7 @@ var NFMScene = (function () {
     });
     /* amounts on the flows */
     if (X.o.edgeValueLabels) {
-      var done = {};
+      var done = Object.create(null);
       K.bands.forEach(function (bd) {
         if (done[bd.edge]) return; var lk = look(bd.edge); if (!lk) return; var e = lk.e;
         var txt = e.widthV === e.widthV ? fmtNum(e.widthV) : '';
@@ -882,7 +882,7 @@ var NFMScene = (function () {
   /** The grand total (what flows out of the items nothing flows into) and each column's total, once per picture. */
   function sankeySums(X) {
     if (X.skSums) return X.skSums;
-    var all = 0, col = {}, L = X.L;
+    var all = 0, col = Object.create(null), L = X.L;
     L.nodes.forEach(function (n) {
       var t = sankeyTotal(X, n); if (t !== t) return;
       col[n.layer] = (col[n.layer] || 0) + t;
@@ -929,8 +929,8 @@ var NFMScene = (function () {
       Drawn the Economist way: plain text, no box, and a thin line to the thing it is about. */
   function sankeyNotes(X) {
     var notes = X.o.notes || X.L.notes; if (!notes || !notes.length) return;
-    var L = X.L, S = X.S, T = X.T, sk = X.o.sk || {}, W = L.width || 0, H = L.height || 0, byId = {}, byLabel = {};
-    var byKey = {};   /* the data's own ids (n.nodeId; n.id is the engine's) */
+    var L = X.L, S = X.S, T = X.T, sk = X.o.sk || {}, W = L.width || 0, H = L.height || 0, byId = Object.create(null), byLabel = Object.create(null);
+    var byKey = Object.create(null);   /* the data's own ids (n.nodeId; n.id is the engine's) */
     L.nodes.forEach(function (n) { byId[n.id] = n; if (n.nodeId !== undefined && !Object.prototype.hasOwnProperty.call(byKey, n.nodeId)) byKey[n.nodeId] = n; if (byLabel[n.label] === undefined) byLabel[n.label] = n; });
     var item = function (a) { var n = Object.prototype.hasOwnProperty.call(byKey, a) ? byKey[a] : Object.prototype.hasOwnProperty.call(byId, a) ? byId[a] : Object.prototype.hasOwnProperty.call(byLabel, a) ? byLabel[a] : null; return n ? { n: n, v: sankeyTotal(X, n) } : null; };
     var flowOf = function (a) {   /* "from>to": every '>' is tried, so names may hold one */
@@ -990,9 +990,9 @@ var NFMScene = (function () {
 
   function sankeyRibbons(X) {
     var S = X.S, L = X.L, T = X.T;
-    var K = 420, outs = {}, ins = {};
+    var K = 420, outs = Object.create(null), ins = Object.create(null);
     L.edges.forEach(function (e, ei) { if (e.kind === 'fwd' && e.flow > 1e-6) { (outs[e.from] = outs[e.from] || []).push(ei); (ins[e.to] = ins[e.to] || []).push(ei); } });
-    var y0 = {}, y1 = {}, th = {};
+    var y0 = Object.create(null), y1 = Object.create(null), th = Object.create(null);
     Object.keys(outs).forEach(function (id) {
       var a = L.pos[id], list = outs[id].sort(function (p, q) { var bp = L.pos[L.edges[p].to], bq = L.pos[L.edges[q].to]; return bp.y + bp.h / 2 - (bq.y + bq.h / 2); }), tot = 0;
       list.forEach(function (ei) { tot += L.edges[ei].flow; });
@@ -1617,6 +1617,25 @@ var NFMScene = (function () {
     for (k = 0; k < L.length; k++) out.push('<path d="' + L[k] + '"/>');
     run.length = 0;
   }
+  /* Dots whose colors take turns (a scatter colored by a column) never line up into one-color runs, so they are layered together: a dot goes above every touching dot of another
+     color drawn before it, no two dots of a layer touch, and each layer is one path per color. */
+  function flushMixed(dots, out, f, css) {
+    var n = dots.length, i, a, b, j, k, mr = 0, changes = 0;
+    for (i = 0; i < n; i++) { var d0 = dots[i]; if ((d0.kind !== undefined && d0.kind !== 1) || d0.sw > 0 || (d0.a !== undefined && d0.a < 1) || !isFinite(d0.cx + d0.cy + d0.r)) return false; if (d0.r > mr) mr = d0.r; if (i) { var F = d0.fill, G = dots[i - 1].fill; if (F !== G && (F[0] !== G[0] || F[1] !== G[1] || F[2] !== G[2] || F[3] !== G[3])) changes++; } }
+    if (n < 1000 || changes < n / 10) return false;
+    var cs = 2 * mr + 1, grid = new Map(), lay = new Int32Array(n), seen = [], L = [], arc = {}, lastF = null, lastC = '';
+    for (i = 0; i < n; i++) {
+      var low = 0, d = dots[i], gx = Math.floor(d.cx / cs), gy = Math.floor(d.cy / cs);
+      for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) { var cell = grid.get((gx + a) * 1048576 + (gy + b));
+        if (cell) for (k = 0; k < cell.length; k++) { j = cell[k]; var e = dots[j], dx = e.cx - d.cx, dy = e.cy - d.cy, m = e.r + d.r + 1; if (dx * dx + dy * dy < m * m) { seen[lay[j]] = i + 1; var F = d.fill, G = e.fill; if (lay[j] >= low && (F[0] !== G[0] || F[1] !== G[1] || F[2] !== G[2] || F[3] !== G[3])) low = lay[j] + 1; } } }
+      for (k = low; seen[k] === i + 1; k++); lay[i] = k;
+      var tail = arc[d.r]; if (tail === undefined) { var R = f(d.r), D = f(2 * d.r); tail = arc[d.r] = 'a' + R + ' ' + R + ' 0 1 0 ' + D + ' 0a' + R + ' ' + R + ' 0 1 0 -' + D + ' 0'; }
+      if (d.fill !== lastF) { lastF = d.fill; lastC = css(d.fill); } var col = lastC, M = L[k] || (L[k] = new Map()), p = M.get(col); if (!p) M.set(col, p = []); p.push('M' + f(d.cx - d.r) + ' ' + f(d.cy) + tail);
+      var key = gx * 1048576 + gy, own = grid.get(key); if (own) own.push(i); else grid.set(key, [i]);
+    }
+    for (k = 0; k < L.length; k++) L[k].forEach(function (p, col) { out.push('<path fill="' + col + '" d="' + p.join('') + '"/>'); });
+    return true;
+  }
   function toSvg(S, title) {
     var T = S.theme, f = fix2, out = [];
     var op = function (o) { return o.a !== undefined && o.a < 1 ? ' opacity="' + f(Math.max(0, o.a)) + '"' : ''; };   /* dimmed things (a < 1) are exported dimmed, like the canvas draws them */
@@ -1682,7 +1701,7 @@ var NFMScene = (function () {
       if (m) { for (j = 1; j <= m; j++) out[gi + j] = '<circle ' + hd.slice(3, -1) + out[gi + j].slice(7); out.splice(gi, 1); }
       else out.push('</g>');
     };
-    S.dots.forEach(function (d) {
+    (flushMixed(S.dots, out, f, css) ? [] : S.dots).forEach(function (d) {
       var k = d.kind === undefined ? 1 : d.kind, F0 = d.fill, S0 = d.stroke, attrs = op(d);
       if (!(lf && F0[0] === lf[0] && F0[1] === lf[1] && F0[2] === lf[2] && F0[3] === lf[3] && S0[0] === ls[0] && S0[1] === ls[1] && S0[2] === ls[2] && S0[3] === ls[3] && d.sw === lw)) {
         if (open) closeGroup();

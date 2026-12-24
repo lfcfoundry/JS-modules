@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules */
 /*
- * Version 2.23.0 (API 2)
+ * Version 2.23.1 (API 2)
  * netflow-plot.js: plain charts from a table's columns (bars, lines, areas, dots, donuts, box plots, histograms, density, hexbins, heat maps,
  * parallel lines, scatter matrix, Q-Q, Voronoi cells, word cloud). make(rows, spec, o, NS) returns drawing lists in the same shape as a map
  * picture (rects, dots, curves, polys, labels), so the same renderer, export and themes draw them. No page, no DOM, no dependencies.
@@ -42,12 +42,13 @@ var NetflowPlot = (function () {
 
   /* ---------------------------------------------------------------- numbers */
   function num(v) {
-    if (typeof v === 'number') return v;
+    if (typeof v === 'number') return v - v === 0 ? v : NaN;   /* Infinity (a rate over 0) is drawn as a missing value */
     if (v === undefined || v === null || v === '') return NaN;
-    if (typeof v === 'string') { var q = Number(v); if (q === q && (q !== 0 || v.trim() !== '')) return q; }   /* a plain number needs no cleaning: the characters taken out below cannot be in one */
+    if (typeof v === 'string') { var q = Number(v); if (q - q === 0 && (q !== 0 || v.trim() !== '')) return q; }   /* a plain number needs no cleaning: the characters taken out below cannot be in one */
     var s = String(v).trim().replace(/[,$\u00a3\u00a5%\s]/g, '');
-    var x = s === '' ? NaN : Number(s); return x;
+    var x = s === '' ? NaN : Number(s); return x - x === 0 ? x : NaN;
   }
+  function noInf(a) { for (var i = 0; i < a.length; i++) if (a[i] - a[i] !== 0) a[i] = NaN; }   /* Infinity in a long column: a missing value */
   function dateMs(v) { if (v instanceof Date) return v.getTime(); if (typeof v !== 'string' || !/\d{4}|\d\/\d/.test(v)) return NaN; var t = Date.parse(v); return isNaN(t) ? NaN : t; }
   /** Round tick steps: 1, 2 or 5 times a power of ten, about n of them. */
   function ticks(lo, hi, n) {
@@ -367,7 +368,7 @@ var NetflowPlot = (function () {
   }
   function reader(rows, o, cols) {
     if (cols) return colReader(cols);
-    var HAS = Object.prototype.hasOwnProperty, get = o.get || function (r, k) { var a = r.attrs; return a && HAS.call(a, k) ? a[k] : r[k]; };
+    var HAS = Object.prototype.hasOwnProperty, get = o.get || function (r, k) { var a = r.attrs; if (a && HAS.call(a, k)) return a[k]; a = r[k]; return typeof a === 'function' || (k === '__proto__' && !HAS.call(r, k)) ? undefined : a; };   /* a column named toString: a row without it has no value */
     var cache = new Map();
     var R = {
       n: rows.length,
@@ -379,9 +380,9 @@ var NetflowPlot = (function () {
         /* a long column of plain numbers is read straight from the rows, with no list of raw values in between (since 2.18.1; the same numbers) */
         if (nr > 400 && !cache.has('r' + k)) {
           var fo = new Float64Array(nr), fv, fr, fa;
-          if (o.get) for (i = 0; i < nr; i++) { fv = get(rows[i], k); if (typeof fv !== 'number') break; fo[i] = fv; if (fv === fv) good++; }
-          else for (i = 0; i < nr; i++) { fr = rows[i]; fa = fr.attrs; fv = fa && HAS.call(fa, k) ? fa[k] : fr[k]; if (typeof fv !== 'number') break; fo[i] = fv; if (fv === fv) good++; }
-          if (i === nr && good >= 0.8 * nr) { if (/year|^yr$/i.test(k)) fo.yearName = true; cache.set(key, fo); return fo; }
+          if (o.get) for (i = 0; i < nr; i++) { fv = get(rows[i], k); if (typeof fv !== 'number') break; fo[i] = fv; if (fv - fv === 0) good++; }
+          else for (i = 0; i < nr; i++) { fr = rows[i]; fa = fr.attrs; fv = fa && HAS.call(fa, k) ? fa[k] : fr[k]; if (typeof fv !== 'number') break; fo[i] = fv; if (fv - fv === 0) good++; }
+          if (i === nr && good >= 0.8 * nr) { if (good < nr) noInf(fo); if (/year|^yr$/i.test(k)) fo.yearName = true; cache.set(key, fo); return fo; }
           good = 0;
         }
         var raw = R.raw(k); out = new Float64Array(rows.length);
@@ -399,12 +400,12 @@ var NetflowPlot = (function () {
           r = rows[i]; a = r.attrs;
           if (a) { v = HAS.call(a, k1) ? a[k1] : r[k1]; w = HAS.call(a, k2) ? a[k2] : r[k2]; } else { v = r[k1]; w = r[k2]; }
           if (typeof v !== 'number' || typeof w !== 'number') return;
-          c1[i] = v; c2[i] = w; if (v === v) g1++; if (w === w) g2++;
+          c1[i] = v; c2[i] = w; if (v - v === 0) g1++; if (w - w === 0) g2++;
           if (!(v > p1)) u1 = false; p1 = v;   /* does the first column rise all the way? (what colUp() asks, answered in the same walk since 2.20.1) */
         }
         c1.up = u1;
-        if (g1 >= 0.8 * nr) { if (/year|^yr$/i.test(k1)) c1.yearName = true; cache.set('n' + k1, c1); }
-        if (g2 >= 0.8 * nr) { if (/year|^yr$/i.test(k2)) c2.yearName = true; cache.set('n' + k2, c2); }
+        if (g1 >= 0.8 * nr) { if (g1 < nr) { noInf(c1); c1.up = false; } if (/year|^yr$/i.test(k1)) c1.yearName = true; cache.set('n' + k1, c1); }
+        if (g2 >= 0.8 * nr) { if (g2 < nr) noInf(c2); if (/year|^yr$/i.test(k2)) c2.yearName = true; cache.set('n' + k2, c2); }
       },
       cat: function (k) { var key = 'c' + k; if (cache.has(key)) return cache.get(key); var raw = R.raw(k), out = new Array(raw.length); for (var i = 0; i < raw.length; i++) out[i] = raw[i] === undefined || raw[i] === null ? '' : String(raw[i]); cache.set(key, out); return out; },
       label: function (i) { var r = rows[i]; return r.label !== undefined ? r.label : r.id !== undefined ? r.id : r.from !== undefined ? r.from + ' \u2192 ' + r.to : 'row ' + (i + 1); }
@@ -453,7 +454,7 @@ var NetflowPlot = (function () {
     for (i = 0; i < xs.length; i++) { var key = String(xs[i]); if (seen.has(key)) return false; seen.add(key); }
     return true;
   }
-  function countFilled(a) { var c = 0; for (var i = 0; i < a.length; i++) if (a[i] !== undefined && a[i] !== null && a[i] !== '') c++; return c; }
+  function countFilled(a) { var c = 0; for (var i = 0; i < a.length; i++) if (a[i] !== undefined && a[i] !== null && a[i] !== '' && (typeof a[i] !== 'number' || a[i] - a[i] === 0)) c++; return c; }
   /** Categories in a stable order: by total (biggest first), by name, or as they come. */
   var HI = null;   /* while make() runs with options.highlight: { name, F, ck: color column, xk: x column } */
   /** Moves the shapes in the highlight color to the end of their lists, so they are drawn over the gray ones. */
@@ -1029,7 +1030,7 @@ var NetflowPlot = (function () {
     F.L = 200; F.R = F.W - 200; var ay = axisFor(all, false, F.B, F.Tp, false);
     F.line([F.L, F.Tp, F.L, F.B], 1.2, F.T.muted); F.line([F.R, F.Tp, F.R, F.B], 1.2, F.T.muted); F.text(F.L, F.B + 18, A, 12, F.T.fg, { bold: true }); F.text(F.R, F.B + 18, B, 12, F.T.fg, { bold: true });
     cc.list.forEach(function (c, ci) {
-      var a = cell.get(gk(A, c)), b = cell.get(gk(B, c)); if (!a || !b) return;
+      var a = cell.get(gk(A, c)), b = cell.get(gk(B, c)); if (!a || !b || a.v !== a.v || b.v !== b.v) return;
       var col = b.v >= a.v ? F.color(0) : F.T.bad; F.line([F.L, ay.map(a.v), F.R, ay.map(b.v)], 2, col);
       F.dot(F.L, ay.map(a.v), 3.5, col, { rows: a.rows, t: c + ' ' + A + ': ' + fmtNum(a.v) }); F.dot(F.R, ay.map(b.v), 3.5, col, { rows: b.rows, t: c + ' ' + B + ': ' + fmtNum(b.v) });
       F.text(F.L - 8, ay.map(a.v) + 4, clip(c, 20) + ' ' + fmtNum(a.v), 11, F.T.fg, { align: 'r' }); F.text(F.R + 8, ay.map(b.v) + 4, fmtNum(b.v) + ' ' + clip(c, 20), 11, F.T.fg, { align: 'l' });
@@ -1050,7 +1051,7 @@ var NetflowPlot = (function () {
   };
   CH.words = function (F, R, sp) {
     var raw = R.raw(sp.x), counts = new Map();
-    var STOP = { the: 1, and: 1, of: 1, to: 1, a: 1, in: 1, is: 1, it: 1, for: 1, on: 1, that: 1, with: 1, as: 1, was: 1, at: 1, by: 1, an: 1, be: 1, this: 1, are: 1, or: 1, from: 1, but: 1, not: 1, you: 1, your: 1, i: 1 };
+    var STOP = { __proto__: null, the: 1, and: 1, of: 1, to: 1, a: 1, in: 1, is: 1, it: 1, for: 1, on: 1, that: 1, with: 1, as: 1, was: 1, at: 1, by: 1, an: 1, be: 1, this: 1, are: 1, or: 1, from: 1, but: 1, not: 1, you: 1, your: 1, i: 1 };
     for (var i = 0; i < raw.length; i++) { var s = raw[i]; if (s === undefined || s === null) continue; String(s).toLowerCase().split(/[^a-z0-9\u00c0-\u00ff']+/).forEach(function (w) { if (w.length < 2 || STOP[w]) return; counts.set(w, (counts.get(w) || 0) + 1); }); }
     var list = Array.from(counts.entries()).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 180); if (!list.length) return;
     var top = list[0][1], cx = F.W / 2, cy = (F.Tp + F.B) / 2, placed = [];
@@ -1167,7 +1168,7 @@ var NetflowPlot = (function () {
   function gTime(s) { s = String(s); var t = Date.parse(s.replace(/^(\d{4})\/(\d+)\/(\d+)/, '$1-$2-$3')); return isNaN(t) ? Date.parse(s) : t; }
   function gIsDate(s) { for (var i = 0; i < G_DATE.length; i++) if (G_DATE[i].test(s)) return !isNaN(gTime(s)); return false; }
   function gCols(rows, n) {
-    var keys = [], seenK = {}, i, k;
+    var keys = [], seenK = Object.create(null), i, k;
     for (i = 0; i < n; i++) for (k in rows[i]) if (!seenK[k]) { seenK[k] = 1; keys.push(k); }
     return keys.map(function (k) {
       var num = 0, date = 0, mon = 0, ne = 0, seen = Object.create(null), uniq = 0, intv = 0, mn = Infinity, mx = -Infinity, v, s, x;

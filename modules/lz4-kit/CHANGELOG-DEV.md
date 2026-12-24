@@ -1,5 +1,13 @@
 # lz4-kit developer changelog
 
+## 1.1.4 · API 1 · 2026-12-24
+
+### Quick
+Research fixes of 2026.12.24, group A.
+
+### Deep
+Research fixes of 2026.12.24, group A. Issue 1061. 1,338 checks.
+
 ## 1.1.3 · API 1 · 2026-11-26
 
 ### Quick

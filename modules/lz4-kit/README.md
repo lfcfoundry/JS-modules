@@ -1,8 +1,8 @@
 # lz4-kit
 
-**Version 1.1.3 · API 1**
+**Version 1.1.4 · API 1**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. The WebAssembly inside is LZ4 1.11.1 (BSD-2-Clause, see [NOTICE-lz4.txt](NOTICE-lz4.txt)).
 
@@ -139,9 +139,11 @@ Sizes in bytes for the same data (4,194,304 bytes in): fast frame 955,395; level
 
 Errors: a call before `init()` finishes throws. So do a damaged or truncated block or frame, a frame whose content checksum does not match, a wrong `size`, a level outside 0 to 12, an acceleration below 1, and an input that is not bytes or a string.
 
+**What `decompress` reads:** every option of the current `.lz4` frame: independent and linked blocks, block sizes 64 KB to 4 MB, block checksums, content checksum, content size, uncompressed blocks, empty frames, frames in a row and skippable frames. Checked on 262 files from the `lz4` tool 1.9.4 and the Rust library lz4_flex 0.14.2. **Not read:** the old format (`lz4 -l`), frames that need a dictionary, and anything after a frame that is not another frame. A frame written without a content checksum can open with wrong bytes when it is damaged, here as in every LZ4 reader; `compress` always writes the checksum.
+
 ## Test it and rebuild it
 
-`node modules/lz4-kit/test/run.js` runs 942 checks in about 4 s. They cover:
+`node modules/lz4-kit/test/run.js` runs 1,338 checks in about 4 s. They cover:
 - Block and frame round trips at 9 sizes up to 2.1 MB, 3 kinds of data and levels 0 to 12.
 - An independent decoder written from the LZ4 format description in the test file (block decoder, frame parser, XXH32 content checksum) reads everything the module writes.
 - The 1.11.0 case: levels 9 to 12 on a stream state filled with different garbage must give the same bytes every time, and 200 repeated calls on dirty states.

@@ -1,11 +1,11 @@
 /*!
  * netflow-scene-index.js, an optional companion of netflow-scene.js: a screen-position index for big maps. The centers of the items are sorted along a Z-order (Morton) curve and kept as Elias-Fano, so "which items are in this box" and "which item is under this point" read a few short stretches of the sorted list instead of every item.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules. Cut from Netflow Map. Copyright (c) 2026 LFC Foundry. MIT License.
- * Version 1.14.2 (API 1)
+ * Version 1.15.0 (API 1)
  *
  * Needs elias-fano 1.0.0 or newer (global EliasFano, or the file next to it in this repository). Used only for maps of 100,000 items or more (up to 1,048,576); smaller maps keep the scene module's own grid, which is faster there.
  *   var S = NetflowScene.make(L, { spatial: NetflowSceneIndex });   // the scene module builds the index instead of its grid and uses it in pick() and inRect()
- * Answers equal the plain scan (inRect returns the same keys in the same order); pick() may differ from the grid only when two overlapping boxes share the very same paint order number.
+ * Answers equal the plain scan: inRect returns the same keys in the same order, and pick() gives the same item (on equal paint order numbers, the later item, which is the one drawn on top).
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -83,9 +83,9 @@
     for (j = 0; j < ids.length; j++) {
       n = S.nodes[ids[j]];
       if (n.hidden) continue;
-      if (wx >= n.x - slop && wx <= n.x + n.w + slop && wy >= n.y - slop && wy <= n.y + n.h + slop) { if (!best || (n.o !== undefined ? n.o : n.i) > (best.o !== undefined ? best.o : best.i)) best = n; }
+      if (wx >= n.x - slop && wx <= n.x + n.w + slop && wy >= n.y - slop && wy <= n.y + n.h + slop) { var ro = n.o !== undefined ? n.o : n.i, bo = best ? (best.o !== undefined ? best.o : best.i) : 0; if (!best || ro > bo || (ro === bo && n.i > best.i)) best = n; }
     }
     return best;
   }
-  return { version: '1.14.2', api: 1, minItems: MIN_ITEMS, maxItems: MAX_ITEMS, available: function () { return ef() !== null; }, build: build, rect: rect, pick: pick, _candidates: candidates };
+  return { version: '1.15.0', api: 1, minItems: MIN_ITEMS, maxItems: MAX_ITEMS, available: function () { return ef() !== null; }, build: build, rect: rect, pick: pick, _candidates: candidates };
 }));

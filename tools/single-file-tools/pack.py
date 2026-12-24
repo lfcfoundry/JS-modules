@@ -7,10 +7,13 @@ The whole page is squeezed with Zopfli (a slower, tighter gzip), stored inside a
 built-in unzipper (DecompressionStream, all browsers since 2023) unpacks it the moment the page opens and rewrites the document.
 
     pip install zopfli
-    python3 pack.py game.html game-small.html "My Game" [--bg "#101018"|auto] [--encoding base64|bytes] [--fast | --best | --passes N]
+    python3 pack.py game.html game-small.html "My Game" [--bg "#101018"|auto] [--notice FILE] [--encoding base64|bytes] [--fast | --best | --passes N]
 
 Trade-offs: needs JavaScript and a 2023+ browser; the page is decoded before it can paint, so keep the loader tiny (it is);
 view-source shows base64. Best for big single-file games full of inline fonts and SVG.
+
+--notice FILE puts your license or copyright note at the top of the small page, where view-source shows it without unpacking. The file
+must hold exactly one HTML comment (<!-- ... -->). Without it the output is the same as before.
 
 --encoding base64 (default) stores the squeezed bytes as base64 text. It works everywhere, GitHub Pages included.
 --encoding bytes stores them raw and declares the page windows-1252 so each byte is one character: about 23% smaller. It works from a
@@ -75,13 +78,26 @@ def safe_bg(bg):
     return DEFAULT_BG, False
 
 
-def build_page(gz, title='Loading', bg=DEFAULT_BG):
+def read_notice(path):
+    """The notice file's one HTML comment (a str). Anything else is refused, so a notice can never add markup or script to the page."""
+    try:
+        text = open(path, encoding='utf-8-sig').read().strip()
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit('--notice: cannot read %s (%s)' % (path, e))
+    inside = text[4:-3]
+    if not (len(text) >= 7 and text.startswith('<!--') and text.endswith('-->')) or '-->' in inside or '--!>' in inside or inside.startswith(('>', '->')):
+        raise SystemExit('--notice: the file must hold exactly one HTML comment, <!-- your text -->')
+    return text
+
+
+def build_page(gz, title='Loading', bg=DEFAULT_BG, notice=''):
     """The self-extracting page (a str) for gzip bytes. The title is HTML-escaped; a bg that is not a plain color becomes the default."""
     bg = safe_bg(bg)[0]
     lum = luminance(bg)
     fg = '#888' if lum is None else ('#ccc' if lum < 0.5 else '#444')
     b64 = base64.b64encode(gz).decode()
-    return ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(title) + '</title>'
+    top = '\n' + notice + '\n' if notice else ''
+    return ('<!doctype html>' + top + '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(title) + '</title>'
             '<style>@keyframes s{to{opacity:1}}</style>'
             '<body style="margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;'
             'font:16px system-ui,sans-serif;background:' + bg + ';color:' + fg + '"><p id=m style="margin:0;padding:24px">Loading&#x2026;</p>'
@@ -124,7 +140,7 @@ def _best_key(gz):
     return min(range(256), key=extra)
 
 
-def build_page_bytes(gz, title='Loading', bg=DEFAULT_BG):
+def build_page_bytes(gz, title='Loading', bg=DEFAULT_BG, notice=''):
     """The self-extracting page as bytes (windows-1252, one byte per character) for gzip bytes. Same waiting page and messages as build_page."""
     lz = _lzma_helpers()
     bg = safe_bg(bg)[0]
@@ -141,7 +157,8 @@ def build_page_bytes(gz, title='Loading', bg=DEFAULT_BG):
               'new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text().then(function(t){document.open();document.write(t);document.close()},'
               'function(){say("' + DAMAGED_MSG + '")})}'
               'catch(e){say("' + DAMAGED_MSG + '")}})()')
-    head = ('<!doctype html><meta charset="windows-1252"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(title) + '</title>'
+    top = '\n' + notice + '\n' if notice else ''
+    head = ('<!doctype html>' + top + '<meta charset="windows-1252"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + html.escape(title) + '</title>'
             '<style>@keyframes s{to{opacity:1}}</style>'
             '<body style="margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;'
             'font:16px system-ui,sans-serif;background:' + bg + ';color:' + fg + '"><p id=m style="margin:0;padding:24px">Loading\u2026</p>'
@@ -161,6 +178,13 @@ def main(argv):
         bg, ok = (DEFAULT_BG, True) if bg_auto else safe_bg(args[i + 1])
         if not ok:
             print('note: "%s" is not a plain color (like #101018, rgb(16,16,24) or black); using %s' % (args[i + 1], DEFAULT_BG), file=sys.stderr)
+        del args[i:i + 2]
+    notice = ''
+    if '--notice' in args:
+        i = args.index('--notice')
+        if i + 1 >= len(args):
+            raise SystemExit('--notice needs a file, for example --notice license.txt')
+        notice = read_notice(args[i + 1])
         del args[i:i + 2]
     encoding = 'base64'
     if '--encoding' in args:
@@ -185,7 +209,7 @@ def main(argv):
         del args[i:i + 2]
     argv = [argv[0]] + args
     if len(argv) < 3:
-        raise SystemExit('usage: python3 pack.py in.html out.html ["Title"] [--bg COLOR|auto] [--encoding base64|bytes] [--fast | --best | --passes N]')
+        raise SystemExit('usage: python3 pack.py in.html out.html ["Title"] [--bg COLOR|auto] [--notice FILE] [--encoding base64|bytes] [--fast | --best | --passes N]')
     try:
         import zopfli.gzip
     except ImportError:
@@ -208,11 +232,11 @@ def main(argv):
         print('note: --bg auto %s %s' % ('read the page color', bg) if ok else 'note: --bg auto found no plain page color; using ' + bg, file=sys.stderr)
     gz = zopfli.gzip.compress(raw, numiterations=passes)
     if encoding == 'bytes':
-        loader = build_page_bytes(gz, title, bg)
+        loader = build_page_bytes(gz, title, bg, notice)
         open(dst, 'wb').write(loader)
         print('note: bytes mode works from a file you open directly, not from a server that sends charset=utf-8 (GitHub Pages does). Use base64 for a hosted page.', file=sys.stderr)
     else:
-        loader = build_page(gz, title, bg)
+        loader = build_page(gz, title, bg, notice)
         open(dst, 'w', encoding='utf-8').write(loader)
     print('packed: %d -> %d bytes (%d%%), %s, %d Zopfli passes' % (len(raw), len(loader), round(100 * len(loader) / max(1, len(raw))), encoding, passes))
 

@@ -7,7 +7,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | Module or tool | Version | History |
 |---|---|---|
 | [stage-curtains](modules/stage-curtains/README.md) | 1.4.3 · API 1 | [changelog](modules/stage-curtains/CHANGELOG.md) |
-| [save-kit](modules/save-kit/README.md) | 2.6.0 · API 2 | [changelog](modules/save-kit/CHANGELOG.md) |
+| [save-kit](modules/save-kit/README.md) | 2.6.1 · API 2 | [changelog](modules/save-kit/CHANGELOG.md) |
 | [hold-press](modules/hold-press/README.md) | 1.1.0 · API 1 | [changelog](modules/hold-press/CHANGELOG.md) |
 | [env-probes](modules/env-probes/README.md) | 1.1.0 · API 1 | [changelog](modules/env-probes/CHANGELOG.md) |
 | [fx-governor](modules/fx-governor/README.md) | 1.1.1 · API 1 | [changelog](modules/fx-governor/CHANGELOG.md) |
@@ -17,50 +17,50 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [idle-core](modules/idle-core/README.md) | 1.3.0 · API 1 | [changelog](modules/idle-core/CHANGELOG.md) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 · API 1 | [changelog](modules/frame-kit/CHANGELOG.md) |
 | [field-report](modules/field-report/README.md) | 1.1.1 · API 1 | [changelog](modules/field-report/CHANGELOG.md) |
-| [sprite-baker](modules/sprite-baker/README.md) | 1.11.0 · API 1 | [changelog](modules/sprite-baker/CHANGELOG.md) |
+| [sprite-baker](modules/sprite-baker/README.md) | 1.11.1 · API 1 | [changelog](modules/sprite-baker/CHANGELOG.md) |
 | [pad-nav](modules/pad-nav/README.md) | 1.1.1 · API 1 | [changelog](modules/pad-nav/CHANGELOG.md) |
-| [image-decode](modules/image-decode/README.md) | 1.2.3 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
+| [image-decode](modules/image-decode/README.md) | 1.3.0 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
 | [tab-guard](modules/tab-guard/README.md) | 2.0.0 · API 2 | [changelog](modules/tab-guard/CHANGELOG.md) |
 | [core-plan](modules/core-plan/README.md) | 1.1.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
 | [back-close](modules/back-close/README.md) | 1.2.0 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
-| [lzma-decode](modules/lzma-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
-| [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.0 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
+| [lzma-decode](modules/lzma-decode/README.md) | 1.7.2 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
+| [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
-| [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.25.3 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.2.5 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [clip-writer](modules/clip-writer/README.md) | 1.4.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.25.4 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.3.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 2.0.4 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 2.0.5 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.5.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
-| [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
-| [text-columns](modules/text-columns/README.md) | 0.11.4 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
-| [sqlite-open](modules/sqlite-open/README.md) | 0.1.4 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
-| [json-open](modules/json-open/README.md) | 0.1.5 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
+| [lz4-kit](modules/lz4-kit/README.md) | 1.1.4 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
+| [text-columns](modules/text-columns/README.md) | 0.12.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [sqlite-open](modules/sqlite-open/README.md) | 0.1.5 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
+| [json-open](modules/json-open/README.md) | 0.1.6 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
 | [parquet-open](modules/parquet-open/README.md) | 0.1.3 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
 | [table-compare](modules/table-compare/README.md) | 0.2.0 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
-| [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
-| [netflow-sankey](modules/netflow-sankey/README.md) | 2.16.0 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
-| [netflow-engine](modules/netflow-engine/README.md) | 2.7.0 · API 2 | [changelog](modules/netflow-engine/CHANGELOG.md) |
+| [pcodec-js](modules/pcodec-js/README.md) | 1.7.1 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
+| [netflow-sankey](modules/netflow-sankey/README.md) | 2.16.1 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
+| [netflow-engine](modules/netflow-engine/README.md) | 2.7.1 · API 2 | [changelog](modules/netflow-engine/CHANGELOG.md) |
 | [guess-gate](modules/guess-gate/README.md) | 1.0.2 · API 1 | [changelog](modules/guess-gate/CHANGELOG.md) |
-| [netflow-chord](modules/netflow-chord/README.md) | 1.0.0 · API 1 | [changelog](modules/netflow-chord/CHANGELOG.md) |
-| [netflow-circular](modules/netflow-circular/README.md) | 1.5.2 · API 1 | [changelog](modules/netflow-circular/CHANGELOG.md) |
-| [netflow-hierarchy](modules/netflow-hierarchy/README.md) | 1.12.0 · API 1 | [changelog](modules/netflow-hierarchy/CHANGELOG.md) |
-| [netflow-layers](modules/netflow-layers/README.md) | 1.13.0 · API 1 | [changelog](modules/netflow-layers/CHANGELOG.md) |
-| [netflow-scene](modules/netflow-scene/README.md) | 1.14.2 · API 1 | [changelog](modules/netflow-scene/CHANGELOG.md) |
-| [netflow-plot](modules/netflow-plot/README.md) | 2.23.0 · API 2 | [changelog](modules/netflow-plot/CHANGELOG.md) |
-| [walker-sim](modules/walker-sim/README.md) | 2.5.0 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
+| [netflow-chord](modules/netflow-chord/README.md) | 1.0.1 · API 1 | [changelog](modules/netflow-chord/CHANGELOG.md) |
+| [netflow-circular](modules/netflow-circular/README.md) | 1.5.3 · API 1 | [changelog](modules/netflow-circular/CHANGELOG.md) |
+| [netflow-hierarchy](modules/netflow-hierarchy/README.md) | 1.12.1 · API 1 | [changelog](modules/netflow-hierarchy/CHANGELOG.md) |
+| [netflow-layers](modules/netflow-layers/README.md) | 1.13.1 · API 1 | [changelog](modules/netflow-layers/CHANGELOG.md) |
+| [netflow-scene](modules/netflow-scene/README.md) | 1.15.0 · API 1 | [changelog](modules/netflow-scene/CHANGELOG.md) |
+| [netflow-plot](modules/netflow-plot/README.md) | 2.23.1 · API 2 | [changelog](modules/netflow-plot/CHANGELOG.md) |
+| [walker-sim](modules/walker-sim/README.md) | 2.5.1 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
 | [slow-note](modules/slow-note/README.md) | 1.0.0 · API 1 | [changelog](modules/slow-note/CHANGELOG.md) |
 | [grown-ups-door](modules/grown-ups-door/README.md) | 1.0.1 · API 1 | [changelog](modules/grown-ups-door/CHANGELOG.md) |
 | [spotlight-tour](modules/spotlight-tour/README.md) | 1.1.1 · API 1 | [changelog](modules/spotlight-tour/CHANGELOG.md) |
-| [single-file-tools](tools/single-file-tools/README.md) | 1.3.0 · API 1 | [changelog](tools/single-file-tools/CHANGELOG.md) |
-| [lzma-pack](tools/lzma-pack/README.md) | 2.0.4 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
-| [ppmd-pack](tools/ppmd-pack/README.md) | 2.0.3 · API 2 | [changelog](tools/ppmd-pack/CHANGELOG.md) |
+| [single-file-tools](tools/single-file-tools/README.md) | 1.4.0 · API 1 | [changelog](tools/single-file-tools/CHANGELOG.md) |
+| [lzma-pack](tools/lzma-pack/README.md) | 2.0.5 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
+| [ppmd-pack](tools/ppmd-pack/README.md) | 2.0.4 · API 2 | [changelog](tools/ppmd-pack/CHANGELOG.md) |
 | [fuzz-kit](tools/fuzz-kit/README.md) | 1.3.4 · API 1 | [changelog](tools/fuzz-kit/CHANGELOG.md) |
 | [canvas-probe](tools/canvas-probe/README.md) | 1.1.1 · API 1 | [changelog](tools/canvas-probe/CHANGELOG.md) |
 | [storage-probe](tools/storage-probe/README.md) | 1.1.0 · API 1 | [changelog](tools/storage-probe/CHANGELOG.md) |
@@ -74,16 +74,40 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-24 · **zip-open** 1.25.4 · API 1: A skipped file's note names its compression method (Zstandard, Deflate64 and others) instead of only its number. Excel times and lengths of time now read as 07:19:25 or 204:00:00, not as 1899 or 1900 dates.
 - 2026-12-24 · **zip-open** 1.25.3 · API 1: With the workers option, fixes mixed-up rows when several files are read at the same time.
 - 2026-12-24 · **webkit-driver** 1.5.0 · API 1: Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
+- 2026-12-24 · **walker-sim** 2.5.1 · API 2: Runs with uncertain link weights no longer stop too early with ranges that are too narrow.
+- 2026-12-24 · **text-columns** 0.12.0 · API 0: The first CSV file of 4 to 14 MB on a page (to 32 MB in Safari-family browsers) no longer freezes the page; small first files may finish up to 52 ms later.
 - 2026-12-24 · **text-columns** 0.11.4 · API 0: Fixes mixed-up rows or a false damaged-file error when several files are read at the same time.
 - 2026-12-24 · **text-columns** 0.11.3 · API 0: CSV files of 14 to 32 MB open 5 to 42% sooner in Firefox and Chromium, because the helpers now start for them too.
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.
 - 2026-12-24 · **test-runner** 1.4.1 · API 1: A kept-open WebKitGTK now tells later checks how to send mouse clicks.
 - 2026-12-24 · **table-compare** 0.2.0 · API 0: New option for messy files: capitals, stray spaces, and date and money styles no longer count as changes when you turn it on.
+- 2026-12-24 · **sqlite-open** 0.1.5 · API 0: Fixes wrong default values in text columns added to a table later.
 - 2026-12-24 · **sqlite-open** 0.1.4 · API 0: Fixes mixed-up rows when tables are read at the same time, and lost numbers in a column whose first words come far down.
+- 2026-12-24 · **sprite-baker** 1.11.1 · API 1: Documentation: how long one picture holds the page, by size. No code change.
+- 2026-12-24 · **single-file-tools** 1.4.0 · API 1: pack.py --notice FILE puts your license or copyright note at the top of the small page.
+- 2026-12-24 · **save-kit** 2.6.1 · API 2: Fixes saving with completely full storage: the backup's room is used so the save still lands.
+- 2026-12-24 · **ppmd-pack** 2.0.4 · API 2: A --head page policy that would leave the page stuck now stops the build and says why.
+- 2026-12-24 · **ppmd-decode** 1.7.1 · API 1: Documentation: checked against the decoder in 7-Zip 26.06, nothing to change.
+- 2026-12-24 · **pcodec-js** 1.7.1 · API 1: Documentation: keep your own checksum, a damaged file often opens with wrong numbers. No code change.
 - 2026-12-24 · **parquet-open** 0.1.3 · API 0: Fixes mixed-up rows when several files, small ones too, are read at the same time.
+- 2026-12-24 · **netflow-scene** 1.15.0 · API 1: Big scatters colored by a column open about twice as fast as saved pictures on the page.
+- 2026-12-24 · **netflow-scene** 1.14.3 · API 1: Tapping two items stacked at the very same depth now picks the one drawn on top.
+- 2026-12-24 · **netflow-sankey** 2.16.1 · API 2: Fixed: names like toString are accepted, and characters that made the SVG unreadable are handled.
+- 2026-12-24 · **netflow-plot** 2.23.1 · API 2: Fixed: columns and words named like built-in words are kept, and Infinity counts as a missing value.
+- 2026-12-24 · **netflow-layers** 1.13.1 · API 1: Fixed: items named like built-in words or the number 0, and characters that made the SVG unreadable.
+- 2026-12-24 · **netflow-hierarchy** 1.12.1 · API 1: Fixed: items named like built-in words, and an Infinity amount, no longer break a chart.
+- 2026-12-24 · **netflow-engine** 2.7.1 · API 2: Fixed: items named like built-in words (constructor, toString) were left out or drawn wrong.
+- 2026-12-24 · **netflow-circular** 1.5.3 · API 1: A chord of more than 60 items with no groups now shows each item, not one arc that shows nothing.
+- 2026-12-24 · **netflow-chord** 1.0.1 · API 1: A chord of more than 60 items with no groups now shows each item, not one arc that shows nothing.
+- 2026-12-24 · **memory-compression** 4.3.0 · API 4: Background packing no longer freezes the page
+- 2026-12-24 · **memory-compression** 4.2.6 · API 4: Fixes a rare case where a packed list with an empty field name would not open again.
 - 2026-12-24 · **memory-compression** 4.2.5 · API 4: Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
+- 2026-12-24 · **lzma-pack** 2.0.5 · API 2: A --head page policy that would leave the page stuck on "Opening..." now stops the build and says why.
+- 2026-12-24 · **lzma-decode** 1.7.2 · API 1: lzmaDecode.file refuses a .lzma file whose first stream byte is not zero, as 7-Zip does.
+- 2026-12-24 · **lz4-kit** 1.1.4 · API 1: Old .lz4 format files and dictionary frames are named instead of being called damaged.
 - 2026-12-24 · **lfcp-readers** 0.3.0 · API 0: Saving a big table as CSV needs far less memory and is faster; Python gains write_csv.
 - 2026-12-24 · **lfcp-readers** 0.2.1 · API 0: Fixed: damaged files are now refused the same way by the Python, Go and page readers.
 - 2026-12-24 · **lfcp-readers** 0.2.0 · API 0: Opens every format 4 file of the final layout, including the smallest ones, which keep rows in another column's order or work a column out from others. New: answers() gives the totals saved in a file. Fixed: some good files were refused as damaged, mostly ones with word lists, date lists or edits. The layout page is final. Still a preview: no released app makes these files yet.
@@ -92,9 +116,13 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **lfc-regex** 0.3.0 · API 0: Guesses real misspellings better: the right word comes first 42% of the time on school and student spelling (was 37%), or 47% when told which words are common. Preparing a list takes about half as long. Fixed: close spelling missed two added letters side by side, the y setting was ignored, hundreds of kept close-spelling searches could crash, and a few rare patterns could still take most of a minute.
 - 2026-12-24 · **lfc-regex** 0.2.0 · API 0: Searching a list with typos takes about a tenth of the time (2 to 3 ms in 82,000 names), and searching text needs about a third of the memory.
 - 2026-12-24 · **lfc-regex** 0.1.0 · API 0: New: finds text by pattern or close spelling without freezing the page. With typos in 82,000 airport names, the right one comes first 98% of the time; the next best full test got 60%.
+- 2026-12-24 · **lfc-pack** 2.0.5 · API 2: Fixes saves of a number column named __proto__ breaking later saves on the same page.
 - 2026-12-24 · **lfc-pack** 2.0.4 · API 2: A column that mixes numbers and text, or holds true and false, now comes back from a save exactly as it was. Before, some of its values were changed or lost.
 - 2026-12-24 · **lfc-pack** 2.0.3 · API 2: The idle repack (pairs: true) of tables with text given as bytes finishes 3 to 26% sooner and holds the page up far less. Files are the same.
+- 2026-12-24 · **json-open** 0.1.6 · API 0: Fixes refusing a good file that ends near half an emoji.
 - 2026-12-24 · **json-open** 0.1.5 · API 0: Fixes mixed-up rows when several files are read at the same time.
+- 2026-12-24 · **image-decode** 1.3.0 · API 1: JPEG XL pictures are recognized, and supports() and pick() can choose them where the browser reads them (Chromium 156 and Firefox 158).
+- 2026-12-24 · **clip-writer** 1.4.1 · API 1: MP4 files made with Firefox now open at the right size with pictures in order; 30 FPS clips keep their full length.
 - 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.0 · API 0: Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.

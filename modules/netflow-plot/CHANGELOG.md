@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.23.1 · API 2 · 2026-12-24
+- Fixed: columns and words named like built-in words are kept, and Infinity counts as a missing value.
+
 ## 2.23.0 · API 2 · 2026-11-21
 - A table of summaries can carry all the values too (full): the chart draws from the summaries by default while they are fine enough for its width (runs at most half a pixel wide), and precision 'high' draws from every value.
 

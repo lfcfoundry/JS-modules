@@ -1,8 +1,8 @@
 # pcodec-js
 
-**Version 1.7.0 · API 1**
+**Version 1.7.1 · API 1**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6 (tests/core-plan-defaults-browser.html for text-columns, graph-walk and lfc-pack; the module's own browser checks where it has them; tests/core-plan-copies.js in Node). Not run: a phone, an 8-thread or larger machine
+**Tested in:** not recorded.
 
 Forged by LFC Foundry. Copyright (c) 2026 LFC Foundry, MIT license (wrapper). Pcodec itself stays Apache-2.0; see `NOTICE-pcodec.txt`.
 
@@ -105,7 +105,7 @@ The download, memory, unpack, pack and `load()` rows were re-measured for 1.6.0 
 
 - Not stock Pcodec inside: the build uses Pcodec 1.0.4 with one small patch (the bit-unpack loop without per-number bounds checks, `wasm/pco-1.0.4-pcodec-js.patch`). The decoded numbers and written bytes are identical; it is about 6% faster to unpack.
 - Not a different format: the bytes are Pcodec's. `pack()` writes exactly the bytes our earlier add-on wrote.
-- Pcodec has no checksum. A damaged file is usually refused, but 9 of 600 damaged test files decoded to different numbers without an error. Add your own checksum if that matters.
+- **No checksum: add your own.** The format cannot tell that a file was damaged unless its structure breaks. A cut-short file was always refused, but with one flipped bit most small files still open and give wrong numbers without an error: about 90% of price-like columns and nearly all columns of random fractions (400 tries each, 2026.12.24). The official reader gives the same wrong numbers. Store a checksum (CRC-32 or SHA-256) beside the file and check it before `unpack`. On 20,359 good and damaged files our reader never gave a number the official Python reader 1.0.4 did not.
 - Not a text or repeating-id compressor. For lists of repeating small ids, the number picker in [memory-compression](../memory-compression/README.md) is far smaller (for example 543 B against 12,529 B for one link column).
 - The only comparison is against one other build, which I converted to browser JavaScript myself. No other JS Pcodec was found on npm or in the upstream repository; GitHub search was not available.
 - Not part of [memory-compression](../memory-compression/README.md). The two are separate on purpose (project decision, 2026-10-17).

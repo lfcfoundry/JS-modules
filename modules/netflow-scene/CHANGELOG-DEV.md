@@ -2,6 +2,22 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.15.0 · API 1 · 2026-12-24
+
+### Quick
+toSvg: from 1,000 dots with colors taking turns, dots go out as layered paths. The SVG text changes; edges of overlapping dots differ very slightly.
+
+### Deep
+Requested by the owner (issue 1054). 20,000 dots in 3 colors, make+text+show, medians of 5: Chromium 156 168 to 88 ms, Firefox 158 196 to 111, WebKitGTK 2.54.5 238 to 128. Elements 20,015 to 422. One color output is byte-identical.
+
+## 1.14.3 · API 1 · 2026-12-24
+
+### Quick
+pick(): on equal paint order the later item wins, in the grid and the position index. Old code does not break.
+
+### Deep
+Requested by the owner (issue 1056). pick() in netflow-scene and netflow-scene-index broke exact paint-order ties by cell walk order, so neither matched what is drawn on top. Both now take the later item. Ties need a host that sets o itself; the module's own ranks are unique. Test: 15,000 picks on 300 made-up maps with ties.
+
 ## 1.14.2 · API 1 · 2026-11-21
 
 ### Quick

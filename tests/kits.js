@@ -90,6 +90,7 @@ var steps = [
   ['memory-compression objects', 'node', ['modules/memory-compression/test/run.js']],
   ['memory-compression objects no wasm', 'node', ['modules/memory-compression/test/run.js', '--js-only']],
   ['memory-compression router', 'node', ['modules/memory-compression/test/router.js']],
+  ['memory-compression async on the page', 'node', ['modules/memory-compression/test/async-pages.js', '--quick']],   // 4.3.0: packAsync without helpers, with failing helpers, typed arrays, bytes and lists of a few layouts: the bytes pack() gives
   ['memory-compression smaller files', 'node', ['modules/memory-compression/test/min.js']],   // the .min.js and read-only files match this version and source, same bytes, open the readable file's packs
   ['memory-compression lfc-pack copy', 'node', ['modules/memory-compression/test/lfc-pack-build.js']],   // 4.2.1: builds lfc-pack from this src in a temporary copy; fails when lfc-pack's copy and this module write or read different bytes
   ['pcodec-js', 'node', ['--expose-gc', 'modules/pcodec-js/test/run.js']],

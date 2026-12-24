@@ -208,7 +208,7 @@ static int canonical(const u8 *v, u32 n) {
   return sig <= 15;
 }
 
-/* Sheet bytes -> CSV bytes. xf: one byte per style number, 1 = a date style. Returns the CSV length, -1 = use JavaScript, -2 = out of room. */
+/* Sheet bytes -> CSV bytes. xf: one byte per style number, 1 = a date style, 2 to 5 = a time or a length of time (JavaScript writes those). Returns the CSV length, -1 = use JavaScript, -2 = out of room. */
 /* The rows, a piece at a time: rowsPart() returns MORE at the first row that starts past stop, and sheet() calls it
    again. Browsers first run quick-to-compile code and swap in optimized code only when a function is called again,
    so one long call would stay on the slow code for the whole sheet (measured: the first open of a big file took
@@ -354,11 +354,11 @@ __attribute__((noinline)) static int rowsPart(Sh *sh, u32 stop) {
         if (amp) return -1;
         if (ci <= lastW) return -1;
         at = o + (lastW < 0 ? ci : ci - lastW); if (at + 10 >= oe) return -2; while (o < at) *o++ = ',';
-        int isDate = xfv < xn && xf[xfv];
+        int isDate = xfv < xn ? xf[xfv] : 0;   /* 1 a date; 2 to 5 a time of day or a length of time, left to JavaScript */
         int plain = 0, s = 0;
-        if (isDate && vl <= 7) { plain = 1; for (k = 0; k < vl; k++) { if (v[k] < '0' || v[k] > '9') { plain = 0; break; } s = s * 10 + (v[k] - '0'); } if (vl > 1 && v[0] == '0') plain = 0; }
+        if (isDate == 1 && vl <= 7) { plain = 1; for (k = 0; k < vl; k++) { if (v[k] < '0' || v[k] > '9') { plain = 0; break; } s = s * 10 + (v[k] - '0'); } if (vl > 1 && v[0] == '0') plain = 0; }
         if (plain) {
-          if (s > 2958465) goto fixit;
+          if (s > 2958465 || (s < 61 && !d1904)) goto fixit;
           int z = s - (d1904 ? 24107 : 25569) + 719468, era = (z >= 0 ? z : z - 146096) / 146097, doe = z - era * 146097;
           int yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
           int dd = doy - (153 * mp + 2) / 5 + 1, mm = mp < 10 ? mp + 3 : mp - 9, yy = yoe + era * 400 + (mm <= 2 ? 1 : 0);

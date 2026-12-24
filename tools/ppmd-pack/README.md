@@ -1,8 +1,8 @@
 # ppmd-pack
 
-**Version 2.0.3 · API 2**
+**Version 2.0.4 · API 2**
 
-**Tested in:** ppmd-pack tests 31 passed (Node round trips on the WebAssembly path); a 400 KB packed page opened right in cloud Chromium 155, Firefox 158 and WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -66,6 +66,17 @@ Three packers live in this repository; none is best for every file.
 
 Where 60 KB comes from: the decoder costs 5.4 KB more than LZMA's and wins back about 5 to 15% of typical text and code, so break-even is 54 KB of LZMA data at 10% and 108 KB at 5%. Packed pictures and audio gain nothing from either. Run `--compare` on your own file.
 
+**Which one for a real page?** LZMA, unless every byte counts. Mind Mapper (392,606 bytes), WebAssembly decoders, time from page start to usable page, median of 11 fresh pages taking turns (2026.12.24; lower is better):
+
+| Page | Size (bytes) | Chromium 156 (ms) | Firefox 158 (ms) | WebKitGTK 2.54.5 (ms) |
+|---|---:|---:|---:|---:|
+| Not packed | 392,606 | 109 | 99 | 44 |
+| **LZMA** | 104,178 | **128** | **127** | **81** |
+| PPMd, default (4 MB) | 103,822 | 192 | 199 | 148 |
+| PPMd, 8 MB (`--mem 8388608`) | 98,109 | 191 | 191 | 146 |
+
+PPMd at 8 MB saves 6 KB and opens 63 to 65 ms later, so it only wins on a connection slower than about 95 KB/s, and it needs the model memory on the phone too. A 5 MB page (Netflow Map) came out 2% bigger with PPMd.
+
 **Ten test files** (default settings, `--encoding bytes`, terser loader; each page unpacked and checked in Node; "packed page" is the whole output file; bytes, smaller is better). A few rows:
 
 | Input | Size | LZMA packed page | PPMd packed page | Payload, PPMd vs LZMA |
@@ -111,7 +122,7 @@ PPMd sits between LZMA and context mixing: a better trade than Roadroller when t
 - **Not instant.** The loader is about 4 to 8 times slower than LZMA's (a 431 KB page took about 115 to 190 ms in a browser against 25 to 65 ms) and waits about 30 ms so "Opening..." can paint. For a game that must open instantly on slow phones, use `lzma-pack` or the Zopfli packer.
 - **Not for servers that force `charset=utf-8`** (GitHub Pages does) with `bytes` encoding, which declares `windows-1252`: the loader shows its message. Use `--encoding base64` there.
 - **Not editable.** The file must stay byte for byte; saving a `bytes` copy as text in an editor corrupts it (the hash check catches this). Keep a copy of the original.
-- **Not friendly to strict policies.** It replaces the page with `document.write`: pass a `<base>` tag or policy meta tag with `--head`; a policy forbidding inline script blocks the loader, and one forbidding inline styles shows plain white instead of the colored "Opening..." page. The background color is a guess (`--bg auto` reads simple CSS only).
+- **Not friendly to strict policies.** It replaces the page with `document.write`: pass a `<base>` tag or policy meta tag with `--head`; a policy must allow `'unsafe-inline'` scripts without a nonce, a hash or `'strict-dynamic'`, and without `require-trusted-types-for 'script'`, or the packer stops with an explanation (a policy sent by your web server is not seen and would leave the page on "Opening..."). One forbidding inline styles shows plain white instead of the colored "Opening..." page. The background color is a guess (`--bg auto` reads simple CSS only).
 - **Not fast for big inputs.** Pure Python: use the default setting for big files and `--tune` for the final build.
 - **Not forgiving about settings.** Elsewhere (for example `modules/ppmd-decode`) pass the same `order` and `mem` you encoded with; a different value gives garbage, not an error.
 - **Little-endian machines only** (every browser target), for the encoder and the decoder.

@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.12.0 · API 0 · 2026-12-24
+- The first CSV file of 4 to 14 MB on a page (to 32 MB in Safari-family browsers) no longer freezes the page; small first files may finish up to 52 ms later.
+
 ## 0.11.4 · API 0 · 2026-12-24
 - Fixes mixed-up rows or a false damaged-file error when several files are read at the same time.
 

@@ -95,6 +95,9 @@ t('hostile: bad checksum, cut off data, wrong sizes, password flag, odd method, 
   var z = Z.makeZip([good, { name: 'crc.csv', data: csv, crc: 1234 }, { name: 'pw.csv', data: csv, flags: 1 }, { name: 'm.csv', data: csv, method: 14 }, { name: 'off.csv', data: csv, offset: 9999999 }, { name: 'us.csv', data: csv, usize: 3 }]);
   var r = await U.expand(u8(z), 'bad.zip');
   assert.deepEqual(r.files.map(function (f) { return f.name; }), ['ok.csv']);
+  assert.ok(r.notes.some(function (q) { return /m\.csv/.test(q) && /LZMA/.test(q); }), 'the note names the method');
+  var odd = await U.expand(u8(Z.makeZip([good, { name: 'z.csv', data: csv, method: 93 }, { name: 'q.csv', data: csv, method: 77 }])), 'odd.zip');
+  assert.ok(/Zstandard/.test(odd.notes.join()) && /method 77/.test(odd.notes.join()), odd.notes.join());
   ['crc.csv', 'pw.csv', 'm.csv', 'off.csv', 'us.csv'].forEach(function (nm) { assert.ok(r.notes.some(function (q) { return q.indexOf(nm) >= 0; }), nm); });
   var whole = Z.makeZip([good]);
   await assert.rejects(U.expand(u8(whole.subarray(0, whole.length - 10)), 'cut.zip'), /not a zip/);
@@ -413,8 +416,17 @@ t('xlsx fast shared-strings reader gives the same text values as the general rea
     assert.deepStrictEqual([c, ec], [b, eb], 'wasm: ' + x);
   }
 });
+t('xlsx times: a time of day has no made-up date, a length of time counts its hours, days before March 1900 are Excel\'s', async function () {
+  var fm = ['h:mm:ss', '[h]:mm:ss', 'yyyy-mm-dd', 'mm:ss.0', '[h]:mm:ss.00', '"day" 0'], cells = ['0.30515046296296299', '8.5', '59', '60', '61', '45000.75'], W = [
+    '07:19:25,07:19:25,07:19:25,07:19:25,07:19:25,0.305150462962963', '1900-01-08 12:00:00,204:00:00,1900-01-08 12:00:00,1900-01-08 12:00:00,204:00:00,8.5', '1900-02-28,1416:00:00,1900-02-28,1900-02-28,1416:00:00,59',
+    '1900-02-29,1440:00:00,1900-02-29,1900-02-29,1440:00:00,60', '1900-03-01,1464:00:00,1900-03-01,1900-03-01,1464:00:00,61', '2023-03-15 18:00:00,1080018:00:00,2023-03-15 18:00:00,2023-03-15 18:00:00,1080018:00:00,45000.75'].join('\n');
+  var parts = { 'xl/workbook.xml': '<workbook xmlns:r="y"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>', 'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+    'xl/styles.xml': '<styleSheet><numFmts>' + fm.map(function (f, i) { return '<numFmt numFmtId="' + (170 + i) + '" formatCode="' + f.replace(/"/g, '&quot;') + '"/>'; }).join('') + '</numFmts><cellXfs>' + fm.map(function (f, i) { return '<xf numFmtId="' + (170 + i) + '"/>'; }).join('') + '</cellXfs></styleSheet>',
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData>' + cells.map(function (v, r) { return '<row r="' + (r + 1) + '">' + fm.map(function (_, c) { return '<c r="' + 'ABCDEF'[c] + (r + 1) + '" s="' + c + '"><v>' + v + '</v></c>'; }).join('') + '</row>'; }).join('') + '</sheetData></worksheet>' };
+  for (var o of [{}, { _js: true }, { _slow: true }]) assert.equal((await U._xlsxSheets(Object.assign({}, parts), o))[0].csv.trim(), W);
+});
 t('xlsx dates: every whole-day serial in both date systems gives the same text as the Date-based reference', function () {
-  var ref = function (serial, d1904) { if (!isFinite(serial) || serial < 0 || serial > 2958465) return null; var d = new Date(Math.round((serial - (d1904 ? 24107 : 25569)) * 86400000)); if (isNaN(d.getTime())) return null; var iso = d.toISOString(); return serial % 1 === 0 ? iso.slice(0, 10) : iso.slice(0, 19).replace('T', ' '); };
+  var ref = function (serial, d1904) { if (!isFinite(serial) || serial < 0 || serial > 2958465) return null; if (!d1904 && serial === 60) return '1900-02-29'; if (!d1904 && serial >= 1 && serial < 60) serial++;   /* Excel's calendar has a February 29, 1900 */ if (serial > 0 && serial < 1) return new Date(serial * 86400000).toISOString().slice(11, 19); var d = new Date(Math.round((serial - (d1904 ? 24107 : 25569)) * 86400000)); if (isNaN(d.getTime())) return null; var iso = d.toISOString(); return serial % 1 === 0 ? iso.slice(0, 10) : iso.slice(0, 19).replace('T', ' '); };
   [false, true].forEach(function (d1904) {
     var vals = [], s;
     for (s = 0; s <= 2958465; s += 97) vals.push(s);

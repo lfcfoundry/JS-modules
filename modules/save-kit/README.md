@@ -1,8 +1,8 @@
 # save-kit
 
-**Version 2.6.0 · API 2**
+**Version 2.6.1 · API 2**
 
-**Tested in:** ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 

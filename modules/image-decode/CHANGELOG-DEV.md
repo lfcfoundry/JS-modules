@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.3.0 · API 1 · 2026-12-24
+
+### Quick
+JPEG XL (issue 1045): sniff() knows the bare picture and the box file, supports('jxl') asks with a 25-byte one-pixel picture made by libjxl, pick() takes a jxl address wherever the caller lists it; nothing changes for pages that do not lis…
+
+### Deep
+JPEG XL (issue 1045): sniff() knows the bare picture and the box file, supports('jxl') asks with a 25-byte one-pixel picture made by libjxl, pick() takes a jxl address wherever the caller lists it; nothing changes for pages that do not list one. Read by ungoogled Chromium 156 and Firefox 158; WebKitGTK 2.54.5 (this build) cannot, answers false and gets the next format. Lossless 48 x 32 fixture: exact in Chromium, at most 2 of 255 away in Firefox. 2048 sheet, ready after 168 ms Chromium, 189 ms Firefox (PNG 41, 42), first draw 2 ms. The old WebKit first-draw stall (64 to 73 ms, lossless WebP, 2.52.6) is not there in 2.54.5 (5 to 7 ms), and an off-screen first draw changed nothing, so no priming option was added.
+
 ## 1.2.3 · API 1 · 2026-11-22
 
 ### Quick

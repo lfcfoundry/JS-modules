@@ -1,12 +1,12 @@
 # zip-open
 
-**Version 1.25.3 · API 1**
+**Version 1.25.4 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 89.1 KB gzipped (71.6 KB minified and gzipped), no dependencies.
+Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 89.9 KB gzipped (71.6 KB minified and gzipped), no dependencies.
 
 - Text files come out as strings, and every Excel sheet comes out as CSV text.
 - Each entry is unpacked with the platform's own deflate and its checksum is checked.
@@ -50,7 +50,7 @@ Needs async functions and, in a browser, `DecompressionStream("deflate-raw")`. I
 ## What it protects you from
 Every limit is counted on the bytes that really come out, not on what the zip says about itself, so a zip bomb stops at the limit.
 - One text file at most 60 MB, one sheet 150 MB, everything from one drop 400 MB, 5,000 text files, 20,000 listed entries, zips inside zips 3 deep (all changeable with the options above).
-- Wrong checksums, cut-off data, sizes that lie, a count of files that lies, offsets that point nowhere, password-protected entries and unusual compression methods are skipped with a note, not thrown.
+- Wrong checksums, cut-off data, sizes that lie, a count of files that lies, offsets that point nowhere, password-protected entries and unusual compression methods are skipped with a note, not thrown. The note names the method (Deflate64, bzip2, LZMA, Zstandard, XZ, PPMd, AES encryption); saving the zip again with ordinary compression makes it readable.
 - Names such as `__proto__` cannot reach an object's inner workings; macOS and editor junk (`__MACOSX`, `.DS_Store`, `.git`) is ignored.
 - XML is read by a small scanner that does not load outside files or expand entities beyond the basic five.
 

@@ -201,5 +201,21 @@ function readFmp4(f) {
     ok(good && await same(si, C.writeFmp4(S, 640, 360, avcC, au, { sidx: true, blob: true })), 'sidx' + nm + ': one entry per piece with the right byte size and the first piece length; Blob equals array');
   }
   { const kf = Array.from({ length: 120 }, (_, i) => ({ data: new Uint8Array(30 + (i * 29) % 900).fill(i & 255), ms: 33, key: i % 25 === 0 })), A = C.writeWebm(kf, 320, 180); const Bx = new Uint8Array(await C.writeWebmBlob(kf, 320, 180).arrayBuffer()); ok(A.length === Bx.length && A.every((v, i) => v === Bx[i]), 'writeWebmBlob (since 1.4.0): the same bytes as writeWebm, as a Blob'); }
+  { // since 1.4.1: pictures the encoder hands over out of order, fractional frame times, and Firefox 158's doubled set-up bytes
+    const ro = [0, 40, -40, 0, 40, -40].map((cts, i) => ({ data: new Uint8Array(9).fill(i), ms: 40, key: i % 3 === 0, cts }));
+    const has = (f, t) => Buffer.from(f).indexOf(t) >= 0, plain = ro.map((s) => ({ data: s.data, ms: s.ms, key: s.key })), zero = plain.map((s) => Object.assign({ cts: 0 }, s));
+    const m = Buffer.from(C.writeMp4(ro, 64, 64, avcC)), at = m.indexOf('ctts');
+    ok(at > 0 && m[at + 4] === 1 && m.readUInt32BE(at + 8) === 6 && ro.every((s, i) => m.readInt32BE(at + 16 + i * 8) === s.cts), 'order: MP4 lists when each reordered picture is shown');
+    const f = Buffer.from(C.writeFmp4(ro, 64, 64, avcC)), tr = f.indexOf('trun');
+    ok(f.readUInt32BE(tr + 4) === 0x01000a05 && ro.slice(0, 3).every((s, i) => f.readInt32BE(tr + 24 + i * 8) === s.cts), 'order: fragmented MP4 carries the same in each piece');
+    ok(!has(C.writeMp4(plain, 64, 64, avcC), 'ctts') && Buffer.from(C.writeMp4(plain, 64, 64, avcC)).equals(Buffer.from(C.writeMp4(zero, 64, 64, avcC))) && Buffer.from(C.writeFmp4(plain, 64, 64, avcC)).equals(Buffer.from(C.writeFmp4(zero, 64, 64, avcC))), 'order: pictures in order give the same bytes as before');
+    const th = Array.from({ length: 60 }, () => ({ data: new Uint8Array(4), ms: 1000 / 30, key: true })), mt = Buffer.from(C.writeMp4(th, 64, 64, avcC)), md = mt.indexOf('mdhd');
+    ok(mt.readUInt32BE(md + 20) === 2000, 'times: 60 pictures at 30 a second last 2000 ms, not 1980');
+    const good = [1, 100, 0, 40, 255, 225, 0, 4, 103, 100, 0, 40, 1, 0, 3, 104, 235, 236], bad = [1, 100, 0, 40, 3, 1, 0, 5, 103, 103, 100, 0, 40, 1, 0, 4, 104, 104, 235, 236];
+    const fixed = Buffer.from(C.writeMp4(plain, 64, 64, Uint8Array.from(bad))), a = fixed.indexOf('avcC');
+    ok(fixed.subarray(a + 4, a + 4 + fixed.readUInt32BE(a - 4) - 8).equals(Buffer.from([1, 100, 0, 40, 3, 1, 0, 4, 103, 100, 0, 40, 1, 0, 3, 104, 235, 236])), 'set-up: doubled first bytes are removed');
+    const gm = Buffer.from(C.writeMp4(plain, 64, 64, Uint8Array.from(good))), g = gm.indexOf('avcC');
+    ok(gm.subarray(g + 4, g + 4 + good.length).equals(Buffer.from(good)), 'set-up: good settings are left exactly as they are');
+  }
   console.log(fails ? 'clip-writer: ' + fails + ' FAILED' : 'clip-writer: all passed'); process.exit(fails ? 1 : 0);
 })();

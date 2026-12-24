@@ -1,12 +1,12 @@
 # walker-sim
 
-**Version 2.5.0 · API 2**
+**Version 2.5.1 · API 2**
 
-**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** Node checks; coverage study against exact odds
 
 ## What it is and how it works
 
-Simulates random walkers on a network (where they end up, how long it takes, what it costs) and works out the exact odds where possible, so you can check one against the other. 24.0 KB gzipped with WebAssembly; `walker-sim.min.js` without it is 12.0 KB gzipped.
+Simulates random walkers on a network (where they end up, how long it takes, what it costs) and works out the exact odds where possible, so you can check one against the other. 24.7 KB gzipped with WebAssembly; `walker-sim.min.js` without it is 12.0 KB gzipped.
 
 - Each walker picks a way on at every item, by weight, evenly or another rule, until it stops.
 - The run counts end points, steps and cost, with a 95% range on each share.
@@ -46,7 +46,7 @@ var exact = WalkerSim.exactEndpoints(P, { rule: "weights", weights: P.w });   //
 - **Repeatable:** trial *t* of seed *s* always draws the same numbers, however the run is cut into slices (to keep a page responsive) or shared between threads.
 - **Random numbers** (`WalkerSim.DRAW`; names and help texts for a settings page are in `walker-sim-menu.js`, which adds `WalkerSim.DISTS` and `WalkerSim.DIST_BY`): fixed, normal, lognormal, poisson, binomial, negbinomial, geometric, exponential, gamma, weibull, beta, uniform, triangular, pareto, dunif and empirical. Used for walkers per trial (`arrivals`), link weight uncertainty (`linkWeight`), link cost (`linkCost`) and waiting at an item (`dwell`).
 - **Choice rules:** `weights`, `uniform`, `first`, `softmax` (with `temp`) and `curious` (prefers items not yet visited in this walk, as far as the weights allow). An item whose ways on all weigh 0 has no way on: walkers stop there and count as stuck, as in the exact solver. Also `sources` (several starts), `targets`, `stepCap` and `maxWalkers`.
-- **Stop when precise enough:** `precision: 0.005` stops once the widest 95% range is within plus or minus 0.5 points (after at least `minWalkers`, default 2,000); the snapshot says `stoppedEarly` and how many `trials` of `planned` ran. A worst-case end share (one holding half the walkers) needs about 38,400 walkers; on the example network, where each end holds a small share, it stopped after 13,600 walkers with the widest range at plus or minus 0.49 points.
+- **Stop when precise enough:** `precision: 0.005` stops once the widest 95% range is within plus or minus 0.5 points (after at least `minWalkers`, default 2,000); the snapshot says `stoppedEarly` and how many `trials` of `planned` ran. A worst-case end share (one holding half the walkers) needs about 38,400 walkers; on the example network, where each end holds a small share, it stopped after 13,600 walkers with the widest range at plus or minus 0.49 points. With `linkWeight` it also waits for 30 trials, because walkers of one trial share the same drawn weights.
 - **Exact average steps and cost:** `exactEndpoints` also gives `meanSteps` and, with `linkCost` or `dwell`, `meanCost` (`null` when a distribution has no average, such as a Pareto with shape 1 or less).
 - **Loops:** the exact solver goes round until the answers stop moving; a loop that needs more rounds is solved directly (up to 2,500 items in one tangle). Every exact result carries `converged`, `error` and `method` (`'sweeps'` or `'loops'`); a loop with no way out holds its walkers and the answer says `stuck`.
 - **What-if sweep:** `WalkerSim.sweep(P, cfg, { what: "items" | "links", top })` ranks which item or link, if removed, moves the end odds most. With the WebAssembly file loaded (the default file has it) the rounds of every what-if, and of `exactEndpoints`, run in a second 1 KB WebAssembly program (since 2.4.0); the rows are the same to the last digit either way.
@@ -140,6 +140,7 @@ walker-sim is one package for a job usually done by hand. No ready-made package 
 - Walkers that loop forever are stopped at `stepCap` steps (default 400) and counted as `stuck`. The exact solver follows them all the way, so with long loops the two can differ by design: compare `stuck` and use a large `stepCap`.
 - Step counts, end counts and per-trial counts cover every walker. Cost values are kept as a sample (up to 100,000, and 5,000 per end), so cost percentiles and the cost histogram come from a sample.
 - Each trial starts its generator from a 32-bit mix of the seed and the trial number, so streams of different trials can overlap: 9 of 10,000 trials, 1,560 of 100,000 and 130,539 of 1,000,000. Over 40 seeds of 400,000 one-walker trials the scatter was 0.2% wider than honest random numbers and the exact odds fell inside the 95% range 94.7% of the time (95% is honest): no matter in practice, but beyond a few million trials vary the seed.
+- A 95% range is for one end. With many ends, expect about 1 in 20 of them to fall outside. Stopping early with `precision` kept that rate: with exact odds known, one end's odds fell inside its range 93 to 99 times in 100 (4,000 seeds each, balanced, rare and 23-end networks); only `minWalkers` lowered to 100 on a 1-in-1,000 end fell to 90.
 - It is a simulation of independent walkers; they do not block or slow each other.
 
 ## For AI agents

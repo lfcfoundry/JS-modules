@@ -1,8 +1,8 @@
 # netflow-chord
 
-**Version 1.0.0 · API 1**
+**Version 1.0.1 · API 1**
 
-**Tested in:** node tests (13 checks, the same arcs and bands as netflow-circular to the last digit and the same picture through it); layout timing against d3-chord in ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6
+**Tested in:** not run in browsers (Node pass/fail only)
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry.
 
@@ -38,7 +38,7 @@ var F = L.chart.flowsT;       // { n, s, t, v, sa0, sa1, ta0, ta1, firstEdge, ne
 ```
 
 - `NetflowChord.layout(G, options)`: `G` is `{ nodes: [{ id, label?, group? }], edges: [{ from, to, value }] }`, the same shape netflow-circular takes. The amount of a link is read from `widthV`, `value`, `flow`, `weight` or `count` (the first that is above zero); a link with none counts 1. Links with an unknown end make no band.
-- Options: `chordBy` (`auto`, `items` or `groups`; auto gives one arc per group above 60 items), `width` and `height` (the circle is sized to fit them).
+- Options: `chordBy` (`auto`, `items` or `groups`; auto gives one arc per group above 60 items, when there are at least two groups), `width` and `height` (the circle is sized to fit them).
 - Links between the same two arcs are added into one band; `firstEdge`, `nextEdge` and `count` list the links of a band (follow `firstEdge[q]`, then `nextEdge[e]` until -1).
 - The result also carries `nodes` with the position of each item's arc (`cx`, `cy`, `w`, `h`, `x`, `y`) set on your item objects, as netflow-circular does, so the result can be given to `NetflowCircular.scene()`.
 

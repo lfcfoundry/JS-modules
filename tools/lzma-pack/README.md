@@ -1,8 +1,8 @@
 # lzma-pack
 
-**Version 2.0.4 · API 2**
+**Version 2.0.5 · API 2**
 
-**Tested in:** lzma-pack tests 26 passed; a 400 KB packed page opened right in cloud Chromium 155, Firefox 158 and WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md) · MIT License · Copyright (c) 2026 LFC Foundry
 
@@ -91,7 +91,7 @@ What is specific here: one HTML file, compressed bytes stored raw (the `windows-
 - **Charset header (important).** `bytes` mode declares the wrapper `windows-1252`. A server that sends `charset=utf-8` overrides that, and the loader then refuses to run and shows a message. **GitHub Pages sends a utf-8 header**, so use `--encoding base64` there. `bytes` is fine from `file://`, from email attachments and from servers that send no charset. The tests cover both.
 - **The file must stay byte for byte.** Saving a `bytes` copy from an editor as text corrupts it; the hash check catches this and runs nothing. Keep the original.
 - **Small pages get bigger.** The loader is under 3 KB, so packing pays off above roughly 10 KB of input.
-- **It replaces the page with `document.write`.** Page scripts run after unpacking, but a `<base>` tag or a Content-Security-Policy meta tag must be passed with `--head`, and a strict policy that forbids inline script blocks the loader. The "Opening..." colors are an inline `style`, so a policy that forbids inline styles shows plain white until unpacked (use `--bg none`).
+- **It replaces the page with `document.write`.** Page scripts run after unpacking, but a `<base>` tag or a policy that should also cover the "Opening..." moment must be passed with `--head` (a policy inside the page itself works once it is unpacked). The loader is inline script, so the policy must allow `'unsafe-inline'` in `script-src`, without a nonce, a hash or `'strict-dynamic'`, and must not have `require-trusted-types-for 'script'`. The packer stops with an explanation when a `--head` policy breaks this; it cannot see a policy your web server sends, which would leave the page on "Opening..." (checked in the three test browsers, 2026.12.24). The "Opening..." colors are an inline `style`, so a policy that forbids inline styles shows plain white until unpacked (use `--bg none`).
 - **The hash is for accidents.** It is a 32-bit "multiply by 31" sum: it catches a cut-off or re-saved file, not tampering.
 - **The background color is a guess.** `auto` reads simple CSS only, not colors set by script. Check a dark game's first moment once, or pass `--bg`.
 - **Character set after unpacking (reasoned, not tested).** In `bytes` mode the window stays windows-1252 after `document.write`; if your game builds URLs with non-ASCII text in the query string, test the packed copy once.

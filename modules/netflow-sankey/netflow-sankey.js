@@ -4,7 +4,7 @@
  * minimizes WEIGHTED crossings (big flows crossing big flows cost most), and links that run backwards are drawn as bands under the picture.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.16.0 (API 2)
+ * Version 2.16.1 (API 2)
  *
  *   var R = NetflowSankey.layoutFlows({ links: [{ from: "Wages", to: "Rent", value: 40 }, { from: "Wages", to: "Food", value: 25 }] });
  *   svgElement.innerHTML = NetflowSankey.toSvg(R);          // or draw R.nodes, R.bands and R.loops yourself (see README)
@@ -239,7 +239,7 @@
   function layout(L, opts) {
     opts = opts || {};
     var t0 = Date.now(), nodeW = opts.nodeW || 14, gapLayer = opts.gapLayer || 190, pad = opts.pad === undefined ? 12 : opts.pad, padD = 3;
-    var byId = {}, layers = [], i, k, idx = {}, nk = function (n) { return n.nodeId !== undefined ? String(n.nodeId) : String(n.id); };   // nk: the name an item keeps across rebuilds
+    var byId = Object.create(null), layers = [], i, k, idx = {}, nk = function (n) { return n.nodeId !== undefined ? String(n.nodeId) : String(n.id); };   // nk: the name an item keeps across rebuilds
     var usable = []; L.edges.forEach(function (e, ei) { if (e.kind !== 'self' && e.from !== e.to && e.flow > EPS && L.pos[e.from] && L.pos[e.to]) usable.push(ei); });
     L.nodes.forEach(function (n, q) { idx[n.id] = q; });
     /* opts.resume: the state a layout() result carries (r.state) for the same items and settings, with only fixY different (dragging a bar): the order, bar sizes and relaxed places are not worked out again, only the pins, band ends and pieces after them. Same picture as the full call. */
@@ -252,7 +252,7 @@
     } else {
     var fo = opts.fixedOrder, foLayer = null;
     if (fo && fo.layers && fo.loops) {   // reuse an earlier order (moving things by hand must not shuffle the rest)
-      foLayer = {}; var okFo = true;
+      foLayer = Object.create(null); var okFo = true;
       fo.layers.forEach(function (list, li) { list.forEach(function (id) { if (id.charAt(0) !== '~') foLayer[id] = li; }); });
       L.nodes.forEach(function (n) { if (foLayer[nk(n)] === undefined) okFo = false; });
       if (!okFo || !fo.layers.length) foLayer = null;
@@ -263,7 +263,7 @@
       lay = { layer: Int32Array.from(L.nodes.map(function (n) { return foLayer[nk(n)]; })), feedback: fb, levels: fo.layers.length, order: L.nodes.map(function (n, q) { return q; }) };
     } else lay = layering(L.nodes.length, usable.map(function (ei) { var e = L.edges[ei]; return { from: idx[e.from], to: idx[e.to], flow: e.flow }; }), opts.justifySinks !== false);
     var nL = lay.levels;
-    var rankKey = {}; lay.order.forEach(function (q, r) { rankKey[L.nodes[q].id] = r; });
+    var rankKey = Object.create(null); lay.order.forEach(function (q, r) { rankKey[L.nodes[q].id] = r; });
     /* Bars and stand-in stops live in flat arrays, one slot each: the items first (in their order), then the stand-ins. Only items keep an
        object (names and flow totals); a stand-in is just its slot. */
     var nN = L.nodes.length, Rb = new Array(nN), LayN = lay.layer;
@@ -592,7 +592,7 @@
   }
   /** Writes a layout result into the drawing L (bar positions, size of the picture) and keeps the rest in L.sk. */
   function apply(L, r) {
-    var byId = {}; r.nodes.forEach(function (n) { byId[n.id] = n; });
+    var byId = Object.create(null); r.nodes.forEach(function (n) { byId[n.id] = n; });
     var put = function (n, s) { n.x = s.x; n.y = s.y; n.w = s.w; n.h = s.h; n.cx = s.x + s.w / 2; n.cy = s.y + s.h / 2; n.layer = s.layer; };
     L.nodes.forEach(function (n) { var s = byId[n.id]; if (!s) return; put(n, s); var p = L.pos && L.pos[n.id]; if (p && p !== n) put(p, s); n.skIn = s.inFlow; n.skOut = s.outFlow; n.skPinned = s.pinned; });
     L.width = r.width; L.height = r.height; L.dir = 'LR';
@@ -612,7 +612,7 @@
 
 
   /* ---------------------------------------------------------------- plain input and plain output */
-  var BAD_IDS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+  var BAD_IDS = new Set(['__proto__', 'constructor', 'prototype']);
   /**
    * Plain links in, what layout() reads out. input: { links: [{ from, to, value }], nodes: [id or { id, label }] (optional) }.
    * value is how much flows along the link (more than 0). Items that only appear in links are added. Self-links and links with no
@@ -620,10 +620,10 @@
    */
   function fromLinks(input) {
     input = input || {};
-    var nodes = [], pos = {}, edges = [], ignored = 0;
+    var nodes = [], pos = Object.create(null), edges = [], ignored = 0;
     function addNode(n) {
       var id = n !== null && typeof n === 'object' ? String(n.id) : String(n);
-      if (BAD_IDS[id]) throw new Error('"' + id + '" cannot be used as an item name here.');
+      if (BAD_IDS.has(id)) throw new Error('"' + id + '" cannot be used as an item name here.');
       if (!Object.prototype.hasOwnProperty.call(pos, id)) { var o = { id: id, label: n !== null && typeof n === 'object' && n.label !== undefined ? String(n.label) : id }; nodes.push(o); pos[id] = o; }
       return id;
     }
@@ -646,7 +646,7 @@
   }
 
   var PALETTE = ['#b07aa1', '#edc948', '#8868ac', '#ff9da7', '#59a14f', '#936e59', '#5fa2ce', '#c84d4f', '#86bc86', '#4e79a7', '#76b7b2', '#f28e2b'];   /* the same 12 colors and order as netflow-scene's light groups (1.5.0): no two neighbors collapse for red-green color-blind eyes */
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function esc(s) { s = String(s); if (/[^ -\ud7ff]/.test(s)) s = s.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, function (c) { return '\\u{' + c.charCodeAt(0).toString(16).toUpperCase() + '}'; }); return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   /**
    * A finished picture as an SVG string. opts: { colors: [css colors], labels: true, fontSize: 12, textColor: '#222', bandOpacity: 0.45, title }.
    * Each band takes the color of the item it leaves; loops are drawn as thick lines under the picture.
@@ -693,7 +693,7 @@
   }
   /** totals of a layout result: the grand total (what leaves the items nothing flows into), each column's, each link's, and the biggest link */
   function sums(R) {
-    var all = 0, col = {}, link = {}, top = null;
+    var all = 0, col = Object.create(null), link = Object.create(null), top = null;
     R.nodes.forEach(function (n) { var t = n.flow || 0; col[n.layer] = (col[n.layer] || 0) + t; if (!n.inFlow) all += t; });
     R.bands.forEach(function (b) { var k = b.link === undefined ? b.edge : b.link; if (link[k] === undefined) { link[k] = { from: b.from, to: b.to, v: b.value }; if (!top || b.value > top.v) top = link[k]; } });
     return { all: all, col: col, link: link, top: top };
@@ -709,7 +709,7 @@
   }
   /** opts.notes = [{ text, x, y (0 to 1 across and down the picture), anchor (an item's id or name, or "from>to"), size, color, bold, align }] as SVG: plain text, no box, a thin line to what it is about */
   function notesSvg(R, Q, o, tc) {   /* -> { svg, right, bottom }: the notes, and how far their text may reach (about 0.56 of the size per letter) */
-    var byId = {}, byLabel = {}, own = Object.prototype.hasOwnProperty, s = '', right = 0, bottom = 0;
+    var byId = Object.create(null), byLabel = Object.create(null), own = Object.prototype.hasOwnProperty, s = '', right = 0, bottom = 0;
     R.nodes.forEach(function (n) { byId[n.id] = n; if (!own.call(byLabel, n.label)) byLabel[n.label] = n; });
     var item = function (a) { return own.call(byId, a) ? byId[a] : own.call(byLabel, a) ? byLabel[a] : null; };
     var flowOf = function (a) {   /* "from>to": every '>' is tried, so names may hold one */
@@ -756,10 +756,10 @@
     opts = opts || {};
     if (!R || !R.bands || !R.nodes) R = layoutFlows({ nodes: R && !Array.isArray(R) && R.nodes ? R.nodes : undefined, links: asLinks(R, opts) }, opts);
     var cols = opts.colors && opts.colors.length ? opts.colors : PALETTE, fs = opts.fontSize || 12, op = opts.bandOpacity === undefined ? 0.45 : opts.bandOpacity;
-    var color = {}, bandTail = {}, lastLayer = 0, s, opS = '" fill-opacity="' + op + '"/>';
+    var color = {}, bandTail = Object.create(null), lastLayer = 0, s, opS = '" fill-opacity="' + op + '"/>';
     R.nodes.forEach(function (n, i) { color[n.id] = cols[i % cols.length]; if (n.layer > lastLayer) lastLayer = n.layer; });
     /* opts.highlight (the same word as in netflow-plot): an item's id or name; it and every band that starts or ends at it keep their colors, the rest keep their own color at about 40% strength over the background (opts.background, white by default) */
-    var hl = null, hlFade = {};
+    var hl = null, hlFade = Object.create(null);
     if (opts.highlight !== undefined && opts.highlight !== null && opts.highlight !== '') { var hs = String(opts.highlight); R.nodes.forEach(function (n) { if (hl === null && (String(n.id) === hs || String(n.label) === hs)) hl = n.id; }); }
     if (hl !== null) R.nodes.forEach(function (n) { hlFade[n.id] = fadeHex(color[n.id], opts.background || '#ffffff', 0.6); });
     var hot = function (b) { return hl === null || b.from === hl || b.to === hl; }, bandCol = function (b) { return hot(b) ? color[b.from] : hlFade[b.from]; };
@@ -778,7 +778,7 @@
     s = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + f(Wd) + ' ' + H + '" width="' + f(Wd) + '" height="' + H + '" font-family="Inter, \'Segoe UI\', Roboto, system-ui, sans-serif" font-size="' + fs + '" role="img"' + (opts.title ? ' aria-label="' + esc(opts.title) + '"' : '') + '>';
     if (opts.title) s += '<title>' + esc(opts.title) + '</title>';
     s += blk + (head ? '<g transform="translate(0 ' + head + ')">' : '');
-    var bands = R.bands, i, b, x0, x1, xm, y0a, y0b, y1a, y1b, near = {};
+    var bands = R.bands, i, b, x0, x1, xm, y0a, y0b, y1a, y1b, near = Object.create(null);
     if (hl !== null) bands.forEach(function (q) { if (q.from === hl) near[q.to] = 1; if (q.to === hl) near[q.from] = 1; });
     var touches = function (id) { return near[id] === 1; };
     for (i = 0; i < bands.length; i++) {
