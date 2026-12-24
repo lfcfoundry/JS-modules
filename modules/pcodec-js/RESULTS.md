@@ -321,7 +321,8 @@ The effect needs some idle time after the warm-up: with the unpack right after `
 - The packer file is 6.8% bigger raw than the old add-on (16% gzipped).
 - The warm-up does nothing in Firefox.
 - Not tested: a phone, a real Netflow Map table, Pcodec levels other than 3 to 8 in the browsers, files over 33.5 million numbers (the default limit).
-- Pcodec files have no checksum. A single flipped bit decodes without an error, to different numbers (9 of 600 damaged files in the test). Use your own checksum when that matters.
+- Pcodec files have no checksum. The 9 of 600 above came from a mixed test and makes the risk look small. One flipped bit, 400 tries per column (2026.12.24): price columns read as different numbers without an error 358 to 364 times, random fractions 397 to 400, smooth columns 239 to 344 when small and 5 to 52 at 20,000 numbers and more. Always keep your own checksum.
+- Against the official Python pcodec 1.0.4 (2026.12.24): 359 good files of all 8 number types and 20,000 damaged ones, read with `unpack` and `stream` by all three files: 0 different values, and nothing read that the official reader refused. Ours refused 372 that the official one read (a wrong number count, or 8-bit and 16-bit float types this build leaves out).
 
 ## 10. How it was run (time and compute)
 
