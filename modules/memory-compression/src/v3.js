@@ -714,7 +714,8 @@
       return true;
     }
     // pack(a, wasm, labels): the column bytes. labels: an array that receives one label per page ("V3:" and the page kind)
-    function pack(a, wasm, labels, fr, prev) {      // fr: true for kind 10 pages wherever they hold the values exactly; a number (swapFast) keeps a kind 10 page only when at most (1 + fr) times the compact page. prev (swapFast): earlier V3 columns; a page whose place and values match is copied, not packed again
+    // steps: true gives back a function(stop) instead of the bytes: it packs pages until stop() says true between two of them (then null: call it again) and gives the bytes at the end
+    function pack(a, wasm, labels, fr, prev, steps) {      // fr: true for kind 10 pages wherever they hold the values exactly; a number (swapFast) keeps a kind 10 page only when at most (1 + fr) times the compact page. prev (swapFast): earlier V3 columns; a page whose place and values match is copied, not packed again
       var n = a.length, w = wasm === false ? null : wGet(false), o = 0, p, e, q, qe, m, k, KN = ['INTS', 'ALP', 'RAW', 'DICT', '', 'LOOKBACK', 'RUNS', 'MULT', '', 'CTX', 'PACKED'];
       function need(x) { var nb; if (o + x > OB.length) { nb = new Uint8Array(Math.max(OB.length * 2, o + x)); nb.set(OB.subarray(0, o)); OB = nb; } }
       function vi(x) { while (x >= 128) { OB[o++] = (x % 128) | 128; x = Math.floor(x / 128); } OB[o++] = x; }
@@ -742,15 +743,23 @@
         need(b.length + 10); vi(b.length * 4 + f); if (f === 1) vi(t - s); OB.set(b, o); o += b.length;
         if (labels) labels.push('V3:' + KN[b[0]]);
       }
+      var mine = null; if (steps) { mine = OB; OB = null; }      // in steps the column has a buffer of its own: other packs may run in between
       if (!OB || OB.length < 1024) OB = new Uint8Array(65536);
       need(16); vi(n); vi(V3_MARK);
-      for (p = 0; p < n; p = e) {
+      function run(stop) {
+      for (; p < n; p = e) {
         e = pageEnd(a, p); m = e - p; k = w ? load(w, a.subarray(p, e)) : false;
         if (m > PAGE) one(p, e, 1, k);
         else if (m >= 2 * SUB && (k ? w.x.v3_split(w.xP, m) === 1 : splitWorth(a, p, e))) for (q = p; q < e; q = qe) { qe = Math.min(e, q + SUB); one(q, qe, 2, k); }
         else one(p, e, 0, k);
+        if (stop && e < n && stop()) { p = e; return false; }
       }
-      return OB.slice(0, o);
+      return true;
+      }
+      p = 0;
+      if (!steps) { run(null); return OB.slice(0, o); }
+      e = OB; OB = mine; mine = e;
+      return function (stop) { var t = OB; OB = mine; try { return run(stop) ? OB.slice(0, o) : null; } finally { mine = OB; OB = t; } };
     }
     // open(bytes, p, n): the pages of a column whose mark was read up to p; { at, ms, starts, lens } per page. Throws on damaged data.
     // Each page: vi(bytes * 4 + f), f 0: min(65,536, the rest) values; 1: a long-runs page, vi(values) follows; 2: min(16,384, the rest) values (a page cut in 4)

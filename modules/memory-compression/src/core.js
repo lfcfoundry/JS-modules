@@ -811,7 +811,8 @@
     else widths = inp.size > 1 ? [inp.size] : [];
     if (opts.width === 'auto' && inp.size > 1 && widths.indexOf(inp.size) < 0) widths.push(inp.size);
     var wantDelta = opts.delta !== false, tr;
-    if (opts.shuffle !== false && widths.length) {
+    if (opts.piece) { w = opts.piece.w; mask = opts.piece.mask; }          // packSteps(): one chunk of a bigger pack, whose first look chose the transform for all of them
+    else if (opts.shuffle !== false && widths.length) {
       if (opts.trialMemo) {                                          // a wide table: the first column of each kind and size decides for the rest
         var mk = widths.join(',') + ':' + wantDelta + ':' + (31 - Math.clz32(n));
         tr = opts.trialMemo[mk] || (opts.trialMemo[mk] = chooseTransform(src, widths, wantDelta, wasmOn(opts) && wasmRoom(65536), opts.lightTrial === true));
@@ -824,11 +825,12 @@
     var nChunks = Math.ceil(n / chunk), head = [0x4D, 0x43, 1, engine, inp.type, (w ? 1 : 0) | (opts.check ? 2 : 0)];
     putVar(head, n); putVar(head, chunk);
     if (w) { head.push(w); var mb = (w + 7) >> 3, q; for (q = 0; q < mb; q++) head.push(mask ? mask[q] : 0); }
+    if (opts.headOnly) return { head: Uint8Array.from(head), w: w, mask: mask, chunk: chunk, hb: hashBits(Math.min(chunk, n), opts.hashBits) };      // packSteps()
     // A big pack (worst case over 8 MB) writes into one array sized for the worst case (every chunk stored as is), so it never grows and copies; the end is cut off with transfer() where the browser has it.
     var bound = head.length + n + nChunks * 6 + 4, big = bound > PACK_KEEP;
     var ob = big ? new Uint8Array(bound) : packRoom(head.length + 64), total = 0, i;   // finished pieces are written one after the other into one kept buffer (grown when it is full), then copied out once: two arrays are made per call, not two for every chunk
     ob.set(head, 0); total = head.length;
-    var cmax = Math.min(chunk, n), scratch = w ? new Uint8Array(cmax) : null, ht = null, tmp = null, hb = hashBits(cmax, opts.hashBits);
+    var cmax = Math.min(chunk, n), scratch = w ? new Uint8Array(cmax) : null, ht = null, tmp = null, hb = opts.piece ? opts.piece.hb : hashBits(cmax, opts.hashBits);
     var useW = engine === 1 && wasmOn(opts) && wasmRoom(cmax);
     if (engine === 1 && !useW) { ht = new Int32Array(1 << hb); tmp = new Uint8Array(lz4Bound(cmax)); }
     if (useW && mask) W.mem.set(mask, W.MASK);
@@ -855,12 +857,32 @@
       for (i = 0; i < hdr.length; i++) ob[total++] = hdr[i];
       ob.set(coded.subarray(0, pl), total); total += pl;
     }
+    if (opts.piece) return ob.slice(head.length, total);          // the chunk alone, without the header
     if (opts.check) { var ck = checksum(src); if (!big && total + 4 > ob.length) ob = packRoom(total + 4, total); ob[total++] = ck & 255; ob[total++] = (ck >>> 8) & 255; ob[total++] = (ck >>> 16) & 255; ob[total++] = ck >>> 24; }
     if (big) { PACKBUF = null; return total === ob.length ? ob : typeof ob.buffer.transfer === 'function' ? new Uint8Array(ob.buffer.transfer(total)) : ob.slice(0, total); }
     var out = ob.slice(0, total);
     if (ob.length > PACK_KEEP) PACKBUF = null;                    // a very big one is not kept
     else if (ob.length >= 1048576 && typeof idleHook === 'function') idleHook();   // a big kept one is let go after a quiet spell (the object layer's idle timer, 2 s), or at once by freeBuffers()
     return out;
+  }
+  // packSteps(data, opts): the same bytes as pack(), one chunk (1 MiB unless opts.chunk says otherwise) per call, so the caller can let the page breathe between them.
+  // Returns { step: function } whose step() gives null while there is more to do and the packed bytes at the end; null instead when the data is a single chunk. The data must stay as it is until then.
+  function packSteps(data, opts) {
+    opts = opts || {};
+    var inp = asBytes(data), src = inp.bytes, n = src.length, small = opts.mode === 'small', chunk = opts.chunk === undefined ? DEFAULT_CHUNK : opts.chunk, o, k, head, sample, w = 0, mask = null, off = 0, parts = [], total;
+    if (n <= Math.max(chunk, 4096) || (opts.mode && opts.mode !== 'fast' && !small)) return null;
+    o = {}; for (k in opts) o[k] = opts[k];
+    sample = pack(data, Object.assign({}, o, { headOnly: true }));      // the header pack() would write: the transform is chosen here, once, from the whole data
+    head = sample.head; w = sample.w; mask = sample.mask; chunk = sample.chunk;
+    o.width = undefined; o.check = false; o.chunk = chunk; o.piece = { w: w, mask: mask, hb: sample.hb };
+    parts.push(head); total = head.length;
+    return { step: function () {
+      var p, out, i, ck;
+      if (off < n) { p = pack(src.subarray(off, Math.min(n, off + chunk)), o); parts.push(p); total += p.length; off += chunk; if (off < n || opts.check) return null; }
+      if (opts.check) { ck = checksum(src); parts.push(new Uint8Array([ck & 255, (ck >>> 8) & 255, (ck >>> 16) & 255, ck >>> 24])); total += 4; }
+      out = new Uint8Array(total); for (i = 0, k = 0; i < parts.length; i++) { out.set(parts[i], k); k += parts[i].length; }
+      return out;
+    } };
   }
   // The buffer pack() writes into: kept between calls so a big pack does not make a pile of short-lived arrays (Firefox pauses to collect them), grown by doubling, dropped when over 8 MB.
   var PACKBUF = null, PACK_KEEP = 8388608;
@@ -1113,7 +1135,7 @@
   }
 
   return {
-    pack: pack, unpack: unpack, view: view,
+    pack: pack, packSteps: packSteps, unpack: unpack, view: view,
     lz4Compress: lz4Compress, lz4Decompress: lz4Decompress,
     deflate: deflate, inflate: inflate, zlib: zlib, unzlib: unzlib, gzip: gzip, gunzip: gunzip,
     shuffle: shuffle, unshuffle: unshuffle, crc32: crc32, adler32: adler32, checksum: checksum,
