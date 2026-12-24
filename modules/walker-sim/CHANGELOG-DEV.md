@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.5.1 · API 2 · 2026-12-24
+
+### Quick
+With uncertain link weights (linkWeight) and many walkers per trial, precision: 0.02 stopped after about 16 trials and the 95% range held the true share only 40% of the time (200 walkers per trial, 1,500 seeds); it now waits for 30 trials…
+
+### Deep
+With uncertain link weights (linkWeight) and many walkers per trial, precision: 0.02 stopped after about 16 trials and the 95% range held the true share only 40% of the time (200 walkers per trial, 1,500 seeds); it now waits for 30 trials and holds it 95% of the time, at about 9 times the walkers (3,184 to 28,338). Fixed runs of 2 to 29 trials use Student's t for the spread between trials, and a single trial of many walkers now reports 0 to 1. Fixed-weight runs and all counts are unchanged. Requested by the owner.
+
 ## 2.5.0 · API 2 · 2026-11-22
 
 ### Quick

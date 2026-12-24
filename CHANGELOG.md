@@ -54,7 +54,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [netflow-layers](modules/netflow-layers/README.md) | 1.13.0 · API 1 | [changelog](modules/netflow-layers/CHANGELOG.md) |
 | [netflow-scene](modules/netflow-scene/README.md) | 1.14.2 · API 1 | [changelog](modules/netflow-scene/CHANGELOG.md) |
 | [netflow-plot](modules/netflow-plot/README.md) | 2.23.0 · API 2 | [changelog](modules/netflow-plot/CHANGELOG.md) |
-| [walker-sim](modules/walker-sim/README.md) | 2.5.0 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
+| [walker-sim](modules/walker-sim/README.md) | 2.5.1 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
 | [slow-note](modules/slow-note/README.md) | 1.0.0 · API 1 | [changelog](modules/slow-note/CHANGELOG.md) |
 | [grown-ups-door](modules/grown-ups-door/README.md) | 1.0.1 · API 1 | [changelog](modules/grown-ups-door/CHANGELOG.md) |
 | [spotlight-tour](modules/spotlight-tour/README.md) | 1.1.1 · API 1 | [changelog](modules/spotlight-tour/CHANGELOG.md) |
@@ -77,6 +77,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **zip-open** 1.25.4 · API 1: Excel times and lengths of time now read as 07:19:25 or 204:00:00, not as 1899 or 1900 dates.
 - 2026-12-24 · **zip-open** 1.25.3 · API 1: With the workers option, fixes mixed-up rows when several files are read at the same time.
 - 2026-12-24 · **webkit-driver** 1.5.0 · API 1: Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
+- 2026-12-24 · **walker-sim** 2.5.1 · API 2: Runs with uncertain link weights no longer stop too early with ranges that are too narrow.
 - 2026-12-24 · **text-columns** 0.11.4 · API 0: Fixes mixed-up rows or a false damaged-file error when several files are read at the same time.
 - 2026-12-24 · **text-columns** 0.11.3 · API 0: CSV files of 14 to 32 MB open 5 to 42% sooner in Firefox and Chromium, because the helpers now start for them too.
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.

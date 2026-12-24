@@ -215,7 +215,7 @@ Walk graphs (shortest paths, centrality, communities) and simulate random walker
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 | 99.8 | 31.6 | Graph walks in typed arrays: distances, loops, shortest paths, centrality, communities. | — |
-| [walker-sim](modules/walker-sim/README.md) | 2.5.0 | 75.8 | 24.6 | Simulates random walkers on a network: seeded runs, 95% ranges, exact odds. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/walker-sim/demo.html) |
+| [walker-sim](modules/walker-sim/README.md) | 2.5.1 | 76.2 | 24.7 | Simulates random walkers on a network: seeded runs, 95% ranges, exact odds. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/walker-sim/demo.html) |
 
 #### Visualization
 
