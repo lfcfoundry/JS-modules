@@ -1,8 +1,8 @@
 # netflow-layers
 
-**Version 1.13.0 · API 1**
+**Version 1.13.1 · API 1**
 
-**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.52.6 (sift timing and crossings); Node module tests incl. the new sift check (WebAssembly and JS give the same result)
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry.
 

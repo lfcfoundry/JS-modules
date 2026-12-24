@@ -1,8 +1,8 @@
 # lzma-decode
 
-**Version 1.7.1 · API 1**
+**Version 1.7.2 · API 1**
 
-**Tested in:** Node suite; Chromium 156, Firefox 158, WebKitGTK 2.52.6, Android Chrome 156 (paired, fresh browser per sample)
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 

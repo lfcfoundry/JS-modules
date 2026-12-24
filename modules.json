@@ -168,7 +168,7 @@
     },
     {
       "id": "sprite-baker",
-      "version": "1.11.0",
+      "version": "1.11.1",
       "api": 1,
       "global": "SpriteBaker",
       "summary": "Tiny software 3D rasterizer that bakes shaded sprites to canvases once at load, or one frame per tick; also makes silhouette masks and packs sprite sheets. Optional WebAssembly fill add-on (same pixels, about 1.0 to 1.45 times faster baking in Chromium and Firefox).",
@@ -252,7 +252,7 @@
     },
     {
       "id": "lzma-decode",
-      "version": "1.7.1",
+      "version": "1.7.2",
       "api": 1,
       "global": "lzmaDecode",
       "summary": "LZMA1 decoder that uses WebAssembly first (14 to 30 times faster than the npm lzma package on 3 MB of text in Chromium 155, Firefox 158 and WebKitGTK 2.52.6; 4 to 19 times with its plain JavaScript fallback) and falls back to a small readable ES5 JavaScript decoder; tested against Python's lzma. Browsers can only unpack gzip and deflate natively.",
@@ -266,7 +266,7 @@
     },
     {
       "id": "ppmd-decode",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "api": 1,
       "global": "ppmd7Decode",
       "summary": "A PPMd (7-Zip PPMd7) decoder that uses WebAssembly first (about 1.4 to 1.8 times faster to open a page in Chromium 155, Firefox 158, WebKitGTK 2.52.6, and 1.8 to 1.9 times on a laptop in Firefox 160 and Chromium 156) and falls back to one ES5 JavaScript function, about 6.6 KB packed. It unpacks web-page data about 10% smaller than LZMA, but slower. PPMd is by Dmitry Shkarin; the public-domain code it follows is Igor Pavlov's, from 7-Zip.",
@@ -445,7 +445,7 @@
     },
     {
       "id": "lz4-kit",
-      "version": "1.1.3",
+      "version": "1.1.4",
       "api": 1,
       "global": "Lz4Kit",
       "summary": "LZ4 compression and decompression (raw blocks and the .lz4 frame) in the browser and Node, from one WebAssembly build of the official LZ4 1.11.1 release, the first one without the 1.11.0 overflow in LZ4_resetStreamHC at levels 10 and up. Fast mode and levels 1 to 12; checked against an independent decoder.",
@@ -542,7 +542,7 @@
     },
     {
       "id": "pcodec-js",
-      "version": "1.7.0",
+      "version": "1.7.1",
       "api": 1,
       "global": "PcodecJS",
       "summary": "Pcodec for web pages: unpacks (and optionally packs) big lists of numbers in a browser, one file, same bytes as any other Pcodec. The unpack-only file is 61 KB gzipped (the other JavaScript build of Pcodec is 324 KB), streams a 4,000,000-number file in 6.3 MB of memory, and WebAssembly is required (no plain-JavaScript backup).",
@@ -556,7 +556,7 @@
     },
     {
       "id": "netflow-sankey",
-      "version": "2.16.0",
+      "version": "2.16.1",
       "api": 2,
       "global": "NetflowSankey",
       "summary": "Lays out a flow chart (Sankey) from a plain list of links, with about half the weighted crossings of d3-sankey on the charts measured, backward links drawn instead of crashing, and an SVG drawer.",
@@ -570,7 +570,7 @@
     },
     {
       "id": "netflow-engine",
-      "version": "2.7.0",
+      "version": "2.7.1",
       "api": 2,
       "global": "NetflowEngine",
       "summary": "The engine of Netflow Map as a module you can copy and adapt: nine views of a map and eleven network layouts, no two items on top of each other, WebAssembly twins for Force and Distances, and a use() hand-over for the layers and Sankey add-ons; a 30,000-item network lays out in about 0.8 s in the Netflow Map app (Firefox).",
@@ -623,7 +623,7 @@
     },
     {
       "id": "netflow-hierarchy",
-      "version": "1.12.0",
+      "version": "1.12.1",
       "api": 1,
       "global": "NetflowHierarchy",
       "summary": "The nested views of Netflow Map as a netflow-engine add-on: Treemap, Sunburst, Icicle, Circle pack and Tree, nested by links or by groups and drawn as netflow-scene drawing lists; ahead of d3-hierarchy on 35 of 36 measured cases; one call, toSvg(data), draws a picture.",
@@ -636,7 +636,7 @@
     },
     {
       "id": "netflow-layers",
-      "version": "1.13.0",
+      "version": "1.13.1",
       "api": 1,
       "global": "NetflowLayers",
       "summary": "Lays out a graph in rows (top to bottom or left to right) with story order, tags instead of very long links, a column for the pages every route passes, and tall maps cut into columns.",
@@ -664,7 +664,7 @@
     },
     {
       "id": "netflow-plot",
-      "version": "2.23.0",
+      "version": "2.23.1",
       "api": 2,
       "global": "NetflowPlot",
       "summary": "Plain charts from a table's columns, 22 types from bars and lines to box plots, hexbins, density, Q-Q, Voronoi cells and word clouds, drawn as netflow-scene drawing lists so the map's renderer, themes and SVG export draw them; the charts of Netflow Map's Charts tab; one call, toSvg(rows), draws a picture.",
@@ -750,7 +750,7 @@
     },
     {
       "id": "lzma-pack",
-      "version": "2.0.4",
+      "version": "2.0.5",
       "api": 2,
       "summary": "Packs one HTML file into a smaller self-unpacking file with LZMA and a hash check (Python 3 standard library).",
       "short": "Packs one HTML file into a smaller self-unpacking file with LZMA (Python 3).",
@@ -763,7 +763,7 @@
     },
     {
       "id": "ppmd-pack",
-      "version": "2.0.3",
+      "version": "2.0.4",
       "api": 2,
       "summary": "Packs one HTML file into a self-unpacking file with PPMd, the 7-Zip text compressor (PPMd by Dmitry Shkarin; public-domain code by Igor Pavlov, 7-Zip). Pure Python; pays off above about 60 KB of compressed data.",
       "short": "Packs one HTML file into a self-unpacking file with PPMd (pure Python).",
