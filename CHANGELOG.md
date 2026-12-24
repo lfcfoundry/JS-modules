@@ -33,6 +33,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.1 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfcp-readers](modules/lfcp-readers/README.md) | 0.1.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.11.1 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -84,6 +85,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-23 · **sqlite-open** 0.1.0 · API 0: New: reads the tables of an SQLite file into columns, no SQLite engine needed. 1 million rows in 0.6 to 0.7 seconds, 3.1 to 3.7 times faster than sql.js in the three test browsers.
 - 2026-12-23 · **parquet-open** 0.1.1 · API 0: When a helper has no memory to start, the page reads its part instead of stopping with an error.
 - 2026-12-23 · **parquet-open** 0.1.0 · API 0: New: reads a Parquet file into columns, no database engine needed. 1.3 to 4.7 times faster than the fastest other reader on six files in the three test browsers.
+- 2026-12-23 · **lfcp-readers** 0.1.0 · API 0: New, as a preview: Python and Go readers for LFCP format 4 table files, with the full layout page and sample files. The format can still change, and no released app makes these files yet.
 - 2026-12-23 · **lfc-pack** 2.0.1 · API 2: Saves and reads no longer wait forever when a helper cannot start; the work goes on without it.
 - 2026-12-23 · **lfc-pack** 2.0.0 · API 2: Tables now save in format 3 by default. Every 1.x reader refuses a format 3 file with a plain message. Format 3 adds a damage check on every piece, a first page that shows at once, fast scattered reads, dates kept as dates and the opt-in Save option quickOpen: true. See the README. Format 2 is retired: 2.0.0 no longer saves or opens it, and the Python and Go readers refuse it too. A format 2 file gets one plain sentence naming lfc-pack 1.8.9, the last version that opens it. To keep a format 2 file, open it in lfc-pack 1.8.9 and save it again. oldestReader: '1.x' now throws the same message. Format 1 is unchanged.
 - 2026-12-23 · **json-open** 0.1.3 · API 0: When a helper has no memory to start, the page reads its part instead of stopping with an error.

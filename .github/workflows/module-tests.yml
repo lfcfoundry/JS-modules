@@ -39,4 +39,6 @@ jobs:
           if [ -z "$changed" ]; then echo "no module with its own suite changed"; exit 0; fi
           re=$(echo "$changed" | paste -sd'|' -)
           echo "modules: $re"
+          # lfcp-readers compares its Python and Go readers, so it needs these two Python packages (Go is on the runner)
+          if echo "$changed" | grep -qx lfcp-readers; then python3 -m pip install -q --user --break-system-packages zstandard numpy; go version; fi
           node tests/kits.js --quick --only "^($re)( |\$)"

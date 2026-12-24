@@ -71,6 +71,7 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | Parquet format and its test files | Apache Parquet, [parquet-format](https://github.com/apache/parquet-format), [parquet-testing](https://github.com/apache/parquet-testing) (Apache 2.0) | parquet-open |
 | Snappy and LZ4 block formats (notes only, own code) | Google, [Snappy](https://github.com/google/snappy/blob/main/format_description.txt); Yann Collet, [LZ4](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md) | parquet-open |
 | zstd 1.5.7 and libdeflate 1.25 (unpacking parts compiled in) | Meta, [zstd](https://github.com/facebook/zstd) (BSD); Eric Biggers, [libdeflate](https://github.com/ebiggers/libdeflate) (MIT) | parquet-open |
+| zstd unpacking in Go, and the Go runtime in the page copy | [klauspost/compress](https://github.com/klauspost/compress) (BSD, MIT and Apache 2.0 parts); [Go](https://go.dev/) (BSD) | lfcp-readers |
 | Zip format | PKWARE [APPNOTE](https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.9.TXT) | zip-open |
 | Three box blurs as a Gaussian | Kutskir, [2013](http://blog.ivank.net/fastest-gaussian-blur.html); Jarosz (no online copy found) | gpu-blur |
 
