@@ -120,7 +120,7 @@ async function t(name, fn) { if (process.env.ONLY && !new RegExp(process.env.ONL
     });
     assert.deepStrictEqual(r.halves, ['translateX(0px)', 'translateX(0px)']); assert.ok(r.inDom); assert.strictEqual(r.after, false); assert.strictEqual(r.closed, false); await p.context().close();
   });
-  await t('stage-curtains: a stalled half (animation cancelled) still ends in place', async () => {
+  await t('stage-curtains: a stalled half (animation canceled) still ends in place', async () => {
     const p = await open('stage-curtains');
     const r = await p.evaluate(async () => {
       const c = StageCurtains.create({ container: document.body, color: '#2a6fb3' });

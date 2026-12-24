@@ -98,7 +98,7 @@ function parse(text) {
     var m = edgeLine(ln); if (!m) return;
     [m[1], m[2]].forEach(function (x) { if (!seen[x]) { seen[x] = 1; ids.push(x); } }); edges.push({ from: m[1], to: m[2] });
   });
-  /* a page every route passes: here, a page that is the only way into everything below it is not worked out; the demo marks pages that have no sibling in their row afterwards */
+  /* a page every route passes: here, a page that is the only way into everything below it is not worked out; the demo marks pages that have no sibling in their row afterward */
   return { root: ids[0], nodes: ids.map(function (x) { return { id: x, label: x, w: 120, h: 40 }; }), edges: edges };
 }
 function draw() {

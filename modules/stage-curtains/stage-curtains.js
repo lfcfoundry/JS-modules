@@ -390,8 +390,8 @@
   var WARM_STEP_MS = 4;   // how much velvet a waiting close() paints each frame   // length of the fade used instead of the slide when the system asks for reduced motion
 
   // Plays one Web Animation on `el` for the style property `prop` ('transform' or 'opacity') and writes the end value INTO the
-  // element, so a stalled or cancelled animation cannot leave it out of place (a timer is the safety net). The finished animation
-  // is kept (not cancelled): cancelling it made the right half jump a hair on a phone. Returns { promise, abort, read }.
+  // element, so a stalled or canceled animation cannot leave it out of place (a timer is the safety net). The finished animation
+  // is kept (not canceled): canceling it made the right half jump a hair on a phone. Returns { promise, abort, read }.
   function slide(el, prop, frames, finalValue, ms, delay, easing, axis) {
     var done = false, tm = 0, an = null, res, promise = new Promise(function (r) { res = r; });
     function settle() { if (done) return; done = true; if (tm) clearTimeout(tm); try { el.style[prop] = finalValue; } catch (e) {} res(); }

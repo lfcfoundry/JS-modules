@@ -47,7 +47,7 @@ try:
     w(root, "llms.txt", "- [alpha](u): A. (global Alpha)\n- [beta](u): B. (global Beta)\n- [gamma](u): G.\n")
     w(root, "demos.html", '<li id="m-alpha"><a href="x"><b>alpha</b></a>: A.</li><li id="m-beta"><a href="x"><b>beta</b></a>: B.</li><li id="t-gamma"><a href="x"><b>gamma</b></a>: G.</li>')
     rc, out = run(root, "check"); check("unlabelled repo fails the check", rc == 1 and "no valid version" in out, out)
-    rc, out = run(root, "init"); check("init labels all three", rc == 0 and "labelled 3" in out, out)
+    rc, out = run(root, "init"); check("init labels all three", rc == 0 and "labeled 3" in out, out)
     rc, out = run(root, "check"); check("after init everything agrees", rc == 0, out)
     check("a block-comment header gets the line", " * Version 1.0.0 (API 1)" in r(root, "modules/alpha/alpha.js"))
     check("a one-line header gets the label inside it", "MIT License. Version 1.0.0 (API 1) */" in r(root, "modules/beta/beta.js"))

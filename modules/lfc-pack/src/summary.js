@@ -533,7 +533,7 @@
   function sumEntry(s, key) { var cs = s.cols, i; for (i = 0; i < cs.length; i++) if (cs[i].key === key) return cs[i].q && cs[i].q.length ? cs[i] : null; return null; }
   function sumGrid(c) { var q = c.q; if (c.qExact || q[0] === c.min && q[q.length - 1] === c.max || typeof c.min !== 'number') return q; q = q.slice(); q[0] = c.min; q[q.length - 1] = c.max; return q; }   // a sampled grid's ends are the sample's: the true ends are min and max
   function sumX(x) { return x instanceof Date ? x.getTime() : +x; }
-  // with tail points (since 0.24.0): the shares and values of every grid point, ends at min and max, read linearly between neighbours (as the even steps are)
+  // with tail points (since 0.24.0): the shares and values of every grid point, ends at min and max, read linearly between neighbors (as the even steps are)
   function sumPts(c) { var q = sumGrid(c), P = [], V = [], k, e, x = c.qx && c.qx.length === 2 * SUM_QX ? c.qx : null; for (k = 0; k < QP.length; k++) { e = QP[k]; if (e[1] === 2 && !x) continue; P.push(e[0]); V.push(e[1] === 1 ? c.qt[e[2]] : e[1] ? x[e[2]] : q[e[2]]); } return { P: P, V: V }; }   // (qx points only when the file has them)
   function sumQuantile(key, p) {
     var c = sumEntry(this, key), q, m, r, lo, k, run, v, w; if (!c) return null; p = +p; if (!(p >= 0 && p <= 1)) throw new Error('LfcPack: quantile p must be from 0 to 1');

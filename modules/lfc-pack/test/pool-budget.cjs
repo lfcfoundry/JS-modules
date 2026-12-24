@@ -105,7 +105,7 @@ function fixture(blocks, perBlock, seed) {   // poorly compressible rows, so com
     const pre = new AbortController(); pre.abort();
     let e2 = null; try { await pool.unpack(file, { signal: pre.signal }); } catch (e) { e2 = e; }
     assert.ok(e2 && e2.name === 'AbortError', 'cancel: an already-aborted signal rejects at once');
-    report['cancel ' + (stable ? 'stable' : 'default')] = { cancelledJobs: settled.cancelledJobs, queuedBeforeAbort: mid.queuedJobs, inflightBeforeAbort: mid.inflightJobs };
+    report['cancel ' + (stable ? 'stable' : 'default')] = { canceledJobs: settled.canceledJobs, queuedBeforeAbort: mid.queuedJobs, inflightBeforeAbort: mid.inflightJobs };
     pool.close();
   }
   {   // an abort after the call finished changes nothing

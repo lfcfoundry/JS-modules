@@ -11,7 +11,7 @@ function texAt(T, u, v, out) {   // bilinear, wraps around the body (v), clamps 
   out[1] = (d[i00 + 1] * d[i00 + 3] * w00 + d[i10 + 1] * d[i10 + 3] * w10 + d[i01 + 1] * d[i01 + 3] * w01 + d[i11 + 1] * d[i11 + 3] * w11) / a;
   out[2] = (d[i00 + 2] * d[i00 + 3] * w00 + d[i10 + 2] * d[i10 + 3] * w10 + d[i01 + 2] * d[i01 + 3] * w01 + d[i11 + 2] * d[i11 + 3] * w11) / a;
 }
-var RAMP = [   // per material: colour stops from shadow to light
+var RAMP = [   // per material: color stops from shadow to light
   [[0, 150, 96, 4], [.3, 216, 164, 14], [.58, 250, 223, 50], [.84, 255, 241, 104], [1, 255, 251, 186]],   // 0 banana skin (a cool lemon yellow, so Fancy never matches the amber coins)
   [[0, 164, 176, 214], [.5, 216, 224, 246], [1, 255, 255, 255]],                                          // 1 glove
   [[0, 56, 36, 14], [.5, 112, 82, 34], [1, 190, 160, 84]],                                                // 2 stem (olive brown)

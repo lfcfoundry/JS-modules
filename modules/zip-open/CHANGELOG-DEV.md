@@ -252,10 +252,10 @@ Chromium and Firefox run WebAssembly first on quick-to-compile baseline code and
 ## 1.15.1 · API 1 · 2026-11-01
 
 ### Quick
-The WebAssembly inflate now works out the CRC-32 itself, on each 32 KB of output while it is still in the cache (slicing by 16, the same tables as crc32.c; crc() export), instead of a separate pass over the whole entry afterwards.
+The WebAssembly inflate now works out the CRC-32 itself, on each 32 KB of output while it is still in the cache (slicing by 16, the same tables as crc32.c; crc() export), instead of a separate pass over the whole entry afterward.
 
 ### Deep
-The WebAssembly inflate now works out the CRC-32 itself, on each 32 KB of output while it is still in the cache (slicing by 16, the same tables as crc32.c; crc() export), instead of a separate pass over the whole entry afterwards. Fuzz: 1,500 cases (random, repetitive, pattern; up to 2 MB; levels 0-9, all strategies): same bytes and the same CRC as Node's zlib. Early-stop A/B, bytes path, two rounds fwd+rev, new / 1.15.0, big/small/formulas/text: Chromium 155 0.999/0.966/0.970/0.982, Firefox 158 0.973/0.944/0.979/0.954, WebKitGTK 2.52.6 0.997/1.002/1.026/0.971. Also tried: the WebAssembly inflate for File entries over 4 MB compressed (read whole, then decode): big sheet 0.80-0.98 but Chromium text 1.05-1.15 slower; not shipped, waiting on the maintainer's call. Tests: 42 checks.
+The WebAssembly inflate now works out the CRC-32 itself, on each 32 KB of output while it is still in the cache (slicing by 16, the same tables as crc32.c; crc() export), instead of a separate pass over the whole entry afterward. Fuzz: 1,500 cases (random, repetitive, pattern; up to 2 MB; levels 0-9, all strategies): same bytes and the same CRC as Node's zlib. Early-stop A/B, bytes path, two rounds fwd+rev, new / 1.15.0, big/small/formulas/text: Chromium 155 0.999/0.966/0.970/0.982, Firefox 158 0.973/0.944/0.979/0.954, WebKitGTK 2.52.6 0.997/1.002/1.026/0.971. Also tried: the WebAssembly inflate for File entries over 4 MB compressed (read whole, then decode): big sheet 0.80-0.98 but Chromium text 1.05-1.15 slower; not shipped, waiting on the maintainer's call. Tests: 42 checks.
 
 ## 1.15.0 · API 1 · 2026-11-01
 
@@ -268,10 +268,10 @@ New WebAssembly raw-deflate decoder (wasm/inflate.c rewritten): 64-bit bit buffe
 ## 1.14.3 · API 1 · 2026-10-31
 
 ### Quick
-In-memory unzip (expand, and Files up to 16 MB) works out the CRC-32 on each piece DecompressionStream hands back, while it is still in the CPU cache, instead of one pass over the whole entry afterwards (12-15 ms on an 18 MB sheet).
+In-memory unzip (expand, and Files up to 16 MB) works out the CRC-32 on each piece DecompressionStream hands back, while it is still in the CPU cache, instead of one pass over the whole entry afterward (12-15 ms on an 18 MB sheet).
 
 ### Deep
-In-memory unzip (expand, and Files up to 16 MB) works out the CRC-32 on each piece DecompressionStream hands back, while it is still in the CPU cache, instead of one pass over the whole entry afterwards (12-15 ms on an 18 MB sheet). Also: the one character above U+00FF in the source (an ellipsis in a note) is now written as an escape, so a page that inlines zip-open stays 1 byte per character (round 33). Measured first: unzipping is 52-65% of a whole open, but DecompressionStream runs on the calling thread in all 3 browsers (35 ms inflate + 60 ms busy work = 95-111 ms), so overlapping unzip with parsing on one thread cannot help; dropped. Early-stop A/B, bytes path, fwd+rev geomeans (2 rounds; WebKitGTK formulas 4 rounds), new / 1.14.2, big/small/formulas/text: Chromium 155 0.986/0.961/0.995/0.941, Firefox 158 0.976/0.975/0.850/0.923, WebKitGTK 2.52.6 1.007/0.927/1.035/1.024. Tests: 41 checks; new: a DecompressionStream-sized entry passes with the right checksum and is skipped with a wrong one.
+In-memory unzip (expand, and Files up to 16 MB) works out the CRC-32 on each piece DecompressionStream hands back, while it is still in the CPU cache, instead of one pass over the whole entry afterward (12-15 ms on an 18 MB sheet). Also: the one character above U+00FF in the source (an ellipsis in a note) is now written as an escape, so a page that inlines zip-open stays 1 byte per character (round 33). Measured first: unzipping is 52-65% of a whole open, but DecompressionStream runs on the calling thread in all 3 browsers (35 ms inflate + 60 ms busy work = 95-111 ms), so overlapping unzip with parsing on one thread cannot help; dropped. Early-stop A/B, bytes path, fwd+rev geomeans (2 rounds; WebKitGTK formulas 4 rounds), new / 1.14.2, big/small/formulas/text: Chromium 155 0.986/0.961/0.995/0.941, Firefox 158 0.976/0.975/0.850/0.923, WebKitGTK 2.52.6 1.007/0.927/1.035/1.024. Tests: 41 checks; new: a DecompressionStream-sized entry passes with the right checksum and is skipped with a wrong one.
 
 ## 1.14.2 · API 1 · 2026-10-31
 

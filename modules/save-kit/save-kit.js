@@ -799,7 +799,7 @@
 //@end
 //@begin stageImport
       // Stores an imported state for the next page load: keeps the current game in `<key>-before-load`, pauses saving.
-      // Call location.reload() afterwards. Returns false if storage refused.
+      // Call location.reload() afterward. Returns false if storage refused.
       stageImport: function (imported, currentState) {
         try {
           imported[stamp] = Date.now();

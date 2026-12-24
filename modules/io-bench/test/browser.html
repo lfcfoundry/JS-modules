@@ -62,16 +62,16 @@
   }
   async function qualifyCancellation(){
     if(!report.capabilities.indexedDB){report.results.push({backend:'indexeddb-cancellation',status:'skipped',reason:'IndexedDB unavailable'});return;}
-    var controller=new AbortController(),signalled=false;
+    var controller=new AbortController(),signaled=false;
     var result=await IOBench.run({name:'cancel and recover',mode:'mixed',readPercent:50,access:'random',fileBytes:65536,blockBytes:4096,
       durationMs:1000,warmupMs:0,repetitions:1,sampleIntervalMs:100,queueDepth:3,workers:1,seed:9193},
-      {backend:'indexeddb',signal:controller.signal,onProgress:function(event){if(event.phase==='measure'&&!signalled){signalled=true;controller.abort();}}});
-    check(signalled,'cancellation was not requested during measured I/O');
-    check(result.status==='stopped','cancelled workload status: '+result.status);
-    check(result.cleanup.created===result.cleanup.removed&&result.cleanup.failed===0,'cancelled workload cleanup failed');
-    check(result.integrity.passed,'cancelled workload integrity failed');
+      {backend:'indexeddb',signal:controller.signal,onProgress:function(event){if(event.phase==='measure'&&!signaled){signaled=true;controller.abort();}}});
+    check(signaled,'cancellation was not requested during measured I/O');
+    check(result.status==='stopped','canceled workload status: '+result.status);
+    check(result.cleanup.created===result.cleanup.removed&&result.cleanup.failed===0,'canceled workload cleanup failed');
+    check(result.integrity.passed,'canceled workload integrity failed');
     var leftovers=await IOBench.listArtifacts('indexeddb',{});
-    check(leftovers.length===0,'cancelled workload left IndexedDB records');
+    check(leftovers.length===0,'canceled workload left IndexedDB records');
     report.results.push({backend:'indexeddb-cancellation',status:'passed',cleanup:result.cleanup,integrity:result.integrity,
       stoppedAfterOperations:result.totals.read.operations+result.totals.write.operations});
   }

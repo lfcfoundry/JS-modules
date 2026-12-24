@@ -114,7 +114,7 @@
         if (!f.length) return; e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus();
       }
     });
-    // Step 1: a held round button. Sliding off, lifting, a cancelled touch, or leaving the page starts it over.
+    // Step 1: a held round button. Sliding off, lifting, a canceled touch, or leaving the page starts it over.
     on(holdBtn, 'pointerdown', function (e) {
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
       try { holdBtn.setPointerCapture(e.pointerId); } catch (er) { /* not capturable */ }
@@ -144,10 +144,10 @@
       if (!drag.moved && dx * dx + dy * dy > 64) { drag.moved = true; pick.classList.add('drag'); }
       if (drag.moved) pick.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(1.12)';
     });
-    function dragEnd(e, cancelled) {
+    function dragEnd(e, canceled) {
       if (!drag || drag.id !== e.pointerId) return;
       var d = drag; drag = null; pick.classList.remove('drag'); pick.style.transform = '';
-      if (cancelled) return;
+      if (canceled) return;
       if (d.moved) { var b = bask.getBoundingClientRect(), m = 10; if (e.clientX >= b.left - m && e.clientX <= b.right + m && e.clientY >= b.top - m && e.clientY <= b.bottom + m) pass(); }
       else setPicked(!picked);
     }

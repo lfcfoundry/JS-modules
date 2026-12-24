@@ -93,7 +93,7 @@ t('maxAffordable: exact money, one short, nothing, free, broken', function () {
   var v = I.maxAffordable(15, 15, 0, 1e300); assert.ok(ok(v) && v > 100 && v < 5000, String(v));
 });
 
-console.log('away maths');
+console.log('away math');
 t('percent is clamped to 0..100 and a non-number never gives NaN', function () {
   assert.strictEqual(I.awayEarnings(10, 100, { percent: 250 }), 1000); assert.strictEqual(I.awayEarnings(10, 100, { percent: -20 }), 0);
   assert.strictEqual(I.tickEarnings(105, { percent: 250 }), 5 + 100); assert.strictEqual(I.tickEarnings(105, { percent: -5 }), 5);

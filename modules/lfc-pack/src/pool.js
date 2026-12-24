@@ -69,11 +69,11 @@
     function lost(w, m) { var p = pending.get(m.id); w.busy--; dropHelper(w); if (!w.busy) w.kill(); if (p) again(m.id, p, m.m.buf); pump(); }
     function crashed(w) { var mine = []; pending.forEach(function (p, id) { if (p.w === w) mine.push([id, p]); }); w.busy = 0; dropHelper(w); w.kill(); mine.reverse().forEach(function (x) { again(x[0], x[1], null); }); pump(); }
     // Byte accounting (since 0.9.0). Every job carries the byte size of the block it sends. "queued" = waiting for a helper; "in flight" = posted,
-    // answer not yet back. A job's bytes are released when its answer arrives, when its call is cancelled, or when the pool fails; never when it
+    // answer not yet back. A job's bytes are released when its answer arrives, when its call is canceled, or when the pool fails; never when it
     // merely starts. Worker count limits jobs, not bytes: maxInflightBytes (opt) is the byte limit for posted jobs. A single block larger than
     // the limit still runs, alone, so a call never waits forever.
     var maxInflight = opts.maxInflightBytes > 0 ? opts.maxInflightBytes : Infinity;
-    var st = { queuedJobs: 0, queuedBytes: 0, queuedCopyBytes: 0, inflightJobs: 0, inflightBytes: 0, peakInflightBytes: 0, peakHeldCopyBytes: 0, copiedBytes: 0, cancelledJobs: 0 };
+    var st = { queuedJobs: 0, queuedBytes: 0, queuedCopyBytes: 0, inflightJobs: 0, inflightBytes: 0, peakInflightBytes: 0, peakHeldCopyBytes: 0, copiedBytes: 0, canceledJobs: 0, cancelledJobs: 0 };
     function held() { return st.queuedCopyBytes + st.inflightBytes; }
     function note() { if (st.inflightBytes > st.peakInflightBytes) st.peakInflightBytes = st.inflightBytes; if (held() > st.peakHeldCopyBytes) st.peakHeldCopyBytes = held(); }
     var jobs = [], active = 0, wake = null;
@@ -96,7 +96,7 @@
         w.busy++; w.post(j.m, [j.m.buf.buffer]);
       }
     }
-    // make: returns the private copy; called at once (default) or at dispatch (stable input). call: the unpack call's record, for cancelling.
+    // make: returns the private copy; called at once (default) or at dispatch (stable input). call: the unpack call's record, for canceling.
     function submit(m, bytes, make, lazy, call) {
       return new Promise(function (resolve, reject) {
         m.id = nextJob++; pending.set(m.id, { resolve: resolve, reject: reject, bytes: 0, call: call });
@@ -108,7 +108,7 @@
     function cancel(call, err) {   // drop this call's queued jobs now; its posted jobs finish in their helper and their answers are dropped
       for (var q = jobs.length - 1; q >= 0; q--) {
         var j = jobs[q]; if (j.call !== call) continue;
-        jobs.splice(q, 1); st.queuedJobs--; st.queuedBytes -= j.bytes; if (j.m.buf) st.queuedCopyBytes -= j.bytes; j.m.buf = null; st.cancelledJobs++;
+        jobs.splice(q, 1); st.queuedJobs--; st.queuedBytes -= j.bytes; if (j.m.buf) st.queuedCopyBytes -= j.bytes; j.m.buf = null; st.canceledJobs++, st.cancelledJobs++;
         var p = pending.get(j.m.id); pending.delete(j.m.id); if (p) p.reject(err);
       }
       pending.forEach(function (p, id) { if (p.call === call && !p.dropped) { p.dropped = true; var r = p.reject; p.resolve = p.reject = function () {}; r(err); } });
@@ -145,7 +145,7 @@
           return r;
         });
       })(i2);
-      results.forEach(function (r) { r.catch(function () {}); });   // a cancelled call rejects once, below; its other block promises must not report unhandled
+      results.forEach(function (r) { r.catch(function () {}); });   // a canceled call rejects once, below; its other block promises must not report unhandled
       if (o._frames) return Promise.resolve(results);
       var all0 = signal ? null : Promise.all(results);
       if (signal) all0 = new Promise(function (res, rej) {
@@ -157,7 +157,7 @@
       return all0.then(function (all) { for (var a = 0; a < all.length; a++) for (var j = 0; j < all[a].length; j++) out.push(all[a][j]); return out; });
     }
     function wantOf(keys) { var w = Object.create(null); keys.forEach(function (k) { w[k] = 1; }); return w; }
-    function abortError(sg) { var r = sg && sg.reason; if (r instanceof Error) return r; var e = new Error('LfcPack: pool read cancelled'); e.name = 'AbortError'; return e; }
+    function abortError(sg) { var r = sg && sg.reason; if (r instanceof Error) return r; var e = new Error('LfcPack: pool read canceled'); e.name = 'AbortError'; return e; }
     function stats() { var o2 = {}, k2; for (k2 in st) o2[k2] = st[k2]; o2.heldCopyBytes = held(); o2.maxInflightBytes = maxInflight === Infinity ? 0 : maxInflight; return o2; }
     return Promise.resolve({ size: size, unpack: unpackPool, stats: stats, close: function () { ws.forEach(function (w) { w.kill(); }); if (url) URL.revokeObjectURL(url); } });
   }

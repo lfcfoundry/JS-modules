@@ -391,7 +391,7 @@ static int lgT[513];
 static u8 LSYMt[259], DSYMLOt[512];
 /* Shuffled planes: a byte plane that varies little (low order-0 entropy) makes short matches a bad deal, because a literal there costs
  * only a few bits while a match costs about 20. df_run() samples 512 bytes every 4096 and raises the shortest match it takes to
- * 28 / (entropy + 0.6), at most 32; planes at 6 bits or more keep 3. Integer maths only, so the JavaScript copy gives the same bytes. */
+ * 28 / (entropy + 0.6), at most 32; planes at 6 bits or more keep 3. Integer math only, so the JavaScript copy gives the same bytes. */
 static int lg256(int c) {   /* floor(log2(c) * 256), by repeated squaring */
   int l = 31 - __builtin_clz((unsigned)c), frac = 0; u64 x = (u64)c << (16 - l);
   for (int i = 0; i < 8; i++) { x = (x * x) >> 16; if (x >= 131072) { x >>= 1; frac = frac * 2 + 1; } else frac *= 2; }

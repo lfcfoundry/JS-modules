@@ -32,7 +32,7 @@
  *                    are not turned into extra clicks. A Space hold that fired also swallows the click the browser sends when Space is
  *                    released, so letting go adds no extra press. canPress and zone apply (zone gets the element's center).
  *
- * The window listeners that follow a finger or mouse across the page are added only while a press is down and removed afterwards,
+ * The window listeners that follow a finger or mouse across the page are added only while a press is down and removed afterward,
  * so an attached button that is not being pressed costs the page nothing on every mouse move and touch move.
  */
 (function (root, factory) {
@@ -67,8 +67,8 @@
       }
     }
     // after the finger or mouse is lifted: decide whether a click is still coming
-    function settle(x, y, cancelled) {
-      if (cancelled) { dropSwallow(); return; }                       // a cancelled press never sends a click
+    function settle(x, y, canceled) {
+      if (canceled) { dropSwallow(); return; }                       // a canceled press never sends a click
       if (!swallow) return;
       if (x != null && y != null && outsideEl(x, y)) { dropSwallow(); return; }   // lifted off the button: no click will come
       startSwallowTimer();
