@@ -33,11 +33,12 @@ static inline int isw(u32 b){return (b|32)-'a'<26||b-'0'<10||b=='_';}
 static inline u32 ctx(int b){return b<0?F_START:(b=='\n'||b=='\r')?F_LF:isw(b)?F_WORD:0;}
 static int holds(u32 k,u32 pv,u32 nx){switch(k){case L_BOL:return pv&F_START;case L_EOL:return nx&F_START;case L_MBOL:return pv&(F_START|F_LF);case L_MEOL:return nx&(F_START|F_LF);
   case L_WB:return !!(pv&F_WORD)!=!!(nx&F_WORD);default:return !!(pv&F_WORD)==!!(nx&F_WORD);}}
-EXP(newProg) Prog* newProg(u32 n,u32 nodes){Prog*p=(Prog*)ralloc(sizeof(Prog));p->in=(In*)ralloc(n*16);p->n=n;p->tri=(u16*)ralloc(nodes*512);p->looks=0;return p;}
+EXP(newProg) Prog* newProg(u32 n,u32 nodes){Prog*p=(Prog*)ralloc(sizeof(Prog));if(!p)return 0;p->in=(In*)ralloc(n*16);p->n=n;p->tri=(u16*)ralloc(nodes*512);p->looks=0;if(!p->in||!p->tri){rfree((u32)p->in);rfree((u32)p->tri);rfree((u32)p);return 0;}return p;}
 EXP(progIn) u32 progIn(Prog*p){return (u32)p->in;} EXP(progTri) u32 progTri(Prog*p){return (u32)p->tri;}
 EXP(freeProg) void freeProg(Prog*p){rfree((u32)p->in);rfree((u32)p->tri);rfree((u32)p);}
 static void dreset(Dfa*d){memset(d->run,0,d->maxst);d->nrun=0;d->nst=0;d->npool=0;memset(d->hash,0,(d->hmask+1)*4);for(int i=0;i<8;i++)d->init[i]=UNK;d->resets++;}
-EXP(newDfa) Dfa* newDfa(Prog*p,u32 start,u32 longest,u32 kb){Dfa*d=(Dfa*)ralloc(sizeof(Dfa));memset(d,0,sizeof(Dfa));d->p=p;d->start=start;d->longest=longest;
+EXP(freeDfa) void freeDfa(Dfa*d){rfree((u32)d->run);rfree((u32)d->runs);rfree((u32)d->trans);rfree((u32)d->soff);rfree((u32)d->pool);rfree((u32)d->hash);rfree((u32)d->sp);rfree((u32)d->dn);rfree((u32)d->stk);rfree((u32)d->l1);rfree((u32)d->l2);rfree((u32)d->startEl);rfree((u32)d);}
+EXP(newDfa) Dfa* newDfa(Prog*p,u32 start,u32 longest,u32 kb){Dfa*d=(Dfa*)ralloc(sizeof(Dfa));if(!d)return 0;memset(d,0,sizeof(Dfa));d->p=p;d->start=start;d->longest=longest;
   p->looks=0;for(u32 i=0;i<p->n;i++)if(p->in[i].op==LOOK)p->looks|=p->in[i].a;
   // byte classes: bytes that every table node treats alike
   u32 nodes=0;for(u32 i=0;i<p->n;i++)if(p->in[i].op==CHAR&&p->in[i].b>nodes)nodes=p->in[i].b; u32 nn=p->in[0].a;(void)nodes;
@@ -48,10 +49,10 @@ EXP(newDfa) Dfa* newDfa(Prog*p,u32 start,u32 longest,u32 kb){Dfa*d=(Dfa*)ralloc(
   u32 bytes=kb<<10;d->maxst=bytes/2/(4u<<sh);if(d->maxst<64)d->maxst=64;if(d->maxst>60000)d->maxst=60000;d->maxpool=bytes/8;if(d->maxpool<p->n*70)d->maxpool=p->n*70;
   d->run=(u8*)ralloc(d->maxst+16);d->runs=(Run*)ralloc(32*sizeof(Run));d->trans=(u32*)ralloc((d->maxst<<sh)*4);d->soff=(u32*)ralloc((d->maxst+1)*4);d->pool=(u32*)ralloc(d->maxpool*4);u32 hs=256;while(hs<d->maxst*2)hs*=2;d->hmask=hs-1;d->hash=(u32*)ralloc(hs*4);
   d->sp=(u32*)ralloc(p->n*4);d->dn=(u32*)ralloc(p->n*4);d->stk=(u32*)ralloc(p->n*8+64);d->l1=(u32*)ralloc(p->n*4+16);d->l2=(u32*)ralloc(p->n*4+16);d->startEl=(u32*)ralloc(p->n*4+16);d->startLen=0;
+  if(!d->run||!d->runs||!d->trans||!d->soff||!d->pool||!d->hash||!d->sp||!d->dn||!d->stk||!d->l1||!d->l2||!d->startEl){freeDfa(d);return 0;}
   dreset(d);d->resets=0;return d;}
 EXP(noAcc) void noAcc(Dfa*d){d->noacc=1;}
 EXP(setLine) void setLine(Dfa*d,u32 line,u32 wide){d->line=line;d->wide=wide;}
-EXP(freeDfa) void freeDfa(Dfa*d){rfree((u32)d->run);rfree((u32)d->runs);rfree((u32)d->trans);rfree((u32)d->soff);rfree((u32)d->pool);rfree((u32)d->hash);rfree((u32)d->sp);rfree((u32)d->dn);rfree((u32)d->stk);rfree((u32)d->l1);rfree((u32)d->l2);rfree((u32)d->startEl);rfree((u32)d);}
 static u32 dcount;
 static inline int seen(Dfa*d,u32 pc){u32 s=d->sp[pc];if(s<dcount&&d->dn[s]==pc)return 1;d->sp[pc]=dcount;d->dn[dcount++]=pc;return 0;}
 // adds pc and all it reaches without reading; look tests stay in the list unless known (nx>=0)
@@ -195,7 +196,7 @@ static int bt(u32 pc,u32 pos,u32 base,int dir,u32*endp){u32 k=base;if(!jroom(k))
       case LOOK:if(!holds(i->a,pvAt(pos),nxAt(pos)))goto fail;pc=i->b;continue;
       case CAP:if(!jroom(k))return 0;jst[k].pc=REST|i->b;jst[k++].pos=CAPS[i->b];CAPS[i->b]=pos;pc=i->a;continue;
       case RESET:{u32 lo=i->b&0xffff,hi=i->b>>16;for(u32 q=lo;q<hi;q++)if(CAPS[q]!=-1){if(!jroom(k))return 0;jst[k].pc=REST|q;jst[k++].pos=CAPS[q];CAPS[q]=-1;}pc=i->a;continue;}
-      case BREF:{u32 was=pos;u32 g=i->b&0xffff,ci=i->b>>16;int s=CAPS[g*2],e=CAPS[g*2+1];if(s>=0&&e>=0){if(!ci){u32 L=e-s;if(dir>0){if(pos+L>BN)goto fail;for(u32 q=0;q<L;q++)if(B[s+q]!=B[pos+q])goto fail;pos+=L;}else{if(pos<L)goto fail;for(u32 q=0;q<L;q++)if(B[s+q]!=B[pos-L+q])goto fail;pos-=L;}}
+      case BREF:{u32 was=pos;u32 g=i->b&0xffff,ci=i->b>>16;int s=CAPS[g*2],e=CAPS[g*2+1];if(s>=0&&e>=0){steps+=(u32)(e-s)>>2;if(!ci){u32 L=e-s;if(dir>0){if(pos+L>BN)goto fail;for(u32 q=0;q<L;q++)if(B[s+q]!=B[pos+q])goto fail;pos+=L;}else{if(pos<L)goto fail;for(u32 q=0;q<L;q++)if(B[s+q]!=B[pos-L+q])goto fail;pos-=L;}}
           else if(dir>0){u32 q=s;while(q<(u32)e){if(pos>=BN)goto fail;u32 l1,l2;if(fold(dec(B+q,&l1))!=fold(dec(B+pos,&l2)))goto fail;q+=l1;pos+=l2;}}
           else{u32 q=e;while(q>(u32)s){if(!pos)goto fail;do q--;while((B[q]&0xC0)==0x80);do pos--;while((B[pos]&0xC0)==0x80);u32 l;if(fold(dec(B+q,&l))!=fold(dec(B+pos,&l)))goto fail;}}}pc=pos==was?i->c:i->a;continue;}
       case AROUND:{ // b: inner start<<2 | negative<<1 | behind
@@ -230,6 +231,41 @@ EXP(lanes) u32 lanes(const u8*tb,u32 m,u32 k,const u8*d,const u32*gl,u32 g,u32 n
       sc=wasm_i8x16_add(wasm_i8x16_sub(sc,wasm_i8x16_narrow_i16x8(u0,u1)),wasm_i8x16_narrow_i16x8(w0,w1));best=wasm_u8x16_min(best,sc);}
     u32 h=wasm_i8x16_bitmask(wasm_u8x16_le(best,K));if(h){u8 B[16];wasm_v128_store(B,best);for(;h;h&=h-1){u32 l=__builtin_ctz(h);if(c<cap){out[c*2]=g*16+l;out[c*2+1]=B[l];}c++;}}}
   return c;}
+// whole entries for lanes(): entry i is the words row[start[i]..start[i+1]), word w is cd[st[w]..st[w+1]), one space (36) between words
+// first the lengths: len[i], returns the longest and puts the sum in *sum
+EXP(layLen) u32 layLen(u32 n,const u32*row,const u32*start,const u32*st,u32*len,u32*sum){u32 mx=0,s=0;for(u32 i=0;i<n;i++){u32 l=0;for(u32 q=start[i];q<start[i+1];q++)l+=st[row[q]+1]-st[row[q]]+1;if(l)l--;len[i]=l;s+=l;if(l>mx)mx=l;}*sum=s;return mx;}
+// then the order by length and the letters, 16 entries side by side. at: mx+2 places, by: 16 a group, gl and off: one a group. Returns the bytes used
+EXP(lay) u32 lay(u32 n,const u32*row,const u32*start,const u8*cd,const u32*st,const u32*len,u32 mx,u32*at,u32*by,u32*gl,u32*off,u8*d){u32 ng=(n+15)>>4;for(u32 i=0;i<mx+2;i++)at[i]=0;for(u32 i=0;i<n;i++)at[len[i]+1]++;for(u32 i=1;i<mx+2;i++)at[i]+=at[i-1];
+  for(u32 i=0;i<ng*16;i++)by[i]=~0u;for(u32 i=0;i<n;i++)by[at[len[i]]++]=i;for(u32 i=mx+1;i;i--)at[i]=at[i-1];at[0]=0;
+  u32 o=0;for(u32 g=0;g<ng;g++){u32 l=g*16+16<n?g*16+16:n;l=len[by[l-1]];gl[g]=l;off[g]=o;for(u32 i=0;i<l;i++)wasm_v128_store(d+o+i*16,wasm_i8x16_splat(-1));
+    for(u32 k=0;k<16;k++){u32 e=by[g*16+k];if(e==~0u)break;u8*p=d+o+k;for(u32 q=start[e];q<start[e+1];q++){if(q>start[e]){*p=36;p+=16;}u32 w=row[q];for(u32 x=st[w];x<st[w+1];x++){*p=cd[x];p+=16;}}}
+    o+=l*16;}off[ng]=o;return o;}
+// ---- how a word is misspelled: what q costs against up to 16 words side by side, in steps of 0.05 (255 = 12.75 or more)
+// tb: for each letter 0..26 of q, what it costs in place of each of 32 letters; then what a lost letter costs (32), a lost second of a pair, an extra letter (32), an extra second of a pair, a swap, first letter, last letter, only the beginning, f for ph
+typedef v128_t V;static V PA[3][66];
+static void price16(const u8*tb,const u8*q,u32 n,const u8*d,u32 mx,u8*res){const u8*lo=tb+864,*ex=tb+897,*o=tb+929;V*p2=PA[0],*p=PA[1],*c=PA[2];
+#define SP(x) wasm_i8x16_splat((char)(x))
+#define AD wasm_u8x16_add_sat
+#define MI wasm_u8x16_min
+  const V L0=wasm_v128_load(lo),L1=wasm_v128_load(lo+16),pair=SP(lo[32]),sw=SP(o[1]),F=SP(o[2]),LA=SP(o[3]),RE=SP(o[4]),PH=SP(o[5]),s16=SP(16),end=SP(-1);V S0[64],S1[64],E[64],Q[64],r=end;
+  p[0]=SP(0);for(u32 i=0;i<n;i++){u32 a=q[i];S0[i]=wasm_v128_load(tb+a*32);S1[i]=wasm_v128_load(tb+a*32+16);u32 e=(a&&i&&q[i-1]==a&&a<27)?o[0]:ex[a];if(!i)e+=o[2];if(i==n-1)e-=1;E[i]=SP(e);Q[i]=SP(tb[1024+i]);p[i+1]=AD(p[i],E[i]);}
+  V l=SP(-2),b=wasm_v128_load(d);r=wasm_v128_or(wasm_i8x16_eq(b,end),AD(p[n],RE));r=MI(r,AD(p[n],RE));for(u32 j=0;j<mx;j++){d+=16;V nx=j+1<mx?wasm_v128_load(d):end;V k=wasm_i8x16_sub(b,SP(0));
+    // letters as 1..26, all else 0 for the tables; b itself stays the exact code
+    V t=wasm_v128_and(wasm_i8x16_add(k,SP(1)),wasm_u8x16_lt(k,SP(26))),u=wasm_i8x16_sub(t,s16);V lost=wasm_v128_or(wasm_i8x16_swizzle(L0,t),wasm_i8x16_swizzle(L1,u));
+    lost=wasm_v128_bitselect(pair,lost,wasm_v128_and(wasm_i8x16_eq(b,l),wasm_u8x16_lt(k,SP(26))));V last=wasm_i8x16_eq(nx,end);lost=AD(lost,wasm_v128_and(last,LA));if(!j)lost=AD(lost,F);
+    V ph=wasm_v128_and(wasm_i8x16_eq(b,SP(7)),wasm_i8x16_eq(l,SP(15)));V left=c[0]=AD(p[0],lost);
+    for(u32 i=0;i<n;i++){V s=wasm_v128_or(wasm_i8x16_swizzle(S0[i],t),wasm_i8x16_swizzle(S1[i],u));if(!i&&!j)s=AD(s,F);V v=AD(p[i],wasm_v128_andnot(s,wasm_i8x16_eq(Q[i],b)));v=MI(v,AD(p[i+1],lost));v=MI(v,AD(left,E[i]));
+      if(i&&j){V m=wasm_v128_and(wasm_v128_and(wasm_i8x16_eq(Q[i],l),wasm_i8x16_eq(Q[i-1],b)),wasm_v128_not(wasm_i8x16_eq(b,l)));v=MI(v,wasm_v128_or(AD(p2[i-1],sw),wasm_v128_not(m)));}
+      if(j&&q[i]==6)v=MI(v,wasm_v128_or(AD(p2[i],PH),wasm_v128_not(ph)));c[i+1]=left=v;}
+    V done=wasm_i8x16_eq(b,end),is=wasm_v128_andnot(last,done);r=MI(r,wasm_v128_or(done,wasm_v128_bitselect(c[n],AD(c[n],RE),is)));V*x=p2;p2=p;p=c;c=x;l=b;b=nx;}
+  wasm_v128_store(res,r);}
+static u8 GB[16*256];
+// hits: the pairs written by lanes(); the edits of each become its cost
+EXP(price) void price(const u8*tb,const u8*q,u32 n,const u8*d,const u32*gl,u32 g,u32*hits,u32 c){for(u32 i=0;i<c;){u32 k=c-i<16?c-i:16,mx=0;const u8*at[16];u32 len[16];
+    for(u32 x=0;x<k;x++){u32 h=hits[(i+x)*2],hg=h>>4;while(g<hg)d+=gl[g++]*16;at[x]=d+(h&15);u32 e=gl[g];while(e&&at[x][(e-1)*16]==255)e--;len[x]=e;if(e>mx)mx=e;}
+    if(mx>255)mx=255;if(!mx)mx=1;for(u32 x=0;x<16;x++)for(u32 y=0;y<mx;y++)GB[y*16+x]=x<k&&y<len[x]?at[x][y*16]:255;u8 r[16];price16(tb,q,n,GB,mx,r);for(u32 x=0;x<k;x++)hits[(i+x)*2+1]=r[x]|hits[(i+x)*2+1]<<8;i+=k;}}
+// the same for texts one after the other: text i is t[st[i]..st[i+1]), at most 255 letters
+EXP(prices) void prices(const u8*tb,const u8*q,u32 n,const u8*t,const u32*st,u32 c,u8*out){for(u32 i=0;i<c;i+=16){u32 k=c-i<16?c-i:16,mx=1;for(u32 x=0;x<k;x++){u32 e=st[i+x+1]-st[i+x];if(e>mx)mx=e;}for(u32 x=0;x<16;x++){u32 a=x<k?st[i+x]:0,e=x<k?st[i+x+1]-a:0;for(u32 y=0;y<mx;y++)GB[y*16+x]=y<e?t[a+y]:255;}u8 r[16];price16(tb,q,n,GB,mx,r);for(u32 x=0;x<k;x++)out[i+x]=r[x];}}
 // ---- text helpers
 // how many UTF-16 units in t[a..b)
 EXP(units) u32 units(const u8*t,u32 a,u32 b){u32 k=0;while(a+16<=b){v128_t acc=wasm_i8x16_splat(0);u32 m=0;for(;m<127&&a+16<=b;m++,a+=16){v128_t x=wasm_v128_load(t+a);acc=wasm_i8x16_sub(acc,wasm_i8x16_gt(x,wasm_i8x16_splat(-65)));acc=wasm_i8x16_sub(acc,wasm_u8x16_ge(x,wasm_u8x16_splat(0xF0)));}
