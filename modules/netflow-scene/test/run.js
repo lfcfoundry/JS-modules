@@ -195,3 +195,15 @@ for (const extra of [{ linkStyle: rules }, { curve: 0.25 }, { linkStyle: rules, 
   ok(!/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF\uD800-\uDFFF]/.test(svg), 'SVG contains only XML-valid scalars');
   ok(svg.includes('\\u{1}') && svg.includes('\\u{2}') && svg.includes('\\u{D800}'), 'invalid source characters are visible as escapes');
 }
+/* 1.15.0: from 1,000 dots with colors taking turns, dots go out as layered paths: every dot once, and touching dots of different colors keep their drawing order. */
+{
+  const SC = require('../netflow-scene.js'), N = 3000, C = [[1, 0, 0, 0.6], [0, 1, 0, 0.6], [0, 0, 1, 0.6]]; let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const S = SC.make({ kind: 'network', view: 'network', dir: 'none', nodes: [], edges: [], width: 400, height: 300 }, {});
+  S.dots = Array.from({ length: N }, () => ({ cx: Math.round(r() * 4000) / 10, cy: Math.round(r() * 3000) / 10, r: 2, fill: C[(r() * 3) | 0], stroke: [0, 0, 0, 0], sw: 0, kind: 1, a: 1 }));
+  const svg = SC.toSvg(S), at = new Map(); let order = 0;
+  for (const m of svg.matchAll(/<path fill="([^"]+)" d="([^"]+)"/g)) { order++; for (const d of m[2].matchAll(/M(-?[\d.]+) (-?[\d.]+)a/g)) at.set((+d[1] + 2).toFixed(1) + ',' + (+d[2]).toFixed(1), order); }
+  let bad = at.size === new Set(S.dots.map((d) => d.cx.toFixed(1) + ',' + d.cy.toFixed(1))).size ? 0 : 1;
+  for (let i = 0; i < N; i++) for (let j = 0; j < i; j++) { const a = S.dots[j], b = S.dots[i], dx = a.cx - b.cx, dy = a.cy - b.cy; if (a.fill !== b.fill && dx * dx + dy * dy < 25 && !(at.get(a.cx.toFixed(1) + ',' + a.cy.toFixed(1)) < at.get(b.cx.toFixed(1) + ',' + b.cy.toFixed(1)))) bad++; }
+  if (bad || /<circle/.test(svg)) { console.log('FAIL mixed-color dots: ' + bad); process.exit(1); }
+  console.log('ok   mixed-color dots: 3,000 dots in ' + order + ' paths, order kept');
+}
