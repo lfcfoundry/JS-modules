@@ -530,8 +530,12 @@
         if (isDictCol(a) || isTsCol(a) || isByteCol(a)) return old.packColumnsParallel(obj, opts);
         cols[k] = ArrayBuffer.isView(a) && !(a instanceof Float64Array) ? Float64Array.from(a) : a;
       }
-      try { parts = v3Parts(obj, opts); } catch (e) { return Promise.reject(e); }
-      var po = { parts: parts, plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, quickOpen: opts && opts.quickOpen, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary };
+      // since 2.0.4: a list that mixes numbers with text, or holds true/false, objects or lists, is kept exactly by format 1 (a table column would turn
+      // it into text). A file that also carries app data or parts has to be a table, so there such a column is saved as text.
+      try { a = v2().plainCols(cols, !(opts && (opts.app != null || opts.parts))); parts = v3Parts(obj, opts); } catch (e) { return Promise.reject(e); }
+      if (!a) return old.packColumnsParallel(obj, opts);
+      cols = a;
+      var po = { parts: parts, plan: opts && opts.plan, app: opts && opts.app, pairs: opts && opts.pairs, quickOpen: opts && opts.quickOpen, templates: opts && opts.templates, workers: opts && opts.workers, oldestReader: opts && opts.oldestReader, columnFacts: opts && opts.columnFacts, sortBy: opts && opts.sortBy, keepOrder: opts && opts.keepOrder, scramble: opts && opts.scramble, summary: opts && opts.summary, _plain: !(opts && opts.geo) };
       if (opts && opts.geo) { try { po.geo = opts.geo; var gg = v3Geo(cols, po); cols = gg.cols; po = gg.opts; po.parts = (parts || []).concat(po.parts); } catch (e) { return Promise.reject(e); } }
       return v2a().then(function () { return V2C.packParallel(cols, po); });
     };

@@ -109,6 +109,7 @@ const step = (name, cmd, args, next) => new Promise((done) => { queue[next ? 'un
   step('format 2 tables: date-time columns (1.6.0, format 2.2)', 'node', ['v2/dates.test.js']);
   step('text that starts with U+FEFF comes back as written (1.8.9)', 'node', ['marks.cjs']);
   step('text given as bytes becomes strings in one go (2.0.3)', 'node', ['words-in-one-go.cjs']);
+  step('columns that mix numbers and text come back as they were (2.0.4)', 'node', ['mixed-columns.cjs']);
   step('packColumnsParallel (B34)', 'node', ['b34.cjs']);
   step('numberTrial: false (1.4.0)', 'node', ['numbertrial.cjs']);
   step("tier: 'save' (1.8.0)", 'node', ['tier-save.cjs']);
