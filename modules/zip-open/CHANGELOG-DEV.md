@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.4 · API 1 · 2026-12-24
+
+### Quick
+Date, time-of-day and length-of-time formats are told apart; days before March 1, 1900 no longer one day early.
+
+### Deep
+Date, time-of-day and length-of-time formats are told apart; days before March 1, 1900 no longer one day early. Cell text changes on purpose. 60,000-row workbook 120.5 to 112.2 ms Firefox, 155.2 to 101.9 ms Chromium (bug hunt). +1.4 KB.
+
 ## 1.25.3 · API 1 · 2026-12-24
 
 ### Quick

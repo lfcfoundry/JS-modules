@@ -120,6 +120,10 @@ ok('a column of short decimals keeps its large whole numbers (they came back rou
     });
   });
 });
+ok('empty rows and rows whose only field has no name stay apart (packing one kind broke the other for the rest of the page)', function () {
+  var sets = [[{ a: 1 }, { '': 2 }, { '': 3 }], [{ '': 1 }, { '': 2 }, {}], [{}, { '': 1 }, {}], [{}, {}, {}], [{}, { a: 1 }, {}]], turn, n, i, rows;
+  for (turn = 0; turn < 2; turn++) for (n = 1; n <= 40; n *= 3) sets.forEach(function (s) { for (rows = [], i = 0; i < n; i++) rows = rows.concat(s); assert.deepStrictEqual(M.unpack(M.pack(rows)), rows); });
+});
 Promise.resolve(lazyReady).then(function (v) {
   if (lazyReady) { assert.strictEqual(v, true, 'ready() resolves true'); n++; console.log('  ok  ready() resolves true after the helper has started'); }
   console.log(n + ' checks passed');

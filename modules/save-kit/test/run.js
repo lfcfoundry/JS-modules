@@ -194,6 +194,16 @@ function countUnpacked(counter) {
     assert.strictEqual(err, null); assert.ok(calls >= 3);
     assert.strictEqual(JSON.parse(st._d.g).score, 5);   // it kept going and saved once the state was fine
   });
+  await test('storage completely full: the backup gives up its room so the save still lands, and it is put back if that is not enough', async K => {
+    const d = {}; let cap = 1e9;
+    const size = o => Object.keys(o).reduce((n, k) => n + k.length + o[k].length, 0);
+    const store = { getItem: k => (k in d ? d[k] : null), removeItem: k => { delete d[k]; }, setItem(k, v) { if (size(Object.assign({}, d, { [k]: v })) > cap) throw new Error('QuotaExceededError'); d[k] = v; } };
+    const kit = K.create({ key: 'g', schema: { t: 'str' }, storage: store });
+    assert.strictEqual(kit.save({ t: 'aaaa' }), true); cap = size(d);
+    assert.strictEqual(kit.save({ t: 'aaaaaaaa' }), true); assert.strictEqual(kit.load().t, 'aaaaaaaa');
+    cap = 1e9; kit.forceBackupNext(); kit.save({ t: 'bbbb' }); const before = JSON.stringify(d); cap = size(d);
+    assert.strictEqual(kit.save({ t: 'c'.repeat(500) }), false); assert.strictEqual(JSON.stringify(d), before);
+  });
   await regress('main write OK but backup write full: save() returns true, and the backup is retried', async K => {
     const st = mem(); let full = true;
     const store = { getItem: st.getItem, setItem(k, v) { if (full && /-backup$/.test(k)) throw new Error('QuotaExceededError'); st.setItem(k, v); } };
