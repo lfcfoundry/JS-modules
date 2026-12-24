@@ -1,5 +1,13 @@
 # lz4-kit developer changelog
 
+## 1.2.0 · API 1 · 2026-12-24
+
+### Quick
+Optional maxSize on decompress.
+
+### Deep
+Optional maxSize on decompress. 1,341 checks pass.
+
 ## 1.1.4 · API 1 · 2026-12-24
 
 ### Quick

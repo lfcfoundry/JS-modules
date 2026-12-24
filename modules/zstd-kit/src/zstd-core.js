@@ -10,10 +10,22 @@
       ensureIn(Math.min(src.length, 32)); view(inP, Math.min(src.length, 32)).set(src.subarray(0, 32));
       var n = X.content_size(inP, Math.min(src.length, 32)); return n === 0xFFFFFFFF ? -1 : n;
     }
+    // the most bytes a frame (or several in a row) can hold, from its block headers: a raw or repeated block names its size, a packed one is 128 KB at most
+    function mostIn(b) {
+      var p = 0, n = 0, h, t, z; while (p + 6 <= b.length) {
+        h = b[p + 4]; if (b[p + 1] === 0x2A && b[p + 2] === 0x4D && b[p + 3] === 0x18 && (b[p] & 0xF0) === 0x50) { p += 8 + b[p + 4] + b[p + 5] * 256 + b[p + 6] * 65536 + b[p + 7] * 16777216; continue; }
+        if (b[p] !== 0x28 || b[p + 1] !== 0xB5 || b[p + 2] !== 0x2F || b[p + 3] !== 0xFD) break;
+        p += 5 + (h & 32 ? 0 : 1) + [0, 1, 2, 4][h & 3] + (h >> 6 ? 1 << (h >> 6) : h & 32 ? 1 : 0);
+        do { if (p + 3 > b.length) return n; t = b[p] | b[p + 1] << 8 | b[p + 2] << 16; z = t >> 3; p += 3; n += (t & 6) === 4 ? 131072 : Math.min(z, 131072); p += (t & 6) === 2 ? 1 : z; } while (!(t & 1));
+        if (h & 4) p += 4;
+      } return n;
+    }
+    // room for outLen bytes: when that means more memory, a size the frame cannot hold is refused first (WebAssembly memory never shrinks again)
+    function room(src, outLen) { if (outLen > outCap && outLen > 65536 && outLen > mostIn(src)) throw new Error('zstd: damaged data'); ensureOut(outLen); }
     // decompressed bytes as a view into wasm memory: valid until the next call on this instance
     function decompressView(src, outLen) {
       if (outLen == null) outLen = contentSize(src); if (outLen < 0) throw new Error('zstd: unknown content size');
-      ensureIn(src.length); view(inP, src.length).set(src); ensureOut(outLen);
+      ensureIn(src.length); view(inP, src.length).set(src); room(src, outLen);
       var r = X.decompress(outP, outLen, inP, src.length);
       if (X.is_error(r) || r !== outLen) throw new Error('zstd: damaged data');
       return view(outP, outLen);
@@ -32,6 +44,7 @@
       inCap: function () { return inCap; },
       memBuf: function () { return mem.buffer; },
       contentSize: contentSize,
+      mostIn: mostIn,
       decompressView: decompressView,
       decompress: function (src, outLen) { return decompressView(src, outLen).slice(); },
       heapUsed: function () { return X.heap_used(); },
@@ -49,7 +62,7 @@
       api.decompressChecked = function (src, outLen, a, dst) {
         ensureIn(src.length); view(inP, src.length).set(src);
         if ((X.adler32(inP, src.length, 1) | 0) !== (a | 0)) throw new Error('zstd: damaged data (check failed)');
-        ensureOut(outLen); var r = X.decompress(outP, outLen, inP, src.length);
+        room(src, outLen); var r = X.decompress(outP, outLen, inP, src.length);
         if (X.is_error(r) || r !== outLen) throw new Error('zstd: damaged data');
         if (dst) { dst.set(view(outP, outLen)); return dst; } return view(outP, outLen).slice();
       };

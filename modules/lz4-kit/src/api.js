@@ -45,15 +45,17 @@
         if (r === FAIL) throw new Error('Lz4Kit: compress failed');
         return asView ? view(outP, r) : view(outP, r).slice();
       },
-      unframe: function (frame, size, asView) {
-        put(frame); var cap = size != null ? size : headSize(frame), r;
+      unframe: function (frame, size, asView, max) {
+        var cap = size != null ? size : headSize(frame), r, top = max != null ? Math.min(MAX_IN, max) : MAX_IN, over = function () { return new RangeError('Lz4Kit: this frame holds more than maxSize (' + max + ' bytes)'); };
+        if (cap > top) { if (size != null) throw over(); cap = top; } put(frame);
         for (;;) {
           ensureOut(cap); r = X.frame_decompress(outP, cap, inP, frame.length) >>> 0;
-          if (r === SMALL && size == null && cap < MAX_IN) { cap = Math.min(MAX_IN, cap * 4); continue; }
+          if (r === SMALL && size == null && cap < top) { cap = Math.min(top, cap * 4); continue; }
           break;
         }
         if (r === FAIL && frame.length > 4 && frame[1] === 0x21 && frame[2] === 0x4C && frame[3] === 0x18 && frame[0] === 0x02) throw new Error('Lz4Kit: this is the old .lz4 format (lz4 -l), which is not supported');
         if (r === FAIL && frame.length > 4 && frame[0] === 0x04 && frame[1] === 0x22 && frame[2] === 0x4D && frame[3] === 0x18 && frame[4] & 1) throw new Error('Lz4Kit: this frame needs a dictionary, which is not supported (or it is damaged)');
+        if (r === SMALL && size == null && max != null && cap === max) throw over();
         if (r === FAIL || r === SMALL) throw new Error('Lz4Kit: damaged frame' + (r === SMALL ? ', or larger than the size given' : ''));
         if (size != null && r !== size) throw new Error('Lz4Kit: the frame holds ' + r + ' bytes, not ' + size);
         return asView ? view(outP, r) : view(outP, r).slice();
@@ -88,14 +90,14 @@
     return level;
   }
   return {
-    version: '1.1.3',
+    version: '1.2.0',
     lz4Version: '1.11.1',
     init: init,
     ready: function () { return !!Z; },
     // compress(data, level): one standard .lz4 frame (content size and a content checksum recorded). level 0 (default) is the fast mode; 1 to 12 is high compression
     compress: function (data, level, options) { return need().frame(bytes(data), lvl(level), !!(options && options.view)); },
     // decompress(frame, size): the original bytes. size is optional (it only saves a retry for output larger than 8 times the frame); frames written one after another are joined
-    decompress: function (frame, size, options) { return need().unframe(bytes(frame), size, !!(options && options.view)); },
+    decompress: function (frame, size, options) { return need().unframe(bytes(frame), size, !!(options && options.view), options && options.maxSize); },
     // compressBlock(data, level, acceleration): one raw LZ4 block, with no size and no header. level as above; acceleration (level 0 only) 1 = default, larger is faster and bigger
     compressBlock: function (data, level, acceleration, options) {
       if (acceleration != null && (typeof acceleration !== 'number' || acceleration < 1 || acceleration !== Math.floor(acceleration))) throw new RangeError('Lz4Kit: acceleration is a whole number of 1 or more');

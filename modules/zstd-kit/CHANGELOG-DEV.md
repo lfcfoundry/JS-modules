@@ -1,5 +1,13 @@
 # zstd-kit developer changelog
 
+## 1.2.0 · API 1 · 2026-12-24
+
+### Quick
+Zstandard 1.5.7 to 1.6.0: same packed bytes on 5 files at levels 3 and 19, same speed, old frames open.
+
+### Deep
+Zstandard 1.5.7 to 1.6.0: same packed bytes on 5 files at levels 3 and 19, same speed, old frames open. Decoder 58,465 to 59,151 bytes, full 376,461 to 377,907. A claimed size the packed bytes cannot hold is refused before memory is taken; optional maxSize.
+
 ## 1.1.1 · API 1 · 2026-12-17
 
 ### Quick

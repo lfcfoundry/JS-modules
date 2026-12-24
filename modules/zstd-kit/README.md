@@ -1,10 +1,10 @@
 # zstd-kit
 
-**Version 1.1.1 · API 1**
+**Version 1.2.0 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
-Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. The WebAssembly inside is Zstandard 1.5.7 (BSD-3-Clause, see [NOTICE-zstd.txt](NOTICE-zstd.txt)).
+Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. The WebAssembly inside is Zstandard 1.6.0 (BSD-3-Clause, see [NOTICE-zstd.txt](NOTICE-zstd.txt)).
 
 ## What it is and how it works
 
@@ -73,12 +73,14 @@ These numbers come from 4 MB of web-server log lines (JSON), on a fresh page eac
 | `init()` | a promise; call once, before anything else |
 | `ready()` | `true` after `init()` finished |
 | `compress(data, level = 3)` | `Uint8Array`, one frame with its content size |
-| `decompress(frame, size?)` | `Uint8Array` |
+| `decompress(frame, size?, options?)` | `Uint8Array`; `options.maxSize` is the most bytes you are ready to get back, and a frame that says it holds more is refused before memory is taken |
 | `contentSize(frame)` | the recorded size, or -1 |
 | `xxh64(data)` | 16 lowercase hex digits, seed 0 |
 | `crc32(data)` | unsigned 32-bit number |
 | `release()` | frees the compressor's working memory |
 | `version`, `decodeOnly` | `'1.0.0'`; `true` in zstd-kit-dec.js |
+
+A frame that claims more bytes than its blocks can hold is refused as damaged before memory is taken for it, with or without `maxSize`. An honest frame can still be thousands of times bigger than its packed bytes, so give `maxSize` for files you did not make.
 
 Errors: a call before `init()` finishes throws. So do a damaged frame, a frame with no recorded size and no `size` argument, a level outside -7 to 22, and an input that is not bytes or a string.
 
@@ -91,7 +93,7 @@ Errors: a call before `init()` finishes throws. So do a damaged frame, a frame w
 - XXH64 test vectors, and CRC-32 against `zlib.crc32`.
 - Every error path.
 
-`sh modules/zstd-kit/wasm/build.sh` rebuilds both WebAssembly files from the pinned Zstandard 1.5.7 release, checked by SHA-256, with clang 18. Then run `python3 modules/zstd-kit/build.py` and `python3 modules/lfc-pack/build.py`. `src/zstd-core.js` is shared with lfc-pack.
+`sh modules/zstd-kit/wasm/build.sh` rebuilds both WebAssembly files from the pinned Zstandard 1.6.0 release, checked by SHA-256, with clang 18. Then run `python3 modules/zstd-kit/build.py` and `python3 modules/lfc-pack/build.py`. `src/zstd-core.js` is shared with lfc-pack.
 
 ## For AI agents
 
@@ -103,7 +105,7 @@ The WebAssembly is the official Zstandard library, compiled unchanged; only the 
 
 **Original sources** (links checked 2026-11-14):
 
-- [Zstandard](https://facebook.github.io/zstd/) 1.5.7 by Yann Collet and Meta Platforms, BSD-3-Clause, code included ([NOTICE-zstd.txt](NOTICE-zstd.txt)); the format is [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)
+- [Zstandard](https://facebook.github.io/zstd/) 1.6.0 by Yann Collet and Meta Platforms, BSD-3-Clause, code included ([NOTICE-zstd.txt](NOTICE-zstd.txt)); the format is [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878)
 - [XXH64](https://xxhash.com/) by Yann Collet, the copy inside Zstandard, code included
 - CRC-32: Peterson and Brown, ["Cyclic Codes for Error Detection"](https://doi.org/10.1109/JRPROC.1961.287814), 1961, with the table-per-byte "slicing" speedup of Kounavis and Berry (Intel), ["A Systematic Approach to Building High Performance Software-Based CRC Generators"](https://doi.org/10.1109/ISCC.2005.18), 2005; written here, no code taken
 - [fzstd](https://github.com/101arrowz/fzstd) (MIT, by 101arrowz) and the browser's `CompressionStream` were run as comparisons only
