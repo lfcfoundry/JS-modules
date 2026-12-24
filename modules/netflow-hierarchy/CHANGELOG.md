@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.12.1 · API 1 · 2026-12-24
+- Fixed: items named like built-in words, and an Infinity amount, no longer break a chart.
+
 ## 1.12.0 · API 1 · 2026-11-21
 - Tiny treemap, circle pack and tree (up to 24 items) have their own fast path
 

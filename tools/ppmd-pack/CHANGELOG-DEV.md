@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.4 · API 2 · 2026-12-24
+
+### Quick
+Research fixes of 2026.12.24, group A.
+
+### Deep
+Research fixes of 2026.12.24, group A. Issues 1068 and 1070. 32 checks, 1 skipped (needs a compiled C encoder).
+
 ## 2.0.3 · API 2 · 2026-11-06
 
 ### Quick

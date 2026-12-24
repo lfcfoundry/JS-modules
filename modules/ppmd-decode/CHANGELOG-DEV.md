@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.1 · API 1 · 2026-12-24
+
+### Quick
+Research fixes of 2026.12.24, group A.
+
+### Deep
+Research fixes of 2026.12.24, group A. Issue 1069. 75 good and about 4,600 damaged streams, 0 different values; 145 checks.
+
 ## 1.7.0 · API 1 · 2026-11-08
 
 ### Quick

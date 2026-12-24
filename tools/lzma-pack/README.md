@@ -1,8 +1,8 @@
 # lzma-pack
 
-**Version 2.0.4 · API 2**
+**Version 2.0.5 · API 2**
 
-**Tested in:** lzma-pack tests 26 passed; a 400 KB packed page opened right in cloud Chromium 155, Firefox 158 and WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md) · MIT License · Copyright (c) 2026 LFC Foundry
 
