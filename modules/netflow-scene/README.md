@@ -1,8 +1,8 @@
 # netflow-scene
 
-**Version 1.14.3 · API 1**
+**Version 1.15.0 · API 1**
 
-**Tested in:** not run in browsers (Node pass/fail only)
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (one scatter probe)
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. This is the scene builder of Netflow Map as a module you can adapt.
 

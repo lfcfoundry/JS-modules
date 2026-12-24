@@ -3,7 +3,7 @@
  * Big flat maps keep their links in typed lists and reuse each link's look between pictures, so rebuilding after a move is faster with the same pixels.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.14.3 (API 1)
+ * Version 1.15.0 (API 1)
  *
  *   var L = NetflowEngine.build(graph, { view: 'network' });          // netflow-engine 2.2.2 or newer
  *   var S = NetflowScene.make(L, { theme: 'light', colorBy: 'group' }); // S.dots, S.curves, S.labels ...
@@ -1617,6 +1617,25 @@ var NFMScene = (function () {
     for (k = 0; k < L.length; k++) out.push('<path d="' + L[k] + '"/>');
     run.length = 0;
   }
+  /* Dots whose colors take turns (a scatter colored by a column) never line up into one-color runs, so they are layered together: a dot goes above every touching dot of another
+     color drawn before it, no two dots of a layer touch, and each layer is one path per color. */
+  function flushMixed(dots, out, f, css) {
+    var n = dots.length, i, a, b, j, k, mr = 0, changes = 0;
+    for (i = 0; i < n; i++) { var d0 = dots[i]; if ((d0.kind !== undefined && d0.kind !== 1) || d0.sw > 0 || (d0.a !== undefined && d0.a < 1) || !isFinite(d0.cx + d0.cy + d0.r)) return false; if (d0.r > mr) mr = d0.r; if (i) { var F = d0.fill, G = dots[i - 1].fill; if (F !== G && (F[0] !== G[0] || F[1] !== G[1] || F[2] !== G[2] || F[3] !== G[3])) changes++; } }
+    if (n < 1000 || changes < n / 10) return false;
+    var cs = 2 * mr + 1, grid = new Map(), lay = new Int32Array(n), seen = [], L = [], arc = {}, lastF = null, lastC = '';
+    for (i = 0; i < n; i++) {
+      var low = 0, d = dots[i], gx = Math.floor(d.cx / cs), gy = Math.floor(d.cy / cs);
+      for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) { var cell = grid.get((gx + a) * 1048576 + (gy + b));
+        if (cell) for (k = 0; k < cell.length; k++) { j = cell[k]; var e = dots[j], dx = e.cx - d.cx, dy = e.cy - d.cy, m = e.r + d.r + 1; if (dx * dx + dy * dy < m * m) { seen[lay[j]] = i + 1; var F = d.fill, G = e.fill; if (lay[j] >= low && (F[0] !== G[0] || F[1] !== G[1] || F[2] !== G[2] || F[3] !== G[3])) low = lay[j] + 1; } } }
+      for (k = low; seen[k] === i + 1; k++); lay[i] = k;
+      var tail = arc[d.r]; if (tail === undefined) { var R = f(d.r), D = f(2 * d.r); tail = arc[d.r] = 'a' + R + ' ' + R + ' 0 1 0 ' + D + ' 0a' + R + ' ' + R + ' 0 1 0 -' + D + ' 0'; }
+      if (d.fill !== lastF) { lastF = d.fill; lastC = css(d.fill); } var col = lastC, M = L[k] || (L[k] = new Map()), p = M.get(col); if (!p) M.set(col, p = []); p.push('M' + f(d.cx - d.r) + ' ' + f(d.cy) + tail);
+      var key = gx * 1048576 + gy, own = grid.get(key); if (own) own.push(i); else grid.set(key, [i]);
+    }
+    for (k = 0; k < L.length; k++) L[k].forEach(function (p, col) { out.push('<path fill="' + col + '" d="' + p.join('') + '"/>'); });
+    return true;
+  }
   function toSvg(S, title) {
     var T = S.theme, f = fix2, out = [];
     var op = function (o) { return o.a !== undefined && o.a < 1 ? ' opacity="' + f(Math.max(0, o.a)) + '"' : ''; };   /* dimmed things (a < 1) are exported dimmed, like the canvas draws them */
@@ -1682,7 +1701,7 @@ var NFMScene = (function () {
       if (m) { for (j = 1; j <= m; j++) out[gi + j] = '<circle ' + hd.slice(3, -1) + out[gi + j].slice(7); out.splice(gi, 1); }
       else out.push('</g>');
     };
-    S.dots.forEach(function (d) {
+    (flushMixed(S.dots, out, f, css) ? [] : S.dots).forEach(function (d) {
       var k = d.kind === undefined ? 1 : d.kind, F0 = d.fill, S0 = d.stroke, attrs = op(d);
       if (!(lf && F0[0] === lf[0] && F0[1] === lf[1] && F0[2] === lf[2] && F0[3] === lf[3] && S0[0] === ls[0] && S0[1] === ls[1] && S0[2] === ls[2] && S0[3] === ls[3] && d.sw === lw)) {
         if (open) closeGroup();
