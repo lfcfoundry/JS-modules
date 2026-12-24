@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.5.0 · API 0 · 2026-12-24
+- Patterns that look ahead or behind no longer take seconds on large files, nor do most that repeat an earlier part, and patterns that need a rare letter are found sooner.
+- Fixed: split() left out the parts in round brackets.
+
 ## 0.4.0 · API 0 · 2026-12-24
 - Finds patterns about 40% sooner in Firefox and about a quarter sooner in the other browsers. Typo search in WebKitGTK is as quick as before 0.3.0 again.
 
