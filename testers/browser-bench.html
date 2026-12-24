@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'none'">
+<title>LFC Browser Bench</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--ink:#14213d;--mute:#5b6678;--line:#d9dfe9;--blue:#2563eb;--green:#15803d;--red:#b91c1c;--band:#0f1b34;--grey:#9aa4b5}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#131c30;--ink:#e8edf7;--mute:#9fb0c9;--line:#26324b;--blue:#6ea0ff;--green:#4ade80;--red:#f87171;--band:#060b16;--grey:#6b7790}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--band);color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:22px;max-width:956px;margin:0 auto}
+header p{margin:2px auto 0;color:#cfd9ee;font-size:14px;max-width:956px}
+main{max-width:980px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+button,.btn{font:inherit;min-height:48px;padding:6px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.15}
+button small,.btn small{font-size:12px;color:var(--mute)}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+button.primary small{color:#e0eaff}
+button:disabled{opacity:.45;cursor:default}
+input[type=text]{font:inherit;min-height:48px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);flex:1 1 220px}
+#vpbox{position:relative;padding:0 0 44px;overflow:hidden}
+#vpwrap{position:relative;aspect-ratio:960/440;background:#0f1b34;overflow:hidden}
+#vpwrap canvas,#vpdom{position:absolute;left:0;top:0;width:100%;height:100%}
+#vpgl,#vpdom{display:none}
+#vpdom{overflow:hidden;font:12px sans-serif;color:#fff}
+#vpdom i{display:inline-block;width:24px;height:18px;margin:3px;border-radius:4px;opacity:.95}#vpdom .lw{box-sizing:border-box;border-right:4px solid #38bdf8;padding:4px 10px;min-height:60px;font:600 14px/1.55 sans-serif;color:#0f1b34}#vpdom .lw b{font-weight:600;padding:0 3px;margin:0 2px;border-radius:3px}
+#vpcap{position:absolute;left:10px;right:10px;bottom:0;height:44px;display:flex;align-items:center;color:var(--mute);font-size:13px;line-height:1.3;overflow:hidden;pointer-events:none}
+#prog{position:sticky;top:8px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.lane{display:flex;align-items:center;gap:8px;min-height:30px}
+.lane .nm{flex:0 0 130px;font-size:13px}
+.lane .tr{position:relative;flex:1;height:18px;border-radius:9px;background:var(--line);overflow:hidden}
+.lane .fl{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:left;transform:scaleX(0);background:var(--blue);opacity:.35 }
+.lane .rn{position:absolute;left:0;top:1px;width:16px;height:16px;border-radius:50%;}
+.lane.run .rn{outline:3px solid rgba(37,99,235,.3)}
+.lane.done .fl{opacity:.7}.lane.skip .tr{opacity:.4}
+.lane .sc{flex:0 0 74px;text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+@media(max-width:520px){.lane .nm{flex-basis:96px;font-size:12px}}
+.bar{height:12px;background:var(--line);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
+#bStop{min-height:40px;margin-top:4px}
+body[data-state=start] #vpbox,body[data-state=start] #prog,body[data-state=start] #lanes,body[data-state=start] #result,
+body[data-state=running] header,body[data-state=running] footer,body[data-state=running] #startCard,body[data-state=running] #result,body[data-state=running] #more,
+body[data-state=done] header,body[data-state=done] #startCard,body[data-state=done] #prog,body[data-state=done] #lanes,body[data-state=done] #vpbox{display:none}
+.go{width:100%;min-height:72px;font-size:22px;font-weight:700}
+.go small{font-size:14px;font-weight:400}
+.link{background:none;border:0;color:var(--blue);min-height:44px;width:100%;margin-top:4px}
+.big{font-size:64px;font-weight:800;line-height:1.05;margin:2px 0}
+.verdict{font-size:19px;font-weight:600;margin:0 0 4px}
+.res{margin:12px 0}.res .nm{display:flex;justify-content:space-between;gap:8px;font-size:15px;font-weight:600}
+.res .tr{position:relative;height:14px;border-radius:7px;background:var(--line);margin-top:3px}
+.res .tr i{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.res .tr u{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55}
+.res .other{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute);margin-top:4px}
+.res .other .tr{flex:1;height:7px;margin:0}
+.mute{color:var(--mute);font-size:14px}
+details{margin:8px 0}summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:600}
+textarea{width:100%;min-height:200px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--mute)}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+.runs label{display:flex;gap:8px;align-items:center;min-height:44px}
+.runs .sw{width:14px;height:14px;border-radius:3px;flex:none}
+footer{max-width:980px;margin:0 auto;padding:4px 12px 28px;color:var(--mute);font-size:13px}
+footer button{min-height:32px;font-size:12px;padding:2px 10px;opacity:.7}
+</style>
+</head>
+<body data-state="start">
+<header>
+<h1>LFC Browser Bench</h1>
+<p>How fast is this browser? Eight short tests. Nothing is sent anywhere.</p>
+</header>
+<main>
+<div id="startCard" class="card">
+<button class="primary go" id="bQuick">Start test<small>about 35 seconds</small></button>
+<button class="link" id="bFull">Longer, steadier run (about 1.7 minutes)</button>
+</div>
+
+<div class="card" id="prog">
+<div id="progTitle"></div>
+<div class="bar"><i id="progBar"></i></div>
+<div class="mute" id="progSub"></div>
+<button id="bStop" disabled>Stop</button>
+</div>
+
+<div class="card" id="result" aria-live="polite">
+<div id="chart"></div>
+<div class="row" style="margin-top:12px">
+<button class="primary" id="bAgain">Run again</button>
+<button id="bSave">Save results<small>to compare elsewhere</small></button>
+<button id="bCopy">Copy results<small>plain text</small></button>
+</div>
+</div>
+
+<div class="card" id="vpbox" style="padding-left:0;padding-right:0;padding-top:0"><div id="vpwrap"><canvas id="vp" width="960" height="440" aria-label="Live view of the running test"></canvas><canvas id="vpgl" width="960" height="440"></canvas><div id="vpdom"></div></div><div id="vpcap"></div></div>
+<div class="card" id="lanes" aria-label="Test progress"></div>
+
+<div class="card runs" id="more">
+<details><summary>Compare with other runs</summary>
+<div class="mute">Tick a run to show it next to yours. Saved runs stay in this browser only.</div>
+<div id="runs"></div>
+<div class="row"><button id="bLoad">Load results<small>from another device</small></button>
+<input type="file" id="fLoad" accept=".json,application/json" multiple hidden></div>
+<div class="row" style="margin-top:8px"><input type="text" id="label" maxlength="60" placeholder="Name your next run" aria-label="Name your next run"></div>
+</details>
+<details><summary>About this device</summary><div class="chips" id="env"></div></details>
+<details><summary>What is measured</summary><div id="what"></div></details>
+<details><summary>Results as text</summary><textarea id="txt" readonly></textarea></details>
+</div>
+</main>
+<footer>
+<span id="ver"></span>
+<div style="margin-top:8px"><button id="bSpeed">Speed report</button> <button id="bErr">Error log</button> <span class="mute" id="errCount"></span></div>
+</footer>
+
+<script>
+"use strict";
+var VERSION="2.3.0", SCHEMA=1;
+
+/* ---------- error log (local only) ---------- */
+var errLog=[];
+function logErr(m){errLog.push(new Date().toISOString()+" "+String(m).slice(0,500));var e=document.getElementById("errCount");if(e)e.textContent=errLog.length+" logged"}
+window.addEventListener("error",function(e){logErr("error: "+e.message+" @"+(e.lineno||0))});
+window.addEventListener("unhandledrejection",function(e){logErr("rejection: "+(e.reason&&e.reason.message||e.reason))});
+
+/* ---------- WebAssembly module, built byte by byte (readable source) ---------- */
+function buildWasm(){
+  function u(n){var o=[];do{var b=n&127;n>>>=7;if(n)b|=128;o.push(b)}while(n);return o}
+  function s(n){var o=[],more=true;while(more){var b=n&127;n>>=7;if((n===0&&!(b&64))||(n===-1&&(b&64)))more=false;else b|=128;o.push(b)}return o}
+  function sec(id,body){return [id].concat(u(body.length),body)}
+  function vec(items){var o=u(items.length);items.forEach(function(i){o=o.concat(i)});return o}
+  function str(t){var o=u(t.length);for(var i=0;i<t.length;i++)o.push(t.charCodeAt(i));return o}
+  var I32=0x7f;
+  var type=[0x60,1,I32,1,I32];
+  var C=function(v){return [0x41].concat(s(v))};
+  var lg=function(i){return [0x20,i]},ls=function(i){return [0x21,i]},lt=function(i){return [0x22,i]};
+  /* run(n): linear congruential mixing loop */
+  var run=[].concat([1,3,I32],
+    [0x02,0x40,0x03,0x40],lg(1),lg(0),[0x4f,0x0d,1],
+    lg(2),C(1664525),[0x6c],C(1013904223),[0x6a],lt(2),lg(2),C(13),[0x76,0x73],ls(2),
+    lg(1),C(1),[0x6a],ls(1),[0x0c,0,0x0b,0x0b],lg(2),[0x0b]);
+  /* mem(n): store and load across 1 MiB of linear memory */
+  var mem=[].concat([1,4,I32],
+    [0x02,0x40,0x03,0x40],lg(1),lg(0),[0x4f,0x0d,1],
+    lg(1),C(2),[0x74],C(1048572),[0x71],ls(3),
+    lg(3),lg(1),C(-1640531535),[0x6c],lg(2),[0x73,0x36,2,0],
+    lg(2),lg(3),[0x28,2,0,0x6a],ls(2),
+    lg(1),C(1),[0x6a],ls(1),[0x0c,0,0x0b,0x0b],lg(2),[0x0b]);
+  /* mand(row,x0,y0,sc): one 960-pixel row of the Mandelbrot set (left edge x0, top edge y0, pixel size sc), 80 steps at most; writes one byte per pixel at row*960 and returns the step total */
+  var F=function(v){var b=new Uint8Array(new Float64Array([v]).buffer);return [0x44].concat(Array.prototype.slice.call(b))};
+  var MUL=[0xa2],ADD=[0xa0],SUB=[0xa1],CVT=[0xb8];
+  var W=960,X=4,IT=5,TOT=6,CR=7,CI=8,ZR=9,ZI=10,T=11;
+  var mand=[].concat([2,3,I32,5,0x7c],
+    lg(2),lg(0),CVT,lg(3),MUL,ADD,ls(CI),
+    C(0),ls(X),C(0),ls(TOT),
+    [0x02,0x40,0x03,0x40],lg(X),C(W),[0x4f,0x0d,1],
+    lg(1),lg(X),CVT,lg(3),MUL,ADD,ls(CR),
+    F(0),ls(ZR),F(0),ls(ZI),C(0),ls(IT),
+    [0x02,0x40,0x03,0x40],lg(IT),C(80),[0x4f,0x0d,1],
+    lg(ZR),lg(ZR),MUL,lg(ZI),lg(ZI),MUL,SUB,lg(CR),ADD,ls(T),
+    F(2),lg(ZR),MUL,lg(ZI),MUL,lg(CI),ADD,ls(ZI),
+    lg(T),ls(ZR),
+    lg(ZR),lg(ZR),MUL,lg(ZI),lg(ZI),MUL,ADD,F(4),[0x64,0x0d,1],
+    lg(IT),C(1),[0x6a],ls(IT),[0x0c,0,0x0b,0x0b],
+    lg(0),C(W),[0x6c],lg(X),[0x6a],lg(IT),[0x3a,0,0],
+    lg(TOT),lg(IT),[0x6a],ls(TOT),
+    lg(X),C(1),[0x6a],ls(X),[0x0c,0,0x0b,0x0b],lg(TOT),[0x0b]);
+  var bytes=[0,0x61,0x73,0x6d,1,0,0,0].concat(
+    sec(1,vec([type,[0x60,4,I32,0x7c,0x7c,0x7c,1,I32]])),
+    sec(3,vec([[0],[0],[1]])),
+    sec(5,vec([[0,16]])),
+    sec(7,vec([str("run").concat([0,0]),str("mem").concat([0,1]),str("memory").concat([2,0]),str("mand").concat([0,2])])),
+    sec(10,vec([u(run.length).concat(run),u(mem.length).concat(mem),u(mand.length).concat(mand)])));
+  return new Uint8Array(bytes);
+}
+
+/* ---------- kernels: the same source runs in a worker, or on the main thread as a fallback ---------- */
+function kernelsFactory(){
+  var K={},sink=0,inst=null;
+  K.loop=function(fn,ms){var t0=performance.now(),u=0,n;do{u+=fn();n=performance.now()}while(n-t0<ms);return{units:u,ms:n-t0}};
+  K.init=function(mod){if(mod){try{inst=new WebAssembly.Instance(mod,{})}catch(e){inst=null}}K.hasWasm=!!inst;return K.hasWasm};
+  var seed=12345;function rnd(){seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>8)/16777216}
+  K.js=function(){
+    var a=1,i,o=[];
+    for(i=0;i<150000;i++){a=(Math.imul(a,1664525)+1013904223)|0;a^=a>>>13}
+    for(i=0;i<8000;i++)o.push({id:i,v:(a+i*7919)|0,s:"k"+i});
+    o.sort(function(x,y){return x.v-y.v});
+    var s=0;for(i=0;i<o.length;i++)s+=o[i].s.length;
+    s+=o.slice(0,2000).map(function(x){return x.s}).join(",").split(",").length;
+    sink^=s+a;return 1};
+  K.wasm=function(){sink^=inst.exports.run(1000000)^inst.exports.mem(400000);return 1};
+  var A,B;
+  K.mem=function(){
+    if(!A){A=new Uint32Array(4194304);B=new Uint32Array(4194304)}
+    var i,s=0,x=7;
+    A.fill(sink&255);B.set(A);
+    for(i=0;i<A.length;i+=1)s=(s+B[i])|0;
+    for(i=0;i<400000;i++){x=(Math.imul(x,1664525)+1013904223)|0;s=(s+A[(x>>>8)&4194303])|0}
+    var keep=[];for(i=0;i<16;i++){var u8=new Uint8Array(1048576);for(var p=0;p<1048576;p+=4096)u8[p]=1;keep.push(u8)}
+    sink^=s+keep.length;
+    return 16+16+16+1.6+16;
+  };
+  K.mk=null;
+  var c2,x2;
+  K.draw2d=function(){
+    if(!c2){c2=K.mk(800,600);x2=c2.getContext("2d")}
+    var i,x=x2;
+    for(i=0;i<150;i++){x.fillStyle="rgb("+((rnd()*255)|0)+","+((rnd()*255)|0)+","+((rnd()*255)|0)+")";x.fillRect(rnd()*760,rnd()*560,10+rnd()*120,10+rnd()*80)}
+    for(i=0;i<60;i++){var gx=rnd()*700,gy=rnd()*500,g=x.createLinearGradient(gx,gy,gx+100,gy+60);g.addColorStop(0,"#2563eb");g.addColorStop(1,"#f59e0b");x.fillStyle=g;x.fillRect(gx,gy,100,60)}
+    for(i=0;i<80;i++){x.beginPath();x.arc(rnd()*800,rnd()*600,5+rnd()*50,0,6.2832);x.fillStyle="rgba(20,120,60,.5)";x.fill();x.lineWidth=2;x.strokeStyle="#102040";x.stroke()}
+    x.font="16px sans-serif";x.fillStyle="#000";
+    for(i=0;i<40;i++)x.fillText("LFC Browser Bench "+i,rnd()*600,rnd()*590+10);
+    sink^=x.getImageData(0,0,1,1).data[0];return 1};
+  var gl,glN=6000;
+  K.drawgl=function(){
+    if(!gl){
+      var c=K.mk(512,512);gl=c.getContext("webgl");if(!gl)throw new Error("no webgl");
+      function sh(t,src){var s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s}
+      var p=gl.createProgram();
+      gl.attachShader(p,sh(gl.VERTEX_SHADER,"attribute vec2 p;varying vec2 v;void main(){v=p;gl_Position=vec4(p,0.,1.);}"));
+      gl.attachShader(p,sh(gl.FRAGMENT_SHADER,"precision mediump float;varying vec2 v;void main(){gl_FragColor=vec4(.5+.5*v,.4,.3);}"));
+      gl.linkProgram(p);gl.useProgram(p);
+      var d=new Float32Array(glN*6);for(var i=0;i<d.length;i+=6){var cx=rnd()*2-1,cy=rnd()*2-1;d[i]=cx;d[i+1]=cy;d[i+2]=cx+.03;d[i+3]=cy;d[i+4]=cx;d[i+5]=cy+.03}
+      var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);
+      var l=gl.getAttribLocation(p,"p");gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+    }
+    var px=new Uint8Array(4);
+    for(var f=0;f<2;f++){gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.TRIANGLES,0,glN*3)}
+    gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);sink^=px[0];
+    if(gl.isContextLost())throw new Error("WebGL context lost");return 2};
+  K.sink=function(){return sink};
+  return K;
+}
+function workerMain(K){
+  K.mk=function(w,h){return new OffscreenCanvas(w,h)};
+  self.onmessage=function(e){
+    var m=e.data;
+    try{
+      if(m.cmd==="init"){self.postMessage({id:m.id,ok:true,wasm:K.init(m.mod),offscreen:typeof OffscreenCanvas==="function"})}
+      else if(m.cmd==="run"){
+        var t0=performance.now(),u=0,last=t0,now,fn=K[m.kernel];
+        do{u+=fn();now=performance.now();if(m.tick&&now-last>=80){self.postMessage({tick:true,units:u});last=now}}while(now-t0<m.ms);
+        self.postMessage({id:m.id,ok:true,units:u,ms:now-t0})
+      }
+    }catch(err){self.postMessage({id:m.id,ok:false,err:String(err&&err.message||err)})}
+  };
+}
+function makeWorker(){
+  var src="var K=("+kernelsFactory.toString()+")();("+workerMain.toString()+")(K);";
+  var url=URL.createObjectURL(new Blob([src],{type:"text/javascript"}));
+  var w=new Worker(url);URL.revokeObjectURL(url);
+  var n=0,pend={};
+  w.onmessage=function(e){if(e.data.tick){if(w.ontick)w.ontick(e.data);return}var p=pend[e.data.id];if(p){delete pend[e.data.id];e.data.ok?p.res(e.data):p.rej(new Error(e.data.err))}};
+  w.onerror=function(e){logErr("worker error: "+e.message);Object.keys(pend).forEach(function(k){pend[k].rej(new Error(e.message||"worker error"));delete pend[k]})};
+  w.call=function(msg){return new Promise(function(res,rej){msg.id=++n;pend[n]={res:res,rej:rej};w.postMessage(msg)})};
+  return w;
+}
+
+/* ---------- tests ---------- */
+/* 1000 = ungoogled Chromium 156.0.8078.79-1 on a 4-logical-processor test machine (calibration of 2026-12-17, app 2.2.1); the WebGL bonus score is simply its triangle count */
+var REF={js:182,wasm:338,draw:6550,layout:462,threads:5700,mem:4350,storage:14520,webgl:1000};
+var TESTS=[
+ {id:"js",name:"Script speed",unit:"M steps/s",what:"Plain JavaScript on the page: a sorting routine (compare and swap) chewing through bars you can watch re-order. Counts steps per second."},
+ {id:"wasm",name:"WebAssembly",unit:"M steps/s",what:"A small WebAssembly module built inside this page that computes the Mandelbrot set one row at a time while the view slowly zooms in and out; the picture is the fractal it is painting. Counts the module's loop steps per second, so zooming does not change the score."},
+ {id:"draw",name:"Drawing",unit:"sprites",what:"2D canvas animation shown full size. More moving sprites are added until the frame rate drops below 55 FPS; the score is how many it holds."},
+ {id:"layout",name:"Page layout",unit:"layouts/s",what:"A block of 700 page elements that is resized again and again so the browser must re-flow it; you watch the elements re-wrap. Counts layouts per second."},
+ {id:"threads",name:"Background workers",unit:"runs/s",what:"A compute job on every logical processor at once; one live bar per worker. The score is the total across workers."},
+ {id:"mem",name:"Memory",unit:"MB/s",what:"A worker filling, copying and reading large arrays and allocating fresh memory; memory cells light up as megabytes move."},
+ {id:"storage",name:"Browser storage",unit:"records/s",what:"IndexedDB: batches of 4 KB records written, then read back, each transaction awaited; the records stack up as they are saved. This is the browser database, not your disk."},
+ {id:"webgl",bonus:true,name:"WebGL bonus",unit:"triangles",what:"Bonus, not in the overall score: a WebGL scene shown full size where triangles are added until the frame rate drops below 55 FPS. Skipped when WebGL is not available."}
+];
+var MODES={quick:{rounds:5,ms:500,warm:400,label:"Quick"},full:{rounds:9,ms:1000,warm:800,label:"Full"}};
+
+var wasmMod=null,wasmErr="";
+try{wasmMod=new WebAssembly.Module(buildWasm())}catch(e){wasmErr=String(e.message||e);logErr("wasm: "+wasmErr)}
+
+function mainKernels(){
+  var K=kernelsFactory();
+  K.mk=function(w,h){var c=document.createElement("canvas");c.width=w;c.height=h;return c};
+  K.init(wasmMod);return K;
+}
+var sleep=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+function frame(){return new Promise(function(r){setTimeout(r,0)})}
+
+/* each prepare() returns {round(ms)->Promise<rate>, done(), note} or throws {skip:reason} */
+async function prepWorkerKernel(kernel,needWasm){
+  if(needWasm&&!wasmMod)throw{skip:"WebAssembly is not available ("+wasmErr+")"};
+  var w=makeWorker();var r=await w.call({cmd:"init",mod:wasmMod});
+  if(needWasm&&!r.wasm){w.terminate();throw{skip:"WebAssembly module did not start"}}
+  return{w:w,off:r.offscreen};
+}
+var PREP={
+ js:async function(){
+  vpShow("c2d");if(!vpx)vpx=$("vp").getContext("2d");
+  var n=380,A=new Float32Array(n),ii=0,jj=0,seed=99;
+  function shuffle(){for(var k=0;k<n;k++){seed=(Math.imul(seed,1664525)+1013904223)|0;A[k]=(seed>>>8)/16777216}ii=0;jj=0}
+  shuffle();
+  function step(){var k,a=A;for(k=0;k<20000;k++){if(jj>=n-1-ii){ii++;jj=0;if(ii>=n-1){shuffle()}}var x=a[jj],y=a[jj+1];if(x>y){a[jj]=y;a[jj+1]=x}jj++}return 0.02}
+  function draw(){var x=vpx,bw=VPW/n;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);for(var k=0;k<n;k++){var v=A[k];x.fillStyle="hsl("+Math.round(v*300)+",75%,55%)";var h=v*(VPH-50);x.fillRect(k*bw,VPH-h,bw-0.5,h)}}
+  vpCap("Script speed: sorting 380 bars, compare and swap");
+  return{round:function(ms){return runMain(step,draw,ms)},done:function(){},note:"page"};
+ },
+ wasm:async function(){
+  if(!wasmMod)throw{skip:"WebAssembly is not available ("+wasmErr+")"};
+  var inst=new WebAssembly.Instance(wasmMod,{}),mem=new Uint8Array(inst.exports.memory.buffer,0,960*440),mand=inst.exports.mand;
+  var sm=document.createElement("canvas");sm.width=960;sm.height=440;var sx=sm.getContext("2d"),id=sx.createImageData(960,440),px=new Uint32Array(id.data.buffer);
+  vpShow("c2d");if(!vpx)vpx=$("vp").getContext("2d");
+  /* fixed palette: deep blue, cyan, yellow, orange, white-hot; inside the set is black */
+  var pal=new Uint32Array(81),k,row=0,from=0,x0,y0,sc;
+  var stops=[[0,10,40],[20,70,200],[40,200,230],[250,235,90],[255,140,30],[255,255,255]];
+  for(k=0;k<80;k++){var f=Math.pow(k/79,0.55)*5,i=Math.min(4,Math.floor(f)),t=f-i,A=stops[i],B=stops[i+1];
+   pal[k]=(255<<24)|(Math.round(A[2]+(B[2]-A[2])*t)<<16)|(Math.round(A[1]+(B[1]-A[1])*t)<<8)|Math.round(A[0]+(B[0]-A[0])*t)}
+  pal[80]=0xff000000;
+  /* the view zooms in toward a spiral valley (1200x) and back out on a 20 s cosine; only finished pictures are shown, so the image never tears */
+  function view(){var L=Math.log(1200),z=0.5-0.5*Math.cos((performance.now()/20000%1)*6.2832),w=3.6*Math.exp(-z*L),m=(1-Math.exp(-z*L))/(1-1/1200),cx=-0.7+(-0.7454+0.7)*m,cy=0.113*m;sc=w/960;x0=cx-w/2;y0=cy-220*sc}
+  view();var fresh=false;
+  function step(){var n=16,u=0;while(n--){u+=mand(row,x0,y0,sc);row++;if(row===440){row=0;for(var q=0;q<422400;q++)px[q]=pal[mem[q]];fresh=true;view()}}return u/1e6}
+  function draw(){if(!fresh)return;fresh=false;sx.putImageData(id,0,0);vpx.drawImage(sm,0,0,VPW,VPH)}
+  vpCap("WebAssembly: the module computes the Mandelbrot set as the view slowly zooms in and out");
+  return{round:function(ms){return runMain(step,draw,ms)},done:function(){},note:"page"};
+ },
+ draw:async function(){
+  await measureRefresh();vpShow("c2d");if(!vpx)vpx=$("vp").getContext("2d");
+  var MAX=200000,px=new Float32Array(MAX),py=new Float32Array(MAX),vx=new Float32Array(MAX),vy=new Float32Array(MAX),sd=7,k;
+  function r(){sd=(Math.imul(sd,1664525)+1013904223)|0;return (sd>>>8)/16777216}
+  for(k=0;k<MAX;k++){px[k]=r()*VPW;py[k]=r()*VPH;vx[k]=(r()-.5)*4;vy[k]=(r()-.5)*4}
+  var cols=["#2563eb","#ea580c","#0d9488","#7c3aed","#db2777","#ca8a04","#38bdf8","#4ade80"],st={N:2000,max:MAX,probe:function(){vpx.fillStyle="#0f1b34";vpx.fillRect(0,0,VPW,VPH)}};
+  function frame(N){var x=vpx,c;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);
+   for(c=0;c<8;c++){x.fillStyle=cols[c];x.beginPath();for(var k=c;k<N;k+=8){var X=px[k]+vx[k],Y=py[k]+vy[k];if(X<0||X>VPW)vx[k]=-vx[k];if(Y<0||Y>VPH)vy[k]=-vy[k];px[k]=X;py[k]=Y;x.moveTo(X+4,Y);x.arc(X,Y,4,0,6.2832)}x.fill()}
+   vpCap("Drawing: "+Math.round(N).toLocaleString("en-US")+" sprites")}
+  return{warm:2600,info:function(){return st.info},round:function(ms,measured){return adaptRound(st,ms,frame,measured)},done:function(){},note:"page, adaptive"};
+ },
+ layout:async function(){
+  vpShow("dom");var box=$("vpdom");box.innerHTML="";
+  var wrap=document.createElement("div");wrap.className="lw";wrap.style.cssText="width:60%;transition:none;margin-top:30px";var h="",k,sd=11,WL="the of and to in is you that it he was for on are as with his they at be this from have or by one had not but what all were when we there can an your which their said if do will each about how up out them then she many some so these would other into has more her two like him see time could no make than first been its who now people my made over did down only way find use may water long little very after words called just where most know get through back much before go good new write our used me man too any day same right look think also around another came come work three word must because does part even place well such here take why help put different away again off went old number great tell men say small every found still between name should home big give air line set own under read last never us left end along while might next sound below saw something thought both few those always looked show large often together asked house don't world going want school important until form food keep children feet land side without boy once animals life enough took sometimes four head above kind began almost live page got earth need far hand high year mother light country father let night picture being study second soon story since white ever paper hard near sentence better best across during today however sure knew try told young sun thing whole hear example heard several change answer room sea against top turned learn point city play toward five using himself usually".split(" ");
+  function r(){sd=(Math.imul(sd,1664525)+1013904223)|0;return (sd>>>8)/16777216}
+  for(k=0;k<700;k++){var w=WL[Math.floor(r()*WL.length)];
+   h+='<b style="background:hsl('+(w.length*38)%360+',75%,'+(62+(k%3)*6)+'%)">'+w+'</b> '}
+  wrap.innerHTML=h;box.appendChild(wrap);var ph=0,sink=0,lastCap=0;
+  function step(){for(var q=0;q<10;q++){ph+=0.011;wrap.style.width=(30+70*(0.5-0.5*Math.cos(ph*6.2832)))+"%";sink+=wrap.offsetHeight}return 10}
+  function cap(){var t=performance.now();if(t-lastCap>200){lastCap=t;vpCap("Page layout: 700 words re-flow as the page narrows and widens ("+Math.round(wrap.offsetWidth)+" px wide, "+Math.round(wrap.offsetHeight/21.7)+" lines)")}}
+  vpCap("Page layout: 700 words re-flow as the page narrows and widens");
+  return{round:function(ms){return runMain(step,cap,ms)},done:function(){box.innerHTML="";vpShow("c2d")},note:"page"};
+ },
+ threads:async function(){
+  var n=Math.max(1,Math.min(16,navigator.hardwareConcurrency||4)),ws=[],tot=new Array(n).fill(0),i;
+  for(i=0;i<n;i++){var h=await prepWorkerKernel("js");ws.push(h.w);(function(ix){h.w.ontick=function(m){tot[ix]=m.units}})(i)}
+  vpShow("c2d");if(!vpx)vpx=$("vp").getContext("2d");
+  var timer=setInterval(function(){var x=vpx,mx=1,k;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);for(k=0;k<n;k++)if(tot[k]>mx)mx=tot[k];
+   var bh=(VPH-30)/n;for(k=0;k<n;k++){x.fillStyle=STAGE_COLORS[4];x.fillRect(60,20+k*bh,(VPW-100)*tot[k]/mx*0.95,bh-5);x.fillStyle="#cfd9ee";x.font="bold 30px sans-serif";x.fillText("W"+(k+1),6,20+k*bh+bh*.6)}},60);
+  vpCap("Background workers: "+n+" workers running at once");
+  return{round:async function(ms){tot.fill(0);var rs=await Promise.all(ws.map(function(w){return w.call({cmd:"run",kernel:"js",ms:ms,tick:true})}));var t=0;rs.forEach(function(r){t+=r.units/r.ms*1000});return t},done:function(){clearInterval(timer);ws.forEach(function(w){w.terminate()})},note:n+" workers"};
+ },
+ mem:async function(){
+  var h=await prepWorkerKernel("mem"),units=0;
+  vpShow("c2d");if(!vpx)vpx=$("vp").getContext("2d");
+  h.w.ontick=function(m){units=m.units};
+  var timer=setInterval(function(){var x=vpx,cols=40,rows=18,cw=VPW/cols,ch=(VPH-30)/rows,lit=Math.floor(units/6)%(cols*rows),k;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);
+   for(k=0;k<cols*rows;k++){x.fillStyle=k<lit?STAGE_COLORS[5]:"#1d2b4a";x.fillRect((k%cols)*cw+1,30+Math.floor(k/cols)*ch+1,cw-3,ch-3)}},60);
+  vpCap("Memory: cells light up as megabytes are moved");
+  return{round:async function(ms){units=0;var r=await h.w.call({cmd:"run",kernel:"mem",ms:ms,tick:true});return r.units/r.ms*1000},done:function(){clearInterval(timer);h.w.terminate()},note:"worker"};
+ },
+ storage:async function(){
+  if(!window.indexedDB)throw{skip:"IndexedDB is not available here"};
+  var name="lfc-browser-bench-"+Math.random().toString(36).slice(2);
+  var db=await new Promise(function(res,rej){var q=indexedDB.open(name,1);q.onupgradeneeded=function(){q.result.createObjectStore("r")};q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)};q.onblocked=function(){rej(new Error("blocked"))}}).catch(function(e){throw{skip:"IndexedDB could not open ("+(e&&e.message||e)+")"}});
+  var buf=new Uint8Array(4096);for(var i=0;i<4096;i++)buf[i]=(i*31+7)&255;
+  function tx(mode,fn){return new Promise(function(res,rej){var t=db.transaction("r",mode);fn(t.objectStore("r"));t.oncomplete=function(){res()};t.onerror=function(){rej(t.error)};t.onabort=function(){rej(t.error||new Error("aborted"))}})}
+  var n=0,saved=0,wr=new Float64Array(20),rd=new Float64Array(20),wrote=0,readn=0;
+  async function one(){var bi=n++%20,base=bi*100;await tx("readwrite",function(s){for(var k=0;k<100;k++)s.put(buf,base+k)});saved+=100;wrote+=100;wr[bi]=performance.now();await tx("readonly",function(s){for(var k=0;k<100;k++)s.get(base+k)});readn+=100;rd[bi]=performance.now();return 200}
+  await one();
+  vpShow("c2d");if(!vpx)vpx=$("vp").getContext("2d");
+  /* a block map of the database: 20 batches of 100 records; a batch flashes orange when written and cyan when read back, then fades */
+  var timer=setInterval(function(){var x=vpx,now=performance.now(),r,c,cw=(VPW-40)/100,rh=17;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);
+   for(r=0;r<20;r++){var aw=Math.max(0,1-(now-wr[r])/240),ar=Math.max(0,1-(now-rd[r])/240),y=40+r*rh;
+    for(c=0;c<100;c++){x.fillStyle="rgba(251,146,60,"+(0.12+0.88*aw)+")";x.fillRect(20+c*cw,y,cw-1.5,6);x.fillStyle="rgba(34,211,238,"+(0.12+0.88*ar)+")";x.fillRect(20+c*cw,y+7,cw-1.5,6)}}
+   x.fillStyle="#cfd9ee";x.font="bold 30px sans-serif";x.fillText(wrote.toLocaleString("en-US")+" written (orange)   "+readn.toLocaleString("en-US")+" read (cyan)",20,VPH-12)},40);
+  vpCap("Browser storage: 4 KB records written to the database and read back, batch by batch");
+  return{round:async function(ms){var t0=performance.now(),u=0,t;do{u+=await one();t=performance.now()}while(t-t0<ms);return u/(t-t0)*1000},done:function(){clearInterval(timer);db.close();indexedDB.deleteDatabase(name)},note:"IndexedDB"};
+ },
+ webgl:async function(){
+  await measureRefresh();
+  var cv=$("vpgl"),gl=null;try{gl=cv.getContext("webgl",{antialias:false})}catch(e){}
+  if(!gl)throw{skip:"WebGL is not available here"};
+  vpShow("gl");
+  var MAXT=600000,V=MAXT*3,d=new Float32Array(V*5),sd=5,k;
+  function r(){sd=(Math.imul(sd,1664525)+1013904223)|0;return (sd>>>8)/16777216}
+  for(k=0;k<MAXT;k++){var cx=r()*2-1,cy=r()*2-1,ph=r()*6.2832,hue=r();
+   for(var q=0;q<3;q++){var o=(k*3+q)*5;d[o]=cx;d[o+1]=cy;d[o+2]=ph;d[o+3]=q;d[o+4]=hue}}
+  function sh(t,src){var s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s}
+  var p=gl.createProgram();
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,"attribute vec2 c;attribute float ph;attribute float q;attribute float hue;uniform float t;varying float h;void main(){vec2 o=vec2(q==1.?.02:(q==2.?.01:-.02),q==0.?.02:-.02);vec2 pos=c+vec2(sin(t+ph),cos(t*.8+ph))*.04+o;h=hue;gl_Position=vec4(pos,0.,1.);}"));
+  gl.attachShader(p,sh(gl.FRAGMENT_SHADER,"precision mediump float;varying float h;void main(){gl_FragColor=vec4(.3+.7*h,.5+.4*sin(h*6.),.9-.6*h,1.);}"));
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw{skip:"WebGL shaders failed"};
+  gl.useProgram(p);var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);
+  [["c",2,0],["ph",1,8],["q",1,12],["hue",1,16]].forEach(function(a){var l=gl.getAttribLocation(p,a[0]);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,a[1],gl.FLOAT,false,20,a[2])});
+  var ut=gl.getUniformLocation(p,"t"),st={N:20000,max:MAXT*100,probe:function(){gl.viewport(0,0,VPW,VPH);gl.clearColor(.06,.1,.2,1);gl.clear(gl.COLOR_BUFFER_BIT)}};
+  function frame(N,now){gl.viewport(0,0,VPW,VPH);gl.clearColor(.06,.1,.2,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(ut,now/700);var left=Math.floor(N);while(left>0){var c=Math.min(left,MAXT);gl.drawArrays(gl.TRIANGLES,0,c*3);left-=c}vpCap("WebGL: "+Math.round(N).toLocaleString("en-US")+" triangles")}
+  return{warm:2600,info:function(){return st.info},round:function(ms,measured){return adaptRound(st,ms,frame,measured)},done:function(){vpShow("c2d")},note:"page, adaptive"};
+ }
+};
+
+/* ---------- statistics ---------- */
+function median(a){var s=a.slice().sort(function(x,y){return x-y}),n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):0}
+function geomean(a){if(!a.length)return 0;var s=0;a.forEach(function(x){s+=Math.log(x)});return Math.exp(s/a.length)}
+function fmt(n){return n>=1000?Math.round(n).toLocaleString("en-US"):n>=100?String(Math.round(n)):n.toFixed(1)}
+
+/* ---------- environment ---------- */
+function envInfo(){
+  var ua=navigator.userAgent,name="Unknown",ver="";
+  var m;
+  if((m=/Firefox\/([\d.]+)/.exec(ua))){name="Firefox";ver=m[1]}
+  else if((m=/Edg\/([\d.]+)/.exec(ua))){name="Edge";ver=m[1]}
+  else if((m=/OPR\/([\d.]+)/.exec(ua))){name="Opera";ver=m[1]}
+  else if((m=/(?:Chrome|Chromium)\/([\d.]+)/.exec(ua))){name="Chrome or Chromium";ver=m[1]}
+  else if((m=/Version\/([\d.]+).*Safari/.exec(ua))){if(/Linux/.test(ua)){name="WebKit on Linux";ver=""}else{name="Safari";ver=m[1]}}
+  else if((m=/AppleWebKit\/([\d.]+)/.exec(ua))){name="WebKit";ver=m[1]}
+  var step=0;try{var p=performance.now(),q,k=0,mn=1e9;while(k<4000){q=performance.now();if(q>p){mn=Math.min(mn,q-p);p=q;k++;if(mn<=0.002&&k>200)break}}step=mn}catch(e){}
+  var c=document.createElement("canvas"),gl=null,gpu="";
+  try{gl=c.getContext("webgl");if(gl){var d=gl.getExtension("WEBGL_debug_renderer_info");gpu=d?gl.getParameter(d.UNMASKED_RENDERER_WEBGL):"WebGL available"}}catch(e){}
+  return{browser:name,version:ver,ua:ua,platform:(navigator.userAgentData&&navigator.userAgentData.platform)||navigator.platform||"",cores:navigator.hardwareConcurrency||0,memoryGB:navigator.deviceMemory||0,screen:screen.width+"x"+screen.height,dpr:window.devicePixelRatio||1,webgl:gl?true:false,graphics:gpu,clockStepMs:+step.toFixed(4),wasm:!!wasmMod,offscreenCanvas:typeof OffscreenCanvas==="function"};
+}
+var ENV=envInfo();
+
+/* ---------- state ---------- */
+var cur=null,running=false,stopFlag=false,saved=[],picked={},$=function(i){return document.getElementById(i)};
+var STAGE_COLORS=["#2563eb","#ea580c","#0d9488","#7c3aed","#db2777","#ca8a04","#475569","#16a34a"];
+var COLORS=["#2563eb","#ea580c","#0d9488","#7c3aed","#db2777","#ca8a04","#475569","#16a34a"];
+
+function newRun(mode,label){
+  return{app:"LFC Browser Bench",version:VERSION,schema:SCHEMA,id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),label:label||(ENV.browser+" "+ENV.version).trim(),when:new Date().toString(),mode:mode,env:ENV,tests:{},overall:0,complete:false};
+}
+/* 2.3.0 changed only the page around the tests, so 2.2.9 runs still compare */
+function comparable(run){return run.version===VERSION||run.version==="2.2.9"}
+/* a run stopped before every core test finished all its rounds has no overall score */
+function allCoreDone(run){return TESTS.every(function(t){if(t.bonus)return true;var r=run.tests[t.id];return!!r&&(r.skipped||r.rates.length>=MODES[run.mode].rounds)})}
+function overall(run){var s=[];TESTS.forEach(function(t){if(t.bonus)return;var r=run.tests[t.id];if(r&&!r.skipped&&r.score>0)s.push(r.score)});return s.length?geomean(s):0}
+
+/* ---------- race lanes: no animation (it slowed WebKitGTK), updated once per round ---------- */
+function buildLanes(){
+  $("lanes").innerHTML=TESTS.map(function(t,i){return '<div class="lane" id="ln'+i+'"><span class="nm">'+t.name+'</span><span class="tr"><span class="fl" style="background:'+STAGE_COLORS[i%8]+'"></span><span class="rn" style="background:'+STAGE_COLORS[i%8]+'"></span></span><span class="sc">-</span></div>'}).join("");
+}
+function setLane(i,state,f,txt){
+  var l=$("ln"+i);if(!l)return;
+  l.className="lane "+state;
+  var w=l.querySelector(".tr").clientWidth-16;
+  l.querySelector(".fl").style.transform="scaleX("+f+")";
+  l.querySelector(".rn").style.transform="translateX("+Math.round(w*f)+"px)";
+  if(txt!==undefined)l.querySelector(".sc").textContent=txt;
+}
+/* ---------- viewport: the running test draws itself here ---------- */
+var VPW=960,VPH=440,vpx=null,vpIdleTxt="";
+function vpShow(kind){$("vp").style.display=kind==="c2d"?"block":"none";$("vpgl").style.display=kind==="gl"?"block":"none";$("vpdom").style.display=kind==="dom"?"block":"none"}
+function vpCap(t){$("vpcap").textContent=t||""}
+function vpIdle(t){
+  vpShow("c2d");if(!vpx)vpx=$("vp").getContext("2d");
+  var x=vpx;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);
+  x.fillStyle="#cfd9ee";x.font="bold 30px sans-serif";x.textAlign="center";x.fillText(t||"Press Start",VPW/2,VPH/2);
+  x.font="18px sans-serif";x.fillStyle="#9fb6e8";x.fillText("Each test plays out here while it is timed",VPW/2,VPH/2+34);x.textAlign="left";vpCap("");
+}
+var mch=new MessageChannel(),yq=[];mch.port1.onmessage=function(){var f=yq.shift();if(f)f()};
+function yieldNow(){return new Promise(function(r){yq.push(r);mch.port2.postMessage(0)})}
+/* as many fixed units as possible; the picture refreshes between slices */
+async function runMain(step,draw,ms){
+  var t0=performance.now(),u=0,now=t0;
+  while(now-t0<ms){var s=now;do{u+=step();now=performance.now()}while(now-s<10);if(draw)draw();await yieldNow();now=performance.now()}
+  return u/(now-t0)*1000;
+}
+/* adaptive load: the target is the screen's own refresh (never slower than 60 FPS, so fast screens do not get an easier test);
+   load grows 2-4% when the median of 5 frames is on time and shrinks in proportion to how late it is, ramping 1.5x while nothing has been late yet.
+   The score is the geometric mean of the load over the round, so the small up-and-down steps average out and the load can always recover. */
+var refMs=0;
+function measureRefresh(){
+  if(refMs)return Promise.resolve(refMs);
+  return new Promise(function(res){var last=0,w=[],n=0;var f=function(t){if(last){n++;if(n>3)w.push(t-last)}last=t;if(w.length<14)requestAnimationFrame(f);else{refMs=Math.min(Math.max(median(w),4),20);res(refMs)}};requestAnimationFrame(f)});
+}
+/* some browsers cannot show a full picture every 16.7 ms even with almost nothing drawn (frames arrive at their own pace whatever the load). A short probe at the lightest load finds that pace; if it is slower than the screen's, the test holds the pace it can show instead of cutting the load round after round for nothing */
+function adaptProbe(st){
+  return new Promise(function(res){var last=0,d=[],n=0;
+    (function f(now){if(last){n++;if(n>2)d.push(now-last)}last=now;st.probe(now);
+      if(d.length<8)requestAnimationFrame(f);else{var m=median(d),base=Math.max(refMs,16.67)*1.1;
+        if(m>base){var so=d.slice().sort(function(a,b){return a-b});st.thr=Math.max(m*2,so[so.length-2]*1.7);st.pace=Math.round(m*10)/10}res()}})(performance.now());
+  });
+}
+async function adaptRound(st,ms,drawFrame){
+  if(st.probed===undefined){st.probed=true;await adaptProbe(st)}
+  var thr=st.thr||Math.max(refMs,16.67)*1.1;
+  return new Promise(function(res){
+    var t0=performance.now(),last=0,fr=0,win=[],sl=0,cnt=0,all=[],nup=0,ndn=0,nw=0,nlate=0,N0=st.N;
+    if(st.late===undefined){st.late=false;st.cool=0}
+    (function f(now){
+      if(last){var dt=now-last;fr++;if(fr>2){win.push(dt);all.push(dt);
+        if(win.length===8){
+          var q=median(win)/thr;win=[];nw++;if(q>1)nlate++;
+          /* after a change, skip one window so the effect of the last change shows up before the next one; steps are small so frame-time jitter near the limit does not swing the load */
+          if(st.cool>0)st.cool--;
+          else if(q<=1){if(!st.late)st.prev=st.N;st.N=Math.min(st.max,Math.ceil(st.N*(st.late?(q<.85?1.02:1.008):(st.pace?2:1.5))));nup++;if(st.late)st.cool=1}
+          else if(!st.late&&st.prev){st.late=true;st.N=Math.ceil(st.prev*1.2);ndn++;st.cool=1}
+          else{st.late=true;st.N=Math.max(st.min||50,Math.floor(st.N*Math.min(.99,Math.max(.9,1/q))));ndn++;st.cool=1}
+        }}}
+      last=now;drawFrame(st.N,now);
+      if(fr>2){sl+=Math.log(st.N);cnt++}
+      if(now-t0<ms)requestAnimationFrame(f);else{var fm=all.length?median(all):0,so=all.slice().sort(function(a,b){return a-b});st.info={frames:all.length,frameMs:Math.round(fm*100)/100,frameP95Ms:Math.round((so[Math.floor(so.length*.95)]||0)*100)/100,targetMs:Math.round(thr*100)/100,windows:nw,lateWindows:nlate,raises:nup,cuts:ndn,loadStart:Math.round(N0),loadEnd:Math.round(st.N),pace:st.pace||0};res(cnt?Math.exp(sl/cnt):st.N)}
+    })(t0);
+  });
+}
+/* ---------- running ---------- */
+async function runAll(modeKey){
+  if(running)return;
+  running=true;stopFlag=false;var M=MODES[modeKey];
+  var prev=saved.filter(comparable).filter(function(x){return x.overall}).pop();picked={};if(prev)picked[prev.id]=true;
+  cur=newRun(modeKey,$("label").value.trim());var runT0=performance.now();
+  $("progBar").style.width="0";document.body.dataset.state="running";scrollTo(0,0);vpIdle("Starting...");buildLanes();setButtons();render();
+  var totalSteps=TESTS.length*(M.rounds+1),step=0;
+  for(var ti=0;ti<TESTS.length&&!stopFlag;ti++){
+    var t=TESTS[ti],rec={rates:[],score:0,spread:0,unit:t.unit,note:"",skipped:false};
+    cur.tests[t.id]=rec;
+    $("progTitle").innerHTML="<b>Test "+(ti+1)+" of "+TESTS.length+": "+t.name+"</b>";
+    $("progSub").textContent="Warming up";setLane(ti,"run",0,"...");
+    var h=null;
+    try{
+      h=await PREP[t.id]();rec.note=h.note||"";
+      await h.round(h.warm?(modeKey==="full"?h.warm*1.6:h.warm):M.warm,false);step++;
+      for(var r=0;r<M.rounds&&!stopFlag;r++){
+        $("progSub").textContent="Round "+(r+1)+" of "+M.rounds+(rec.rates.length?"; last "+fmt(rec.rates[rec.rates.length-1])+" "+t.unit:"");
+        var rate=await h.round(M.ms,true);rec.rates.push(rate);step++;(rec.detail=rec.detail||[]).push(Object.assign({atS:Math.round((performance.now()-runT0)/100)/10},h.info&&h.info()||{}));
+        updateRec(t,rec);setLane(ti,"run",(r+1)/M.rounds,fmt(rec.score));setProgress(step/totalSteps,totalSteps-step,M);render();await frame();
+      }
+    }catch(e){
+      if(e&&e.skip){rec.skipped=true;rec.reason=e.skip;step=(ti+1)*(M.rounds+1)}
+      else{rec.skipped=true;rec.reason="failed: "+(e&&e.message||e);logErr(t.id+" "+(e&&e.stack||e))}
+    }
+    if(rec.detail&&rec.detail.length&&rec.detail[0].pace){rec.paceLimited=rec.detail[0].pace;rec.note+="; pace-limited: this browser showed a frame only every "+rec.paceLimited+" ms even with almost nothing drawn, so the test held that pace and the score does not compare with browsers that hold 60 FPS"}
+    if(h)try{h.done()}catch(e2){}
+    if(!rec.rates.length&&!rec.skipped){delete cur.tests[t.id]}
+    updateRec(t,rec);setLane(ti,rec.skipped?"skip":"done",rec.skipped?0:1,rec.skipped?"skipped":fmt(rec.score));setProgress(step/totalSteps,totalSteps-step,M);render();
+    await frame();await frame();
+  }
+  cur.complete=allCoreDone(cur);cur.overall=cur.complete?overall(cur):0;cur.finished=new Date().toString();
+  if(Object.keys(cur.tests).length)addSaved(cur);
+  running=false;document.body.dataset.state="done";setButtons();render();scrollTo(0,0);
+}
+function updateRec(t,rec){
+  if(!rec.rates.length)return;
+  /* adaptive tests: a round that ended with the load more than 7% below where it began was still settling (load cut because frames were late); score from the settled rounds when at least 2 are left */
+  var use=rec.rates,d=rec.detail;
+  if(d&&d.length===rec.rates.length){var ok=rec.rates.filter(function(x,i){var e=d[i];return!(e&&e.loadStart&&e.loadEnd<e.loadStart*.93)});if(ok.length>=2&&ok.length<rec.rates.length){use=ok;rec.settledRounds=ok.length}else delete rec.settledRounds}
+  var med=median(use);rec.rate=med;rec.score=Math.round(med/REF[t.id]*1000*10)/10;
+  rec.spread=Math.round(median(use.map(function(x){return Math.abs(x-med)}))/med*1000)/10;
+}
+function setProgress(f,left,M){
+  $("progBar").style.width=Math.round(f*100)+"%";
+  var s=Math.round(left*(M.ms+40)/1000);
+  $("progSub").textContent=$("progSub").textContent.split("   About")[0]+"   About "+(s>=60?Math.floor(s/60)+" min "+(s%60)+" s":s+" s")+" left";
+}
+
+/* ---------- saved runs ---------- */
+function loadSaved(){try{var j=JSON.parse(localStorage.getItem("lfc-browser-bench-runs")||"[]");if(Array.isArray(j))saved=j}catch(e){saved=[]}}
+function storeSaved(){try{localStorage.setItem("lfc-browser-bench-runs",JSON.stringify(saved.slice(-12)))}catch(e){logErr("storage: "+e.message)}}
+function addSaved(run){
+  var copy=JSON.parse(JSON.stringify(run));
+  saved=saved.filter(function(s){return s.id!==copy.id});saved.push(copy);saved=saved.slice(-12);storeSaved();
+}
+
+/* ---------- rendering ---------- */
+function setButtons(){
+  $("bQuick").disabled=$("bFull").disabled=running;$("bStop").disabled=!running;
+  $("bCopy").disabled=!cur;$("bSave").disabled=!cur||running;
+}
+function compareList(){
+  var list=[];if(cur)list.push({run:cur,color:COLORS[0],mine:true});
+  var ci=1;saved.forEach(function(s){if(cur&&s.id===cur.id)return;if(picked[s.id]&&comparable(s))list.push({run:s,color:COLORS[ci++%COLORS.length],mine:false})});
+  return list;
+}
+function render(){
+  if(!running)renderResult();
+  renderRuns();
+  $("txt").value=cur?report(cur):"";
+}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function scoreOf(run,id){var r=run.tests[id];return r&&!r.skipped&&r.score>0?r.score:0}
+function versus(a,b){var p=Math.round((a/b-1)*100);return p===0?"the same speed as":Math.abs(p)+"% "+(p>0?"faster":"slower")+" than"}
+function runName(r){return r.env&&r.env.ua===ENV.ua&&r.label===(ENV.browser+" "+ENV.version).trim()?"last run":r.label}
+function renderResult(){
+  if(!cur){$("chart").innerHTML="";return}
+  var others=compareList().slice(1),core=TESTS.filter(function(t){return!t.bonus}),h="";
+  var done=core.filter(function(t){var r=cur.tests[t.id];return r&&!r.skipped&&r.rates.length>=MODES[cur.mode].rounds}).length;
+  if(cur.overall){
+    h+='<div class="mute">Overall score, higher is faster</div><div class="big">'+fmt(cur.overall)+'</div>';
+    h+='<p class="verdict">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,1000))+' our reference computer (1000).</p>';
+    others.forEach(function(o){if(o.run.overall)h+='<p class="mute" style="margin:2px 0">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,o.run.overall))+' '+(runName(o.run)==="last run"?"your last run":esc(o.run.label))+' ('+fmt(o.run.overall)+').</p>'});
+    var sc=core.filter(function(t){return scoreOf(cur,t.id)}).sort(function(a,b){return scoreOf(cur,b.id)-scoreOf(cur,a.id)});
+    if(sc.length>1)h+='<p class="mute">Strongest: '+sc[0].name+'. Weakest: '+sc[sc.length-1].name+'.</p>';
+    if(done<core.length)h+='<p class="mute">'+(core.length-done)+' test(s) could not run here, so the overall score covers the other '+done+'.</p>';
+  }else h+='<p class="verdict">Stopped after '+done+' of '+core.length+' tests.</p><p class="mute">No overall score: run all the tests to get one.</p>';
+  var max=1500;[cur].concat(others.map(function(o){return o.run})).forEach(function(r){core.forEach(function(t){max=Math.max(max,scoreOf(r,t.id))})});
+  var tick='<u style="left:'+(100000/max).toFixed(1)+'%" title="reference 1000"></u>';
+  core.forEach(function(t){
+    var i=TESTS.indexOf(t),r=cur.tests[t.id],v=scoreOf(cur,t.id),part=r&&!r.skipped&&v&&r.rates.length<MODES[cur.mode].rounds;
+    h+='<div class="res"><div class="nm"><span>'+t.name+'</span><span>'+(v?fmt(v)+(part?" (unfinished)":""):r&&r.skipped?"could not run":"not run")+'</span></div><div class="tr"><i style="width:'+(v/max*100).toFixed(1)+'%;background:'+STAGE_COLORS[i]+'"></i>'+tick+'</div>';
+    others.forEach(function(o){var w=scoreOf(o.run,t.id);if(w)h+='<div class="other"><span class="tr"><i style="width:'+(w/max*100).toFixed(1)+'%;background:var(--grey)"></i></span><span>'+esc(runName(o.run))+' '+fmt(w)+'</span></div>'});
+    h+='</div>';
+  });
+  h+='<p class="mute">The thin mark on each bar is the reference, 1000.</p>';
+  var g=cur.tests.webgl;
+  if(g)h+='<p><b>3D bonus (WebGL):</b> '+(g.skipped?"could not run here.":g.rates.length?fmt(g.rate)+" triangles"+(g.paceLimited?" (at this browser's slower frame pace)":" at full frame rate")+". Not part of the overall score.":"not run.")+'</p>';
+  $("chart").innerHTML=h;
+}
+function renderRuns(){
+  var h="";
+  if(cur)h+='<label><span class="sw" style="background:'+COLORS[0]+'"></span><b>This run:</b>&nbsp;'+esc(cur.label)+(running?" (running)":"")+'</label>';
+  saved.slice().reverse().forEach(function(s){
+    if(cur&&s.id===cur.id)return;
+    h+='<label><input type="checkbox" data-id="'+s.id+'"'+(picked[s.id]?" checked":"")+'> <span>'+esc(s.label)+' <span class="mute">('+esc(s.env&&s.env.cores||"?")+' cores, overall '+(s.overall?fmt(s.overall):"none")+', '+esc(s.mode||"")+(comparable(s)?"":", version "+esc(s.version)+", cannot compare")+')</span></span> <button data-del="'+s.id+'" style="min-height:32px;padding:0 10px">Remove</button></label>';
+  });
+  if(!h)h='<div class="mute">No runs yet.</div>';
+  $("runs").innerHTML=h;
+}
+function report(run){
+  var e=run.env,L=[];
+  var who=(e.browser+" "+e.version).trim();
+  L.push("LFC Browser Bench "+run.version+" | "+(run.label===who?"":run.label+" | ")+who+" | "+e.platform+" | "+e.cores+" logical processors | memory hint "+(e.memoryGB||"n/a")+" GB | "+e.screen+" @"+e.dpr+"x | mode "+run.mode);
+  TESTS.forEach(function(t){var r=run.tests[t.id];if(!r)return;
+    L.push(t.name+": "+(r.skipped?"skipped ("+r.reason+")":"score "+fmt(r.score)+" ("+fmt(r.rate)+" "+t.unit+", rounds "+r.rates.length+", wobble "+r.spread+"%; "+r.note+")"))});
+  L.push(run.overall?"SUMMARY overall "+fmt(run.overall):"SUMMARY no overall score (stopped early)");
+  return L.join("\n");
+}
+
+/* ---------- buttons ---------- */
+function download(name,text,type){var b=new Blob([text],{type:type||"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(a.href)},500)}
+$("bQuick").onclick=function(){runAll("quick")};
+$("bFull").onclick=function(){runAll("full")};
+$("bAgain").onclick=function(){runAll(cur?cur.mode:"quick")};
+$("bStop").onclick=function(){stopFlag=true;$("progTitle").innerHTML="<b>Stopping after this round...</b>"};
+$("bCopy").onclick=function(){
+  var t=report(cur),ta=$("txt");ta.value=t;
+  function fb(){ta.select();try{document.execCommand("copy")}catch(e){}$("bCopy").firstChild.nodeValue="Copied"}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){$("bCopy").firstChild.nodeValue="Copied"},fb);else fb();
+  setTimeout(function(){$("bCopy").firstChild.nodeValue="Copy results"},1500);
+};
+$("bSave").onclick=function(){var d=new Date(),p=function(n){return(n<10?"0":"")+n};download("lfc-browser-bench-"+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes())+".json",JSON.stringify(cur,null,1))};
+$("bLoad").onclick=function(){$("fLoad").click()};
+$("fLoad").onchange=function(){
+  Array.prototype.forEach.call($("fLoad").files,function(f){
+    var fr=new FileReader();fr.onload=function(){
+      try{var j=JSON.parse(fr.result);if(j.app!=="LFC Browser Bench"||!j.tests)throw new Error("not a Browser Bench file");
+        j.id=j.id||Math.random().toString(36).slice(2);addSaved(j);picked[j.id]=true;render()}catch(e){logErr("load: "+e.message);alert("Could not read "+f.name+": "+e.message)}};
+    fr.readAsText(f)});
+  $("fLoad").value="";
+};
+$("runs").onclick=function(e){
+  var d=e.target.getAttribute&&e.target.getAttribute("data-del");
+  if(d){saved=saved.filter(function(s){return s.id!==d});delete picked[d];storeSaved();render();return}
+  var id=e.target.getAttribute&&e.target.getAttribute("data-id");if(id){picked[id]=e.target.checked;render()}
+};
+$("bSpeed").onclick=function(){download("lfc-browser-bench-speed-report.json",JSON.stringify({version:VERSION,env:ENV,run:cur,errors:errLog.length},null,1))};
+$("bErr").onclick=function(){download("lfc-browser-bench-error-log.txt",errLog.length?errLog.join("\n"):"No errors logged.","text/plain")};
+
+/* ---------- start ---------- */
+function init(){
+  $("ver").textContent="LFC Browser Bench "+VERSION+" - scores are relative to this app's reference level and are only comparable between runs of the same version.";
+  var chips=[ENV.browser+" "+ENV.version,ENV.platform,ENV.cores+" logical processors",ENV.memoryGB?ENV.memoryGB+" GB memory hint":"memory hint hidden",ENV.screen+" @"+ENV.dpr+"x",ENV.wasm?"WebAssembly ok":"no WebAssembly",ENV.webgl?"WebGL ok":"no WebGL",ENV.offscreenCanvas?"off-screen drawing ok":"no off-screen drawing"];
+  $("env").innerHTML=chips.map(function(c){return '<span class="chip">'+esc(c)+"</span>"}).join("");
+  $("what").innerHTML='<p class="mute">Each test runs several timed rounds after a warm-up. The score is the middle round, scaled so 1000 is this version\'s reference level, and the overall score is the geometric mean of the seven core tests that ran. Higher is faster. Wobble shows how much rounds disagreed (typical distance from the middle round).</p><ul>'+TESTS.map(function(t){return "<li><b>"+t.name+"</b> ("+t.unit+"): "+t.what+"</li>"}).join("")+'</ul><p class="mute">These are browser speed scores for comparing browsers and computers. They are not disk speed, native benchmark results or a promise of how any app will feel. Keep the tab in front, plug in laptops, close other heavy tabs, and run twice to check repeatability.</p>';
+  loadSaved();
+  saved.forEach(function(s){picked[s.id]=false});
+  buildLanes();vpIdle("Press Start");setButtons();render();
+  var m=/[?&]auto=(quick|full)/.exec(location.search);if(m)setTimeout(function(){runAll(m[1])},300);
+}
+init();
+</script>
+</body>
+</html>
