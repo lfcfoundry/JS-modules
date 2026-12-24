@@ -417,10 +417,10 @@
     },
     {
       "id": "lfcp-readers",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "api": 0,
       "global": "LfcpReaders",
-      "summary": "Reads LFCP format 4 table files in Python and in Go: one column at a time, with every checksum checked and each cell able to come back spelled as it was in the CSV. Preview: the format can still change, and no released app makes these files yet. Includes the full layout page and sample files, for writing a reader in another language.",
+      "summary": "Reads LFCP format 4 table files in Python and in Go: one column at a time, with every checksum checked and each cell able to come back spelled as it was in the CSV. Preview: the layout is final, but no released app makes these files yet. Includes the full layout page and sample files, for writing a reader in another language.",
       "short": "Preview: Python and Go readers for LFCP format 4 tables, with the full file layout.",
       "folder": "modules/lfcp-readers",
       "file": "modules/lfcp-readers/python/lfcp4.py",

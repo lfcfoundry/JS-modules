@@ -35,7 +35,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.4 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.5.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
-| [lfcp-readers](modules/lfcp-readers/README.md) | 0.1.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
+| [lfcp-readers](modules/lfcp-readers/README.md) | 0.2.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.11.3 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -79,6 +79,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.
 - 2026-12-24 · **test-runner** 1.4.1 · API 1: A kept-open WebKitGTK now tells later checks how to send mouse clicks.
 - 2026-12-24 · **table-compare** 0.2.0 · API 0: New option for messy files: capitals, stray spaces, and date and money styles no longer count as changes when you turn it on.
+- 2026-12-24 · **lfcp-readers** 0.2.0 · API 0: Opens every format 4 file of the final layout, including the smallest ones, which keep rows in another column's order or work a column out from others. New: answers() gives the totals saved in a file. Fixed: some good files were refused as damaged, mostly ones with word lists, date lists or edits. The layout page is final. Still a preview: no released app makes these files yet.
 - 2026-12-24 · **lfc-regex** 0.5.0 · API 0: Patterns that look ahead or behind no longer take seconds on large files, nor do most that repeat an earlier part, and patterns that need a rare letter are found sooner. Fixed: split() left out the parts in round brackets.
 - 2026-12-24 · **lfc-regex** 0.4.0 · API 0: Finds patterns about 40% sooner in Firefox and about a quarter sooner in the other browsers. Typo search in WebKitGTK is as quick as before 0.3.0 again.
 - 2026-12-24 · **lfc-regex** 0.3.0 · API 0: Guesses real misspellings better: the right word comes first 42% of the time on school and student spelling (was 37%), or 47% when told which words are common. Preparing a list takes about half as long. Fixed: close spelling missed two added letters side by side, the y setting was ignored, hundreds of kept close-spelling searches could crash, and a few rare patterns could still take most of a minute.

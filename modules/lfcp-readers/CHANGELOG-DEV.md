@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.2.0 · API 0 · 2026-12-24
+
+### Quick
+Reads the three parts format 4 gained on its way to the final layout: reordered rows, recipe columns and saved answers. Old code keeps working. 0.1.0 refuses these files by name ('needs a newer reader'), so update to read them.
+
+### Details
+New: Python t.answers(), Go f.Answers(). Files with need 'ro' and 'rc' open; column(), written(), records(), WriteCSV() and the page copy give the finished cells, nothing changes for callers. Go's Describe names recipe columns ('worked out from other columns'). An edited number in a date column that is worked out from others is a date. Fixed: word columns with a negative block minimum, and date lists with unused entries, were refused as damaged; a file for a newer reader is now recognized before anything else in the header is checked. LAYOUT-format4.md has the new sections 8b and 8c, and saved answers in 8a. The page copy grew from 2.1 to 2.2 MB. Speed was not measured.
+
+### Deep
+lfcp-readers 0.2.0: the readers for the final format 4 layout (source src-four-0818, 2026.12.24). New: reordered rows (need ro), recipe columns (need rc), saved answers (more.ans). Checked cell by cell against the CSV text: nine public tables (116 million values) and 22 made-up ones, 31 tables in all, each as saved, made smaller (all optional parts switched on as far as they go), edited, clean, and edited and clean copies made smaller again: 0 wrong. Every kind of recipe (joined text, sum, product, quotient, with and without fixed decimals, a date from a date plus minutes) and chains of keys were in the files. Python and Go gave the same fingerprint for every column compared. Saved answers were worked out again from the columns: 12,165 groups, 0 wrong. Python without numpy: 52 files, the same. 4,600 made-up hostile files with right checksums, half of them aimed at the new parts: no crash, and both readers refused or gave the same values, but for 24 files; these were odd types in the header that only one reader refused (most now closed). Module test: 276 checks on 23 sample files, 2,000 damaged copies: 1,985 refused, 15 read the same. Browsers: 65 checks and 116,577 cells each in Chromium 156, Firefox 158 and WebKitGTK 2.54.5. Fixed since 0.1.0: word columns with a negative block minimum and date lists with unused entries were refused as damaged. Not tested: a released app (none yet), the undo history, Python 3.14's own zstd, big-endian computers, speed.
+
 ## 0.1.0 · API 0 · 2026-12-23
 
 ### Quick

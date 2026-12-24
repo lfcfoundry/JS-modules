@@ -1,6 +1,6 @@
 # LFCP format 4 file layout
 
-**Preview, 2026.12.23.** Format 4 is not final: this page can still change until the first app writes these files. Our Python and Go readers were built from this page alone, which is how we test that it is complete.
+**Final layout, 2026.12.24.** No released app writes these files yet. Anything added later that changes what a file means gets a new name in `need`, so a reader made from this page refuses such a file instead of showing wrong values. Our Python and Go readers follow this page, which is how we test that it is complete.
 
 ## What it is
 One table in one file. Each column is stored on its own, in squeezed pieces (zstd frames). A header at the start says where every piece is, so one column can be read without the others.
@@ -31,12 +31,13 @@ A page of rules that does not depend on our browser code, so that any language c
 | `rows` | rows in the stored columns (before edits) |
 | `cols` | the columns, in table order |
 | `groups` | list of refs: frames shared by several small column pieces. May be missing or empty |
-| `need` | optional list of names. A reader MUST refuse the file if it does not know every name. Known today: `"ed"` |
+| `need` | optional list of names. A reader MUST refuse the file if it does not know every name. Known today: `"ed"` (section 8), `"ro"` (section 8b), `"rc"` (section 8c) |
+| `rp` | rows of each piece, in row order. Required when `need` holds `"ro"` (section 8b) |
 | `crc` | required, always the last key: the header text ends `,"crc":N}`. N = CRC-32 of every header byte before that comma, and MUST match |
 | `ed` | optional: edits made after the import (section 8) |
 | `more` | optional: extra parts a reader can leave out (section 8a) |
 
-A format 4 reader MUST know every key on this page: `ty`, `nz` and `tx` change what a cell says. Other keys are allowed and are ignored. A later change that alters what a stored value means must be named in `need`, and anything optional that depends on the values goes in `more`, never in a new column key.
+A format 4 reader MUST know every key on this page: `ty`, `nz` and `tx` change what a cell says. No two keys may differ only in capital letters (some JSON readers mix them up). Other keys are allowed and are ignored. A later change that alters what a stored value means must be named in `need`, and anything optional that depends on the values goes in `more`, never in a new column key.
 
 **A file made for a newer reader** has a name in `need` the reader does not know, an `f4` other than 1, or a column whose `t` is neither `"packed"` nor `"list"`. The message MUST name what is unknown and MUST be different from the one for a damaged file. Check these three before the rest of the header.
 
@@ -58,6 +59,8 @@ Each column:
 | `dp` | optional, number columns: show at least this many decimals (12.50 = 2). It never cuts any. A run list |
 | `nz` | optional, number columns: ref of u32 row numbers as gaps (the first is the row itself). Those rows MUST hold 0 in the column and mean minus zero |
 | `tx` | optional, number columns: ref of the cells whose own text is kept beside the number (section 7a) |
+| `ro` | optional: the column's cells are stored in the order of another column (section 8b) |
+| `rc` | optional: the column is worked out from other columns (section 8c) |
 | `ls` | list only, optional: how many entries at the front of the list are sorted. Without it, all are |
 
 A **run list** is one whole number for the whole column, or `[[first row, number], ...]` with first rows going up: each number holds from its first row to the next entry; before the first entry it is 0. Rows are stored rows (before edits). Numbers are 0 to 30.
@@ -141,20 +144,84 @@ Value kinds: 0 empty, 1 number, 2 text, 3 the stored value (no change).
 **Column 65535 is not a real column.** It marks rows: 0 = row deleted, 1 = row added. Rows added are numbered from `rows` upward.
 
 **To read the edited table:** take rows 0 to `rows`-1, leave out those marked 0, then the added rows (marked 1) in number order. In those rows a patched cell wins over the stored cell. An added row with no patched value in a column is empty there. Numbers of added rows can have gaps. A clean copy (edits folded in, no `hist`) can still have a patch: a deleted row stays in the columns as an empty row marked 0, so other rows keep their numbers. A row from `rows` upward that is marked 0, or has no mark, does not exist.
-**Dates are whole seconds.** In a stored date column (cell type 1, or a value list with `ty` 1) every value MUST be a whole number of seconds from -8,640,000,000,000 to 8,640,000,000,000, and never minus zero. A number that does not fit this stays in the patch, in a clean copy too.
+**Dates are whole seconds.** In a stored date column (cell type 1, or a value list with `ty` 1) every value MUST be a whole number of seconds from -8,640,000,000,000 to 8,640,000,000,000, and never minus zero (NaN in the list is still an unused entry). A number that does not fit this stays in the patch, in a clean copy too.
 A number in the patch of a date column is a date (seconds). An edit can put a number there that is no real date (part of a second, or a year outside 1 to 9999): show that as a plain number. A date column is one with `ty` 1 or with any segment of cell type 1.
 
 **History** (needed only for undo): per step u32 length, then u32 count, f64 time in milliseconds, count x u32 row, count x u16 column, the new values, the old values (both as in the patch).
 
 ## 8a. Extra parts (`more`)
-`more` = `{"at": offset, name: ref, ...}`. No file has one today; it is room for later additions that a reader can do without, such as saved answers.
+`more` = `{"at": offset, name: ref, ...}`. It holds additions that a reader can do without. Known today: `ans`, below.
 - A reader ignores `more`, or the names in it that it does not know. The table MUST read the same without it.
 - All its parts sit after everything else in the file, from `at` to the end.
 - A program that changes the table or rewrites the file (edits, a clean copy, making it smaller) MUST drop `more` and cut the file at `more.at`, since the parts may no longer match the rows. So a file with `ed` has no `more`, unless the program that wrote it worked the parts out again.
 
+### Saved answers (`ans`)
+Totals that were worked out when the file was made, so a program can show a summary without reading the columns.
+
+`ans` = `{"v": 1, "b": [[by, groups, rows, keys, [[value, ref], ...]], ...]}`. Ignore it when `v` is not 1.
+| Part | Meaning |
+|---|---|
+| `by`, `value` | column numbers: the rows are grouped by column `by`, and column `value` is added up |
+| `groups`, `rows` | how many groups there are, and how many rows were counted |
+| `keys` | ref of the group names: a JSON list, padded with spaces to a multiple of 8 bytes, then `groups` f64 numbers: the rows in each group. `null` = the rows where `by` is empty. A date is a number of seconds |
+| `ref` | ref of four lists of `groups` f64 numbers: how many cells of `value` were filled, their sum, the smallest, the largest |
+
+- The f64 numbers of each block are stored as 8 byte planes: the first byte of every number, then every second byte, and so on. For `ref` the four lists count as one.
+- They are true for the whole table without edits only. Ignore them when the file has `ed`.
+- A sum can differ in its last digits from one added up in another order.
+
+## 8b. Cells kept in another column's order (`need: ["ro"]`)
+Cells next to each other squeeze better when they are alike. A column with `ro` has its cells sorted by the codes of another column, its **key**. Nothing extra is stored: a reader works the order out from the key.
+
+**Header:** `rp` lists the rows of each piece and MUST add up to `rows`. When there are packed columns, the row counts in their `segs` MUST equal `rp`. The column key `ro` is a whole number: 0 or more = the number of the key column; -1 = the cells are in row order, but the numbers use the one-block form below. A list column never has -1.
+
+**The order:**
+- A unit is 65,536 rows, counted from the first row of a piece. The last unit of a piece can be shorter. A unit never crosses two pieces.
+- Take the key's codes in row order, and sort the rows of the unit by code, as numbers without a sign, smallest first. Equal codes keep their row order. Cell i of the unit, as stored, belongs to the i-th row of that sorted list.
+- The code is, for a list column, its code (0 = empty), and for numbers the code in the one-block form (empty = all bits set, so it comes last).
+- A key is a value list, or a column of kind 0 or 1 that has `ro` itself (-1 counts), with at most 4 bytes per code. A key can have a key of its own: put it back in row order first. Refuse a circle, a chain of more than 8, a missing column, and a key of any other sort.
+
+**How the cells of a column with `ro` are stored:**
+- List: W bytes per code as usual, in the stored order. The frames together hold all pieces one after the other.
+- Kinds 0 and 1 (**one-block form**, in place of the blocks of section 5): after the segment header comes ONE block for all rows of the piece: i64 smallest value, u8 bits per code (8 to 64, whole bytes only), u8 1 = has empty cells, u8 1 = byte planes, 5 zero bytes, then rows x bytes per code, with no filler. Value = smallest + code. If the block has empty cells, the code with all bits set is one. Byte planes: the lowest byte of every code of the piece, then every second byte, and so on.
+- Kind 2: 8 bytes per row, in the stored order.
+- Kind 3: all lengths of the piece in the stored order, then the texts in that same order, then 0 to 3 filler bytes.
+
+**Also:**
+- Row numbers in `nz`, `tx`, `pad`, `dp`, `fs` and the patch are always real rows.
+- A shared frame holds either only cells (`f`) of columns that take part, meaning those with `ro` and their keys, or nothing of them. Refuse a mix.
+
+## 8c. Columns worked out from others (`need: ["rc"]`)
+A total that is always price x count need not be stored. A column with `rc` holds a recipe, and its frames hold only the **leftover**: what the recipe gets wrong, usually nothing at all.
+
+`rc` = `{"k": kind, "a": parts, "c": number, "d": decimals, "e": 0 or 1, "t": cell type}`. `t` is what the cells are in the end: 0 whole numbers, 1 dates, 2 numbers, 4 text. The type of the leftover itself says nothing about the column. Any other `k` is a file for a newer reader.
+
+Read the leftover and the columns the recipe uses as they are stored, put back in row order (8b), but before `nz`, `tx` and edits. Those of the recipe column itself come after the recipe. A recipe never uses its own column or another recipe column. Refuse a file that does.
+
+**Text, `k` = `"cat"` (`t` = 4).** `a` is a list of parts, joined in order:
+- a text: itself;
+- a number: that column's cell, a number spelled with its `dp` and `pad` (section 7a), an empty cell as nothing. Never a date column, or one with `nz` or `tx`;
+- `null`, at most once: the text that varies, given by the leftover.
+
+The leftover is a text for each row: empty = the joined parts are right, and `null` stands for nothing; an empty text = the cell is empty; `=` and a text = the cell is that text; `+` and a text = the joined parts, with that text in place of `null`. Refuse any other. When `a` is one single column number and that cell is empty, the cell is empty too.
+
+**Numbers, `k` = `"sum"`, `"mul"`, `"div"`.** All steps are f64 steps, each rounded on its own, in this order, and an empty cell x or y makes the guess p what is said here:
+- `sum`: `a` = `[[column, factor], ...]`. p = 0, then p = p + (x * factor) for each part, an empty cell adding nothing, then p = p + `c` (0 if missing);
+- `mul`: `a` = `[column, column]`. p = (x * c) * y;
+- `div`: `a` = `[column, column]`. p = (x * c) / y;
+- for `mul` and `div`: if p is not a finite number, or a cell is empty, p = 0.
+
+The leftover n is a whole number for each row:
+- empty = the cell is empty;
+- if `e` is 1, n is 0 and at least one cell the recipe uses is empty, the cell is empty;
+- with `d`: value = (floor(p * 10^d + 0.5) + n) / 10^d;
+- without `d`: take the 8 bytes of p as one whole number, add n (wrapping around at 2^64), and read the result as an f64 again. So n counts the last places by which the guess is off.
+
+An edit that puts a number into a recipe column with `t` = 1 is a date, as in section 8.
+
 ## 9. Damaged and hostile files
 - A frame can be at most 32,768 times its squeezed length (a zstd limit), so check raw length <= squeezed length x 32,768 first.
-- Check a segment's size before reserving room for its rows: kinds 0 and 1 need at least 16 bytes per 1,024 rows, kind 2 exactly 8 per row, kind 3 at least 4 per row.
+- Check a segment's size before reserving room for its rows: kinds 0 and 1 need at least 16 bytes per 1,024 rows, kind 2 exactly 8 per row, kind 3 at least 4 per row. In the one-block form: exactly 16 plus rows x bytes per code.
 - The checksums catch accidents. Someone who changes a file on purpose can also fix them, so keep every other check.
 - A small file can truly hold billions of equal or empty rows. Set a limit on rows and on the size of one frame. Ours: 250 million rows, 1 GB per frame, 64 MB of header; a program can raise the first two.
 

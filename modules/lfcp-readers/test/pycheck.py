@@ -1,4 +1,4 @@
-"""Helper of run.js: python3 pycheck.py csv FILE OUT, or damage FILE COUNT SEED. Copyright (c) 2026 LFC Foundry. MIT License."""
+"""Helper of run.js: python3 pycheck.py csv FILE OUT, answers FILE, or damage FILE COUNT SEED. Copyright (c) 2026 LFC Foundry. MIT License."""
 import io, os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'python'))
 sys.dont_write_bytecode = True
@@ -10,6 +10,21 @@ if how == 'plain':                       # the same reader without numpy
 if how in ('csv', 'plain'):
     sys.stdout = io.TextIOWrapper(open(sys.argv[3], 'wb'), encoding='utf-8')
     sys.exit(lfcp4.main(['lfcp4', 'csv', name]))
+if how == 'answers':                     # the totals saved in a file must be those of its columns
+    with lfcp4.open(name) as t:
+        found = t.answers()
+        for a in found:
+            by, i = t.column(a['by']), {k: n for n, k in enumerate(a['keys'])}
+            assert [by.count(k) for k in a['keys']] == list(a['count'])
+            for c, o in a['of'].items():
+                got = [[] for _ in i]
+                for k, v in zip(by, t.column(c)):
+                    if v is not None:
+                        got[i[k]].append(v)
+                for n, v in enumerate(got):
+                    assert len(v) == o['values'][n] and (not v or min(v) == o['min'][n] and max(v) == o['max'][n] and abs(sum(v) - o['sum'][n]) <= 1e-9 * max(1, abs(sum(v)))), (a['by'], c, n)
+    print(len(found))
+    sys.exit()
 good, R, refused, same = open(name, 'rb').read(), random.Random(int(sys.argv[4])), 0, 0
 want = [c for _, c in lfcp4.open(name).columns(text='bytes')]
 for i in range(int(sys.argv[3])):
