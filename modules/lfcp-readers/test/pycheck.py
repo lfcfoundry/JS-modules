@@ -1,0 +1,30 @@
+"""Helper of run.js: python3 pycheck.py csv FILE OUT, or damage FILE COUNT SEED. Copyright (c) 2026 LFC Foundry. MIT License."""
+import io, os, random, sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'python'))
+sys.dont_write_bytecode = True
+import lfcp4
+
+how, name = sys.argv[1:3]
+if how == 'plain':                       # the same reader without numpy
+    lfcp4.np = None
+if how in ('csv', 'plain'):
+    sys.stdout = io.TextIOWrapper(open(sys.argv[3], 'wb'), encoding='utf-8')
+    sys.exit(lfcp4.main(['lfcp4', 'csv', name]))
+good, R, refused, same = open(name, 'rb').read(), random.Random(int(sys.argv[4])), 0, 0
+want = [c for _, c in lfcp4.open(name).columns(text='bytes')]
+for i in range(int(sys.argv[3])):
+    b = bytearray(good)
+    if i % 3 == 0:
+        b = b[:R.randrange(len(b))]
+    else:
+        for _ in range(1 if i % 3 == 1 else 8):
+            b[R.randrange(len(b))] ^= 1 << R.randrange(8)
+    try:
+        t = lfcp4.open(io.BytesIO(bytes(b)))
+        got = [c for _, c in t.columns(text='bytes')]
+        if repr(got) != repr(want):      # repr: tells 0.0 from -0.0
+            sys.exit('damage %d gave wrong values without a message' % i)
+        same += 1
+    except ValueError:                   # DamagedFile and NewerFile are ValueErrors; anything else is a crash and fails the run
+        refused += 1
+print(refused, same)

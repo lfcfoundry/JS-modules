@@ -75,6 +75,7 @@ var steps = [
   ['sqlite-open', 'node', ['modules/sqlite-open/test/run.js']],   // needs python3, whose own sqlite3 gives the expected answers
   ['json-open', 'node', ['modules/json-open/test/run.js']],
   ['parquet-open', 'node', ['modules/parquet-open/test/run.js']],
+  ['lfcp-readers', 'node', ['modules/lfcp-readers/test/run.js']],
   ['table-compare', 'node', ['modules/table-compare/test/run.js']],
   ['io-bench', 'node', ['modules/io-bench/test/run.js']],
   ['lz4-kit', 'node', ['modules/lz4-kit/test/run.js']],

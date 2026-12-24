@@ -1,0 +1,98 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : lfcp-readers demo
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and 
+    associated project identities are reserved. If you fork, significantly modify, 
+    or commercially redistribute this software, you must change the external public 
+    product name and branding.
+    ===================================================================================
+    -->
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>lfcp-readers demo</title>
+<style>body{font:16px/1.45 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}.note{border-left:4px solid var(--lfc-accent);background:var(--lfc-soft);padding:.6rem .9rem;border-radius:0 6px 6px 0}.row{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0;align-items:center}.row[hidden]{display:none}.out{margin:1rem 0}.wrap{overflow:auto;max-height:26rem;border:1px solid var(--lfc-line);border-radius:6px}table{border-collapse:collapse;font-size:.9rem}th,td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--lfc-line);white-space:nowrap;max-width:22rem;overflow:hidden;text-overflow:ellipsis}th{position:sticky;top:0;background:var(--lfc-soft)}th small{font-weight:400;color:var(--lfc-muted)}td.n{text-align:right;font-variant-numeric:tabular-nums}td.e{color:var(--lfc-muted)}.bad{color:#b42318;font-weight:600}@media (prefers-color-scheme:dark){.bad{color:#ff8a7d}}button:disabled{opacity:.5;cursor:default}body.drag{outline:3px dashed var(--lfc-accent);outline-offset:-6px}</style>
+<!-- lfc-theme:start --><style>/* Copyright (c) 2026 LFC Foundry. MIT License. The shared look of the JS-modules pages (the landing's design), inlined into every demo page by tools/theme/apply-theme.py. */
+:root{--lfc-bg:#fff;--lfc-fg:#1b2433;--lfc-muted:#566277;--lfc-soft:#f1f4f9;--lfc-line:#dde3ee;--lfc-hero:#0f2a47;--lfc-hero-fg:#f3f7fc;--lfc-hero-muted:#a9bdd6;--lfc-accent:#1f7ae0;--lfc-accent-fg:#fff;--lfc-font:'Segoe UI',system-ui,sans-serif;--lfc-mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--lfc-bg:#0b1522;--lfc-fg:#e4ebf5;--lfc-muted:#9db0c8;--lfc-soft:#13233a;--lfc-line:#25364f;--lfc-hero:#08111d;--lfc-accent:#4c9bf5}}
+.lfc-band{background:var(--lfc-hero);color:var(--lfc-hero-fg);font:15px/1.4 var(--lfc-font);margin:0 0 1rem;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;max-width:none;width:100%}
+.lfc-band .lfc-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.lfc-band a{color:var(--lfc-hero-muted);text-decoration:none}.lfc-band a:hover{color:var(--lfc-hero-fg)}
+.lfc-band a:focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band .lfc-brand{font:700 18px var(--lfc-font);color:var(--lfc-hero-fg)}
+.lfc-band .lfc-here{font:600 13px var(--lfc-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--lfc-hero-muted)}
+.lfc-band nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px 18px}
+/* lfc-page: the page's own typography and controls (pages that style their own body keep their look and get the band only) */
+html body{background:var(--lfc-bg);color:var(--lfc-fg);font-family:var(--lfc-font);line-height:1.55}
+html h1,html h2,html h3{font-family:var(--lfc-font);line-height:1.15}
+html h1{font-size:clamp(26px,4vw,38px);font-weight:800;letter-spacing:-.01em}
+html a{color:var(--lfc-accent)}
+html button:not([class]),html input[type=button],html input[type=submit]{font:inherit;font-weight:600;padding:.45rem .9rem;border-radius:6px;border:1px solid var(--lfc-line);background:var(--lfc-soft);color:var(--lfc-fg);cursor:pointer}
+html button:not([class]):hover{border-color:var(--lfc-accent)}
+html textarea,html input[type=text],html input[type=number],html select{font:inherit;color:var(--lfc-fg);background:var(--lfc-bg);border:1px solid var(--lfc-line);border-radius:6px;padding:.4rem .6rem;box-sizing:border-box}
+html pre,html code,html kbd,html samp{font-family:var(--lfc-mono)}
+html pre{background:var(--lfc-soft);border-radius:6px;padding:.75rem;overflow-x:auto}
+html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band a.lfc-brand{color:var(--lfc-hero-fg)}</style><!-- lfc-theme:end -->
+<!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">lfcp-readers</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
+<h1>lfcp-readers demo</h1>
+<p>Opens an LFCP format 4 table and shows what the reader finds in it. This page runs the Go reader, compiled to WebAssembly. Files never leave your device.</p>
+<p class="note"><b>Preview.</b> Format 4 is not final: its layout can still change, and no released app makes these files yet. That is why there is a sample to press.</p>
+<div class="row"><button id="s" type="button">Open the sample</button><input id="f" type="file" aria-label="LFCP format 4 file (.f4d)"></div>
+<div class="row"><button id="c" type="button" disabled>Save as CSV</button><button id="d" type="button" disabled>Damage one byte and reopen</button></div>
+<div class="out" id="out" aria-live="polite">Nothing opened yet.</div>
+<div class="row" id="nav" hidden><button id="p" type="button">Earlier rows</button><button id="n" type="button">Later rows</button><span id="w"></span></div>
+<p><a href="README.md">How to use the Python and Go readers</a> &#x2022; <a href="LAYOUT-format4.md">The layout, byte by byte</a> &#x2022; <a href="test/samples/orders.csv">The CSV the sample was made from</a></p>
+<script src="web/lfcp-readers.js"></script>
+<script>
+var $ = function (id) { return document.getElementById(id); }, PAGE = 100, turn = 0, table = null, bytes = null, name = '', at = 0, SAMPLE = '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';
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function num(n) { return n.toLocaleString('en-US'); }
+function drop() { if (table) { try { table.close(); } catch (e) {} } table = null; $('nav').hidden = true; $('c').disabled = true; }
+function fail(e, lead) { drop(); $('out').innerHTML = (lead || '') + '<span class="bad">' + esc((e && e.message || String(e)).replace('lfcp-readers: ', 'Refused: ')) + '</span>'; }
+function show(lead) {
+  var n = Math.min(PAGE, table.rows - at), cols = table.names.map(function (_, i) { return table.cells(i, at, PAGE); }), h, r;
+  var right = table.kinds.map(function (k) { return /number/.test(k) && !/text|words|date/.test(k); });
+  h = (lead || '') + '<p>' + esc(name) + ': ' + num(table.rows) + ' rows, ' + table.names.length + ' columns, ' + num(bytes.length) + ' bytes' + (table.edited ? ', with its edits applied' : '') + '.</p>';
+  h += '<div class="wrap" tabindex="0" role="region" aria-label="Rows"><table><thead><tr>' + table.names.map(function (x, i) { return '<th scope="col">' + esc(x) + '<br><small>' + esc(table.kinds[i]) + '</small></th>'; }).join('') + '</tr></thead><tbody>';
+  for (r = 0; r < n; r++) h += '<tr>' + cols.map(function (c, i) { return c[r] === null ? '<td class="e">empty</td>' : '<td' + (right[i] ? ' class="n"' : '') + '>' + esc(c[r].slice(0, 200)) + '</td>'; }).join('') + '</tr>';
+  $('out').innerHTML = h + '</tbody></table></div>';
+  $('nav').hidden = table.rows <= PAGE; $('p').disabled = at === 0; $('n').disabled = at + PAGE >= table.rows;
+  $('w').textContent = 'Rows ' + num(at + 1) + ' to ' + num(at + n) + ' of ' + num(table.rows);
+}
+async function openBytes(u, label, lead) {
+  var me = ++turn; $('out').textContent = 'Reading\u2026';
+  try { await LfcpReaders.init(); if (me !== turn) return; drop(); table = LfcpReaders.open(u); if (u !== bytes && !lead) { bytes = u; name = label; } at = 0; show(lead); $('c').disabled = false; $('d').disabled = false; } catch (e) { if (me === turn) { if (!lead) $('d').disabled = true; fail(e, lead); } }
+}
+$('s').onclick = function () { var b = atob(SAMPLE), u = new Uint8Array(b.length), i; for (i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); openBytes(u, 'Sample'); };
+async function openFile(f) { if (f.size > 268435456) { fail('This page opens files up to 256 MB. The Python and Go readers open bigger ones.'); return; } try { openBytes(new Uint8Array(await f.arrayBuffer()), f.name); } catch (e) { fail(e); } }
+$('f').onchange = function () { if (this.files[0]) openFile(this.files[0]); };
+$('p').onclick = function () { at = Math.max(0, at - PAGE); show(); };
+$('n').onclick = function () { at += PAGE; show(); };
+$('c').onclick = function () {
+  var a = document.createElement('a'), url; try { url = URL.createObjectURL(new Blob([table.csv()], { type: 'text/csv' })); } catch (e) { fail(e); return; }
+  a.href = url; a.download = name.replace(/\.f4d$/i, '').toLowerCase() + '.csv'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+};
+$('d').onclick = function () {   // the copy in memory only; the file itself is not touched
+  var u = bytes.slice(), k = 12 + Math.floor(Math.random() * (u.length - 12)); u[k] ^= 1 << Math.floor(Math.random() * 8);
+  openBytes(u, name, '<p>Changed one bit in byte ' + num(k) + ' of a copy, then opened it:</p>');
+};
+document.addEventListener('dragover', function (e) { e.preventDefault(); document.body.classList.add('drag'); });
+document.addEventListener('dragleave', function () { document.body.classList.remove('drag'); });
+document.addEventListener('drop', function (e) { e.preventDefault(); document.body.classList.remove('drag'); if (e.dataTransfer.files[0]) openFile(e.dataTransfer.files[0]); });
+</script>
+<footer style="margin:1.5rem 0 .5rem;text-align:center;font:12px/1.3 system-ui,sans-serif;opacity:.7">Forged by <a href="https://github.com/lfcfoundry" target="_blank" rel="noopener noreferrer" style="color:inherit">LFC Foundry</a> &#x2022; MIT Licensed</footer>
