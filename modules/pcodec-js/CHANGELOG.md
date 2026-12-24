@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## Unreleased
+
+- Documentation: a damaged file is far more likely to open with wrong numbers than the page said; keep your own checksum. New tests with files from the official Pcodec writer. No code change.
+
 ## 1.7.0 · API 1 · 2026-11-26
 - pool() starts at most 4 helpers, and never more than real cores minus one (shared core-plan rule).
 
