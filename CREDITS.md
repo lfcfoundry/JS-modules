@@ -73,6 +73,8 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | zstd 1.5.7 and libdeflate 1.25 (unpacking parts compiled in) | Meta, [zstd](https://github.com/facebook/zstd) (BSD); Eric Biggers, [libdeflate](https://github.com/ebiggers/libdeflate) (MIT) | parquet-open |
 | zstd unpacking in Go, and the Go runtime in the page copy | [klauspost/compress](https://github.com/klauspost/compress) (BSD, MIT and Apache 2.0 parts); [Go](https://go.dev/) (BSD) | lfcp-readers |
 | Zip format | PKWARE [APPNOTE](https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.9.TXT) | zip-open |
+| English nickname list | Carlton Northern and others, [nicknames](https://github.com/carltonnorthern/nicknames) (Apache 2.0) | lfc-similar |
+| Counting edits with bit operations | G. Myers, [1999](https://doi.org/10.1145/316542.316550); H. Hyyrö, 2002 | lfc-similar |
 | Three box blurs as a Gaussian | Kutskir, [2013](http://blog.ivank.net/fastest-gaussian-blur.html); Jarosz (no online copy found) | gpu-blur |
 
 ## Rivals we measure against
