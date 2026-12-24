@@ -29,7 +29,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.25.4 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.2.6 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.3.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.5 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -102,6 +102,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **netflow-engine** 2.7.1 · API 2: Fixed: items named like built-in words (constructor, toString) were left out or drawn wrong.
 - 2026-12-24 · **netflow-circular** 1.5.3 · API 1: A chord of more than 60 items with no groups now shows each item, not one arc that shows nothing.
 - 2026-12-24 · **netflow-chord** 1.0.1 · API 1: A chord of more than 60 items with no groups now shows each item, not one arc that shows nothing.
+- 2026-12-24 · **memory-compression** 4.3.0 · API 4: Background packing no longer freezes the page
 - 2026-12-24 · **memory-compression** 4.2.6 · API 4: Fixes a rare case where a packed list with an empty field name would not open again.
 - 2026-12-24 · **memory-compression** 4.2.5 · API 4: Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
 - 2026-12-24 · **lzma-pack** 2.0.5 · API 2: A --head page policy that would leave the page stuck on "Opening..." now stops the build and says why.
