@@ -8,7 +8,7 @@ Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Found
 
 ## What it is and how it works
 
-Zstandard compression in the browser and in Node, plus the XXH64 and CRC-32 checksums, from one WebAssembly build of the official Zstandard library. `zstd-kit.js` compresses and decompresses (154.3 KB gzipped); `zstd-kit-dec.js` only decompresses (34.0 KB gzipped). No dependencies.
+Zstandard compression in the browser and in Node, plus the XXH64 and CRC-32 checksums, from one WebAssembly build of the official Zstandard library. `zstd-kit.js` compresses and decompresses (155.2 KB gzipped); `zstd-kit-dec.js` only decompresses (34.0 KB gzipped). No dependencies.
 
 - `await ZstdKit.init()` once. It compiles the WebAssembly, which takes 7 to 12 ms in the test browsers.
 - `ZstdKit.compress(bytes, level)` gives one standard Zstandard frame that records its size. `level` runs from -7 to 22 and defaults to 3. At level 3, text of 256 KB or more is tried on a sample with two finer match settings, and the smallest result is kept. The format is unchanged, so any zstd reader opens it.
