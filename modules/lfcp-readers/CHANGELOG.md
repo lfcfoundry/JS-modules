@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.3.0 · API 0 · 2026-12-24
+- Saving a big table as CSV needs far less memory and is faster; Python gains write_csv.
+
 ## 0.2.1 · API 0 · 2026-12-24
 - Fixed: damaged files are now refused the same way by the Python, Go and page readers.
 

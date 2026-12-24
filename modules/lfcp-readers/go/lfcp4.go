@@ -1,5 +1,5 @@
 // Package lfcp4 reads LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.1 (API 0)
+// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.3.0 (API 0)
 //
 // Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
 //
@@ -11,13 +11,14 @@
 package lfcp4
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
 	"io"
+	"iter"
 	"math"
 	"math/bits"
 	"os"
@@ -52,70 +53,109 @@ type Column struct {
 	Str  []string  // nil when the column has no text
 
 	head  *colHead
+	first int64 // the table row of the first entry, when this is only a stretch of the column
 	order []uint32
 	own   map[uint32]string // cells whose own text is kept beside the number, by stored row
+	due   []uint32          // in a stretch: its rows with a text of their own, in order
 }
 
 // Written gives a cell the way the original CSV had it: its own kept text, zeros in front or at the end, zeros after a date's seconds.
 // An empty cell gives "". Any other number is given in its shortest form, as JavaScript does.
 func (c *Column) Written(r int) string {
-	row := int64(r)
+	if c.Kind[r] == Text {
+		return c.Text(r)
+	}
+	return string(c.appendNumber(nil, r))
+}
+
+// appendNumber adds the text of a number or date cell to b.
+func (c *Column) appendNumber(b []byte, r int) []byte {
+	row := c.first + int64(r)
 	if c.order != nil {
 		row = int64(c.order[r])
 	}
 	switch c.Kind[r] {
-	case Text:
-		return c.Text(r)
 	case Date:
-		if v := c.Num[r]; v != math.Floor(v) || v < -62135596800 || v >= 253402300800 {
-			return shortest(v) // only an edit can make one: not a whole second, or outside the years 1 to 9999
+		v := c.Num[r]
+		if v != math.Floor(v) || v < -62135596800 || v >= 253402300800 {
+			return appendShortest(b, v) // only an edit can make one: not a whole second, or outside the years 1 to 9999
 		}
-		s := time.Unix(int64(c.Num[r]), 0).UTC().Format("2006-01-02 15:04:05")
+		b = appendDate(b, int64(v))
 		if n := c.head.FS.at(row); n > 0 {
-			s += "." + strings.Repeat("0", n)
+			b = appendZeros(append(b, '.'), n)
 		}
-		return s
 	case Number:
-		if t, ok := c.own[uint32(row)]; ok {
-			return t
-		}
-		v, sign := math.Abs(c.Num[r]), ""
-		if math.Signbit(c.Num[r]) {
-			sign = "-"
-		}
-		s := shortest(v)
-		if d := c.head.DP.at(row); d > 0 && !strings.ContainsAny(s, "eI") {
-			have := 0
-			if dot := strings.IndexByte(s, '.'); dot >= 0 {
-				have = len(s) - dot - 1
-			} else {
-				s += "."
+		if c.own != nil && c.due == nil {
+			if t, ok := c.own[uint32(row)]; ok {
+				return append(b, t...)
 			}
-			s += strings.Repeat("0", max(0, d-have))
 		}
-		if n := c.head.Pad.at(row) - len(s); n > 0 {
-			s = strings.Repeat("0", n) + s
+		v := math.Abs(c.Num[r])
+		if math.Signbit(c.Num[r]) {
+			b = append(b, '-')
 		}
-		return sign + s
+		at := len(b)
+		b = appendShortest(b, v)
+		if d := c.head.DP.at(row); d > 0 && bytes.IndexByte(b[at:], 'e') < 0 && b[at] != 'I' {
+			have := 0
+			if dot := bytes.IndexByte(b[at:], '.'); dot >= 0 {
+				have = len(b) - at - dot - 1
+			} else {
+				b = append(b, '.')
+			}
+			b = appendZeros(b, d-have)
+		}
+		if n := c.head.Pad.at(row) - (len(b) - at); n > 0 {
+			b = appendZeros(b, n)
+			copy(b[at+n:], b[at:])
+			for i := range b[at : at+n] {
+				b[at+i] = '0'
+			}
+		}
 	}
-	return ""
+	return b
 }
 
-func shortest(v float64) string {
+func appendZeros(b []byte, n int) []byte {
+	for ; n > 0; n-- {
+		b = append(b, '0')
+	}
+	return b
+}
+
+// appendDate writes a second within the years 1 to 9999 as 2006-01-02 15:04:05.
+func appendDate(b []byte, v int64) []byte {
+	y, m, d := time.Unix(v, 0).UTC().Date()
+	day := int((v%86400 + 86400) % 86400)
+	two := func(sep byte, n int) { b = append(b, sep, byte('0'+n/10), byte('0'+n%10)) }
+	b = append(b, byte('0'+y/1000), byte('0'+y/100%10), byte('0'+y/10%10), byte('0'+y%10))
+	two('-', int(m))
+	two('-', d)
+	two(' ', day/3600)
+	two(':', day/60%60)
+	two(':', day%60)
+	return b
+}
+
+func appendShortest(b []byte, v float64) []byte {
 	if v < 0 {
-		return "-" + shortest(-v)
+		return appendShortest(append(b, '-'), -v)
+	}
+	if v < 1e15 && v == float64(int64(v)) {
+		return strconv.AppendInt(b, int64(v), 10)
 	}
 	if math.IsInf(v, 0) {
-		return "Infinity"
+		return append(b, "Infinity"...)
 	}
-	if v == 0 || v >= 1e-6 && v < 1e21 {
-		return strconv.FormatFloat(v, 'f', -1, 64)
+	if v >= 1e-6 && v < 1e21 {
+		return strconv.AppendFloat(b, v, 'f', -1, 64)
 	}
-	s := strconv.FormatFloat(v, 'e', -1, 64) // 1e-07 -> 1e-7
-	if n := len(s); s[n-2] == '0' && (s[n-3] == '-' || s[n-3] == '+') {
-		s = s[:n-2] + s[n-1:]
+	b = strconv.AppendFloat(b, v, 'e', -1, 64) // 1e-07 -> 1e-7
+	if n := len(b); b[n-2] == '0' && (b[n-3] == '-' || b[n-3] == '+') {
+		b[n-2] = b[n-1]
+		b = b[:n-1]
 	}
-	return s
+	return b
 }
 
 // Text gives a text cell as UTF-8. Bytes that are not UTF-8 are read as Windows-1252, the way browsers do.
@@ -816,43 +856,368 @@ func (f *File) Describe(i int) string {
 	return s
 }
 
-// WriteCSV writes the whole table as CSV, cells the way the original had them. An empty text is "", an empty cell is nothing.
+var stretch = 1 << 16 // WriteCSV reads at most this many rows at a time
+
+// WriteCSV writes the table as CSV, every cell the way the original file had it. An unedited table is read a stretch of rows at a time,
+// so it needs far less memory than the whole table. All checksums are checked before the first byte is written; a file that is wrong in
+// another way can fail later, so do not use what was written when WriteCSV returns an error.
 func (f *File) WriteCSV(w io.Writer) error {
-	names, cols := f.Names(), make([]*Column, len(f.h.Cols))
-	for i := range cols {
-		c, err := f.Column(i)
+	var b []byte
+	for i, n := range f.Names() {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = appendQuoted(b, n)
+	}
+	b = append(b, '\n')
+	cols := make([]*Column, len(f.h.Cols))
+	rows := func(n int) error {
+		for r := 0; r < n; r++ {
+			for i, c := range cols {
+				if i > 0 {
+					b = append(b, ',')
+				}
+				switch k := c.Kind[r]; {
+				case k == Text:
+					b = appendQuoted(b, c.Text(r))
+				case k == Number && c.own != nil:
+					row := uint32(c.first + int64(r))
+					for len(c.due) > 0 && c.due[0] < row {
+						c.due = c.due[1:]
+					}
+					switch {
+					case c.due == nil: // not a stretch
+						b = appendQuoted(b, c.Written(r))
+					case len(c.due) > 0 && c.due[0] == row:
+						b = appendQuoted(b, c.own[row])
+					default:
+						b = c.appendNumber(b, r)
+					}
+				case k != Empty:
+					b = c.appendNumber(b, r)
+				}
+			}
+			b = append(b, '\n')
+			if len(b) >= 1<<16 {
+				if _, err := w.Write(b); err != nil {
+					return err
+				}
+				b = b[:0]
+			}
+		}
+		return nil
+	}
+	if f.h.Ed != nil {
+		for i := range cols {
+			c, err := f.Column(i)
+			if err != nil {
+				return err
+			}
+			cols[i] = c
+		}
+		if err := rows(f.Rows); err != nil {
+			return err
+		}
+	} else {
+		if err := f.sums(); err != nil {
+			return err
+		}
+		from := make([]*stretches, len(cols))
+		defer func() {
+			for _, s := range from {
+				if s != nil {
+					s.stop()
+				}
+			}
+		}()
+		for i := range from {
+			from[i] = f.stretches(i, true)
+		}
+		for at := 0; at < f.Rows; {
+			n := min(f.Rows-at, stretch)
+			for _, s := range from { // up to the nearest end of a stretch, so nothing has to be copied
+				left, err := s.left()
+				if err != nil {
+					return err
+				}
+				n = min(n, left)
+			}
+			for i, s := range from {
+				cols[i] = s.take(n)
+			}
+			if err := rows(n); err != nil {
+				return err
+			}
+			at += n
+		}
+		for _, s := range from {
+			if err := s.end(); err != nil {
+				return err
+			}
+		}
+	}
+	_, err := w.Write(b)
+	return err
+}
+
+func appendQuoted(b []byte, s string) []byte {
+	plain := s != ""
+	for i := 0; i < len(s) && plain; i++ {
+		c := s[i]
+		plain = c != ',' && c != '"' && c != '\r' && c != '\n'
+	}
+	if plain {
+		return append(b, s...)
+	}
+	return append(append(append(b, '"'), strings.ReplaceAll(s, `"`, `""`)...), '"')
+}
+
+// sums checks the checksum of every piece the columns use.
+func (f *File) sums() error {
+	seen, buf := map[ref]bool{}, []byte(nil)
+	check := func(r *ref) error {
+		if r == nil || seen[*r] {
+			return nil
+		}
+		seen[*r] = true
+		if r[1] > f.size || r[0] > f.size-r[1] {
+			return bad("the file is cut off (a piece ends past the end of the file)")
+		}
+		sum := uint32(0)
+		for at, left := f.base+r[0], r[1]; left > 0; {
+			if buf == nil {
+				buf = make([]byte, 1<<18)
+			}
+			n := min(left, int64(len(buf)))
+			if err := readAt(f.r, buf[:n], at); err != nil {
+				return err
+			}
+			sum, at, left = crc32.Update(sum, crc32.IEEETable, buf[:n]), at+n, left-n
+		}
+		if int64(sum) != r[3] {
+			return bad("a piece does not match its checksum")
+		}
+		return nil
+	}
+	piece := func(p *pieceRef) error {
+		if p == nil {
+			return nil
+		}
+		if p.shared {
+			return check(&f.h.Groups[p.group])
+		}
+		return check(&p.ref)
+	}
+	for i := range f.h.Cols {
+		h := &f.h.Cols[i]
+		err := errors.Join(piece(h.Words), piece(h.List), check(h.NZ), check(h.TX))
+		for j := range h.F {
+			if err == nil {
+				err = piece(&h.F[j])
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("column %d: %w", i, err)
+		}
+	}
+	return nil
+}
+
+// stretches gives a column a stretch of rows at a time. A stretch is good until the next one is asked for.
+type stretches struct {
+	next func() (*Column, error, bool)
+	stop func()
+	now  *Column
+	at   int // rows of now that were given out
+	out  Column
+}
+
+// left: the rows that can be given out now, at least one.
+func (s *stretches) left() (int, error) {
+	for s.now == nil || s.at == len(s.now.Kind) {
+		c, err, ok := s.next()
+		if err != nil {
+			return 0, err
+		}
+		if !ok {
+			return 0, bad("a column has too few rows")
+		}
+		s.now, s.at = c, 0
+	}
+	return len(s.now.Kind) - s.at, nil
+}
+
+func (s *stretches) take(n int) *Column {
+	a, b, c := s.at, s.at+n, s.now
+	s.at, s.out = b, *c
+	s.out.first += int64(a)
+	s.out.Kind = c.Kind[a:b]
+	if c.Num != nil {
+		s.out.Num = c.Num[a:b]
+	}
+	if c.Str != nil {
+		s.out.Str = c.Str[a:b]
+	}
+	return &s.out
+}
+
+// end: the column must stop here, and what it checks last must be right.
+func (s *stretches) end() error {
+	for {
+		c, err, ok := s.next()
 		if err != nil {
 			return err
 		}
-		cols[i] = c
-	}
-	out := bufio.NewWriterSize(w, 1<<16)
-	for i, n := range names {
-		if i > 0 {
-			out.WriteByte(',')
+		if !ok {
+			return nil
 		}
-		out.WriteString(quote(n))
-	}
-	out.WriteByte('\n')
-	for r := 0; r < f.Rows; r++ {
-		for i, c := range cols {
-			if i > 0 {
-				out.WriteByte(',')
-			}
-			if c.Kind[r] != Empty {
-				out.WriteString(quote(c.Written(r)))
-			}
+		if len(c.Kind) > 0 {
+			return bad("a column has too many rows")
 		}
-		out.WriteByte('\n')
 	}
-	return out.Flush()
 }
 
-func quote(s string) string {
-	if s == "" || strings.ContainsAny(s, ",\"\r\n") {
-		return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-	}
+var errStop = errors.New("stop")
+
+// stretches of column i of an unedited table; whole: with its recipe, minus zeros and own texts, not only the stored cells.
+func (f *File) stretches(i int, whole bool) *stretches {
+	h, s := &f.h.Cols[i], &stretches{}
+	s.next, s.stop = iter.Pull2(func(yield func(*Column, error) bool) {
+		c, rows := &Column{head: h}, int64(0)
+		give := func() error {
+			c.first, rows = rows, rows+int64(len(c.Kind))
+			if !yield(c, nil) {
+				return errStop
+			}
+			clear(c.Str) // or the old texts stay in memory
+			c.Kind, c.Num, c.Str = c.Kind[:0], c.Num[:0], c.Str[:0]
+			return nil
+		}
+		var err error
+		if *f.h.Rows > f.MaxRows {
+			err = f.tooMany()
+		} else if whole && h.RC != nil {
+			err = f.workOutStretches(i, c, give)
+		} else if whole && (h.NZ != nil || h.TX != nil) {
+			err = f.markedStretches(i, c, give)
+		} else if *h.T == "list" {
+			err = f.listColumn(h, c, give)
+		} else {
+			err = f.packedColumn(h, c, give)
+		}
+		if err == nil && rows != *f.h.Rows {
+			err = bad("it has %d rows, the table has %d", rows, *f.h.Rows)
+		}
+		if err != nil && err != errStop {
+			yield(nil, fmt.Errorf("column %d: %w", i, err))
+		}
+	})
 	return s
+}
+
+// markedStretches: the stored cells with the minus zeros and own texts of the column.
+func (f *File) markedStretches(i int, c *Column, give func() error) error {
+	h := &f.h.Cols[i]
+	s := f.stretches(i, false)
+	defer s.stop()
+	return f.marked(h, s, c, give)
+}
+
+func (f *File) marked(h *colHead, s *stretches, c *Column, give func() error) error {
+	var zeros, owned []uint32
+	var own map[uint32]string
+	var err error
+	if h.NZ != nil {
+		if zeros, err = f.minusZero(*h.NZ); err != nil {
+			return err
+		}
+	}
+	if h.TX != nil {
+		if owned, own, err = f.ownTexts(*h.TX); err != nil {
+			return err
+		}
+	}
+	for at := int64(0); at < *f.h.Rows; {
+		n, err := s.left()
+		if err != nil {
+			return err
+		}
+		kind, num, str := c.Kind, c.Num, c.Str // the caller's room, handed back after use
+		*c = *s.take(n)
+		c.own = own
+		if zeros, err = c.setZeros(zeros); err == nil {
+			c.due = owned
+			owned, err = c.checkOwn(owned)
+			c.due = c.due[: len(c.due)-len(owned) : len(c.due)-len(owned)]
+		}
+		if err == nil {
+			err = give()
+		}
+		c.Kind, c.Num, c.Str = kind, num, str
+		if err != nil {
+			return err
+		}
+		at += int64(n)
+	}
+	if len(zeros)+len(owned) > 0 {
+		return bad("a list of cells names a row past the end")
+	}
+	return s.end()
+}
+
+// workOutStretches: a recipe column from stretches of the columns it is made of.
+func (f *File) workOutStretches(i int, c *Column, give func() error) error {
+	rc := f.h.Cols[i].RC
+	all := []*stretches{f.stretches(i, false)}
+	defer func() {
+		for _, s := range all {
+			s.stop()
+		}
+	}()
+	src := make([]*Column, len(rc.parts))
+	for _, p := range rc.parts {
+		if p.col >= 0 {
+			all = append(all, f.stretches(p.col, false))
+		}
+	}
+	done, at := &stretches{}, int64(0)
+	done.next = func() (*Column, error, bool) {
+		if at == *f.h.Rows {
+			for _, s := range all {
+				if err := s.end(); err != nil {
+					return nil, err, false
+				}
+			}
+			return nil, nil, false
+		}
+		n := 1 << 16
+		for _, s := range all {
+			left, err := s.left()
+			if err != nil {
+				return nil, err, false
+			}
+			n = min(n, left)
+		}
+		k := 1
+		for j, p := range rc.parts {
+			if p.col >= 0 {
+				src[j] = all[k].take(n)
+				k++
+			}
+		}
+		out, err := rc.workOut(src, all[0].take(n))
+		if err != nil {
+			return nil, err, false
+		}
+		out.first, out.head = at, &f.h.Cols[i]
+		at += int64(n)
+		return out, nil, true
+	}
+	return f.marked(&f.h.Cols[i], done, c, give)
+}
+
+func (f *File) tooMany() error {
+	return fmt.Errorf("the table has %d rows, more than the limit of %d (raise File.MaxRows to read it)", *f.h.Rows, f.MaxRows)
 }
 
 // Column reads one column, edits applied.
@@ -862,7 +1227,7 @@ func (f *File) Column(i int) (*Column, error) {
 	}
 	h := &f.h.Cols[i]
 	if *f.h.Rows > f.MaxRows {
-		return nil, fmt.Errorf("the table has %d rows, more than the limit of %d (raise File.MaxRows to read it)", *f.h.Rows, f.MaxRows)
+		return nil, f.tooMany()
 	}
 	c, err := f.stored(i)
 	if err == nil && h.RC != nil {
@@ -873,12 +1238,20 @@ func (f *File) Column(i int) (*Column, error) {
 	}
 	c.Name, c.head, c.order = *h.Name, h, f.order
 	if h.NZ != nil {
-		if err := f.minusZero(*h.NZ, c); err != nil {
+		rows, err := f.minusZero(*h.NZ)
+		if err == nil {
+			err = c.allOf(c.setZeros(rows))
+		}
+		if err != nil {
 			return nil, fmt.Errorf("column %d: %w", i, err)
 		}
 	}
 	if h.TX != nil {
-		if err := f.ownTexts(*h.TX, c); err != nil {
+		rows, own, err := f.ownTexts(*h.TX)
+		if c.own = own; err == nil {
+			err = c.allOf(c.checkOwn(rows))
+		}
+		if err != nil {
 			return nil, fmt.Errorf("column %d: %w", i, err)
 		}
 	}
@@ -891,9 +1264,9 @@ func (f *File) stored(i int) (*Column, error) {
 	h, c := &f.h.Cols[i], &Column{}
 	err := error(nil)
 	if *h.T == "list" {
-		err = f.listColumn(h, c)
+		err = f.listColumn(h, c, nil)
 	} else {
-		err = f.packedColumn(h, c)
+		err = f.packedColumn(h, c, nil)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("column %d: %w", i, err)
@@ -904,61 +1277,90 @@ func (f *File) stored(i int) (*Column, error) {
 	return c, nil
 }
 
-// ownTexts: how the listed number cells were written, where the number alone cannot tell.
-func (f *File) ownTexts(r ref, c *Column) error {
+// ownTexts: how the listed number cells were written, where the number alone cannot tell. Gives their rows in order, and the texts.
+func (f *File) ownTexts(r ref) (rows []uint32, own map[uint32]string, err error) {
 	b, err := f.frame(r)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	if len(b) < 4 {
-		return bad("the list of own texts is cut short")
+		return nil, nil, bad("the list of own texts is cut short")
 	}
 	n := uint64(binary.LittleEndian.Uint32(b))
-	if n > uint64(len(c.Kind)) || uint64(len(b)) < 4+4*n {
-		return bad("the list of own texts is cut short")
+	if n > uint64(*f.h.Rows) || uint64(len(b)) < 4+4*n {
+		return nil, nil, bad("the list of own texts is cut short")
 	}
 	gaps, text := b[4:4+4*n], string(b[4+4*n:])
 	if n == 0 && text != "" || n > 0 && uint64(strings.Count(text, "\n")) != n-1 {
-		return bad("the list of own texts has the wrong number of texts")
+		return nil, nil, bad("the list of own texts has the wrong number of texts")
 	}
 	if !utf8.ValidString(text) {
-		return bad("the list of own texts is not UTF-8")
+		return nil, nil, bad("the list of own texts is not UTF-8")
 	}
-	c.own = make(map[uint32]string, n)
-	row := uint64(0)
-	for i := uint64(0); i < n; i++ {
-		d := uint64(binary.LittleEndian.Uint32(gaps[4*i:]))
-		row += d
-		if i > 0 && d == 0 || row >= uint64(len(c.Kind)) || c.Kind[row] != Number {
-			return bad("the list of own texts names a row that holds no number")
-		}
-		var t string
-		t, text, _ = strings.Cut(text, "\n")
-		c.own[uint32(row)] = t
+	if rows = f.rowList(gaps); rows == nil {
+		return nil, nil, errNoNumber
 	}
-	return nil
+	own = make(map[uint32]string, n)
+	for _, row := range rows {
+		own[row], text, _ = strings.Cut(text, "\n")
+	}
+	return rows, own, nil
 }
 
+var errNoNumber, errNoZero = bad("the list of own texts names a row that holds no number"), bad("the minus zero list names a row that is not zero")
+
 // minusZero: the listed rows hold 0 in the column and mean -0.
-func (f *File) minusZero(r ref, c *Column) error {
+func (f *File) minusZero(r ref) ([]uint32, error) {
 	b, err := f.frame(r)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(b)%4 != 0 {
-		return bad("the minus zero list has the wrong size")
+		return nil, bad("the minus zero list has the wrong size")
 	}
-	row := uint64(0)
-	for i := 0; i < len(b); i += 4 {
-		d := uint64(binary.LittleEndian.Uint32(b[i:]))
-		row += d
-		if i > 0 && d == 0 || row >= uint64(len(c.Kind)) || c.Kind[row] != Number || c.Num[row] != 0 {
-			return bad("the minus zero list names a row that is not zero")
-		}
-		c.Num[row] = math.Copysign(0, -1)
+	rows := f.rowList(b)
+	if rows == nil {
+		return nil, errNoZero
 	}
-	return nil
+	return rows, nil
 }
+
+// rowList reads rows written as steps from the one before; nil when they do not go up or end past the table.
+func (f *File) rowList(b []byte) []uint32 {
+	rows, row := make([]uint32, len(b)/4), uint64(0)
+	for i := range rows {
+		d := uint64(binary.LittleEndian.Uint32(b[4*i:]))
+		if row += d; i > 0 && d == 0 || row >= uint64(*f.h.Rows) {
+			return nil
+		}
+		rows[i] = uint32(row)
+	}
+	return rows
+}
+
+// setZeros and checkOwn deal with the listed rows inside this stretch and give back the later ones.
+func (c *Column) setZeros(rows []uint32) ([]uint32, error) {
+	for len(rows) > 0 && int64(rows[0]) < c.first+int64(len(c.Kind)) {
+		r := int64(rows[0]) - c.first
+		if c.Kind[r] != Number || c.Num[r] != 0 {
+			return nil, errNoZero
+		}
+		c.Num[r], rows = math.Copysign(0, -1), rows[1:]
+	}
+	return rows, nil
+}
+
+func (c *Column) checkOwn(rows []uint32) ([]uint32, error) {
+	for len(rows) > 0 && int64(rows[0]) < c.first+int64(len(c.Kind)) {
+		if c.Kind[int64(rows[0])-c.first] != Number {
+			return nil, errNoNumber
+		}
+		rows = rows[1:]
+	}
+	return rows, nil
+}
+
+func (c *Column) allOf(_ []uint32, err error) error { return err }
 
 // grow adds n rows to a column that holds numbers and/or text.
 func (c *Column) grow(n int, num, str bool) (kind []uint8, nums []float64, strs []string) {
@@ -975,7 +1377,8 @@ func (c *Column) grow(n int, num, str bool) (kind []uint8, nums []float64, strs 
 	return c.Kind[at:], nums, strs
 }
 
-func (f *File) packedColumn(h *colHead, c *Column) error {
+// packedColumn adds the cells to c. With give, c holds one segment at a time: give hands it on and empties it.
+func (f *File) packedColumn(h *colHead, c *Column, give func() error) error {
 	var words []*string
 	if h.Words != nil {
 		b, err := f.piece(*h.Words)
@@ -991,7 +1394,7 @@ func (f *File) packedColumn(h *colHead, c *Column) error {
 		return err
 	}
 	var tmp []int64
-	return f.segments(h, func(i, n int, ty uint32, pk, scale byte, data []byte) (err error) {
+	one := func(i, n int, ty uint32, pk, scale byte, data []byte) (err error) {
 		var to []uint32
 		if places != nil {
 			to = places[i]
@@ -1019,6 +1422,15 @@ func (f *File) packedColumn(h *colHead, c *Column) error {
 			tmp, err = c.blocks(data, n, ty, pow10[scale], words, tmp)
 		}
 		return err
+	}
+	if give == nil {
+		return f.segments(h, one)
+	}
+	return f.segments(h, func(i, n int, ty uint32, pk, scale byte, data []byte) error {
+		if err := one(i, n, ty, pk, scale, data); err != nil {
+			return err
+		}
+		return give()
 	})
 }
 
@@ -1218,7 +1630,7 @@ func textList(b []byte) ([]*string, error) {
 	return out, nil
 }
 
-func (f *File) listColumn(h *colHead, c *Column) error {
+func (f *File) listColumn(h *colHead, c *Column, give func() error) error {
 	b, err := f.piece(*h.List)
 	if err != nil {
 		return err
@@ -1248,7 +1660,7 @@ func (f *File) listColumn(h *colHead, c *Column) error {
 	if err != nil {
 		return err
 	}
-	pieces := h.F
+	pieces, rows := h.F, 0
 	if places != nil {
 		pieces = make([]pieceRef, 1) // all codes at once: they are put back piece by piece
 	}
@@ -1262,27 +1674,41 @@ func (f *File) listColumn(h *colHead, c *Column) error {
 		if err != nil {
 			return err
 		}
-		if len(b)%h.W != 0 || len(b)/h.W > int(*f.h.Rows)-len(c.Kind) {
+		if rows += len(b) / h.W; len(b)%h.W != 0 || rows > int(*f.h.Rows) {
 			return bad("a list column has the wrong number of rows")
 		}
-		kind, nums, strs := c.grow(len(b)/h.W, h.LT == "n", h.LT == "s")
-		for r := range kind {
-			k := 0
-			for j := h.W - 1; j >= 0; j-- {
-				k = k<<8 | int(b[r*h.W+j])
+		for all := b; ; {
+			if b = all; give != nil {
+				b = all[:min(len(all), h.W<<16)]
 			}
-			if k == 0 {
-				continue
-			}
-			if k > nk {
-				return bad("a code is not in the value list")
-			}
-			if keys != nil {
-				if v := keys[k-1]; v == v {
-					kind[r], nums[r] = isNum, v
+			all = all[len(b):]
+			kind, nums, strs := c.grow(len(b)/h.W, h.LT == "n", h.LT == "s")
+			for r := range kind {
+				k := 0
+				for j := h.W - 1; j >= 0; j-- {
+					k = k<<8 | int(b[r*h.W+j])
 				}
-			} else if s := words[k-1]; s != nil {
-				kind[r], strs[r] = Text, *s
+				if k == 0 {
+					continue
+				}
+				if k > nk {
+					return bad("a code is not in the value list")
+				}
+				if keys != nil {
+					if v := keys[k-1]; v == v {
+						kind[r], nums[r] = isNum, v
+					}
+				} else if s := words[k-1]; s != nil {
+					kind[r], strs[r] = Text, *s
+				}
+			}
+			if give != nil {
+				if err := give(); err != nil {
+					return err
+				}
+			}
+			if len(all) == 0 {
+				break
 			}
 		}
 	}
@@ -1829,6 +2255,10 @@ func (f *File) workOut(rc *recipe, left *Column) (*Column, error) {
 		}
 		src[i].head = &f.h.Cols[p.col]
 	}
+	return rc.workOut(src, left)
+}
+
+func (rc *recipe) workOut(src []*Column, left *Column) (*Column, error) {
 	n := len(left.Kind)
 	out := &Column{Kind: make([]uint8, n)}
 	if *rc.K == "cat" {

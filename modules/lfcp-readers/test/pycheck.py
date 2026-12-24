@@ -1,4 +1,4 @@
-"""Helper of run.js: python3 pycheck.py csv FILE OUT, answers FILE, or damage FILE COUNT SEED. Copyright (c) 2026 LFC Foundry. MIT License."""
+"""Helper of run.js: python3 pycheck.py csv FILE OUT, answers FILE, stretch FILE, or damage FILE COUNT SEED. Copyright (c) 2026 LFC Foundry. MIT License."""
 import io, os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'python'))
 sys.dont_write_bytecode = True
@@ -24,6 +24,26 @@ if how == 'answers':                     # the totals saved in a file must be th
                 for n, v in enumerate(got):
                     assert len(v) == o['values'][n] and (not v or min(v) == o['min'][n] and max(v) == o['max'][n] and abs(sum(v) - o['sum'][n]) <= 1e-9 * max(1, abs(sum(v)))), (a['by'], c, n)
     print(len(found))
+    sys.exit()
+if how == 'stretch':                     # rows read a stretch at a time must be those of the whole columns
+    for lfcp4.np in (lfcp4.np, None):
+        t = lfcp4.open(name)
+        n, q = range(len(t.names)), lfcp4._quote
+        want = b''.join(b','.join(b'' if x is None else q(x.encode()) for x in r) + b'\n' for r in [t.names, *zip(*map(t.written, n))])
+        rows = repr(list(zip(*map(t.column, n))))
+        for lfcp4.STRETCH in (65536, 1000, 7):
+            out = io.BytesIO()
+            t.write_csv(out)
+            assert out.getvalue() == want and repr(list(t.records())) == rows, lfcp4.STRETCH
+    if not t.edited:                     # a wrong checksum is seen before anything is given out
+        t._h['groups'][-1][3] ^= 1
+        for give in (t.records, lambda: t.write_csv(out)):
+            out = io.BytesIO()
+            try:
+                give()
+                sys.exit('a wrong checksum was not seen')
+            except lfcp4.DamagedFile:
+                assert not out.getvalue()
     sys.exit()
 good, R, refused, same = open(name, 'rb').read(), random.Random(int(sys.argv[4])), 0, 0
 want = [c for _, c in lfcp4.open(name).columns(text='bytes')]

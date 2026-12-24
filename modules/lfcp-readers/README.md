@@ -1,8 +1,8 @@
 # lfcp-readers
 
-**Version 0.2.1 · API 0**
+**Version 0.3.0 · API 0**
 
-**Tested in:** not recorded.
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -53,6 +53,7 @@ with lfcp4.open("table.f4d") as t:      # reads the header only
     print(t.rows, t.names)
     price = t.column("price")           # a list: None, float, datetime or str for each row
     typed = t.written("price")          # the same cells as text, spelled as in the CSV
+    for row in t.records(): ...         # rows as tuples, read a stretch at a time
 ```
 
 **Go** (1.25 or later):
@@ -88,6 +89,7 @@ t.rows; t.names; t.cells('price', 0, 100); t.csv(); t.close();
 | `t.column(c, text=None)` | one column by name or number; `text="bytes"` keeps the stored bytes |
 | `t.written(c)` | the cells as text, spelled as in the CSV; `None` = empty |
 | `t.columns()`, `t.records()` | every column, or rows as tuples |
+| `t.write_csv(file)` | the whole table as CSV, to a file opened with `"wb"` |
 | `t.answers()` | totals saved in the file, a list: `by` (column number), `rows`, `keys`, `count`, and `of[column]` with `values`, `sum`, `min`, `max`; empty when there are none or the table was edited |
 | `DamagedFile`, `NewerFile` | the two errors, both kinds of `ValueError` |
 | `lfcp4.MAX_ROWS` | tables with more rows are refused (250 million); raise it to read more |
@@ -111,7 +113,7 @@ t.rows; t.names; t.cells('price', 0, 100); t.csv(); t.close();
 
 - **lfc-pack's Python and Go readers** open format 3 tables and packed JSON rows. These open format 4 only. Nothing is shared between the two.
 - **Parquet and Arrow** have finished readers in many more languages. If you need that today, use them. This format also keeps how each cell was typed (`073`, `1.50`, `10:00:00.000`), which a plain number column does not.
-- **Speed has not been measured.** Python without `numpy` works but is meant for small tables.
+- **Speed has not been compared with other formats.** Python without `numpy` works but is meant for small tables.
 
 ## Limits
 
@@ -120,11 +122,12 @@ t.rows; t.names; t.cells('price', 0, 100); t.csv(); t.close();
 **Not tested yet:**
 - Files from a released app, since there is none.
 - The undo history inside a file. Neither reader reads it; they show the table as it is now.
-- Python 3.14's built-in zstd instead of `zstandard`, and computers that store numbers in the opposite byte order.
-- Speed.
+- Computers that store numbers in the opposite byte order.
 
 **By design:**
 - Reading only.
+- Writing a CSV, and `records()`, read at most 65,536 rows at a time, so a table does not have to fit in memory. An edited table is still read whole. In Python, a column that is worked out from others, or that keeps texts of its own, is read whole too.
+- Every checksum is checked before the first row is given out. A file that was made wrong on purpose, with right checksums, can still fail later. So when `WriteCSV`, `write_csv` or `records()` ends with an error, throw away what was written before it.
 - `web/lfcp-readers.js` is 2.2 MB because it carries the Go runtime. It is for looking at files and checking them, not for shipping in an app.
 - The CSV it writes puts quotes only where they are needed and ends lines with one character, so it can differ from the original file in those two ways. The cells are the same.
 - Text that is not UTF-8 is read as Windows-1252, as browsers do. The stored bytes are kept.
