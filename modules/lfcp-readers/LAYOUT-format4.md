@@ -34,8 +34,11 @@ A page of rules that does not depend on our browser code, so that any language c
 | `need` | optional list of names. A reader MUST refuse the file if it does not know every name. Known today: `"ed"` |
 | `crc` | required, always the last key: the header text ends `,"crc":N}`. N = CRC-32 of every header byte before that comma, and MUST match |
 | `ed` | optional: edits made after the import (section 8) |
+| `more` | optional: extra parts a reader can leave out (section 8a) |
 
-A format 4 reader MUST know every key on this page: `ty`, `nz` and `tx` change what a cell says. Other keys are allowed and are ignored. A later change that alters what a stored value means must be named in `need`.
+A format 4 reader MUST know every key on this page: `ty`, `nz` and `tx` change what a cell says. Other keys are allowed and are ignored. A later change that alters what a stored value means must be named in `need`, and anything optional that depends on the values goes in `more`, never in a new column key.
+
+**A file made for a newer reader** has a name in `need` the reader does not know, an `f4` other than 1, or a column whose `t` is neither `"packed"` nor `"list"`. The message MUST name what is unknown and MUST be different from the one for a damaged file. Check these three before the rest of the header.
 
 Each column:
 | Key | Meaning |
@@ -142,6 +145,12 @@ Value kinds: 0 empty, 1 number, 2 text, 3 the stored value (no change).
 A number in the patch of a date column is a date (seconds). An edit can put a number there that is no real date (part of a second, or a year outside 1 to 9999): show that as a plain number. A date column is one with `ty` 1 or with any segment of cell type 1.
 
 **History** (needed only for undo): per step u32 length, then u32 count, f64 time in milliseconds, count x u32 row, count x u16 column, the new values, the old values (both as in the patch).
+
+## 8a. Extra parts (`more`)
+`more` = `{"at": offset, name: ref, ...}`. No file has one today; it is room for later additions that a reader can do without, such as saved answers.
+- A reader ignores `more`, or the names in it that it does not know. The table MUST read the same without it.
+- All its parts sit after everything else in the file, from `at` to the end.
+- A program that changes the table or rewrites the file (edits, a clean copy, making it smaller) MUST drop `more` and cut the file at `more.at`, since the parts may no longer match the rows. So a file with `ed` has no `more`, unless the program that wrote it worked the parts out again.
 
 ## 9. Damaged and hostile files
 - A frame can be at most 32,768 times its squeezed length (a zstd limit), so check raw length <= squeezed length x 32,768 first.

@@ -320,19 +320,33 @@ func New(r io.ReaderAt, size int64) (*File, error) {
 	if want, _ := strconv.ParseUint(string(j[m[2]:m[3]]), 10, 64); uint64(crc32.ChecksumIEEE(j[:m[0]])) != want {
 		return nil, bad("the header does not match its checksum")
 	}
+	// first the parts that say a newer reader is needed, so such a file is never called damaged
+	var first struct {
+		F4   int
+		Need []string
+		Cols []struct{ T string }
+	}
+	if err := json.Unmarshal(j, &first); err != nil {
+		return nil, bad("header: %v", err)
+	}
+	if first.F4 != 1 {
+		return nil, fmt.Errorf("this file needs a newer reader (f4 = %d)", first.F4)
+	}
+	for _, n := range first.Need {
+		if n != "ed" {
+			return nil, fmt.Errorf("this file needs a newer reader (%s)", n)
+		}
+	}
+	for _, c := range first.Cols {
+		if c.T != "packed" && c.T != "list" {
+			return nil, fmt.Errorf("this file needs a newer reader (column kind %q)", c.T)
+		}
+	}
 	if err := json.Unmarshal(j, &f.h); err != nil {
 		return nil, bad("header: %v", err)
 	}
 	f.base, f.size = 12+hz, size-12-hz
 	h := &f.h
-	if h.F4 != 1 {
-		return nil, fmt.Errorf("this file needs a newer reader (f4 = %d)", h.F4)
-	}
-	for _, n := range h.Need {
-		if n != "ed" {
-			return nil, fmt.Errorf("this file needs a newer reader (%s)", n)
-		}
-	}
 	if h.Rows == nil || *h.Rows < 0 || *h.Rows > math.MaxUint32 {
 		return nil, bad("row count missing or out of range")
 	}
@@ -454,8 +468,6 @@ func (f *File) checkHead(i int) error {
 		if c.Ty != nil && (*c.Ty != 1 || c.LT != "n") {
 			return fmt.Errorf("this file needs a newer reader (value list type %d)", *c.Ty)
 		}
-	default:
-		return fmt.Errorf("this file needs a newer reader (column kind %q)", c.T)
 	}
 	return nil
 }

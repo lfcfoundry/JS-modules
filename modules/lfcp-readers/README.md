@@ -24,7 +24,8 @@ Reads LFCP format 4 table files in Python and in Go. **This is a preview:** form
 | Format 4 test files made before checksums were added | no, refused with a message |
 | LFCP format 3 tables and packed JSON rows (format 1) | no, use the readers in [lfc-pack](../lfc-pack/README.md) |
 | LFCP format 2 tables | no; lfc-pack 1.8.9 is the last version that opens them |
-| Later kinds of format 4 file that name a feature these readers don't know | no, "this file needs a newer reader" |
+| Later kinds of format 4 file that need something these readers don't know | no, "this file needs a newer reader", with the name of what is new |
+| Later files with optional extra parts (`more` in the layout) | yes, the extra parts are skipped |
 
 ## Why it exists
 

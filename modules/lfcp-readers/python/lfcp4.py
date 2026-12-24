@@ -195,6 +195,9 @@ class Table:
         for n in need:
             if n != "ed":
                 raise NewerFile("this file needs a newer reader (%s)" % (n,))
+        for c in h.get("cols") if type(h.get("cols")) is list else ():
+            if type(c) is dict and c.get("t") not in ("packed", "list"):
+                raise NewerFile("this file needs a newer reader (column kind %r)" % (c.get("t"),))
         rows, cols, groups = h.get("rows"), h.get("cols"), h.get("groups") or []
         if not _whole(rows) or rows > NONE or type(cols) is not list or type(groups) is not list or rows and not cols:
             no("rows or columns are missing")
@@ -226,7 +229,7 @@ class Table:
                     no("column %d has segment counts that do not match" % i)
                 if c.get("words") is not None:
                     piece(c["words"], i)
-            elif c.get("t") == "list":
+            else:
                 if type(c.get("W")) is not int or not 1 <= c["W"] <= 4 or c.get("lt") not in ("n", "s"):
                     no("column %d has a broken value list entry" % i)
                 if c.get("ty") is not None and (type(c["ty"]) is not int or c["ty"] != 1 or c["lt"] != "n"):
@@ -234,8 +237,6 @@ class Table:
                 piece(c.get("list"), i)
                 if raw != rows * c["W"]:
                     no("column %d does not have %d rows" % (i, rows))
-            else:
-                raise NewerFile("this file needs a newer reader (column kind %r)" % (c.get("t"),))
         ed = h.get("ed")
         if ed is not None:
             if type(ed) is not dict or type(ed.get("v")) is not int:

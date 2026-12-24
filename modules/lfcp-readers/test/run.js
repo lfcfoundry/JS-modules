@@ -77,6 +77,18 @@ function compare(who, name, csv, w) {
   }
   check('damaged files refused', refused > 1000, refused + ' refused, ' + same + ' the same');
   for (const [what, u, re] of [['empty', new Uint8Array(0), /not an LFCP format 4 file|cut off/], ['another kind of file', new TextEncoder().encode('a,b\n1,2\n3,4\n5,6\n'), /not an LFCP format 4 file/]]) { let m = ''; try { L.open(u); } catch (e) { m = e.message; } check(what, re.test(m), m); }
+  { // room for later additions: an unknown optional part is skipped, an unknown need, version or column kind is refused by name and not called damage
+    const Z = require('zlib'), src = fs.readFileSync(path.join(S, 'odd.small.f4d')), hz = src.readUInt32LE(4), t0 = L.open(src), right = Buffer.from(t0.csv()); t0.close();
+    const head = Z.zstdDecompressSync(src.subarray(12, 12 + hz)).toString(), body = src.subarray(12 + hz), extra = Z.zstdCompressSync(Buffer.from('saved answers'));
+    const make = (edit, tail) => {
+      const h = JSON.parse(head); delete h.crc; edit(h); let j = JSON.stringify(h).slice(0, -1); j = Buffer.from(j + ',"crc":' + Z.crc32(j) + '}');
+      const z = Z.zstdCompressSync(j, { params: { [Z.constants.ZSTD_c_contentSizeFlag]: 1 }, pledgedSrcSize: j.length }), b = Buffer.alloc(12); b.write('F4D1', 'latin1'); b.writeUInt32LE(z.length, 4); b.writeUInt32LE(j.length, 8); return Buffer.concat([b, z, body, tail || Buffer.alloc(0)]);
+    };
+    const f = path.join(T, 'room.f4d'), three = u => { fs.writeFileSync(f, u); let m, out = ''; try { const t = L.open(u); out = Buffer.from(t.csv()).toString('latin1'); t.close(); } catch (e) { m = e.message; } const g = run(go, ['csv', f], { encoding: 'latin1' }), p = run('python3', [path.join(M, 'python/lfcp4.py'), 'csv', f], { encoding: 'latin1' }); return [['page build', m || '', out], ['Go', g.err, g.out], ['Python', p.err, p.out]]; };
+    for (const [who, m, out] of three(make(h => { h.more = { at: body.length, zz: [body.length, extra.length, 13, Z.crc32(extra)] }; }, extra))) check('extra part skipped, ' + who, !m && out === right.toString('latin1'), m);
+    for (const [what, edit, re] of [['need', h => { h.need = (h.need || []).concat('zz'); h.cols[0].f = 'other'; }, /newer reader \(zz\)/], ['version', h => { h.f4 = 2; h.cols[0].f = {}; }, /newer reader \(f4 = 2\)/], ['column kind', h => { h.cols[1] = { n: 'x', t: 'odd', f: 5 }; }, /newer reader \(column kind .odd.\)/]])
+      for (const [who, m] of three(make(edit))) check('unknown ' + what + ' refused by name, ' + who, re.test(m) && !/damaged/.test(m), m);
+  }
   { // a made-up wrong file: numbers that are not whole seconds stored as dates. Every reader must refuse it, not show them
     const f = path.join(S, 'bad-date.f4d'); let m = ''; try { const t = L.open(fs.readFileSync(f)); try { t.csv(); } finally { t.close(); } } catch (e) { m = e.message; } check('wrong dates, page build', /packing does not fit its type/.test(m), m);
     const g = run(go, ['csv', f]), p = run('python3', [path.join(M, 'python/lfcp4.py'), 'csv', f]); check('wrong dates, Go', g.code === 1 && /packing does not fit/.test(g.err), g.err); check('wrong dates, Python', p.code === 1 && /packing does not fit/.test(p.err), p.err);
