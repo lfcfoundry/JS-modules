@@ -3,7 +3,7 @@
  * The field scan runs in WebAssembly (SIMD when the browser has it, 16 bytes at a time); plain JavaScript gives the same answers when it does not. No dependencies, no network.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 0.11.0 (API 0)
+ * Version 0.11.1 (API 0)
  *
  *   var t = TextColumns.parse(bytesOrString, { delimiter: ',', header: true });   // delimiter '\t' for TSV
  *   t.names;  t.count;                                                              // column names, number of data rows
@@ -566,9 +566,9 @@
     w.onerror = function (ev) { var ids = Object.keys(h.wait); ids.forEach(function (id) { var r = h.wait[id]; delete h.wait[id]; r({ err: 'helper failed' }); }); if (ev && ev.preventDefault) ev.preventDefault(); h.dead = true; };
     return h;
   }
-  function ask(h, msg, transfer) { return new Promise(function (ok) { var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, transfer || []); } catch (e) { delete h.wait[id]; ok({ err: 'helper failed' }); } }); }
+  function ask(h, msg, transfer) { return new Promise(function (ok) { if (h.dead) return ok({ err: 'helper failed' }); var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, transfer || []); } catch (e) { delete h.wait[id]; ok({ err: 'helper failed' }); } }); }
   /** Starts n helpers ahead of time (each one compiles the scanner), so the first big parse does not pay for it. */
-  function warm(n, opts) { n = n || helperCount(opts); while (POOL.length < n) POOL.push(makeHelper(opts)); idleClose(); return POOL.length; }
+  function warm(n, opts) { n = n || helperCount(opts); POOL = POOL.filter(function (h) { return !h.dead; }); while (POOL.length < n) POOL.push(makeHelper(opts)); idleClose(); return POOL.length; }
   function helperMem() { return Promise.all(POOL.map(function (h) { return ask(h, { op: 'mem' }); })); }   // test hook: each helper's WebAssembly memory
   function closeHelpers() { if (HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } POOL.forEach(function (h) { try { h.w.terminate(); } catch (e) { /* gone */ } }); POOL = []; }
   /** Offsets where each piece starts: after a line end that is not inside quotes. null when there is text after a closing quote. */
@@ -742,6 +742,7 @@
           if (m.piece === undefined) { if (m.err && m.par === undefined && m.fit === undefined) return ok(null); out[n - 1] = tap(n - 1)(m); if (!--left) ok(out); return; }
           h.wait[id] = on; ask(POOL[m.piece], Object.assign({ given: m.bytes }, pieceMsg('read', m.piece)), [m.bytes.buffer]).then(tap(m.piece)).then(function (r) { out[m.piece] = r; if (!--left) ok(out); });
         };
+        if (h.dead) { delete h.wait[id]; return ok(null); }
         try { h.w.postMessage(Object.assign({ id: id, blob: blob, marks: marks, size: len, feed: ONESCAN ? 262144 : 0 }, pieceMsg('unzip', n - 1))); } catch (e) { delete h.wait[id]; ok(null); }
       });
       if (gz && !res) { if (emitted) { emitted = false; onPiece({ reset: true }); } return parseParallelCore(new Uint8Array(await whole()), opts); }   // not cut as planned: unpacked here, then read as bytes
@@ -877,5 +878,5 @@
     return col;
   }
 
-  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.11.0', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
+  return { _start: start, _helperIdle: function (ms) { if (ms !== undefined) { HIDLE.ms = +ms; if (HIDLE.ms < 0 && HIDLE.timer) { clearTimeout(HIDLE.timer); HIDLE.timer = 0; } else idleClose(); } return HIDLE.ms; }, _win: function (v) { if (v !== undefined) WIN = +v || 0; return WIN; }, idleTrim: function (ms, keep) { TRIM.ms = ms === undefined ? 3000 : +ms; TRIM.keep = keep > 0 ? +keep : 0; if (TRIM.ms < 0 && TRIM.timer) { clearTimeout(TRIM.timer); TRIM.timer = 0; } return TRIM.ms; }, _sharePending: function () { return SHARE.q.length; }, _spareCount: function () { return SPARE.a.length; }, _trim: TRIM, _memBytes: function () { return W ? W.x.memory.buffer.byteLength : 0; }, _helperMem: helperMem, version: '0.11.1', parse: parse, parseParallel: parseParallel, warm: warm, closeHelpers: closeHelpers, _qscan: qscan, _qend: qend, _stripBoms: stripBoms, ready: function () { return !!W; }, simd: function () { return !!(W && W.simd); } };
 }));

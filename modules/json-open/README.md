@@ -1,6 +1,6 @@
 # json-open
 
-**Version 0.1.2 · API 0**
+**Version 0.1.3 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -84,6 +84,7 @@ Files that are not zipped read the same way as in 0.1.1.
 What the others do that this does not: `JSON.parse` reads any JSON, not only rows. DuckDB reads dates as dates, keeps whole numbers beyond 2^53 exact, and runs SQL.
 
 ## Limits
+- A helper that cannot start (Chromium allows 124 WebAssembly memories in a tab) no longer matters to the answer: the work goes on without it (since 0.1.3).
 - Rows only: each row has to be an object. A list of lists or of plain numbers is refused with a plain-words error.
 - Dates stay text, as they are in JSON.
 - A list inside a row is not taken apart; it comes as its JSON text.

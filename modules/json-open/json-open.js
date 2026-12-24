@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * json-open.js: read JSON lines, or a JSON list of objects, into typed columns, with background helpers. No row objects are made.
- * Version 0.1.2 (API 0)
+ * Version 0.1.3 (API 0)
  *
  *   var t = await JsonOpen.open(file);                       // a picked File, a Blob, bytes or text -> { names, count, columns: [{ name, type, values, get(row) }], toRows() }
  *   t.columns[0].values;                                     // Float64Array for numbers (NaN where a row has none), else an array
@@ -94,7 +94,8 @@
   function bytesOf64(s) { if (typeof Buffer === 'function' && typeof atob !== 'function') return new Uint8Array(Buffer.from(s, 'base64')); var b = atob(s), u = new Uint8Array(b.length), i; for (i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
   function engine() {
     if (MOD === null) { try { MOD = new WebAssembly.Module(bytesOf64(B64)); } catch (e) { MOD = false; } }
-    if (!MOD) return null; if (ENG) return ENG; var x = Object.assign({}, new WebAssembly.Instance(MOD, {}).exports); x.base = x.__heap_base.value; x.buf = function () { return x.memory.buffer; };
+    if (!MOD) return null; if (ENG) return ENG; var x; try { x = Object.assign({}, new WebAssembly.Instance(MOD, {}).exports); } catch (e) { if (SELF_SRC) return null; e = new Error('no room for WebAssembly'); e.noRoom = true; throw e; }   // no room (Chromium allows about 125 WebAssembly memories in a tab): the page goes on in plain JavaScript, a helper hands its work back to the page
+    x.base = x.__heap_base.value; x.buf = function () { return x.memory.buffer; };
     x.need = function (end) { var have = x.memory.buffer.byteLength; if (end > have) x.memory.grow(Math.ceil((end - have) / 65536)); }; return ENG = x;
   }
   /** A whole .gz file: its first part shows how the rows lie, then the same stream is read on. */
@@ -204,7 +205,7 @@
       }
       JsonOpen._readPart(JsonOpen._source(m.src), m.job).then(function (r) {
         var tr = []; r.forEach(function (p) { p.cols.forEach(function (c) { ['num', 'kinds', 'text', 'ends'].forEach(function (k) { if (c && c[k]) tr.push(c[k]); }); }); }); postMessage({ id: m.id, r: r, name: r.name }, tr);
-      }, function (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); });
+      }, function (err) { postMessage(err && err.noRoom ? { id: m.id, lost: true } : { id: m.id, err: String(err && err.message || err) }); });
     };
   }
   function planHelpers(keep, cap) {   // default helper count, the core-plan rule (modules/core-plan 1.0): real cores (threads / 2 from 8 threads up) minus keep,
@@ -226,7 +227,7 @@
   }
   function warm(n, o) { n = n || helperCount(o); if (o && o.idleMs !== undefined) IDLE.ms = o.idleMs; POOL = POOL.filter(function (h) { return !h.dead; }); if (canHelp(o)) while (POOL.length < n) POOL.push(makeHelper(o)); idleClose(); return POOL.length; }
   function closeHelpers() { if (IDLE.timer) clearTimeout(IDLE.timer); IDLE.timer = 0; POOL.forEach(function (h) { h.w.terminate(); h.w.onerror({}); }); POOL = []; }
-  function ask(h, msg, give) { return new Promise(function (ok) { var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, give); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
+  function ask(h, msg, give) { return new Promise(function (ok) { if (h.dead) return ok({ lost: true }); var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, give); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
 
   /** A .gz file with n helpers: the first unpacks it and cuts it between rows, the others read the pieces while it goes on. The pieces pass through the page, unread and not copied (a direct line between helpers was slower in Firefox). -> { r, name, n }, or null: one helper has to do it. */
   function unzipMany(blob, path, n, opts) {
@@ -239,7 +240,7 @@
         var p = m.piece, b = 1, i; H[0].wait[id] = on; for (i = 2; i < n; i++) if (load[i] < load[b]) b = i; load[b]++;
         ask(H[b], { src: p.src, job: p.job }, [p.src.part.buffer]).then(function (a) { if (over) return; if (!a.r) return finish(null); load[b]--; got[p.k] = a.r; done++; H[0].w.postMessage({ go: id }); check(); });
       };
-      try { H[0].w.postMessage({ id: id, src: { gz: blob, feed: APPLE() ? 262144 : 0 }, job: { path: path, cut: 2 * MB } }); } catch (e) { finish(null); }
+      if (H[0].dead) return finish(null); try { H[0].w.postMessage({ id: id, src: { gz: blob, feed: APPLE() ? 262144 : 0 }, job: { path: path, cut: 2 * MB } }); } catch (e) { finish(null); }
     });
   }
   /* ---- pieces -> a table ---- */
@@ -307,5 +308,5 @@
     if (!pieces) pieces = await readPart(S, job(L.from, S.size, true, true));
     return table(pieces, used, L.name);
   }
-  return { version: '0.1.2', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _cutUnzipped: cutUnzipped, _hasWasm: function () { return !!engine(); } };
+  return { version: '0.1.3', open: open, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _cutUnzipped: cutUnzipped, _hasWasm: function () { return !!engine(); } };
 }));

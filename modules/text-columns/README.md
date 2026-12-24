@@ -1,6 +1,6 @@
 # text-columns
 
-**Version 0.11.0 · API 0**
+**Version 0.11.1 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -129,6 +129,7 @@ In WebKitGTK the first read is 22 to 52% sooner on every file. In Chromium and F
 The first read is 9 to 34% sooner in 12 of the 15 cases and level (4 to 5%) on exoplanets and the online shop file in Chromium. Where it loses: Airports in Chromium, the smallest file, is about 5% slower on the first read (191 against 182 ms; two earlier races of a nearly identical build had it 17 and 25% slower), and Papa Parse reads the online shop file a little sooner in WebKitGTK (1,406 against 1,480 ms). Later reads of the online shop file in Chromium are about 5% slower. All cases but Airports in Chromium were timed just before a last small change that starts the helpers a moment earlier. Files that are not zipped were level in all three browsers.
 
 ## Limits
+- A helper that cannot start (Chromium allows 124 WebAssembly memories in a tab) no longer matters to the answer: the work goes on without it (since 0.11.1).
 - One-character delimiter below 128 other than a quote or a line break.
 - No type guessing by itself beyond plain decimals: dates and booleans are read only when you ask (`types`, since 0.5.0). No streaming.
 - Input over about 1.4 GB is not supported.

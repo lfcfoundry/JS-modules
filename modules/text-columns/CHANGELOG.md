@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.11.1 · API 0 · 2026-12-23
+- A file read no longer waits forever when the helpers have stopped.
+
 ## 0.11.0 · API 0 · 2026-12-23
 - Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.
 

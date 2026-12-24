@@ -12,6 +12,7 @@ Zstandard compression in the browser and in Node, plus the XXH64 and CRC-32 chec
 
 - `await ZstdKit.init()` once. It compiles the WebAssembly, which takes 7 to 12 ms in the test browsers.
 - `ZstdKit.compress(bytes, level)` gives one standard Zstandard frame that records its size. `level` runs from -7 to 22 and defaults to 3. At level 3, text of 256 KB or more is tried on a sample with two finer match settings, and the smallest result is kept. The format is unchanged, so any zstd reader opens it.
+- For big packs of nearly identical files, level 22 looks back up to 128 MB for repeats, against 8 MB at level 19. One large folder of saved test output went from 1.58 GB at level 19 to 544 MB at level 22 (`xz -9`: 622 MB). Opening such a file needs more memory, up to 128 MB for the look-back alone, and packing it is slower.
 - `ZstdKit.decompress(frame, size)` returns the original bytes. `size` is needed only for a frame that does not record its size.
 - `ZstdKit.xxh64(bytes)` returns 16 hex digits (seed 0). `ZstdKit.crc32(bytes)` returns the zip, gzip and PNG CRC-32 as a number.
 - Every call takes a Uint8Array, another typed array, an ArrayBuffer or a string (encoded as UTF-8).

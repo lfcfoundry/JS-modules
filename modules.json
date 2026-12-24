@@ -320,7 +320,7 @@
     },
     {
       "id": "zip-open",
-      "version": "1.25.1",
+      "version": "1.25.2",
       "api": 1,
       "global": "ZipOpen",
       "summary": "Opens .zip and Excel .xlsx files safely: limits counted on what really unpacks, so a zip bomb stops at the limit with a plain-words note.",
@@ -375,7 +375,7 @@
     },
     {
       "id": "lfc-pack",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "api": 2,
       "global": "LfcPack",
       "summary": "Saves tables as LFCP format 2 (since 1.0.0): metadata at the start of every file and stream, files about two thirds the size of Parquet, cell edits saved as small patches, streams. Also packs newline-delimited JSON (logs, events, API dumps) into LFC-pack (.json.lfc): every field becomes a typed column inside zstd blocks, with a footer of per-block number ranges. Reads back the same rows as JSON.parse (or the exact original bytes), only some keys, or only a time range, with helper workers for big files. WebAssembly is required; a Python reader is included.",
@@ -415,7 +415,7 @@
     },
     {
       "id": "text-columns",
-      "version": "0.11.0",
+      "version": "0.11.1",
       "api": 0,
       "global": "TextColumns",
       "summary": "Reads CSV or TSV text into typed columns: plain decimal columns come out as Float64Array straight from the bytes, the rest as text. The field scan runs in WebAssembly SIMD; plain JavaScript gives the same answers.",
@@ -429,7 +429,7 @@
     },
     {
       "id": "sqlite-open",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "api": 0,
       "global": "SqliteOpen",
       "summary": "Reads the tables of an SQLite database file into typed columns, in the page, without the SQLite engine: number columns as Float64Array, text as strings, with keys and declared links. Big tables are read by background helpers. Reading only, no SQL.",
@@ -443,7 +443,7 @@
     },
     {
       "id": "json-open",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "api": 0,
       "global": "JsonOpen",
       "summary": "Reads JSON rows (JSON lines, a list of objects, or a list inside an object, also as .gz) straight into typed columns, in the page, without making an object for each row: number columns as Float64Array, inner objects as dotted columns. Big files are read by background helpers. WebAssembly with a plain JavaScript twin.",
@@ -457,7 +457,7 @@
     },
     {
       "id": "parquet-open",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "api": 0,
       "global": "ParquetOpen",
       "summary": "Reads a Parquet file into typed columns, in the page, without a database engine: numbers and dates as Float64Array, text as strings, lists and records as plain objects. Big files are read by background helpers. Reading only, no SQL.",

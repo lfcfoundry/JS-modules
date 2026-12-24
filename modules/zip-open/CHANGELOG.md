@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.2 · API 1 · 2026-12-23
+- A zip no longer waits forever when its helpers have stopped.
+
 ## 1.25.1 · API 1 · 2026-12-18
 - Big .gz files and zip entries read on a second thread are faster in Firefox and Chromium (Firefox .gz with a light reader 399 to 372 ms, now level with the browser's own reader).
 

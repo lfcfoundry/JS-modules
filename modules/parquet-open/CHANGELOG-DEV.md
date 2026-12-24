@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.1 · API 0 · 2026-12-23
+
+### Quick
+A helper that finds no room for its WebAssembly memory hands its work back to the page; the page itself goes on in plain JavaScript in that case.
+
+### Deep
+A helper that finds no room for its WebAssembly memory hands its work back to the page; the page itself goes on in plain JavaScript in that case. A stopped helper is no longer asked. Checked by tests/helper-start-fails-browser.js.
+
 ## 0.1.0 · API 0 · 2026-12-23
 
 ### Quick
