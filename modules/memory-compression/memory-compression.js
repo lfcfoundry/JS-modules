@@ -509,7 +509,7 @@
   // level 0 stores, 1-2 greedy and fastest, 3-5 short hash chains, 6-9 lazy matching and longer chains.
   // Shuffled planes (adapt): a plane that varies little makes short matches a bad deal, since a literal there costs a few bits and a match
   // about 20. Every 4096 bytes a 512-byte sample sets the shortest match taken to 28 / (entropy + 0.6), 3 to 32; 6 bits or more keeps 3.
-  // Integer maths only, so the WebAssembly copy (memory-compression.c) gives the same bytes.
+  // Integer math only, so the WebAssembly copy (memory-compression.c) gives the same bytes.
   var LGT = null;
   function lg256(c) {
     var l = 31 - Math.clz32(c), frac = 0, x = c * (1 << (16 - l)), i;
@@ -2579,7 +2579,7 @@
   Chunks.prototype.varint = Out.prototype.varint;
   Chunks.prototype.pos = function () { return this.base + this.p; };
   Chunks.prototype.flush = function () { if (this.p > 0) { this.list.push(this.b.subarray(0, this.p)); this.base += this.p; this.b = new Uint8Array(4096); this.p = 0; this.dv = null; } };
-  Chunks.prototype.bytes = function (u8) {          // u8 must not be changed afterwards by the caller
+  Chunks.prototype.bytes = function (u8) {          // u8 must not be changed afterward by the caller
     if (u8.length < 2048 || u8.byteOffset !== 0 || u8.buffer.byteLength !== u8.length) { this.need(u8.length); this.b.set(u8, this.p); this.p += u8.length; return; }     // views of bigger buffers (the helper's memory) are copied
     this.flush(); this.list.push(u8); this.base += u8.length;
   };
@@ -3993,7 +3993,7 @@
   function varintLen(v) { var n = 1; while (v > 127) { v = Math.floor(v / 128); n++; } return n; }
   function patch5(b, at, v) { var i; for (i = 0; i < 4; i++) { b[at + i] = (v % 128) | 128; v = Math.floor(v / 128); } b[at + 4] = v; }
   // The columns of one list of same-shape records, each with its own key numbering, behind a directory of (control bytes, data bytes) per column
-  // (written as 5-byte numbers filled in afterwards) so a reader can skip to any column.
+  // (written as 5-byte numbers filled in afterward) so a reader can skip to any column.
   Enc.prototype.dirColumns = function (cols, n, keys, path) {
     var st = this.dirStart(cols.length), j;
     for (j = 0; j < cols.length; j++) this.dirColumn(st, cols[j], n, keys, j, path);
@@ -6899,7 +6899,7 @@
     }
     // kind 9: context tables. Whole numbers (or ALP decimals scaled to whole numbers), as they are or as differences (ord 1). One set of bins for the page, and IPC tANS tables:
     // each value's bin is coded with the table that the bin of the value before names (its size group), so the reader switches tables value by value.
-    // Context modelling as in CALIC and PPM-style coders: a big step tends to follow a big step. Every choice is whole-number math (lg()), so bt3e.c picks the same bytes.
+    // Context modeling as in CALIC and PPM-style coders: a big step tends to follow a big step. Every choice is whole-number math (lg()), so bt3e.c picks the same bytes.
     var CTXN = 4096, CTXC = 4, IPC = 16, IPL = 8;      // IPL: the largest table size (2^8 places each, so 16 tables build fast; 2^9 was 0.3% smaller and up to 9% slower to read in WebKitGTK)
     function ctxCost(d, m, pen, lag) {      // lag: the context is the value lag places back (1 when left out)            // the screen: [cost with CTXC size groups (of the value before) + pen, cost without], in 1/256 bit: (sign, bit length) entropy plus the offset bits
       var Lb = new Uint8Array(m), h = new Float64Array(66), cut = new Uint8Array(66), G = new Float64Array(CTXC * 132), T = new Float64Array(132), i, g = 0, acc = 0, off = 0;

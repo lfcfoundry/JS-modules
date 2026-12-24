@@ -36,7 +36,7 @@ The Story Editor and the games are single files people keep in several folders. 
 - Whether `CloseWatcher` exists (phone back swipe), space used and quota, and whether the browser keeps the data permanently.
 - **Measure free saved-data space** (a separate button, because the search takes 0.5 to 1.8 seconds in Chromium): how many entries exist, the three largest, about how many characters are still free, and a reminder that pages sharing one bucket share one limit. It writes one temporary test entry and removes it again.
 - **Save a second copy of this page** (a button): downloads `storage-probe-copy.html` straight from the page's own source, with the license header, so a phone user does not have to save the page twice by hand.
-- A **Copy results** button for sending the result to someone. The report appears once the asynchronous answers (lock, space, permanence) are in, or after 3 seconds at most, and is updated if a late answer arrives afterwards, so the copied text matches the screen.
+- A **Copy results** button for sending the result to someone. The report appears once the asynchronous answers (lock, space, permanence) are in, or after 3 seconds at most, and is updated if a late answer arrives afterward, so the copied text matches the screen.
 - The verdict box is a status region (`role="status"`), so a screen reader announces the result.
 
 ## Measured

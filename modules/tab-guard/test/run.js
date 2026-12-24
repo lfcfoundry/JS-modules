@@ -257,14 +257,14 @@ const count = (c, what) => c.log.filter((x) => x === what).length;
     const a = copy(K); await settle(10); const b = copy(K); await settle(40);
     assert.strictEqual(w.waiting(), 1);
     b.g.takeOver(); await settle(20);
-    assert.strictEqual(w.waiting(), 1, 'a (pushed out) waits; b\'s own waiting request was cancelled');
+    assert.strictEqual(w.waiting(), 1, 'a (pushed out) waits; b\'s own waiting request was canceled');
     a.g.takeOver(); await settle(20);
     assert.strictEqual(w.waiting(), 1);
     assert.deepStrictEqual(a.log, ['claimed', 'twin', 'takeover']); assert.deepStrictEqual(b.log, ['twin', 'takeover', 'twin']);
     a.g.stop(); await settle(20);
     assert.strictEqual(count(b, 'free'), 1); assert.strictEqual(count(a, 'free'), 0);
   });
-  await test('a copy that took over is not told "free" when it later closes (its waiting request was cancelled)', async (K) => {
+  await test('a copy that took over is not told "free" when it later closes (its waiting request was canceled)', async (K) => {
     const w = makeLocks(); setNav({ locks: w });
     const a = copy(K); await settle(10); const b = copy(K); await settle(40);
     b.g.takeOver(); await settle(20); b.g.stop(); await settle(20);
@@ -312,7 +312,7 @@ const count = (c, what) => c.log.filter((x) => x === what).length;
     assert.deepStrictEqual(a.log, ['claimed', 'claimed'], 'onClaimed is called again on the way back');
     a.g.stop();
   });
-  await test('backForwardCache: if the page stays (leaving was cancelled), it takes the lock back after returnMs', async (K) => {
+  await test('backForwardCache: if the page stays (leaving was canceled), it takes the lock back after returnMs', async (K) => {
     const win = fakeWin(), w = makeLocks(); globalThis.window = win; setNav({ locks: w });
     const a = copy(K, { backForwardCache: true, returnMs: 40 }); await settle(10);
     win.fire('beforeunload'); await settle(15); assert.ok(!w.isHeld());

@@ -274,7 +274,7 @@ var NetflowPlot = (function () {
   /** A name longer than 14 characters splits at the space nearest its middle (two lines under a flat axis); others stay one line. */
   function wrap2(s, all) { if (s.length <= (all ? 0 : 14)) return [s]; var best = -1; for (var i = 0; i < s.length; i++) if (s[i] === ' ' && (best < 0 || Math.abs(i - s.length / 2) < Math.abs(best - s.length / 2))) best = i; return best > 0 ? [s.slice(0, best), s.slice(best + 1)] : [s]; }
   var CLEAN_DEFAULT = true;
-  /* the calm color set of the clean look: blues first (stacked parts read as one family), then teal, ochre and brick; marks read at 3:1 or better on the background */
+  /* the calm color set of the clean look: blues first (stacked parts read as one family), then teal, ocher and brick; marks read at 3:1 or better on the background */
   var CALM = { light: ['#1f4e79', '#4f8cc9', '#9cc3e6', '#2a8c82', '#c99a2e', '#b4533c', '#6f6aa6', '#7d8792', '#5b7f3a', '#b56f8e', '#3f6f78', '#9a8158'],
     dark: ['#6aa6e6', '#3d73b3', '#a9d0f2', '#45b3a6', '#e0b453', '#e07a62', '#9a95d6', '#a3abb5', '#88ad62', '#d996b3', '#6fa3ad', '#c4ab80'] };
   function isDark(T) { var b = T.bg; return 0.2126 * b[0] + 0.7152 * b[1] + 0.0722 * b[2] < 0.4; }

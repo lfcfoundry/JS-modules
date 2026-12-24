@@ -150,7 +150,7 @@
   Chunks.prototype.varint = Out.prototype.varint;
   Chunks.prototype.pos = function () { return this.base + this.p; };
   Chunks.prototype.flush = function () { if (this.p > 0) { this.list.push(this.b.subarray(0, this.p)); this.base += this.p; this.b = new Uint8Array(4096); this.p = 0; this.dv = null; } };
-  Chunks.prototype.bytes = function (u8) {          // u8 must not be changed afterwards by the caller
+  Chunks.prototype.bytes = function (u8) {          // u8 must not be changed afterward by the caller
     if (u8.length < 2048 || u8.byteOffset !== 0 || u8.buffer.byteLength !== u8.length) { this.need(u8.length); this.b.set(u8, this.p); this.p += u8.length; return; }     // views of bigger buffers (the helper's memory) are copied
     this.flush(); this.list.push(u8); this.base += u8.length;
   };
@@ -1564,7 +1564,7 @@
   function varintLen(v) { var n = 1; while (v > 127) { v = Math.floor(v / 128); n++; } return n; }
   function patch5(b, at, v) { var i; for (i = 0; i < 4; i++) { b[at + i] = (v % 128) | 128; v = Math.floor(v / 128); } b[at + 4] = v; }
   // The columns of one list of same-shape records, each with its own key numbering, behind a directory of (control bytes, data bytes) per column
-  // (written as 5-byte numbers filled in afterwards) so a reader can skip to any column.
+  // (written as 5-byte numbers filled in afterward) so a reader can skip to any column.
   Enc.prototype.dirColumns = function (cols, n, keys, path) {
     var st = this.dirStart(cols.length), j;
     for (j = 0; j < cols.length; j++) this.dirColumn(st, cols[j], n, keys, j, path);

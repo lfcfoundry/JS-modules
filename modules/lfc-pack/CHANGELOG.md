@@ -508,7 +508,7 @@ What changed in each version, newest first, in plain words. The full details (nu
 - Packing is faster when a column mixes numbers with empty (null) or text values.
 
 ## 0.9.0 · API 0 · 2026-11-11
-- Helper-worker reads copy a Buffer's blocks so the caller's memory is never handed away; new opt-in memory limits (stable, maxInflightBytes), cancelling (signal) and pool.stats().
+- Helper-worker reads copy a Buffer's blocks so the caller's memory is never handed away; new opt-in memory limits (stable, maxInflightBytes), canceling (signal) and pool.stats().
 
 ## 0.8.3 · API 0 · 2026-11-11
 - Packing is faster for rows with long or exponent numbers.

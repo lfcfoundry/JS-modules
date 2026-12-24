@@ -33,5 +33,5 @@ What changed in each version, newest first, in plain words. The full details (nu
 
 - Early October 2026: First version, cut from the games.
 - 2026-10-15: `prepare()` now finishes in browsers that lack `requestIdleCallback`; before, it could wait forever.
-- 2026-10-15: The finished curtain half is no longer cancelled, which made the curtain jump a hair on a phone.
+- 2026-10-15: The finished curtain half is no longer canceled, which made the curtain jump a hair on a phone.
 - 2026-10-15: README: added prior art (View Transitions, Motion `curtains()`) and removed the link to the source game.

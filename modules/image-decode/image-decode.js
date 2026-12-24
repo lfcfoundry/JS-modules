@@ -293,7 +293,7 @@
         get: function (key) {
           var e = st[String(key)];
           if (!e) return Promise.reject(new Error('ImageDecode: no picture called ' + key));
-          if (e.state === 'queued') { if (stopped) return Promise.reject(new Error('ImageDecode: this ahead() was cancelled')); return begin(String(key)); }
+          if (e.state === 'queued') { if (stopped) return Promise.reject(new Error('ImageDecode: this ahead() was canceled')); return begin(String(key)); }
           if (e.state === 'done') return Promise.resolve(e.value);
           return e.promise;
         },

@@ -1294,7 +1294,7 @@
     var started = now(root);
     if (!root || typeof root.Worker !== 'function' || !root.Blob || !root.URL || typeof root.URL.createObjectURL !== 'function') {
       if (backendSpec.kind === 'opfs-sync' || options.allowMainThreadFallback !== true) {
-        return Promise.reject(new Error('A Blob-backed dedicated Worker is unavailable. Async backends can opt into a labelled main-thread fallback with allowMainThreadFallback: true; opfs-sync requires a worker.'));
+        return Promise.reject(new Error('A Blob-backed dedicated Worker is unavailable. Async backends can opt into a labeled main-thread fallback with allowMainThreadFallback: true; opfs-sync requires a worker.'));
       }
       if (workerCount > 1) return Promise.reject(new Error('The main-thread fallback supports one worker only; reduce workers or choose targetOperations below workers.'));
       var fallbackWorkload = copyObject(workload);
@@ -1323,7 +1323,7 @@
     var completedWorkers = Object.create(null);
     if (options.signal && options.signal.aborted) {
       root.URL.revokeObjectURL(url);
-      return Promise.reject(error('AbortError', 'The workload was cancelled before workers started.'));
+      return Promise.reject(error('AbortError', 'The workload was canceled before workers started.'));
     }
     return new Promise(function (resolve, reject) {
       function finish() {

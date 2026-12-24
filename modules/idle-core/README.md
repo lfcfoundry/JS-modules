@@ -102,7 +102,7 @@ Where it loses: not a big-number library or a locale library; away income is one
 
 ## What it is not
 
-- Pure maths: no storage, no rendering, no timers. You call `tick` and save the state yourself.
+- Pure math: no storage, no rendering, no timers. You call `tick` and save the state yourself.
 - Numbers beyond 1e21 are shown in exponent form; anything past 1e300 is held at 1e300.
 - Floating-point prices: prices of 1e10 and up are worked out to the exact coin (since 1.3.0): the plain result is kept when it is clearly away from a whole number, and a result close to one is redone in double-double arithmetic, which gives the same answer in every browser (before, from about 1e12 a price could be a coin or two under the exact one, and browsers could disagree). Checked against an exact-fraction calculation on 4,000 cases from 1e8 to 1e14: 3 are still one coin off in every browser, discounts like 0.95 that a double cannot hold exactly. A price with an exact whole-number result (like 1e10 times 1.1 to a whole power) takes the exact path every call, about 0.1 to 0.3 microseconds instead of 0.02. `buyPlan` totals match buying one at a time.
 - `awayClock` trusts `Date.now()`, which the player can change. The cap limits the gain (one cap's worth each time the clock is moved forward); it does not stop it.
@@ -120,7 +120,7 @@ Where it loses: not a big-number library or a locale library; away income is one
 
 ## Prior art and credits
 
-No code from others; the ideas below are theirs. Nothing here is new maths: it is the same few formulas, with the edges tested. Written for LFC Foundry's own games; the Buy x1 / x10 / Max switch (`buyPlan`) was cut from Apple Press, where it has run since October.
+No code from others; the ideas below are theirs. Nothing here is new math: it is the same few formulas, with the edges tested. Written for LFC Foundry's own games; the Buy x1 / x10 / Max switch (`buyPlan`) was cut from Apple Press, where it has run since October.
 
 - **Kongregate, "The Math of Idle Games" (Anthony Pecorella; [part I](https://www.gamedeveloper.com/design/the-math-of-idle-games-part-i) and [part III](https://www.gamedeveloper.com/design/the-math-of-idle-games-part-iii)):** formulas and ideas only, no code. The price formula and the bulk-buy and max-affordable sums come from it. The price rule "round up" matches how the Cookie Clicker wiki describes building prices.
 - **Prestige curves** (same article): Realm Grinder, AdVenture Capitalist (150 times the square root of lifetime / 1e15), Cookie Clicker (cube root of lifetime / 1e12) and Egg Inc (power 0.14); `prestigeGain` covers them with one formula. Used as published, no code taken.

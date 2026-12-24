@@ -601,7 +601,7 @@
     }
     return cuts;
   }
-  /** Cut points without looking at quotes (the helpers check the quotes afterwards, see parseParallel). */
+  /** Cut points without looking at quotes (the helpers check the quotes afterward, see parseParallel). */
   function lineCuts(u, n) {
     var len = u.length, cuts = [0], k, p, nl;
     for (k = 1; k < n; k++) {

@@ -20,7 +20,7 @@ Reads LFCP format 4 table files in Python and in Go. **This is a preview:** the 
 |---|---|
 | Format 4 tables (the file starts with `F4D1`) that follow the layout page of 2026.12.24 | yes |
 | The same with edits: changed cells, added and deleted rows (edits version 1) | yes, the edited table is shown |
-| Clean copies (edits folded in, no undo history) and files made smaller afterwards | yes |
+| Clean copies (edits folded in, no undo history) and files made smaller afterward | yes |
 | Files made smaller by keeping rows in another column's order, or by working a column out from others | yes, since 0.2.0 |
 | Files with saved answers (totals worked out when the file was made) | yes; `answers()` gives them |
 | Format 4 test files made before checksums were added | no, refused with a message |

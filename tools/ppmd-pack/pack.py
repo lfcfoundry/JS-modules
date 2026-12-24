@@ -14,7 +14,7 @@ like the one tools/lzma-pack makes (same wrapper, same 'Opening...' line, same o
 PPMd usually beats LZMA by 5 to 20 percent on pages of text and code of 20 KB and up, but its decoder is about 5 KB bigger and 4 to 8 times slower, so it pays
 off only for larger pages (roughly 60 KB of compressed data and up). Below that, use tools/lzma-pack. --compare shows both sizes for your file.
 
-MEMORY NOTE: the unpacking page allocates --mem bytes (the model memory) at start, plus the size of the page itself, and frees them afterwards. The default is
+MEMORY NOTE: the unpacking page allocates --mem bytes (the model memory) at start, plus the size of the page itself, and frees them afterward. The default is
 the smallest power of two that is at least 8 times the input size, kept between 1 MB and 16 MB, which was within about 1 to 5 percent of the best setting when measured.
 The decoder must use the same order and memory as the encoder, so both are written into the loader; a phone that cannot find that memory shows the
 'This file was changed' message instead of the page.
@@ -280,7 +280,7 @@ def size_arg(text):
 
 def main():
     ap = argparse.ArgumentParser(description="Pack one HTML file into a smaller self-unpacking HTML file with PPMd. "
-                                 "The unpacking page allocates the model memory (--mem bytes) at start and frees it afterwards.")
+                                 "The unpacking page allocates the model memory (--mem bytes) at start and frees it afterward.")
     ap.add_argument("input"); ap.add_argument("output")
     ap.add_argument("--title", default=""); ap.add_argument("--head", default="", help="extra HTML for the wrapper's head (for example a Content-Security-Policy meta tag)")
     ap.add_argument("--encoding", default="bytes", choices=["bytes", "base64"])

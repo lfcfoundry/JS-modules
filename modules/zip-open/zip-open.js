@@ -296,7 +296,7 @@
   function pipeStart(src, n, k, chunk) {   // k: the slot (0 or 1); chunk: piece size (all at once if n)
     k = k || 0;
     var got = [], end = null, want = null, finish = null, id = pipeNext++, P, total = 0;
-    var feed = function (m) { try { want(m.c, m.o, !!m.done); } catch (e) { /* the reader's problem: the usual way afterwards */ } if (m.id && P && PIPES[k] === P) try { P.w.postMessage({ back: m.c.buffer }, [m.c.buffer]); } catch (e) { /* kept */ } };
+    var feed = function (m) { try { want(m.c, m.o, !!m.done); } catch (e) { /* the reader's problem: the usual way afterward */ } if (m.id && P && PIPES[k] === P) try { P.w.postMessage({ back: m.c.buffer }, [m.c.buffer]); } catch (e) { /* kept */ } };
     var local = function () { var w = inflateWasm(src, n + 1, null, n); if (!w) return { err: -1 }; if (w.err) return { err: w.err }; got.push({ c: w.bytes, o: w.bytes.length, done: 1 }); return { n: w.bytes.length, crc: w.crc }; };
     var settle = function (r) { end = r; if (finish) { var f = finish; finish = null; f(r); } };
     try { P = pipeWorker(k); } catch (e) { P = null; }

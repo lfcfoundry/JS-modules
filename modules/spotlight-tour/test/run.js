@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 LFC Foundry. MIT License. Checks for spotlight-tour's layout maths (Node). The tour itself is checked in a real browser by tests/pieces-browser.js. */
+/* Copyright (c) 2026 LFC Foundry. MIT License. Checks for spotlight-tour's layout math (Node). The tour itself is checked in a real browser by tests/pieces-browser.js. */
 'use strict';
 var assert = require('assert'), S = require('../spotlight-tour.js'), fail = 0, pass = 0;
 function t(name, fn) { try { fn(); pass++; console.log('  ok   ' + name); } catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + String(e && e.stack || e).split('\n').slice(0, 3).join('\n       ')); } }

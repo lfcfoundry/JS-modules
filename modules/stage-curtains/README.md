@@ -120,7 +120,7 @@ Starting the worker costs time, so a curtain painted the moment the page loads i
 
 ## The bug it fixes
 
-On Android Chrome one curtain half once stayed at its starting position while the other closed (Web Animations `fill: 'forwards'` can stall). Every slide here writes its end position into the element itself and has a timer as a safety net. The finished animation is **not cancelled** afterward: cancelling it made the right half jump a hair on a phone (measured in a game in Chromium; phone confirmation pending). The browser test suite cancels an animation mid-way and checks both halves still end closed.
+On Android Chrome one curtain half once stayed at its starting position while the other closed (Web Animations `fill: 'forwards'` can stall). Every slide here writes its end position into the element itself and has a timer as a safety net. The finished animation is **not canceled** afterward: canceling it made the right half jump a hair on a phone (measured in a game in Chromium; phone confirmation pending). The browser test suite cancels an animation mid-way and checks both halves still end closed.
 
 ## How it compares
 
@@ -169,7 +169,7 @@ Where it loses:
 - [GSAP](https://gsap.com/community/standard-license/): a general timeline engine under its own license (free, not open source); you would still have to draw the velvet.
 - [curtains.js](https://github.com/martinlaxenaire/curtainsjs) (MIT): WebGL image planes, an unrelated purpose. CSS-only theater curtain demos exist but only open on hover and have no scene-change logic.
 - The velvet painting and the first version of the slide logic came from the games Apple Press and Fancy, the Banana (same maker, LFC Foundry).
-- Four ideas in 1.1.0 (a forced turn after 250 ms with a 5 ms slice, painting a little each frame on a cold close, painting again after a turned phone, ending when the last animation is cancelled) were taken from Apple Press's own curtain code; same maker, no outside code.
+- Four ideas in 1.1.0 (a forced turn after 250 ms with a 5 ms slice, painting a little each frame on a cold close, painting again after a turned phone, ending when the last animation is canceled) were taken from Apple Press's own curtain code; same maker, no outside code.
 - View Transitions API, Motion `curtains()`, GSAP and curtains.js: compared only; idea only, no code.
 
 No code from others; the ideas above are theirs.

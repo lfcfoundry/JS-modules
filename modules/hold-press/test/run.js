@@ -117,7 +117,7 @@ check('before the hold starts, the holding finger sliding past the slop cancels 
   W.w.dispatch('touchend', { changedTouches: [touch(1, 50, 25)], touches: [] });
   var V = world(); clock.timers = [];
   V.el.dispatch('touchstart', fingerDown(IN, 3)); V.w.dispatch('touchmove', { changedTouches: [touch(3, 120, 25)], touches: [touch(3, 120, 25)] }); advance(1000);
-  assert.strictEqual(V.k.presses.length, 0, 'own finger sliding away cancelled the hold'); V.h.detach(); W.h.detach();
+  assert.strictEqual(V.k.presses.length, 0, 'own finger sliding away canceled the hold'); V.h.detach(); W.h.detach();
 });
 
 check('Android case: pointercancel from a touch does not end a touch hold', function () {
@@ -129,7 +129,7 @@ check('Android case: pointercancel from a touch does not end a touch hold', func
   W.w.dispatch('touchend', { changedTouches: [touch(1, 50, 25)], touches: [] }); assert.ok(!W.h.holding); W.h.detach();
 });
 
-check('mouse hold: pointercancel ends it and no click is swallowed afterwards', function () {
+check('mouse hold: pointercancel ends it and no click is swallowed afterward', function () {
   var W = world(); clock.timers = [];
   W.el.dispatch('pointerdown', { pointerType: 'mouse', button: 0, pointerId: 1, isPrimary: true, clientX: 50, clientY: 25 }); advance(450);
   assert.ok(W.h.holding);
@@ -289,7 +289,7 @@ check('keyboard: a mouse click right after a key hold is not swallowed, and a fo
   var c = W.el.dispatch('click', { detail: 1 }); assert.ok(!c.prevented, 'a real mouse click is never swallowed by the key rule');
   advance(800); var c2 = W.el.dispatch('click', { detail: 0 }); assert.ok(!c2.prevented, 'expired');
 });
-check('keyboard: an Enter hold does not swallow anything afterwards', function () {
+check('keyboard: an Enter hold does not swallow anything afterward', function () {
   var W = world({ keyboard: true }); clock.timers = [];
   key(W, 'keydown', 'Enter'); advance(1000); key(W, 'keyup', 'Enter');
   var c = W.el.dispatch('click', { detail: 0 }); assert.ok(!c.prevented);
