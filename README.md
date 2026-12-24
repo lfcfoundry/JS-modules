@@ -195,18 +195,18 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 | [guess-gate](modules/guess-gate/README.md) | 1.0.2 | 3.4 | 1.4 | Lets a page draw first guesses during an import without slowing it. | — |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 | 72.6 | 16.8 | Browser-native storage workloads with integrity checks and clearly labeled API timings. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/io-bench/demo.html) |
 | [json-open](modules/json-open/README.md) | 0.1.6 | 53.2 | 20.6 | Reads JSON rows into number and text columns, 1.1 to 4.4 times faster than JSON.parse. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/json-open/demo.html) |
-| [lfc-pack](modules/lfc-pack/README.md) | 2.0.5 | 2020.7 | 743.0 | Packs NDJSON into small column files and reads the rows back, exactly if you ask. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-pack/demo.html) |
+| [lfc-pack](modules/lfc-pack/README.md) | 2.0.6 | 2023.7 | 744.4 | Packs NDJSON into small column files and reads the rows back, exactly if you ask. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-pack/demo.html) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.6.0 | 185.8 | 66.2 | Finds text by pattern or close spelling, without freezing the page. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-regex/demo.html) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 | 57.2 | 22.0 | Scores how alike two messy values are, 0 to 100, and finds near-copies. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-similar/demo.html) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.0 | 57.5 | 16.3 | Preview: Python and Go readers for LFCP format 4 tables, with the full file layout. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfcp-readers/demo.html) |
-| [lz4-kit](modules/lz4-kit/README.md) | 1.1.4 | 137.8 | 50.3 | LZ4 blocks and frames in WebAssembly, built from fixed release 1.11.1. | — |
+| [lz4-kit](modules/lz4-kit/README.md) | 1.2.0 | 138.1 | 50.4 | LZ4 blocks and frames in WebAssembly, built from fixed release 1.11.1. | — |
 | [memory-compression](modules/memory-compression/README.md) | 4.3.0 | 824.5 | 260.5 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
-| [parquet-open](modules/parquet-open/README.md) | 0.1.3 | 206.7 | 81.3 | Reads Parquet files into columns, 1.3 to 4.7 times faster than the fastest other reader. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/parquet-open/demo.html) |
+| [parquet-open](modules/parquet-open/README.md) | 0.2.0 | 213.5 | 83.8 | Reads Parquet files into columns, 1.3 to 4.7 times faster than the fastest other reader. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/parquet-open/demo.html) |
 | [single-file-tools](tools/single-file-tools/README.md) *(tool)* | 1.4.0 | 30.0 | 11.2 | Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer. | — |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.5 | 46.5 | 17.6 | Reads SQLite tables into number and text columns, 1.6 to 59 times faster than sql.js. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/sqlite-open/demo.html) |
 | [table-compare](modules/table-compare/README.md) | 0.2.0 | 71.1 | 27.4 | Shows which rows and cells changed between two versions of a CSV file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/table-compare/demo.html) |
 | [text-columns](modules/text-columns/README.md) | 0.12.0 | 84.5 | 28.5 | Reads CSV and TSV into number and text columns, 2 to 6 times faster than Papa Parse on real files. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/text-columns/demo.html) |
-| [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 | 500.6 | 154.6 | Zstandard compress and decompress, XXH64 and CRC-32, in WebAssembly. | — |
+| [zstd-kit](modules/zstd-kit/README.md) | 1.2.0 | 506.2 | 155.2 | Zstandard compress and decompress, XXH64 and CRC-32, in WebAssembly. | — |
 
 #### Graphs and simulation
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 LFC Foundry. MIT License.
-# Version 2.0.5 (API 2)
+# Version 2.0.6 (API 2)
 # Concatenates src/*.js into lfc-pack.js and embeds the wasm modules (the four big ones deflated, then base64; lfc-pack-read.js keeps plain base64). Run from anywhere.
 import base64, os, struct, sys, zlib
 here = os.path.dirname(os.path.abspath(__file__))
@@ -11,6 +11,7 @@ MC_SRC = os.environ.get('MC_SRC') or os.path.join(here, '..', 'memory-compressio
 def mcv3():   # 0.27.0: the number format of memory-compression (its src/v3.js, owned by that module) inside one closure, so both modules write and read the same 'M' column bytes
     t = open(os.path.join(MC_SRC, 'v3.js'), encoding='utf-8').read()
     t = re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', t)
+    t = t.replace('modelling', 'modeling').replace('Integer maths', 'Integer math')   # the pinned source predates the American English pass (comments only)
     return ("  // ================================================================ memory-compression's V3 number format (built from modules/memory-compression/src/v3.js; do not edit here)\n"
             "  var MCV3 = (function () {\n"
             "  function wasmForbidden() { return false; }   // lfc-pack does not read page policies; a failed WebAssembly start falls back to the JavaScript inside\n"
@@ -30,7 +31,7 @@ def mcslim():   # 1.2.3: only the memory-compression pieces format 2 calls (see 
     sl = re.sub(r'\A// Copyright \(c\) 2026 LFC Foundry[^\n]*\n', '', open(os.path.join(here, 'src', 'mc-slim.js'), encoding='utf-8').read())
     for k, v in (('KW', kw), ('NARROW', nar), ('PK', t)):
         mk = '  /*MC-SLIM:%s*/\n' % k; assert sl.count(mk) == 1; sl = sl.replace(mk, v.rstrip('\n') + '\n')
-    return "  var MC = (function () {\n" + core + "  })();\n" + sl
+    return ("  var MC = (function () {\n" + core + "  })();\n" + sl).replace('modelling', 'modeling').replace('Integer maths', 'Integer math')
 
 def v2():   # 1.0.0: format 2 tables. zstd-kit's API over its own instance of this file's Zstandard build (no second copy of the bytes), memory-compression in a closure (no globals), then src/v2/*.js
     zk = open(os.path.join(kit, 'src', 'api.js'), encoding='utf-8').read().rstrip()

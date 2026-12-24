@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.0 · API 1 · 2026-12-24
+- New optional maxSize on decompress, to cap how much memory a file can ask for.
+
 ## 1.1.4 · API 1 · 2026-12-24
 - Old .lz4 format files and dictionary frames are named instead of being called damaged.
 

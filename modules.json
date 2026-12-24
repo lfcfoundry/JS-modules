@@ -375,7 +375,7 @@
     },
     {
       "id": "lfc-pack",
-      "version": "2.0.5",
+      "version": "2.0.6",
       "api": 2,
       "global": "LfcPack",
       "summary": "Saves tables as LFCP format 2 (since 1.0.0): metadata at the start of every file and stream, files about two thirds the size of Parquet, cell edits saved as small patches, streams. Also packs newline-delimited JSON (logs, events, API dumps) into LFC-pack (.json.lfc): every field becomes a typed column inside zstd blocks, with a footer of per-block number ranges. Reads back the same rows as JSON.parse (or the exact original bytes), only some keys, or only a time range, with helper workers for big files. WebAssembly is required; a Python reader is included.",
@@ -432,7 +432,7 @@
     },
     {
       "id": "zstd-kit",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "api": 1,
       "global": "ZstdKit",
       "summary": "Zstandard compression and decompression in the browser and Node, plus XXH64 and CRC-32, from one WebAssembly build of the official library (the one inside lfc-pack). Decompresses 2.4 to 3.5 times faster than fzstd and the browser's own gzip; a decode-only file is 34 KB gzipped.",
@@ -445,7 +445,7 @@
     },
     {
       "id": "lz4-kit",
-      "version": "1.1.4",
+      "version": "1.2.0",
       "api": 1,
       "global": "Lz4Kit",
       "summary": "LZ4 compression and decompression (raw blocks and the .lz4 frame) in the browser and Node, from one WebAssembly build of the official LZ4 1.11.1 release, the first one without the 1.11.0 overflow in LZ4_resetStreamHC at levels 10 and up. Fast mode and levels 1 to 12; checked against an independent decoder.",
@@ -500,7 +500,7 @@
     },
     {
       "id": "parquet-open",
-      "version": "0.1.3",
+      "version": "0.2.0",
       "api": 0,
       "global": "ParquetOpen",
       "summary": "Reads a Parquet file into typed columns, in the page, without a database engine: numbers and dates as Float64Array, text as strings, lists and records as plain objects. Big files are read by background helpers. Reading only, no SQL.",

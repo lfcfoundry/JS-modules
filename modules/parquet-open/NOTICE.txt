@@ -3,7 +3,7 @@ Third-party notices for parquet-open.js and wasm/pq.wasm
 The WebAssembly inside parquet-open.js is built by wasm/build.sh, which downloads two pinned releases, checks their SHA-256 and compiles only their unpacking parts. Neither was changed.
 Everything else (the page decoder, the Snappy and LZ4 unpackers, the JavaScript) is part of JS-modules, MIT License, Copyright (c) 2026 LFC Foundry.
 
-1. Zstandard 1.5.7 (ZSTD pages), https://github.com/facebook/zstd, used under its BSD 3-Clause license:
+1. Zstandard 1.6.0 (ZSTD pages), https://github.com/facebook/zstd, used under its BSD 3-Clause license:
 
 BSD License
 

@@ -1,6 +1,6 @@
 # lz4-kit
 
-**Version 1.1.4 · API 1**
+**Version 1.2.0 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -134,6 +134,8 @@ Sizes in bytes for the same data (4,194,304 bytes in): fast frame 955,395; level
 | `decompressBlock(block, size, options?)` | `Uint8Array`; `size` is required |
 | `release()` | frees the working memory |
 | `version`, `lz4Version` | `'1.1.0'`; `'1.11.1'` |
+
+`decompress` also takes `options.maxSize`: the most bytes you are ready to get back. A frame that holds more is refused. Give it for files you did not make.
 
 `options` is `{ view: true }` or left out. By default every call returns a private copy. With `view: true` it returns a `Uint8Array` that looks straight into the module's own memory: no copy, 0.4 to 2.2 ms faster per 4 MB call, but it is valid only until the next lz4-kit call (the next call overwrites it, and a call that has to grow the memory detaches it). Copy it with `.slice()` if you need to keep it. The bytes are the same either way.
 

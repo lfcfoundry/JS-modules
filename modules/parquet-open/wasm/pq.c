@@ -67,6 +67,24 @@ static int unlz4(const u8 *s, u32 n, u8 *d, u32 cap) {   /* one raw block */
 }
 IN u32 be32(const u8 *p) { return (u32)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 /* codec = Parquet's number: 1 SNAPPY, 2 GZIP, 5 LZ4 (older, Hadoop's framing or a plain block), 6 ZSTD, 7 LZ4_RAW. Returns the unpacked length or -1. */
+/* The checksum a page may carry (CRC-32): four places 8 bytes apart are worked on side by side, 32 bytes a step, and joined at the end. */
+static u32 T0[8][256], T3[8][256]; static int crcMade;
+static void crcMake(void) {
+  for (u32 n = 0; n < 256; n++) { u32 c = n; for (int k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; T0[0][n] = c; }
+  for (u32 n = 0; n < 256; n++) { u32 c = T0[0][n]; for (int t = 1; t < 32; t++) { c = T0[0][c & 255] ^ (c >> 8); if (t < 8) T0[t][n] = c; else if (t > 23) T3[t - 24][n] = c; } } crcMade = 1;
+}
+#define STEP(T, x) (T[7][(x) & 255] ^ T[6][(x) >> 8 & 255] ^ T[5][(x) >> 16 & 255] ^ T[4][(x) >> 24 & 255] ^ T[3][(x) >> 32 & 255] ^ T[2][(x) >> 40 & 255] ^ T[1][(x) >> 48 & 255] ^ T[0][(x) >> 56])
+u32 EXPORT(crc)(u32 c, const u8 *p, u32 n) {
+  if (!crcMade) crcMake(); c = ~c;
+  if (n >= 64) {
+    u32 c1 = 0, c2 = 0, c3 = 0; u64 a, b, d, e;
+    for (; n >= 64; n -= 32, p += 32) { a = l64(p) ^ c; b = l64(p + 8) ^ c1; d = l64(p + 16) ^ c2; e = l64(p + 24) ^ c3; c = STEP(T3, a); c1 = STEP(T3, b); c2 = STEP(T3, d); c3 = STEP(T3, e); }
+    a = l64(p) ^ c; c = STEP(T0, a); a = l64(p + 8) ^ c1 ^ c; c = STEP(T0, a); a = l64(p + 16) ^ c2 ^ c; c = STEP(T0, a); a = l64(p + 24) ^ c3 ^ c; c = STEP(T0, a); p += 32; n -= 32;
+  }
+  for (; n >= 8; n -= 8, p += 8) { u64 a = l64(p) ^ c; c = STEP(T0, a); }
+  while (n--) c = T0[0][(c ^ *p++) & 255] ^ (c >> 8);
+  return ~c;
+}
 int EXPORT(unzip)(int codec, const u8 *s, u32 n, u8 *d, u32 cap) {
   if (codec == 1) return unsnap(s, n, d, cap);
   if (codec == 6) { size_t r = ZSTD_decompressDCtx(zd, d, cap, s, n); return ZSTD_isError(r) ? -1 : (int)r; }

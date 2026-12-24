@@ -1,6 +1,6 @@
 # parquet-open
 
-**Version 0.1.3 · API 0**
+**Version 0.2.0 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -54,6 +54,7 @@ t.columns[0].get(5);                               // one cell; null when it is 
 | `minBytes` | 2 MB | smaller reads stay on the page |
 | `idleMs` | 5000 | how long unused helpers stay |
 | `plain` | false | skip WebAssembly |
+| `checksums` | true | a page that carries a checksum (files from Spark usually do) is compared with it, and a page that does not match stops the read with a plain message; `false` reads it anyway |
 
 | column `type` | `values` |
 |---|---|
@@ -98,12 +99,12 @@ What the others do that this does not: SQL and filters (DuckDB-Wasm), writing (D
 - Reading only.
 - ZSTD needs WebAssembly. BROTLI is read only where the browser itself can unpack it; of the three test browsers, only Firefox can. LZO and encrypted files are refused with a plain message.
 - Timestamps come as milliseconds with a fraction, good to about a microsecond; `exact` has every nanosecond where the file keeps them.
-- Checksums inside the file are not compared. A damaged or cut-off file ends in a plain-words error in nearly all cases, but a changed byte inside a number can go unseen.
+- Damage is only certain to be noticed where the pages carry checksums (many writers leave them out). Without them a damaged or cut-off file ends in a plain-words error in nearly all cases, but a changed byte inside a number can go unseen.
 - A page with a strict policy needs `'wasm-unsafe-eval'` in `script-src` and `worker-src blob:`. Without them it still works, in plain JavaScript on the page.
 
 ## Prior art and credits
 - The [Apache Parquet format](https://github.com/apache/parquet-format) and its [test files](https://github.com/apache/parquet-testing); [Snappy](https://github.com/google/snappy/blob/main/format_description.txt) and [LZ4](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md) format notes (own code).
-- [Zstandard](https://github.com/facebook/zstd) 1.5.7 and [libdeflate](https://github.com/ebiggers/libdeflate) 1.25 unpack ZSTD and GZIP pages; licenses in `NOTICE.txt`.
+- [Zstandard](https://github.com/facebook/zstd) 1.6.0 and [libdeflate](https://github.com/ebiggers/libdeflate) 1.25 unpack ZSTD and GZIP pages; licenses in `NOTICE.txt`.
 - Checked against [Apache Arrow](https://github.com/apache/arrow) for Python (pyarrow).
 - The first version of this reader was made for the LFCP Workbench, by the same maintainers.
 
