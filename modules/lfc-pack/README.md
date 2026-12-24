@@ -1,6 +1,6 @@
 # lfc-pack
 
-**Version 2.0.3 · API 2**
+**Version 2.0.4 · API 2**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -42,6 +42,7 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 
 ## What changed in 1.0.0 (API 1)
 - `packColumnsParallel(cols)` now writes format 2. lfc-pack 0.x cannot open these files: it refuses them with a clear message. The Python and Go readers read them since 1.0.1 (see below). Pass `{ format: 1 }`, or any format 1 option (`sortBy`, `keepOrder`, `scramble`, `geo`, `views`, `graph`, `summary`, `pyramids`, `base`), to keep writing format 1.
+- A list that mixes numbers with text, or holds `true`/`false`, objects or lists, also saves as format 1 since 2.0.4, so every value comes back as it was. Before that such a column was changed without a word: numbers became text, and text in a column that started with a number became empty or 0. With `app` or `parts` the file has to be a table: numbers and `true`/`false` in a mixed column are then saved as text, and an object or list is refused.
 - Columns given as text bytes, dictionary ids or timestamp holders still save as format 1. Other typed number arrays, such as `Int32Array`, save as format 2 numbers. Bad inputs are rejected as before.
 - `unpackColumns`, `unpackColumnsParallel` and `unpackRows` read both formats. A format 2 table comes back as one block holding every row.
 - `open`, `unpack`, `summary`, `pyramids`, `geo`, `views`, `aggregate` and the other format 1 readers refuse a format 2 file with a plain message. Use `LfcPack.tables` for those files instead.
@@ -52,7 +53,7 @@ JSON repeats every key on every row and stores numbers as text, and getting one 
 ## Tables (format 3 since 2.0.0; format 2 in 1.0.0 to 1.8.9)
 Call `await LfcPack.init()` first. With several workers of your own, call `LfcPack.modules()` on the page once and post the result to each worker, which calls `LfcPack.init({ modules })`: the workers then share the page's compiled WebAssembly instead of each compiling its own (since 1.8.0; much faster first packs in WebKitGTK). Then, once per page at startup and in one worker (not on the page thread), `await LfcPack.warmShared()` packs a small made-up table so that shared WebAssembly is also warmed up for every worker (since 1.8.2; about 50 ms once; Chromium and WebKitGTK share it, Firefox needs no warm-up). Call it at page load, not just before a save. All of these take and return plain `Uint8Array` files.
 
-- **Save:** `await LfcPack.tables.packParallel(cols, { plan, app })` saves `{ name: Float64Array | Array }` on helper threads. Numbers use NaN for empty; text uses null.
+- **Save:** `await LfcPack.tables.packParallel(cols, { plan, app })` saves `{ name: Float64Array | Array }` on helper threads. Numbers use NaN for empty; text uses null. A column is numbers or text: in a list that mixes them (or holds `true`/`false`) every value is saved as text, and an object or list is refused (since 2.0.4).
   - Keep one `plan` object per table between saves, so re-saves only check the column links found before.
   - `app` is any JSON (view, sort, column widths). It is stored in the start head.
   - `{ pairs: true }` also searches two-column links. It is slower, so run it as an idle repack: SBA awards drop from 0.72 to 0.66 of Parquet's size.
@@ -263,7 +264,7 @@ Files too big to hold in memory (since 0.5.0): `const R = await LfcPack.open(fil
 - `await R.columns(i, { keys })` gives block `i` as typed columns, the same entry `unpackColumns` gives for that block, while fetching only that block. Since 0.10.28 a nested block (auto mode can write one, for example a small first block whose first row has an empty number cell) is read as rows and turned into columns, here and in `unpackColumns`, `unpackColumnsParallel` and `aggregate`, instead of making the whole file refuse column reads.
 - `R.readAhead()` (since 0.10.2, opt-in): call it after showing the first rows; when the page is idle it reads and decodes the next block that has not been read, so the next big read does not pay the browser's warm-up. One block per call, one at a time. It returns a promise: `true` when it read a block, `false` for a raw-block file, a file already fully read, or an error (it is only a hint).
 - `await R.block(i, { rows, keys })` (since 0.10.26) gives only the rows at those positions inside block `i` (0 is the block's first row, `R.blocks[i].first` is its row number in the file), in the order you list them, and the same objects `R.block(i)` holds there. Each column decodes only those values where it can, so a sorted page that needs a few rows from many blocks no longer builds every row of each block: 2 rows from each block of a 1.2-million-row file took 0.39 of the time in Chromium 156, 0.41 in Firefox 158 and 0.38 in WebKitGTK 2.52.6 (cloud, ratio of median times; 50 rows per block: 0.44 / 0.27 / 0.36). `keys` (optional) reads only those keys. At half a block or more, and for nested or raw blocks, the whole block is read and the rows picked from it. A position outside the block throws a `RangeError`.
-- `R.zone(i, key)` gives `{ min, max, count }` of a number column in block `i` from the footer, without decoding anything, or `null`. A filter such as `id >= 7000000` can skip a block whose `max` is lower.
+- `R.zone(i, key)` gives `{ min, max, count }` of a number column in block `i` from the footer, without decoding anything, or `null`. A filter such as `id >= 7000000` can skip a block whose `max` is lower. `min` and `max` leave empty cells out, but `count` does not: in most files it counts `null` cells too, so `count` equal to the block's rows does not mean every row has a number. Before you keep a whole block because its range fits, read the column with `R.columns(i, { keys, nulls: 'NaN' })` and check for empty cells.
 
 `viewer.html` is a single-file viewer for `.json.lfc` files (open it in a browser and drop a file on it).
 

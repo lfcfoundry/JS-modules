@@ -2046,10 +2046,42 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     for (i = 0; i < n; i++) out[i] = td.decode(B.subarray(S[i], E[i])); return out;
   }
   var tdOne = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  function prep(cols) {
+  // Every plain list becomes one kind before a Save (since 2.0.4 every value counts, not only the first): only numbers and empty values: a Float64Array,
+  // filled in the same pass that looks (it also reaches a helper sooner than a list does); a mix, or true/false: text, value by value; an object or a
+  // list in it is refused. sure: null comes back instead when a column is a mix or holds an object, so the caller can keep it another way.
+  // Short loops, one per kind, because a first Save runs them before the browser has tuned them.
+  function pastText(c, i, n) { while (i < n && typeof c[i] === 'string') i++; return i; }
+  function pastNumbers(c, f, i, n) { for (var v; i < n && typeof (v = c[i]) === 'number'; i++) f[i] = v; return i; }
+  function oneKind(c) {   // a Float64Array, the list itself (text and empty values only), 2: a mix, 3: holds an object
+    var i = 0, n = c.length, f = null, text = false, mix = false, v, t;
+    while (i < n) {
+      v = c[i]; if (v === null || v === undefined) { if (f) f[i] = NaN; i++; continue; }
+      t = typeof v;
+      if (t === 'string') { text = true; i = pastText(c, i + 1, n); }
+      else if (t === 'number') { if (text || mix) { mix = true; i++; continue; } if (!f) { f = new Float64Array(n); f.fill(NaN, 0, i); } i = pastNumbers(c, f, i, n); }
+      else if (t === 'object' || t === 'function') return 3;
+      else { mix = true; i++; }
+    }
+    return mix || f && text ? 2 : f || c;
+  }
+  function plainCols(cols, sure) {
+    var o = null, k, c, r;
+    for (k in cols) {
+      c = cols[k]; if (!Array.isArray(c)) continue;
+      r = oneKind(c); if (r === c) continue;
+      if (typeof r === 'number') {
+        if (sure) return null;
+        if (r === 3) throw new Error('LFCP: column ' + k + ' holds an object or a list; a table column holds numbers or text');
+        r = c.map(function (v) { return v === null || v === undefined ? null : String(v); });
+      }
+      o = o || ownCopy(cols); ownSet(o, k, r);
+    }
+    return o || cols;
+  }
+  function prep(cols) {   // the lists went through plainCols: numbers are typed arrays here
     var names = Object.keys(cols), nc = names.length, n = nc ? colLen(cols[names[0]]) : 0, i;
     for (i = 0; i < nc; i++) if (colLen(cols[names[i]]) !== n) throw new Error('LFCP: columns differ in length (' + names[i] + ')');
-    var isNum = names.map(function (k) { var c = cols[k]; if (isBC(c) || isDT(c)) return false; if (ArrayBuffer.isView(c)) return true; for (var r = 0; r < c.length; r++) { var v = c[r]; if (v === null || v === undefined) continue; return typeof v === 'number'; } return false; });
+    var isNum = names.map(function (k) { var c = cols[k]; return !isBC(c) && !isDT(c) && ArrayBuffer.isView(c); });
     return { names: names, nc: nc, n: n, isNum: isNum };
   }
   // one column's base encoding plus its link groups (text only; number groups are made when needed)
@@ -2134,7 +2166,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     opts._table = tf; return out;
   }
   function pack(cols, opts) {
-    opts = quickOpts(opts || {}); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
+    opts = quickOpts(opts || {}); if (!opts._plain) cols = plainCols(cols); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     return atLevel(levelOf(opts), function () { return packAt(cols, opts); });
   }
   // one helper job's column (on a helper, or stolen by this thread): its level, quick-look and format 3 flags, then back
@@ -2208,7 +2240,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     return Promise.resolve(p).then(function (r) { BUSY--; return r; }, function (e) { BUSY--; throw e; });
   }
   function packParallel(cols, opts) {
-    opts = quickOpts(opts || {}); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
+    opts = quickOpts(opts || {}); if (!opts._plain) cols = plainCols(cols); cols = orderRows(cols, opts); cols = bcTpl(cols, opts);
     var many = manyCols(cols, opts); if (many) opts = noLinks(opts);
     var P = prep(cols), T = opts.timing ? { t0: now() } : null, pl = getPool(opts.workers);
     if (!pl || P.nc < 2) return Promise.resolve(atLevel(levelOf(opts), function () { return packAt(cols, opts); }));   // rows already ordered above
@@ -4172,5 +4204,5 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     });
   }
   var internals = { rowViewOf: function (f) { var m = PCM && PCM.get(f.buffer), v = m && m.get('v'), c = v && v.get(f.byteOffset), t = 0; if (!c) return null; for (var k in c) t += rvBytes(c[k]); return { cols: c, bytes: t }; }, rowViewBuild: rowViewBuild, rowViewAt: rowViewAt, pieceCache: pieceCache, pieceCheck: pieceCheck, storedAt: storedAt, storedCol: storedCol, FEAT_ROWS: FEAT_ROWS, rowOrder: rowOrder, fileMajor: fileMajor, MAJOR3: MAJOR3, sortOrder: sortOrder, putEntry: putEntry, isDT: isDT, E_DATE: E_DATE, dateFeats: dateFeats, Buf: Buf, Rd: Rd, zpiece: zpiece, varints: varints, unvarints: unvarints, unFront: unFront, strsFrom: strsFrom, codeWidth: codeWidth, codeBytes: codeBytes, codeView: codeView, numMeta: numMeta, encNum: encNum, decNum: decNum, Z: function () { return Z; }, M: function () { return M; }, te: te, td: td, PAGE: PAGE, MAJOR: MAJOR, MAGIC: MAGIC, HEAD_MAGIC: HEAD_MAGIC, HEAD_FIXED: HEAD_FIXED, headRoom: headRoom, startHead: startHead, writeParts: writeParts, readHeadBody: readHeadBody, readCol: readCol, arenaStart: arenaStart, patchesOf: patchesOf, DATE_FORMATS: DATE_FORMATS, encodeColumn: function (col, isNum, n, f3) { var f0 = ENC3; ENC3 = !!f3; try { return encodeColumn(col, isNum, n); } finally { ENC3 = f0; } }, writeHead: writeHead, readHeadBody2: readHeadBody, prep: prep, Rd: Rd, encNumWith: encNumWith, load: load, decText: decText, analyzeMap: analyzeMap, encTextA: encTextA, frontWords: frontWords, wordBytes: wordBytes, templatePlan: templatePlan, templateTry: templateTry, tryLink: tryLink, numGroups: numGroups };
-  return { _i: internals, version: '0.1.0', head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, checked: checked, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
+  return { _i: internals, version: '0.1.0', plainCols: plainCols, head: head, init: init, initSync: initSync, pack: pack, packParallel: packParallelB, warm: warm, preSplit: preSplit, closePool: function () { if (POOL) POOL.close(); WARM = null; }, setText: function (m) { TEXT_MODE = m; }, poolSize: function () { return POOL ? POOL.size : 0; }, selfUrl: function () { return SELF_URL; }, open: open, read: read, readAll: readAll, describe: describe, facts: facts, labels: labels, readOriginal: readOriginal, packFile: packFile, openFile: openFile, sortKeys: sortKeys, readRows: readRows, readRowsAt: readRowsAt, checked: checked, sortedRows: sortedRows, matchRows: matchRows, graphTable: graphTable, PAGE: PAGE };
 }
