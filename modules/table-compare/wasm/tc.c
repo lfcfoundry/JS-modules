@@ -14,8 +14,8 @@ typedef uint8_t u8; typedef uint32_t u32; typedef uint64_t u64;
 #define M1 0x9E6C63D0876A9A47ull
 #define M2 0xD6E8FEB86659FD93ull
 #define M3 0xA0761D6478BD642Full
-static u32 NC, D; static u64 salt[MAXC]; static int cmap[MAXC]; static u8 flag[MAXC];   // flag: 1 number column, 2 part of the ID
-static u8 tmp[65536 + 16];
+static u32 NC, D; static u64 salt[MAXC]; static int cmap[MAXC]; static u8 flag[MAXC];   // flag: 1 number column, 2 part of the ID, 4 treat other ways of writing a value as the same
+static u8 tmp[65536 + 16], tmp2[64];
 static u32 g_next, g_first, g_state, g_cols;
 X("next") u32 next_(void){ return g_next; } X("first") u32 first_(void){ return g_first; }
 static u32 g_only; X("only") void only(u32 x){ g_only = x; }
@@ -30,8 +30,50 @@ static inline const u8 *findq(const u8 *p, const u8 *e){ const v128_t q = wasm_i
 X("lines") u32 lines(const u8 *p, u32 n){ const v128_t L = wasm_i8x16_splat('\n'); u32 i = 0, k = 0; for (; i + 16 <= n; i += 16) k += __builtin_popcount(wasm_i8x16_bitmask(wasm_i8x16_eq(wasm_v128_load(p + i), L))); for (; i < n; i++) k += p[i] == '\n'; return k; }
 // a number cell in its shortest spelling: 12.50 -> 12.5, 3.0 -> 3, .5 -> 0.5, -0 -> 0. Anything that is not a plain number stays as it is.
 static inline u32 numcut(const u8 *s, u32 n){ u8 z = s[n - 1]; if (z != '0' && z != '.') return n; u32 i = 0; if (s[0] == '-') i = 1; if (i >= n) return n; u32 a = i; while (i < n && (u8)(s[i] - '0') < 10) i++; if (i >= n || s[i] != '.' || i == a) return n; const u32 dot = i; for (i++; i < n; i++) if ((u8)(s[i] - '0') > 9) return n; while (n > dot + 1 && s[n - 1] == '0') n--; if (n == dot + 1) n--; return n; }
-struct cell { const u8 *p; u32 n; u32 raw; };
-static inline struct cell norm(const u8 *s, u32 n, u32 f){ struct cell c = { s, n, n }; if ((f & 1) && n) { u32 m = numcut(s, n); c.n = m; if (m == 2 && s[0] == '-' && s[1] == '0') { c.p = s + 1; c.n = 1; } else if (s[0] == '.' && m > 1 && m < 32) { tmp[0] = '0'; for (u32 i = 0; i < m; i++) { u8 ch = s[i]; tmp[i + 1] = ch; } c.p = tmp; c.n = m + 1; } } return c; }
+struct cell { const u8 *p; u32 n; u32 changed; };
+// The same value written another way is one value: capitals, spaces at the ends or doubled, 1,234.50 or $1234.5, 1/2/2024 or 2024-01-02.
+static u8 low[65536 + 16];
+static inline int differs(const u8 *a, const u8 *b, u32 n){ for (u32 i = 0; i < n; i++) if (a[i] != b[i]) return 1; return 0; }
+static inline int dg(u8 c){ return (u8)(c - '0') < 10; }
+static inline u32 spaces(const u8 *s, u32 n){ if (!n) return 0; u8 a = s[0]; return a == ' ' || a == '\t' || (a == 0xC2 && n > 1 && s[1] == 0xA0) ? (a == 0xC2 ? 2 : 1) : 0; }
+// capitals to small letters (A-Z and the accented Latin ones), outer spaces off, runs of spaces to one
+static u32 fold(const u8 *s, u32 n, u8 *o){ u32 m = 0, gap = 0; for (u32 i = 0; i < n; i++) { u8 c = s[i];
+    if (c == ' ' || c == '\t') { gap = 1; continue; } if (c == 0xC2 && i + 1 < n && s[i + 1] == 0xA0) { gap = 1; i++; continue; }
+    if (gap && m) o[m++] = ' '; gap = 0; if ((u8)(c - 'A') < 26) c += 32; o[m++] = c;
+    if (c == 0xC3 && i + 1 < n) { u8 d = s[++i]; if (d >= 0x80 && d <= 0x9E && d != 0x97) d += 32; o[m++] = d; } } return m; }
+// "$1,234.50" -> "1234.50"; 0 when the cell is not a number written with a $ or thousands commas
+static u32 money(const u8 *s, u32 n, u8 *o){ u32 i = 0, m = 0, marked = 0; if (s[0] == '-') { o[m++] = '-'; i = 1; } if (i < n && s[i] == '$') { i++; marked = 1; if (!m && i < n && s[i] == '-') { o[m++] = '-'; i++; } }
+  u32 d = 0; while (i < n && dg(s[i])) { o[m++] = s[i++]; d++; } if (!d) return 0;
+  if (i < n && s[i] == ',') { if (d > 3 || o[m - d] == '0') return 0; while (i < n && s[i] == ',') { if (i + 3 >= n || !dg(s[i + 1]) || !dg(s[i + 2]) || !dg(s[i + 3]) || (i + 4 < n && dg(s[i + 4]))) return 0; o[m++] = s[i + 1]; o[m++] = s[i + 2]; o[m++] = s[i + 3]; i += 4; marked = 1; } }
+  if (i < n && s[i] == '.') { o[m++] = '.'; i++; while (i < n && dg(s[i])) o[m++] = s[i++]; } return i == n && marked ? m : 0; }
+static inline u32 digits(const u8 *s, u32 n, u32 *i, u32 max){ u32 d = 0; while (*i < n && d < max && dg(s[*i])) { (*i)++; d++; } return d; }
+static inline u32 val(const u8 *s, u32 a, u32 b){ u32 v = 0; while (a < b) v = v * 10 + (s[a++] - '0'); return v; }
+// 1/2/2024 (month first), 2024/1/2 or 2024-01-02, with or without a time -> 2024-01-02[ 13:05:00]; midnight is left out. 0 = not a date.
+static u32 date(const u8 *s, u32 n, u8 *o){ u32 i = 0, y, mo, d, a = digits(s, n, &i, 4); if (i >= n) return 0; u8 sep = s[i]; if (sep != '/' && sep != '-') return 0;
+  if (a == 4) { y = val(s, 0, 4); u32 j = ++i, l = digits(s, n, &i, 2); if (!l || i >= n || s[i] != sep) return 0; mo = val(s, j, i); j = ++i; l = digits(s, n, &i, 2); if (!l) return 0; d = val(s, j, i); }
+  else { if (!a || a > 2 || sep != '/') return 0; mo = val(s, 0, i); u32 j = ++i, l = digits(s, n, &i, 2); if (!l || i >= n || s[i] != '/') return 0; d = val(s, j, i); j = ++i; if (digits(s, n, &i, 4) != 4) return 0; y = val(s, j, i); }
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
+  u32 h = 0, mi = 0, se = 0, f0 = 0, f1 = 0;
+  if (i < n) { if (s[i] != ' ' && s[i] != 't') return 0; u32 j = ++i, l = digits(s, n, &i, 2); if (!l || i >= n || s[i] != ':') return 0; h = val(s, j, i); j = ++i; if (digits(s, n, &i, 2) != 2) return 0; mi = val(s, j, i);
+    if (i < n && s[i] == ':') { j = ++i; if (digits(s, n, &i, 2) != 2) return 0; se = val(s, j, i); if (i < n && s[i] == '.') { f0 = i; for (i++; i < n && dg(s[i]); i++) {} f1 = i; while (f1 > f0 + 1 && s[f1 - 1] == '0') f1--; if (f1 == f0 + 1) f1 = f0; } }
+    u32 k = i; if (k < n && s[k] == ' ') k++; if (k + 2 == n && (s[k] == 'a' || s[k] == 'p') && s[k + 1] == 'm') { if (h < 1 || h > 12) return 0; h %= 12; if (s[k] == 'p') h += 12; i = n; }
+    if (i != n || h > 23 || mi > 59 || se > 59) return 0; }
+  u32 m = 0;
+#define P2(v) o[m++] = (u8)('0' + (v) / 10); o[m++] = (u8)('0' + (v) % 10)
+  P2(y / 100); P2(y % 100); o[m++] = '-'; P2(mo); o[m++] = '-'; P2(d);
+  if (h || mi || se || f1 > f0) { o[m++] = ' '; P2(h); o[m++] = ':'; P2(mi); o[m++] = ':'; P2(se); while (f0 < f1) o[m++] = s[f0++]; }
+  return m; }
+static inline struct cell shortest(struct cell c){ const u8 *p = c.p; u32 m = numcut(p, c.n); if (m != c.n) c.changed = 1; c.n = m; if (m == 2 && p[0] == '-' && p[1] == '0') { c.p = p + 1; c.n = 1; c.changed = 1; } else if (p[0] == '.' && m > 1 && m < 32) { tmp2[0] = '0'; for (u32 i = 0; i < m; i++) tmp2[i + 1] = p[i]; c.p = tmp2; c.n = m + 1; c.changed = 1; } return c; }
+// the second reading, only for rows left over and only when asked for (kept out of the main loop: inside it, Firefox read every file about 7% slower)
+static __attribute__((noinline)) void looser(struct cell *o, u32 f){ struct cell c = *o; const u8 *s = c.p; const u32 n = c.n; if (n > 65535) return;
+  // most cells need nothing: look once for a capital, an odd space or a mark a number or date could use
+  u32 need = s[0] == ' ' || s[n - 1] == ' ', mark = 0; for (u32 i = 0; i < n; i++) { u8 ch = s[i]; need |= (u32)((u8)(ch - 'A') < 26) | (u32)(ch == '\t') | (u32)(ch == 0xC3) | (u32)(ch == 0xC2) | (u32)(ch == ' ' && i + 1 < n && s[i + 1] == ' '); mark |= (u32)(ch == '/') | (u32)(ch == '$') | (u32)(ch == ',') | (u32)(ch == '-' && i == 4) ; }
+  if (need) { u32 m = fold(s, n, low); c.p = low; c.n = m; c.changed = m != n || differs(low, s, n); }
+  if (!c.n) { *o = c; return; }
+  if (mark) { u8 t[64]; if (c.n < 40) { u32 m = date(c.p, c.n, t); int isdate = m != 0; if (!m) m = money(c.p, c.n, t);
+        if (m && (m != c.n || differs(t, c.p, m))) { for (u32 i = 0; i < m; i++) low[i] = t[i]; c.p = low; c.n = m; c.changed = 1; } if (isdate) { *o = c; return; } if (m) f |= 1; } }
+  *o = (f & 1) && c.n ? shortest(c) : c; }
+static inline struct cell norm(const u8 *s, u32 n, u32 f){ struct cell c = { s, n, 0 }; if (f & 4) { if (n) looser(&c, f); return c; } return (f & 1) && n ? shortest(c) : c; }
 // The tokenizer as a macro-like inline function: walks records from a while they start before b; end = bytes there are; eof = the file stops at end.
 // mode 0: fingerprints; 1: cells of each record as 32-bit fingerprints; 2: only count columns (g_cols of the last record)
 static inline u32 walk(const u8 *p, u32 a, u32 b, u32 end, u32 eof, int mode, u32 cap, u32 *RS, u64 *V, u32 *W, u64 *K, u32 *cells, u32 nout){
@@ -51,9 +93,11 @@ static inline u32 walk(const u8 *p, u32 a, u32 b, u32 end, u32 eof, int mode, u3
       const int last = e >= end || p[e] == '\n'; if (last && plain && cn && cp[cn - 1] == '\r') cn--;
       if (last && !c && !cn && plain) { c = 0xffffffffu; }   // an empty line is no record
       else { if (mode != 2 && cn) { int to; u64 sl; u32 f; if (c < NC) { to = cmap[c]; sl = salt[c]; f = flag[c]; } else { to = 0; sl = (u64)(c + 1) * M3; f = 0; }
-          if (to >= 0) { struct cell z = norm(cp, cn, f); const u64 h = hs(z.p, z.n, sl); if (mode == 0) { v += h; w += (u32)(((h ^ (h >> 31)) * M1) >> 32); if (f & 2) k += h; if (z.n != z.raw) t += (z.raw * 7 + c * 13 + 1); }
+          if (to >= 0) { struct cell z = norm(cp, cn, f);
+            if (z.changed && mode == 0) t += (u32)(hs(cp, cn, sl) >> 24);
+            if (z.n) { const u64 h = hs(z.p, z.n, sl); if (mode == 0) { v += h; w += (u32)(((h ^ (h >> 31)) * M1) >> 32); if (f & 2) k += h; }
             else if (mode == 3) { if (!g_only || (f & 2)) { v += h; if (c < NC && (u32)to < nout) ((u64 *)cells)[to] = h; } }
-            else if (c < NC && (u32)to < nout) { u32 q = (u32)h ^ (u32)(h >> 32); cells[to] = q ? q : 1; } } }
+            else if (c < NC && (u32)to < nout) { u32 q = (u32)h ^ (u32)(h >> 32); cells[to] = q ? q : 1; } } } }
         c++; }
       if (m) m &= m - 1; s = e + 1; if (last) break; }
     if (c != 0xffffffffu) { if (mode == 0) { RS[rows] = r0; V[rows] = v; W[rows] = (w << 8) | (t ? (t & 255 ? t & 255 : 1) : 0); if (K) K[rows] = k; } else if (mode == 1) { cells += nout; } else if (mode == 3) V[rows] = v; else g_cols = c; rows++; }

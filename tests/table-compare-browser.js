@@ -6,6 +6,7 @@ const fs = require('fs'), path = require('path'), T = require('../tools/test-run
 const dir = path.resolve(__dirname, '../modules/table-compare'), src = fs.readFileSync(dir + '/table-compare.js', 'utf8'), fuzz = fs.readFileSync(dir + '/test/fuzz.js', 'utf8');
 async function pageWork() {
   const TC = window.TableCompare, bad = []; let right = 0; const ok = (n, c) => { if (c) right++; else bad.push(n); };
+  { const f = await window.fuzz(TC, 100, 31, { loose: true }); if (f.bad) bad.push('loose ' + f.why.join(' | ')); else right += 100; }
   for (const s of [5, 99]) { const f = await window.fuzz(TC, 100, s); if (f.bad) bad.push('random tables ' + s + ' ' + f.why.join(' | ')); else right += 100; }
   const mk = (z) => { let s = 'id,town,sold,day\n'; for (let i = 0; i < 150000; i++) { if (z ? i % 3000 === 7 : i % 3000 === 11) continue; s += i + ',town ' + i % 401 + ',' + (z && i % 1500 === 5 ? 'x' : '') + i * 31 % 9973 + ',2026-12-' + (i % 28 + 1) + '\n'; } return new File([s], 'big.csv'); }, a = mk(0), b = mk(1);
   const gz = await new Response(b.stream().pipeThrough(new CompressionStream('gzip'))).blob();
@@ -19,5 +20,5 @@ async function pageWork() {
 T.main(async (b) => {
   const srv = await T.serve({ '/page.html': '<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\' \'unsafe-inline\' \'wasm-unsafe-eval\'; worker-src blob:"><title>t</title><script src="/table-compare.js"></script><script src="/fuzz.js"></script>', '/table-compare.js': src, '/fuzz.js': fuzz });
   const p = await b.newPage(); await p.goto(srv.base + '/page.html'); let r; try { r = await p.evaluate('(' + pageWork.toString() + ')()'); } finally { await p.close().catch(() => {}); srv.close(); }
-  console.log(r.right + ' of 206 checks right'); if (r.bad.length) console.log('FAIL ' + r.bad.slice(0, 10).join('; ')); return r.right === 206 && !r.bad.length;
+  console.log(r.right + ' of 306 checks right'); if (r.bad.length) console.log('FAIL ' + r.bad.slice(0, 10).join('; ')); return r.right === 306 && !r.bad.length;
 });

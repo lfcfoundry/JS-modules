@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.2.0 · API 0 · 2026-12-24
+
+### Quick
+open(old, new, { loose: true }) counts other ways of writing a value as the same. Off by default; results without it are unchanged. Such rows are counted in spelled.
+
+### Deep
+From the rebuilt Workbench. Rows are first compared as written; only rows left over are read again with small letters, single spaces, dates as 2024-01-02 (1/2/2024 is read month first) and money without $ and commas, so the option costs nothing on files that match. Races of two file pairs of 13 to 53 MB each with 1% of rows changed: old and new version level in Chromium, Firefox and WebKitGTK (Firefox airports repeated 25 times: next compare 70.8 / 72.2 ms). The first build put the new rules in the main loop and Firefox lost up to 9%; they now sit in a separate function. WebAssembly part 13 to 19 KB. Checks: 200 random tables against a separately written slow checker for the option, on top of the 322 before.
+
 ## 0.1.1 · API 0 · 2026-12-23
 
 ### Quick

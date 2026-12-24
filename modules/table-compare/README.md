@@ -1,14 +1,14 @@
 # table-compare
 
-**Version 0.1.1 · API 0**
+**Version 0.2.0 · API 0**
 
-**Tested in:** Chromium 156.0.8078.79, Firefox 158.0, WebKitGTK 2.54.5: 206 of 206 checks each; Node 322 of 322
+**Tested in:** Chromium 156.0.8078.79, Firefox 158.0, WebKitGTK 2.54.5: 306 of 306 checks each; Node 522 of 522
 
 ## What it is and how it works
 
 Compares two versions of a table file (CSV, TSV or other plain text, also as `.gz`) and tells which rows were added, removed or changed, and which cells. It runs in the page. One file, no dependencies.
 
-- Up to four background helpers read both files in pieces and turn every row into a short fingerprint. Rows with equal fingerprints are the same; only the few that are left get looked at closely. An 11 KB WebAssembly part does the reading.
+- Up to four background helpers read both files in pieces and turn every row into a short fingerprint. Rows with equal fingerprints are the same; only the few that are left get looked at closely. A 19 KB WebAssembly part does the reading.
 - It finds the ID column by itself and pairs changed rows by it. You can also name one.
 - Without an ID column, changed rows are paired with their closest look-alikes. If most rows changed, it works out which columns changed and matches rows by all the others.
 - Moved columns, quotes, and numbers written another way (`5.50` and `5.5`) do not count as changes. Rows of that last kind are counted in `spelled`.
@@ -26,7 +26,7 @@ People get the same list again every month and want to know what is different. C
 **Not for:** Excel, Parquet or JSON files, `.zip` files, or merging two people's edits.
 
 ## Try it and test it
-**Try it:** `demo.html` (pick two files or press a sample button). **Test it:** `node modules/table-compare/test/run.js` (321 checks, 300 of them random awkward tables against a separate slow checker), and `node tests/table-compare-browser.js firefox` in a real browser.
+**Try it:** `demo.html` (pick two files or press a sample button). **Test it:** `node modules/table-compare/test/run.js` (522 checks, 500 of them random awkward tables against a separate slow checker), and `node tests/table-compare-browser.js firefox` in a real browser.
 
 ## Use
 ```js
@@ -51,6 +51,7 @@ c.close();                                             // lets both files go
 |---|---|---|
 | `key` | found by itself | the ID column as `['id']`, or several together; `false` for none |
 | `delim` | found by itself | the delimiter |
+| `loose` | `false` | since 0.2.0: `true` counts other ways of writing a value as the same: capitals, spaces at the ends or doubled, `$1,234.50` and `1234.5`, `1/2/2024` (month first) and `2024-01-02`, with or without a time. Such rows are counted in `spelled` |
 | `helpers` | one per core, at most 4 | how many background helpers |
 | `onStep` | | called while it works, with `{ part, done, total }` |
 | `onCells` | | with over 20,000 changed rows, cells are still being counted when `done` arrives; this gets the full result |
@@ -59,7 +60,7 @@ c.close();                                             // lets both files go
 |---|---|
 | `rows` | rows in the old and the new file |
 | `same`, `changed`, `added`, `removed` | row counts |
-| `spelled` | rows that are the same but write a number another way |
+| `spelled` | rows that are the same but write a number another way (with `loose`: any value) |
 | `how` | how changed rows were paired: `'id'`, `'close'` (look-alikes), `'alike'` (all columns but those in `unlike`), `'too many'` (over 60,000 rows differ and no ID, so they stay added and removed) or `'none'` |
 | `id` | the ID column used, or `null` |
 | `names`, `colCount` | the old file's columns, and changed cells in each |
