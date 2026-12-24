@@ -4,6 +4,7 @@ One row per module or piece of work. Update your row in its own small commit bef
 
 | Module / task | Status | Owner (session or person) | Notes |
 |---|---|---|---|
+| `lfcp-readers`, `lfc-pack/go-reader`, `lfc-regex`, `lfc-similar` deep bug and edge-case review | in progress 2026-12-24 | Codex | Verify current implementations and tests; publish findings and fix prompts for Claude on GitHub. |
 | `modules/io-bench` browser-native storage workload engine | in progress 2026-12-13 | Codex | New independent workload engine and browser storage adapters; feature branch `codex/lfc-io-bench-2026-12-13`. |
 | JS-modules status reconciliation (lfc-pack and memory-compression briefs) | done 2026-11-30 | Codex, 2026-11-30 | Documentation-only reconciliation is open for review in PR #979. |
 | `modules/lzma-decode` + `tools/lzma-pack` | done | first session | decoder, packer, 140 decoder checks against Python's lzma, 14 browser checks |
