@@ -2,7 +2,7 @@
  * lfc-pack.js: JSON archive format LFC-pack (.json.lfc): blocks of rows, each field stored as columns, zstd inside, a footer with zone maps.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.0.0 (API 2)
+ * Version 2.0.1 (API 2)
  *
  * Needs WebAssembly (zstd, the tokenizer and the string deduplicator are compiled from C; page policy 'wasm-unsafe-eval' and nothing else). No other dependency, one file.
  * Contains zstd 1.5.7 (BSD-3-Clause, Meta Platforms), compiled to wasm32; see NOTICE-zstd.txt next to this file.
@@ -3318,7 +3318,7 @@
       var a = m.pre === 2 ? { nb: m.nb, np: m.np, m: m.m, c: m.c } : m.nb, r, mo0 = M_OFF, ts0 = T_SAVE; B18_ALLV = true; M_OFF = !!m.mo; T_SAVE = !!m.ts;
       try { r = b28Col(m.pre, a, m.key, S.zfull, m.level, m.tm, m.chk, undefined, m.sq); } finally { B18_ALLV = false; M_OFF = mo0; T_SAVE = ts0; }
       var e = r.e; return { msg: { id: m.id, e: { t: e.t, p: e.p, n: e.n, z: e.z, st: e.st }, zn: r.zn, sb: r.sb }, transfer: sbMoves(r.sb) };
-    } catch (er) { if (er === B26_BAIL) return { msg: { id: m.id, bail: 1 }, transfer: [] }; return { msg: { id: m.id, error: String(er && er.message || er) }, transfer: [] }; }
+    } catch (er) { if (er === B26_BAIL) return { msg: { id: m.id, bail: 1 }, transfer: [] }; return { msg: { id: m.id, error: String(er && er.message || er), lost: NO_ROOM.test(String(er && er.message)) }, transfer: [] }; }
   }
   // ---- flat writer, fast path (flatscan.c): rows whose values are all numbers or arrays of whole numbers are read straight from the text bytes in wasm, no JSON.parse; anything else returns null and the JSON.parse path runs
   function dropSmallWasm() { BDX = null; TPLW = null; FSW = null; NKW = null; NK_SRC = null; NK_N = -1; NK_BUF = null; NKZ.v = null; }   // trim(): the template and flat-scan helpers start again small when next needed
@@ -6251,7 +6251,7 @@
       .then(function (ok) { return ok === true; }, function () { return false; });
     return warmP;
   }
-  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '2.0.0', apiVersion: 2 };
+  var api = { _waStats: function () { var z = S.zdec; return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: z && z.outCap ? z.outCap() : 0, inCap: z && z.inCap ? z.inCap() : 0, mem: z ? z.memBuf().byteLength : 0, arena: ARENA.buf ? ARENA.buf.byteLength : 0 }; }, _wa: function (on, est) { WA_ON = !!on; if (est != null) WA.est = est; arenaDrop(); return { restarts: WA.restarts, moved: WA.moved, want: WA.want, outCap: S.zdec && S.zdec.outCap ? S.zdec.outCap() : 0, inCap: S.zdec && S.zdec.inCap ? S.zdec.inCap() : 0, mem: S.zdec ? S.zdec.memBuf().byteLength : 0 }; }, _arena: function (on, ms) { ARENA_ON = !!on; if (ms != null) ARENA_MS = ms; arenaDrop(); return ARENA_ON; }, _arenaBytes: function () { return ARENA.buf ? ARENA.buf.byteLength : 0; }, trim: trim, clearCache: clearCache, cacheLimit: cacheLimit, cacheBytes: cacheBytes, _trimPacker: trimPacker, _helperTrimMs: function (ms) { HELPER_TRIM_MS = ms; }, _autoTrimMs: function (ms) { AUTO_TRIM_MS = ms; if (S.idle) { clearTimeout(S.idle); S.idle = null; } }, hash: hash, aggregate: auto(aggregate, false), unpackColumns: auto(unpackColumns, false), summary: auto(summary, false), pyramids: auto(pyramids, false), graph: auto(graph, false), geo: auto(geo, false), view: auto(view, false), views: auto(views, false), addGraph: auto(function (file, g, table) { return addGraph(bytesOf(file), graphBuild(g, table)); }, true), _addSection: function (b, id, p) { need(true); return addSection(b, id, p); }, _sumCol: function (k, col, n, q) { return sumColumn(k, col, n, undefined, q !== null && typeof q === "object" ? sumReq(n, q.q !== false, q.pyramids) : q !== false); }, packRows: auto(packRows, true), packTables: auto(function (x, o) { return o && o.base ? packDelta(x, o) : packTables(x, o); }, true), unpackTables: auto(unpackTables, false), pool: function (o) { return init({ readOnly: true }).then(function () { return makePool(o); }); }, _job: function (m) { return runJob(m); }, init: init, modules: modules, pack: auto(pack, true), packRowsParallel: packRowsParallel, packColumnsParallel: packColumnsParallel, unpackColumnsParallel: unpackColumnsParallel, unpackRowsParallel: unpackRowsParallel, packParallel: packParallel, packParallelStream: packParallelStream, warmPack: warmPack, warm: warm, warmShared: function (n) { return init().then(function () { return warmShared(n); }); }, packStream: packStream, packBlock: packBlock, unpack: auto(unpack, false), info: auto(info, false), metadata: auto(metadata, false), unpackRows: auto(unpackRows, false), open: open, stats: auto(stats, false), unpackText: auto(unpackText, false), version: '2.0.1', apiVersion: 2 };
 // Copyright (c) 2026 LFC Foundry. MIT License. Source part of lfc-pack.js (joined by build.py).
 
   // ================================================================ delta saves v2 (prototype, off by default): packTables(x, { base }) / unpackTables(file, { base })
@@ -6393,10 +6393,10 @@
   function modsNow() { var o = null, k; if (typeof Worker !== 'function' || typeof WebAssembly !== 'object') return null; for (k in MODS) if (MODS[k] instanceof WebAssembly.Module) (o = o || {})[k] = MODS[k]; return o; }
   function workerSource(full, wm) {
     var io = full ? '{ _v1: true' : '{ readOnly: true, _v1: true';
-    return 'var JF = (' + jfFactory.toString() + ')(), ready = ' + (wm ? 'null' : 'JF.init(' + io + ' })') + ', send, onMsg;\n' +
+    return 'var JF = (' + jfFactory.toString() + ')(), boot = function (o) { var p; try { p = Promise.resolve(JF.init(o)); } catch (e) { p = Promise.reject(e); } p.catch(function () {}); return p; }, ready = ' + (wm ? 'null' : 'boot(' + io + ' })') + ', send, onMsg;\n' +
       'if (typeof self === "undefined" && typeof require === "function") { var wt = require("worker_threads"); send = function (m, t) { wt.parentPort.postMessage(m, t); }; wt.parentPort.on("message", function (m) { onMsg(m); }); }\n' +
       'else { send = function (m, t) { self.postMessage(m, t); }; self.onmessage = function (e) { onMsg(e.data); }; }\n' +
-      'onMsg = function (m) { if (m.kind === "mods") { if (!ready) ready = JF.init(' + io + ', modules: m.mods }); return; } if (!ready) ready = JF.init(' + io + ' }); ready.then(function () { if (m.kind === "t") { JF._trimPacker(); return; } if (m.kind === "p") send({ id: m.id, started: true }, []); var go = function () { var r = JF._job(m); send(r.msg, r.transfer); }; if (m.blob) m.blob.slice(m.a, m.e).arrayBuffer().then(function (x) { m.buf = new Uint8Array(x); m.blob = null; go(); }, function (er) { send({ id: m.id, error: "blob read failed: " + (er && er.message || er) }, []); }); else go(); }); };\n';
+      'onMsg = function (m) { if (m.kind === "mods") { if (!ready) ready = boot(' + io + ', modules: m.mods }); return; } if (!ready) ready = boot(' + io + ' }); ready.then(function () { if (m.kind === "t") { JF._trimPacker(); return; } if (m.kind === "p") send({ id: m.id, started: true }, []); var go = function () { var r = JF._job(m); send(r.msg, r.transfer); }; if (m.blob) m.blob.slice(m.a, m.e).arrayBuffer().then(function (x) { m.buf = new Uint8Array(x); m.blob = null; go(); }, function (er) { send({ id: m.id, error: "blob read failed: " + (er && er.message || er) }, []); }); else go(); }, function (er) { if (m.kind === "t") return; var tr = []; [m.buf, m.nb, m.np].forEach(function (u) { if (u && u.buffer && tr.indexOf(u.buffer) < 0) tr.push(u.buffer); }); send({ id: m.id, dead: true, why: String(er && er.message || er), m: m }, tr); }); };\n';
   }
   function runJob(m) {   // in a helper: { id, kind, buf, crc, want } -> { msg, transfer }
     try {
@@ -6410,7 +6410,21 @@
       var b = m.buf; if (crcJS(b, 0) !== m.crc) throw new Error('block ' + m.id + ' checksum mismatch');
       var F = m.kind === 'f' ? flatFrames(S.zdec, b, m.want, true) : nestedFrames(S.zdec, b);
       return { msg: { id: m.id, F: F }, transfer: m.kind === 'f' ? flatTransfer(F) : nestedTransfer(F) };
-    } catch (e) { return { msg: { id: m.id, error: String(e && e.message || e) }, transfer: [] }; }
+    } catch (e) {
+      if (NO_ROOM.test(String(e && e.message))) return m.buf && m.kind !== 'c' ? { msg: { id: m.id, dead: true, why: String(e.message), m: m }, transfer: [m.buf.buffer] } : { msg: { id: m.id, error: String(e.message), lost: true }, transfer: [] };   // out of memory partway: another thread does this job
+      return { msg: { id: m.id, error: String(e && e.message || e) }, transfer: [] };
+    }
+  }
+  var NO_ROOM = /allocate memory|out of memory|memory allocation/i;
+  // A helper that cannot start (no room for its WebAssembly memory, for example) answers each job with { dead, m } and hands the bytes back (since 2.0.1; before, it
+  // never answered and the call waited forever). The job goes to a helper that did start, or to localHelper(): the same job code on the calling thread, so the bytes are the same.
+  function runHere(m, onm) {
+    init().then(function () { return m.blob ? m.blob.slice(m.a, m.e).arrayBuffer().then(function (x) { m.buf = new Uint8Array(x); m.blob = null; }) : null; })
+      .then(function () { var r = m.kind === 'w' ? { id: m.id, warm: true } : runJob(m).msg; return r.dead ? { id: m.id, error: r.why } : r; }).then(onm, function (e) { onm({ id: m.id, error: String(e && e.message || e) }); });
+  }
+  function localHelper() {
+    var onm = null;
+    return { here: true, listen: function (f) { onm = f; }, post: function (m) { if (m.kind !== 't') setTimeout(function () { runHere(m, function (r) { if (onm) onm(r); }); }, 0); }, kill: function () { onm = null; } };
   }
   function tmNow() { return typeof performance !== 'undefined' ? performance.now() : Date.now(); }
   function makePool(opts) {   // -> Promise of { unpack(bytes, opts), size, close() }
@@ -6419,10 +6433,20 @@
     var size = opts.workers || Math.min(2, planHelpers(1)), mods0 = modsNow(), src = workerSource(false, !!mods0), ws = [], i, url = null, W, inflight = [], pending = new Map(), nextJob = 0;
     function spawn() {
       var w;
-      if (typeof Worker === 'function') { url = url || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = function (e) { done(w, e.data); }; w.onerror = function (e) { failAll(new Error('helper worker failed: ' + (e && e.message))); }; w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; if (mods0) w.postMessage({ kind: 'mods', mods: mods0 }); }
-      else { W = W || require('worker_threads').Worker; w = new W(src, { eval: true }); w.on('message', function (m) { done(w, m); }); w.on('error', failAll); w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; }
+      if (typeof Worker === 'function') { url = url || URL.createObjectURL(new Blob([src], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = function (e) { done(w, e.data); }; w.onerror = function (e) { if (e && e.preventDefault) e.preventDefault(); crashed(w); }; w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; if (mods0) w.postMessage({ kind: 'mods', mods: mods0 }); }
+      else { W = W || require('worker_threads').Worker; w = new W(src, { eval: true }); w.on('message', function (m) { done(w, m); }); w.on('error', function () { crashed(w); }); w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); }; }
       w.busy = 0; return w;
     }
+    function here() { var w = localHelper(); w.busy = 0; w.listen(function (m) { done(w, m); }); return w; }
+    // a helper that never started, or whose script stopped: its jobs go back to the front of the queue (their bytes come back, or are copied from the file again; every block's
+    // checksum is checked as always); with no helper left the calling thread does the jobs
+    function dropHelper(w) { var at = ws.indexOf(w); if (at >= 0) ws.splice(at, 1); if (!ws.length) ws.push(here()); }
+    function again(id, p, buf) {
+      st.inflightJobs--; st.inflightBytes -= p.bytes; if (p.dropped) { pending.delete(id); return; }
+      var j = p.j; j.m.buf = buf || null; jobs.unshift(j); st.queuedJobs++; st.queuedBytes += p.bytes; if (buf) st.queuedCopyBytes += p.bytes; p.bytes = 0; p.w = null; note();
+    }
+    function lost(w, m) { var p = pending.get(m.id); w.busy--; dropHelper(w); if (!w.busy) w.kill(); if (p) again(m.id, p, m.m.buf); pump(); }
+    function crashed(w) { var mine = []; pending.forEach(function (p, id) { if (p.w === w) mine.push([id, p]); }); w.busy = 0; dropHelper(w); w.kill(); mine.reverse().forEach(function (x) { again(x[0], x[1], null); }); pump(); }
     // Byte accounting (since 0.9.0). Every job carries the byte size of the block it sends. "queued" = waiting for a helper; "in flight" = posted,
     // answer not yet back. A job's bytes are released when its answer arrives, when its call is cancelled, or when the pool fails; never when it
     // merely starts. Worker count limits jobs, not bytes: maxInflightBytes (opt) is the byte limit for posted jobs. A single block larger than
@@ -6432,8 +6456,8 @@
     function held() { return st.queuedCopyBytes + st.inflightBytes; }
     function note() { if (st.inflightBytes > st.peakInflightBytes) st.peakInflightBytes = st.inflightBytes; if (held() > st.peakHeldCopyBytes) st.peakHeldCopyBytes = held(); }
     var jobs = [], active = 0, wake = null;
-    function failAll(e) { pending.forEach(function (p) { p.reject(e); }); pending.clear(); jobs.length = 0; st.queuedJobs = st.queuedBytes = st.queuedCopyBytes = st.inflightJobs = st.inflightBytes = 0; }
     function done(w, m) {
+      if (m.dead) { lost(w, m); return; }
       w.busy--; var p = pending.get(m.id); pending.delete(m.id);
       if (p) { st.inflightJobs--; st.inflightBytes -= p.bytes; }
       if (m.error) { if (p) p.reject(new Error(m.error)); } else if (p) p.resolve(m.F);
@@ -6446,8 +6470,8 @@
         var j = jobs[0];
         if (st.inflightJobs > 0 && st.inflightBytes + j.bytes > maxInflight) return;   // over the byte limit: wait for an answer (a job alone always runs)
         jobs.shift(); st.queuedJobs--; st.queuedBytes -= j.bytes;
-        if (j.m.buf) st.queuedCopyBytes -= j.bytes; else { j.m.buf = j.make(); j.make = null; st.copiedBytes += j.bytes; }   // stable input: the private copy is made only now
-        var p = pending.get(j.m.id); p.bytes = j.bytes; st.inflightJobs++; st.inflightBytes += j.bytes; note();
+        if (j.m.buf) st.queuedCopyBytes -= j.bytes; else { j.m.buf = j.make(); st.copiedBytes += j.bytes; }   // stable input: the private copy is made only now
+        var p = pending.get(j.m.id); p.bytes = j.bytes; p.w = w; p.j = j; st.inflightJobs++; st.inflightBytes += j.bytes; note();
         w.busy++; w.post(j.m, [j.m.buf.buffer]);
       }
     }
@@ -6456,7 +6480,7 @@
       return new Promise(function (resolve, reject) {
         m.id = nextJob++; pending.set(m.id, { resolve: resolve, reject: reject, bytes: 0, call: call });
         var j = { m: m, bytes: bytes, make: make, call: call };
-        if (!lazy) { m.buf = make(); j.make = null; st.copiedBytes += bytes; st.queuedCopyBytes += bytes; }
+        if (!lazy) { m.buf = make(); st.copiedBytes += bytes; st.queuedCopyBytes += bytes; }
         jobs.push(j); st.queuedJobs++; st.queuedBytes += bytes; note(); pump();
       });
     }
@@ -6555,11 +6579,17 @@
         function release(ok) {   // finished helpers wait 3 s for the next call (they already hold the loaded wasm); a failed run ends them
           if (!ok) { ws.forEach(function (x) { x.kill(); }); ws = []; }
           else if (HELPER_TRIM_MS >= 0) { clearTimeout(trimTimer); trimTimer = setTimeout(function () { idleHelpers.forEach(function (x) { x.post({ kind: 't' }, []); }); }, HELPER_TRIM_MS); if (trimTimer.unref) trimTimer.unref(); }   // HELPER_TRIM_MS -1 (default): helpers keep their packer memory until they close 3 s after the last call; giving it back at once made every call grow it again (7-25% slower helper packs)
-          idleHelpers = idleHelpers.concat(ws); ws = []; armIdle(3000);   // also after a failed run: helpers other calls left idle still get their closing time
+          idleHelpers = idleHelpers.concat(ws.filter(function (x) { return !x.here; })); ws = []; armIdle(3000);   // also after a failed run: helpers other calls left idle still get their closing time
         }
         function fail(err) { if (failed) return; failed = true; release(false); reject(err instanceof Error ? err : new Error(String(err && err.message || err))); }
         function onMsg(i, m, next, w2) {
           if (m.started) { if (tm) tm.groups[i].started = Date.now() - T0; if (next) { var n2 = next; next = null; n2(); } return; }
+          if (m.dead) {   // this helper never started: another one does the job, or this thread
+            var at = ws.indexOf(w2), n3 = next; next = null; if (at >= 0) ws.splice(at, 1); w2.kill(); if (failed) return; redo.push(i);
+            nDead++; if (n3 && (nDead < 2 || ws.length)) n3(); if (redo.length && parked.length) give(parked.pop(), null);
+            if (redo.length && !ws.length) { var lh = localHelper(); ws.push(lh); give(lh, null); }
+            return;
+          }
           if (m.error) { fail(new Error(m.error)); return; }
           if (tm) tm.groups[i].done = Date.now() - T0;
           if (sentWith[i] === 't') picked[i] = m.picked;
@@ -6567,23 +6597,23 @@
             pickWait = false; curPick = m.picked === 0 ? 0 : 1;
             for (var j = 1; j < results.length; j++) if (results[j] && sentWith[j] === 't' && picked[j] != null && picked[j] !== curPick) { results[j] = undefined; left++; redo.push(j); }
             while (redo.length && parked.length) give(parked.pop(), null);
-            if (redo.length) { var w3 = takeHelper(); ws.push(w3); give(w3, null); }
+            if (redo.length) { var w3 = ws.some(function (x) { return x.here; }) ? localHelper() : takeHelper(); ws.push(w3); give(w3, null); }
           } else if (!pickWait && i !== 0 && ((sentWith[i] === 't' && picked[i] != null && picked[i] !== curPick) || (sentWith[i] !== 't' && sentWith[i] !== undefined && sentWith[i] !== curPick))) { redo.push(i); if (w2) give(w2, null); return; }
           results[i] = m; if (w2 && (dyn || redo.length)) give(w2, null); if (--left === 0 && !failed) { release(true); try { var ts = Date.now(); var out = stitch(results, b.length, jopts); if (tm) { tm.stitchMs = Date.now() - ts; tm.total = Date.now() - T0; } resolve(out); } catch (er) { reject(er); } }
         }
-        var nextGroup = 0, helpersStarted = 0;
+        var nextGroup = 0, helpersStarted = 0, nDead = 0;   // nDead: helpers that never started
         function give(w2, nx) {   // hand this helper the next job, or keep it for later calls when none is left
           if (failed) return;
           if (nextGroup >= groups.length && !redo.length) { if (w2) parked.push(w2); if (nx) nx(); return; }
           var i = redo.length ? redo.shift() : nextGroup++, t1 = Date.now(), slice = blob ? null : Uint8Array.prototype.slice.call(b, groups[i][0], groups[i][1]);
           if (tm) tm.groups[i] = { takeMs: 0, copyMs: Date.now() - t1, posted: Date.now() - T0, bytes: groups[i][1] - groups[i][0] };
-          w2.listen(function (m) { onMsg(i, m, nx, w2); }, fail);
+          w2.listen(function (m) { onMsg(i, m, nx, w2); }, function () { if (ws.indexOf(w2) >= 0) onMsg(i, { dead: true }, nx, w2); });
           var jo = jopts; if (pickWait) { jo = Object.assign({}, jopts, { _tryFirst: true }); sentWith[i] = 't'; } else if (jopts._pick == null && jopts.paths === 'auto' && !PATHS_RULE) { jo = Object.assign({}, jopts, { _pick: curPick }); sentWith[i] = curPick; }
           if (blob) w2.post({ id: i, kind: 'p', buf: null, blob: blob, a: groups[i][0], e: groups[i][1], opts: jo }, []);
           else w2.post({ id: i, kind: 'p', buf: slice, opts: jo }, [slice.buffer]);
         }
         function start() {   // helpers start one at a time: the next one starts when this one has its slice and has begun packing
-          if (helpersStarted >= w || nextGroup >= groups.length || failed) return;
+          if (helpersStarted >= w || (nextGroup >= groups.length && !redo.length) || failed) return;
           helpersStarted++; var w2 = takeHelper(); ws.push(w2); give(w2, start);
         }
         start();
@@ -6811,11 +6841,13 @@
       var pay = 1, po = packOpts(opts), hc = planHelpers(0), w = Math.min(po.workers || planHelpers(1), B28_MAXW);
       if (po.exact || po.block || po.share || rows.length <= 4096 || w < 1 || !flatScalars(ctNaN(rows, rows.length > 2048 ? rows.slice(0, 1024).concat(rows.slice(-1024)) : rows)) || (!rows.__ct && !(pay = b18Pays(rows)))) return packRows(rows.__ct ? rows.slice(0, rows.length) : rows, opts);
       if (JSON.stringify(rows.slice(0, 1024)).length / Math.min(1024, rows.length) * rows.length < B28_TEXT * (po.blockBytes || BLOCK_BYTES)) return b34Plain(rows, opts);   // under B28_TEXT blocks of text the helpers' start and cold code cost more than they save
-      if (B28_AUTO && !idleHelpers.length) { var out0 = b34Plain(rows, opts); if (!b28Starting) { b28Starting = true; setTimeout(function () { b28Starting = false; if (idleHelpers.length) return; clearTimeout(idleTimer); for (var h0 = 0, hw; h0 < w; h0++) { hw = newHelper(); hw.listen(function () {}, function () {}); hw.post({ id: -1, kind: 'w' }, []); idleHelpers.push(hw); } armIdle(10000); }, 0); } return out0; }   // no helpers yet: save this call on this thread first, then start them (laptop Firefox: starting them before the save made it 1.06x)   // no helpers yet: start them (they load while this call runs) and save this one on this thread; a cold helper start made first calls up to 1.39x slower
+      if (B28_AUTO && !idleHelpers.length) { var out0 = b34Plain(rows, opts); if (!b28Starting) { b28Starting = true; setTimeout(function () { b28Starting = false; if (idleHelpers.length) return; clearTimeout(idleTimer); for (var h0 = 0, hw; h0 < w; h0++) { hw = newHelper(); hw.listen(dropDead(hw), function () {}); hw.post({ id: -1, kind: 'w' }, []); idleHelpers.push(hw); } armIdle(10000); }, 0); } return out0; }   // no helpers yet: save this call on this thread first, then start them (laptop Firefox: starting them before the save made it 1.06x)   // no helpers yet: start them (they load while this call runs) and save this one on this thread; a cold helper start made first calls up to 1.39x slower
       var hs = [], k, nextId = 0;
       function helperQ(h) {   // answers come back in the order the jobs were posted; a helper goes back to the idle list only once its last answer is in
         var x = { h: h, q: [], drain: false, dead: false };
-        h.listen(function (m) { if (m.warm) return; var f = x.q.shift(); if (f) { if (m.error) f[1](new Error(m.error)); else f[0](m); } if (x.drain && !x.q.length) { x.drain = false; idleHelpers.push(h); armIdle(3000); } },
+        h.listen(function ans(m) {
+          if (m.dead) { if (m.m.kind === 'w') { x.none = true; return; } x.none = true; runHere(m.m, ans); return; }   // it never started: this thread does its jobs, in the order they were posted
+          if (m.warm) return; if (m.lost) { m.error = null; m.gone = true; } var f = x.q.shift(); if (f) { if (m.gone) f[1](lostErr('out of memory')); else if (m.error) f[1](new Error(m.error)); else f[0](m); } if (x.drain && !x.q.length) { x.drain = false; if (x.none) h.kill(); else { idleHelpers.push(h); armIdle(3000); } } },
           function (er) { x.dead = true; while (x.q.length) x.q.shift()[1](er); });
         return x; }
       function rcol(j, pre, col, key, level, tm, chk, sq) {
@@ -6825,11 +6857,11 @@
         if (pre === 2 && col.np) tr.push(col.np.buffer);
         return new Promise(function (res, rej) { best.q.push([res, rej]); best.h.post(msg, tr); });
       }
-      function release(ok) { hs.forEach(function (x) { if (!ok || x.dead) { x.h.kill(); while (x.q.length) x.q.shift()[1](new Error('LfcPack: helper closed')); } else if (x.q.length) x.drain = true; else idleHelpers.push(x.h); }); hs = []; armIdle(3000); }
+      function release(ok) { hs.forEach(function (x) { if (!ok || x.dead) { x.h.kill(); while (x.q.length) x.q.shift()[1](new Error('LfcPack: helper closed')); } else if (x.q.length) x.drain = true; else if (x.none) x.h.kill(); else idleHelpers.push(x.h); }); hs = []; armIdle(3000); }
       var jo = Object.assign({}, po, { _b26: 1, _rcol: rcol, _hb: pay === 2, _side: opts && opts._side, _busy: function () { if (hs.length < w) return false; for (var z = 0; z < hs.length; z++) if (hs[z].q.length < 2) return false; return true; } }), out;
       try { out = packRowsBlocks(rows, jo); } catch (e) { release(true); if (e === B26_BAIL) return pack(rowsBytes(rows.__ct ? rows.slice(0, rows.length) : rows), opts); throw e; }
       if (out === null) { release(true); return pack(rowsBytes(rows.__ct ? rows.slice(0, rows.length) : rows), opts); }
-      return out.then(function (b) { release(true); return b === null ? pack(rowsBytes(rows.__ct ? rows.slice(0, rows.length) : rows), opts) : b; }, function (e) { release(e === B26_BAIL); if (e === B26_BAIL) return pack(rowsBytes(rows.__ct ? rows.slice(0, rows.length) : rows), opts); throw e; });
+      return out.then(function (b) { release(true); return b === null ? pack(rowsBytes(rows.__ct ? rows.slice(0, rows.length) : rows), opts) : b; }, function (e) { release(e === B26_BAIL); if (e && e.helperLost) return b34Plain(rows, opts); if (e === B26_BAIL) return pack(rowsBytes(rows.__ct ? rows.slice(0, rows.length) : rows), opts); throw e; });
     });
   }
   // The block-size estimate of packRowsBlocks for a column table, worked out from the bytes (since 0.14.5): the same number as JSON.stringify of the first rows divided by the row count plus 1
@@ -6906,21 +6938,23 @@
     var acc = new Uint8Array(0), plen = 0, scan = 0, headP = true, total = 0, queue = [], results = [], jobs = 0, left = 0, helpers = [], free = [], failed = null, done = false, finishing = null, resolveFn = null, rejectFn = null;
     function release(ok) {
       if (!ok) { helpers.forEach(function (x) { x.kill(); }); helpers = []; free = []; }
-      else { free.forEach(function (x) { idleHelpers.push(x); }); free = []; helpers = []; armIdle(3000); }
+      else { free.forEach(function (x) { if (!x.here) idleHelpers.push(x); }); free = []; helpers = []; armIdle(3000); }
     }
     function fail(err) {
       if (failed) return; failed = err instanceof Error ? err : new Error(String(err && err.message || err)); release(false); queue = [];
       if (rejectFn) rejectFn(failed);
     }
     function give(w, i, chunk) {
-      w.listen(function (m) {
-        if (m.started) return;
+      var keep = w.up || w.here ? null : chunk.slice();   // until a helper has answered once, a copy of its first chunk stays here (its script may stop before it says anything)
+      w.listen(function on(m) {
+        if (!m.dead) w.up = true; if (m.started) return;
+        if (m.dead) { lostOne(w, i, m.m.buf); return; }
         if (m.error) { fail(new Error(m.error)); return; }
         results[i] = m; left--;
         if (failed) return;
         if (queue.length) { var q = queue.shift(); give(w, q[0], q[1]); } else free.push(w);
         if (done && left === 0 && resolveFn) finishUp();
-      }, fail);
+      }, function (e) { if (keep && helpers.indexOf(w) >= 0) lostOne(w, i, keep); else fail(e); });
       w.post({ id: i, kind: 'p', buf: chunk, opts: jopts }, [chunk.buffer]);   // chunk: a view of a buffer nothing else uses
     }
     function send(chunk) {
@@ -6928,6 +6962,10 @@
       if (free.length) give(free.pop(), i, chunk);
       else if (helpers.length < maxW) { var w = takeHelper(); helpers.push(w); give(w, i, chunk); }
       else queue.push([i, chunk]);
+    }
+    function lostOne(w, i, buf) {   // it never started: another helper does the job, or this thread
+      if (helpers.indexOf(w) >= 0) helpers.splice(helpers.indexOf(w), 1); w.kill(); if (failed) return;
+      if (free.length) give(free.pop(), i, buf); else if (helpers.length) queue.unshift([i, buf]); else { var lh = localHelper(); helpers.push(lh); maxW = 1; give(lh, i, buf); }
     }
     function finishUp() {
       try { var out = stitch(results, total, jopts); release(true); resolveFn(out); } catch (e) { fail(e); }
@@ -6970,7 +7008,7 @@
     return init().then(function () {
       var hc = planHelpers(0), k = Math.min(n || hc, 8), keep = (o && o.keepMs) || 10000, made = [], i;
       clearTimeout(idleTimer); for (i = idleHelpers.length; i < k; i++) made.push(newHelper());   // new ones only: taking idle ones here started too few
-      var pending = made.map(function (w2, j) { return new Promise(function (res, rej) { w2.listen(function (m) { if (m.error) rej(new Error(m.error)); else res(); }, rej); w2.post({ id: -1 - j, kind: 'w' }, []); }); });
+      var pending = made.slice().map(function (w2, j) { return new Promise(function (res, rej) { w2.listen(function (m) { if (m.error) rej(new Error(m.error)); else { if (m.dead) { made.splice(made.indexOf(w2), 1); w2.kill(); } res(); } }, function () { if (made.indexOf(w2) >= 0) made.splice(made.indexOf(w2), 1); res(); }); w2.post({ id: -1 - j, kind: 'w' }, []); }); });
       return Promise.all(pending).then(function () {
         idleHelpers = idleHelpers.concat(made); armIdle(keep);   // the list as it is now: a call that ran meanwhile may have taken or given back helpers
         return idleHelpers.length;
@@ -6982,16 +7020,19 @@
     idleTimer = setTimeout(function () { idleTimer = null; idleHelpers.forEach(function (x) { x.kill(); }); idleHelpers = []; }, ms); if (idleTimer.unref) idleTimer.unref();
   }
   function takeHelper() {   // a helper kept from the last packParallel call, or a new one
-    clearTimeout(idleTimer); idleTimer = null; clearTimeout(trimTimer); if (idleHelpers.length) return idleHelpers.pop();   // the call's release starts the closing clock again
+    clearTimeout(idleTimer); idleTimer = null; clearTimeout(trimTimer); while (idleHelpers.length) { var w = idleHelpers.pop(); if (!w.gone) return w; }   // the call's release starts the closing clock again
     return newHelper();
   }
+  function dropDead(w) { return function (m) { if (m.dead) { var at = idleHelpers.indexOf(w); if (at >= 0) { idleHelpers.splice(at, 1); w.kill(); } } }; }   // a helper that could not start leaves the idle list
+  function lostErr(why) { var e = new Error('helper worker failed: ' + why); e.helperLost = true; return e; }
   function newHelper() {
-    var mods = modsNow(), src, w;
+    var mods = modsNow(), src, w, one0 = null;
     if (typeof Worker === 'function') {
       if (mods) { packUrlM = packUrlM || URL.createObjectURL(new Blob([workerSource(true, true)], { type: 'text/javascript' })); w = new Worker(packUrlM); w.postMessage({ kind: 'mods', mods: mods }); }
       else { packUrl = packUrl || URL.createObjectURL(new Blob([workerSource(true)], { type: 'text/javascript' })); w = new Worker(packUrl); }
-      w.listen = function (onm, one) { w.onmessage = function (ev) { onm(ev.data); }; w.onerror = function (ev) { one(new Error('helper worker failed: ' + (ev && ev.message))); }; };
-      w.post = function (m, t) { w.postMessage(m, t); }; w.kill = function () { w.terminate(); };
+      w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); w.gone = lostErr(ev && ev.message); if (one0) one0(w.gone); };   // kept from the start: a script that stopped before the first job is not waited for
+      w.listen = function (onm, one) { w.onmessage = function (ev) { onm(ev.data); }; one0 = one; };
+      w.post = function (m, t) { if (w.gone) { setTimeout(function () { if (one0) one0(w.gone); }, 0); return; } w.postMessage(m, t); }; w.kill = function () { one0 = null; w.terminate(); };
     } else {
       src = workerSource(true); w = new (require('worker_threads').Worker)(src, { eval: true });
       w.listen = function (onm, one) { w.removeAllListeners('message'); w.removeAllListeners('error'); w.on('message', onm); w.on('error', one); };
@@ -11906,7 +11947,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   Slices.prototype.into = function (d) { d.sl = true; d.all = this.b.subarray(0, this.w); d.lens = this.L; d.blens = this.B; d.jlen = this.c; };
   function joinedOf(F) { if (F.joined === undefined) F.joined = F.sl ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(F.all) : Array.prototype.join.call(F.src, ''); return F.joined; }
   function workerMain() {
-    init().then(function () { root.postMessage({ ready: 1 }); });   // 1.5.1: the pool gives jobs only to helpers that said they are ready
+    var up; try { up = Promise.resolve(init()); } catch (e) { up = Promise.reject(e); }
+    up.then(function () { root.postMessage({ ready: 1 }); }, function (e) { root.postMessage({ dead: 1, why: String(e && e.message || e) }); });   // (2.0.1) a helper that cannot start says so; 1.5.1: the pool gives jobs only to helpers that said they are ready
     var got = {};   // (2.0) slices of a text column whose job is still to come
     root.onmessage = function (ev) {
       var d = ev.data; if (d.part) { (got[d.part] = got[d.part] || new Slices(d.n)).add(d.s, d.l); return; }
@@ -11941,20 +11983,32 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // 1.5.1: a helper gets jobs only once it has said it is ready (a job posted to a helper still loading waited for it), and the
     // calling thread takes queued jobs itself while no helper is free (steal), so a Save never waits on helpers still starting.
     // warm()'s jobs are low: a real Save's first job drops the queued ones (they answer null) so it never waits behind them.
-    var ws = [], idle = [], queue = [], cb = {}, seq = 0, ready = 0, fromSrc = !SELF_URL;
+    var ws = [], idle = [], queue = [], cb = {}, seq = 0, ready = 0, fromSrc = !SELF_URL, size0;
     for (var i = 0; i < nw; i++) (function () {
       var w; try { w = new Worker(url); } catch (e) { return; }
       w.onmessage = function (ev) {
-        var d = ev.data; if (d.ready) { ready++; w._rdy = 1; w._load = 0; w._n = 0; idle.push(w); pump(); return; }
+        var d = ev.data; if (d.dead) { gone(w); return; } if (d.ready) { ready++; w._rdy = 1; w._load = 0; w._n = 0; idle.push(w); pump(); return; }
         var f = cb[d.id]; delete cb[d.id]; w._load -= f[2]; if (--w._n <= 0) { w._n = 0; w._load = 0; idle.push(w); } pump(); d.err ? f[1](new Error(d.err)) : f[0](d.r);
       };
-      w.onerror = function (ev) { ev.preventDefault && ev.preventDefault(); };
+      w.onerror = function (ev) { ev.preventDefault && ev.preventDefault(); if (!w._rdy) gone(w); };
       ws.push(w);
     })();
     if (!ws.length) return null;
+    size0 = ws.length;
+    // (2.0.1) a helper that could not start (no room for its WebAssembly memory, for example) leaves the pool; when none is left, this thread does the jobs with the
+    // same code, one per turn. Before, a Save waited for it forever
+    function gone(w) { var at = ws.indexOf(w); if (at < 0) return; ws.splice(at, 1); w.terminate(); if (!ws.length) hereNext(); }
+    function hereNext() {
+      if (!queue.length) return;
+      later().then(function () {
+        var j = queue.shift(); if (!j) return; var f = cb[j.id]; delete cb[j.id];
+        if (j.low) f[0](null); else try { f[0](jobEncode(j)); } catch (e) { f[1](e); }
+        hereNext();
+      });
+    }
     function pump() { while (idle.length && queue.length) { var w = idle.pop(), j = queue.shift(); w._n++; w._load += cb[j.id][2]; if (j.nb) w.postMessage(j, [j.all.buffer]); else w.postMessage(j); } }
     function dropLow() { for (var q = queue.length - 1; q >= 0; q--) if (queue[q].low) { var f = cb[queue[q].id]; delete cb[queue[q].id]; queue.splice(q, 1); f[0](null); } }
-    POOL = { size: ws.length,
+    POOL = { size: size0,
       // 1.5.4: a Save's job goes at once to the ready helper with the least estimated work posted, even a busy one (it waits
       // in that helper's own queue). Jobs kept here reach a helper only when this thread handles a helper's answer, so while
       // the calling thread prepared text for 22-70 ms, helpers that had finished sat idle. warm()'s low jobs stay here (droppable).
@@ -11965,7 +12019,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           var ii = idle.indexOf(best); if (ii >= 0) idle.splice(ii, 1);
           best._n++; best._load += cost || 1; if (job.nb) best.postMessage(job, [job.all.buffer]); else best.postMessage(job); return;
         }
-        queue.push(job); pump(); }); },
+        queue.push(job); if (ws.length) pump(); else if (queue.length === 1) hereNext(); }); },
       // (2.0) one job whose text comes in slices: add(string) for each, then run(job); null while no helper is ready
       parts: function (cost) {
         if (!ready) return null; dropLow(); var best = null, id = ++seq; for (var q = 0; q < ws.length; q++) if (ws[q]._rdy && (!best || ws[q]._load < best._load)) best = ws[q];

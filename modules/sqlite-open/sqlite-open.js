@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * sqlite-open.js: read the tables of an SQLite database file into typed columns, in the page, without the SQLite engine. Reading only; no SQL.
- * Version 0.1.1 (API 0)
+ * Version 0.1.2 (API 0)
  *
  *   var db = await SqliteOpen.open(file);                          // a picked File, a Blob or bytes
  *   db.tables;                                                     // [{ name, columns, types, key, links, bytes, sql, ... }]
@@ -30,7 +30,7 @@
   function wasmEngine() {
     if (MOD === null) { try { MOD = new WebAssembly.Module(bytesOf64(B64)); } catch (e) { MOD = false; } }
     if (!MOD) return null;
-    var x = new WebAssembly.Instance(MOD, {}).exports;
+    var x; try { x = new WebAssembly.Instance(MOD, {}).exports; } catch (e) { if (SELF_SRC) return null; e = new Error('no room for WebAssembly'); e.noRoom = true; throw e; }   // no room (Chromium allows about 125 WebAssembly memories in a tab): the page goes on in plain JavaScript, a helper hands its work back to the page
     x = Object.assign({}, x); x.base = x.__heap_base.value; x.buf = function () { return x.memory.buffer; };
     x.need = function (end) { var have = x.memory.buffer.byteLength; if (end > have) x.memory.grow(Math.ceil((end - have) / 65536)); };
     return x;
@@ -284,7 +284,7 @@
     onmessage = function (e) {
       var m = e.data; SqliteOpen._readPart(SqliteOpen._source(m.src), m.job).then(function (r) {
         var tr = []; r.forEach(function (p) { p.cols.forEach(function (c) { ['num', 'kinds', 'text', 'ends', 'blob', 'blobEnds'].forEach(function (k) { if (c[k]) tr.push(c[k]); }); }); }); postMessage({ id: m.id, r: r }, tr);
-      }, function (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); });
+      }, function (err) { postMessage(err && err.noRoom ? { id: m.id, lost: true } : { id: m.id, err: String(err && err.message || err) }); });
     };
   }
   function planHelpers(keep, cap) {   // default helper count, the core-plan rule (modules/core-plan 1.0): real cores (threads / 2 from 8 threads up) minus keep,
@@ -305,7 +305,7 @@
   }
   function warm(n, o) { n = n || helperCount(o); if (o && o.idleMs !== undefined) IDLE.ms = o.idleMs; POOL = POOL.filter(function (h) { return !h.dead; }); if (canHelp(o)) while (POOL.length < n) POOL.push(makeHelper(o)); idleClose(); return POOL.length; }
   function closeHelpers() { if (IDLE.timer) clearTimeout(IDLE.timer); IDLE.timer = 0; POOL.forEach(function (h) { h.w.terminate(); h.w.onerror({}); }); POOL = []; }
-  function ask(h, msg, give) { return new Promise(function (ok) { var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, give); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
+  function ask(h, msg, give) { return new Promise(function (ok) { if (h.dead) return ok({ lost: true }); var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, give); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
 
   /** What each helper reads from: the picked file itself, or, for bytes in memory, a copy of the stretch that holds its pages (a Blob of everything when the pages lie scattered). */
   function sources(S, G, shares) {
@@ -401,5 +401,5 @@
     return db;
   }
 
-  return { version: '0.1.1', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
+  return { version: '0.1.2', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
 }));

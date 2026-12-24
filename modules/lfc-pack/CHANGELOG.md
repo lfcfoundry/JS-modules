@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.1 · API 2 · 2026-12-23
+- Saves and reads no longer wait forever when a helper cannot start; the work goes on without it.
+
 ## 2.0.0 · API 2 · 2026-12-23
 - Tables now save in format 3 by default. Every 1.x reader refuses a format 3 file with a plain message.
 - Format 3 adds a damage check on every piece, a first page that shows at once, fast scattered reads, dates kept as dates and the opt-in Save option quickOpen: true. See the README.

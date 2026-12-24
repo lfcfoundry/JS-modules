@@ -1,6 +1,6 @@
 # sqlite-open
 
-**Version 0.1.1 · API 0**
+**Version 0.1.2 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -83,6 +83,7 @@ Airports is level: a second pair of runs gave 89 / 82 / 104 against 88 / 81 / 11
 What the others do that this does not: SQL, views, indexes, writing, and files with an unmerged `-wal` part.
 
 ## Limits
+- A helper that cannot start (Chromium allows 124 WebAssembly memories in a tab) no longer matters to the answer: the work goes on without it (since 0.1.2).
 - Reading only, one whole table (or its first rows) at a time.
 - **Newer rows in a `-wal` file are not seen.** A database in WAL mode may keep its latest changes in a second file beside it. `db.wal` is `true` for such a database; closing the program that uses it normally merges them.
 - Encrypted databases, virtual tables (full-text search, R-tree) and views are not read.

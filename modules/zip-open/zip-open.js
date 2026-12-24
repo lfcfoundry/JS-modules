@@ -4,7 +4,7 @@
  * so a zip bomb stops at the limit. Text files come out as strings; every Excel sheet comes out as CSV text; problems are plain-words notes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.25.1 (API 1)
+ * Version 1.25.2 (API 1)
  *
  *   var r = await ZipOpen.expand(bytes, "data.zip");     // bytes: Uint8Array. r.files = [{ name, path, text }], r.notes = [plain words]
  *   var toc = ZipOpen.list(bytes);                         // every entry, without unpacking anything
@@ -1510,7 +1510,7 @@
       src.prefetch = function (e, limit) {
         var h = helpers[next++ % helpers.length];
         if (h.blob !== blob) { h.blob = blob; try { h.w.postMessage({ op: 'open', blob: blob }); } catch (err) { /* the job below reports it */ } }
-        return ask(h, { op: 'job', entry: e, limit: limit });
+        return ask(h, { op: 'job', entry: e, limit: limit }).then(function (r) { return r && r.lost ? textJob(blob, e, limit, cache).then(null, function () { return { skip: 'looks damaged' }; }) : r; });   // a helper that failed says nothing about the file: this thread reads the entry
       };
       src.book = function (entries, label, lim, total) {
         var h = helpers[0];   // always the same helper, so its reader stays warmed up
@@ -1531,7 +1531,7 @@
       var m = ev.data;
       if (m.op === 'open') { cur = m.blob; cache = {}; return; }
       if (m.op === 'book') { var c = {}; ZipOpen._bookJob({ place: true, read: function (e, limit, sc) { return ZipOpen.readBlob(cur, e, limit, c, sc); }, raw: function (e) { return ZipOpen._rawBlob(cur, e); } }, m.entries, m.label, m.lim, m.total).then(function (r) { postMessage({ id: m.id, r: r }); }, function () { postMessage({ id: m.id, r: { lost: true } }); }); return; }
-      ZipOpen._textJob(cur, m.entry, m.limit, cache).then(function (r) { postMessage({ id: m.id, r: r }); }, function (err) { postMessage({ id: m.id, r: { skip: 'looks damaged' } }); });
+      ZipOpen._textJob(cur, m.entry, m.limit, cache).then(function (r) { postMessage({ id: m.id, r: r }); }, function (err) { postMessage({ id: m.id, r: { lost: true } }); });
     };
   }
   var POOL = [], nextId = 1;
@@ -1541,12 +1541,12 @@
     else { var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); w = new Worker(url); URL.revokeObjectURL(url); }
     h = { w: w, wait: {} };
     w.onmessage = function (ev) { var m = ev.data, r = h.wait[m.id]; if (r) { delete h.wait[m.id]; r(m.r); } };
-    w.onerror = function (ev) { Object.keys(h.wait).forEach(function (id) { var r = h.wait[id]; delete h.wait[id]; r({ skip: 'looks damaged' }); }); if (ev && ev.preventDefault) ev.preventDefault(); };
+    w.onerror = function (ev) { Object.keys(h.wait).forEach(function (id) { var r = h.wait[id]; delete h.wait[id]; r({ lost: true }); }); if (ev && ev.preventDefault) ev.preventDefault(); h.dead = true; };
     return h;
   }
-  function ask(h, msg, fail) { return new Promise(function (ok) { var id = nextId++; msg.id = id; h.wait[id] = fail ? function (r) { ok(r && r.skip && !r.notes ? fail : r); } : ok; try { h.w.postMessage(msg); } catch (e) { delete h.wait[id]; ok(fail || { skip: 'looks damaged' }); } }); }
+  function ask(h, msg, fail) { return new Promise(function (ok) { if (h.dead) return ok({ lost: true }); var id = nextId++; msg.id = id; h.wait[id] = fail ? function (r) { ok(r && r.skip && !r.notes ? fail : r); } : ok; try { h.w.postMessage(msg); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
   /** Starts n helpers ahead of time (Web Workers; each compiles the checksum program), so the first big zip does not pay for it. Returns how many are ready. */
-  function warm(n, spawn) { while (POOL.length < n) POOL.push(makeHelper(spawn)); return POOL.length; }
+  function warm(n, spawn) { POOL = POOL.filter(function (h) { return !h.dead; }); while (POOL.length < n) POOL.push(makeHelper(spawn)); return POOL.length; }
   function closeHelpers() { POOL.forEach(function (h) { try { h.w.terminate(); } catch (e) { /* gone */ } }); POOL = []; }
   function helpersFor(opts) {
     var n = opts && opts.workers > 0 ? Math.min(Math.floor(opts.workers), 32) : 0;

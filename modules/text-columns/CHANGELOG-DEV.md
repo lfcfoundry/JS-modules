@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.11.1 · API 0 · 2026-12-23
+
+### Quick
+A helper whose script had stopped was asked again and never answered; it is now left out and replaced.
+
+### Deep
+A helper whose script had stopped was asked again and never answered; it is now left out and replaced. Checked by tests/helper-start-fails-browser.js.
+
 ## 0.11.0 · API 0 · 2026-12-23
 
 ### Quick

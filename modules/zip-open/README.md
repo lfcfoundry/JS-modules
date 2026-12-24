@@ -1,8 +1,8 @@
 # zip-open
 
-**Version 1.25.1 · API 1**
+**Version 1.25.2 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156 (WebKitGTK 2.54.5 not run: the change is only in the helper that Chromium and Firefox use)
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -81,6 +81,8 @@ For an entry too big to hold in memory. The browser's own decoder checks the che
 var rows = ZipOpen.gunzipStream(file, { maxSize: 2e9 });   // a .gz File, Blob or bytes -> ReadableStream; same checks as gunzip, joined members too
 ```
 A parser can start on the first rows at once instead of waiting for the whole file. In Chromium and Firefox the browser's own reader unpacks in a second thread, fed 1 MB at a time, so the parser and the unpacking run side by side; `entryStream` does the same for big zip entries. In WebKit our WebAssembly decoder is faster and is used instead, in a second thread too (since 1.24.0). If the browser's reader stops at a second member, our decoder carries on from where it stopped. 123 MB taxi CSV read by a simple parser, ms, lower is better (Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, 1.24.0): `.gz` 436 / 411 / 541 against the browser's own stream 597 / 614 / 915; zip entry 449 / 389 / 551 against the LFCP Workbench's own unzipper 621 / 649 / 801. With a reader that does almost nothing, the browser's own `.gz` stream is still 8% faster in Firefox (340 vs 368 ms).
+
+Since 1.25.2 a zip no longer waits forever when a helper's script has stopped: this thread reads that entry instead.
 
 ## Pieces: several helpers unpack one big file (since 1.25.0, opt-in)
 ```js

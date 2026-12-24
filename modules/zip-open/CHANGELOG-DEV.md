@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.2 · API 1 · 2026-12-23
+
+### Quick
+expandBlob with workers: when the helpers' script had stopped, the call was never answered; the calling thread now reads the entry, also when a helper reports a failure of its own.
+
+### Deep
+expandBlob with workers: when the helpers' script had stopped, the call was never answered; the calling thread now reads the entry, also when a helper reports a failure of its own. A stopped helper is replaced. Checked by tests/helper-start-fails-browser.js.
+
 ## 1.25.1 · API 1 · 2026-12-18
 
 ### Quick

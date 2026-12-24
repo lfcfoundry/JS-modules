@@ -2366,7 +2366,8 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
   Slices.prototype.into = function (d) { d.sl = true; d.all = this.b.subarray(0, this.w); d.lens = this.L; d.blens = this.B; d.jlen = this.c; };
   function joinedOf(F) { if (F.joined === undefined) F.joined = F.sl ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(F.all) : Array.prototype.join.call(F.src, ''); return F.joined; }
   function workerMain() {
-    init().then(function () { root.postMessage({ ready: 1 }); });   // 1.5.1: the pool gives jobs only to helpers that said they are ready
+    var up; try { up = Promise.resolve(init()); } catch (e) { up = Promise.reject(e); }
+    up.then(function () { root.postMessage({ ready: 1 }); }, function (e) { root.postMessage({ dead: 1, why: String(e && e.message || e) }); });   // (2.0.1) a helper that cannot start says so; 1.5.1: the pool gives jobs only to helpers that said they are ready
     var got = {};   // (2.0) slices of a text column whose job is still to come
     root.onmessage = function (ev) {
       var d = ev.data; if (d.part) { (got[d.part] = got[d.part] || new Slices(d.n)).add(d.s, d.l); return; }
@@ -2401,20 +2402,32 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     // 1.5.1: a helper gets jobs only once it has said it is ready (a job posted to a helper still loading waited for it), and the
     // calling thread takes queued jobs itself while no helper is free (steal), so a Save never waits on helpers still starting.
     // warm()'s jobs are low: a real Save's first job drops the queued ones (they answer null) so it never waits behind them.
-    var ws = [], idle = [], queue = [], cb = {}, seq = 0, ready = 0, fromSrc = !SELF_URL;
+    var ws = [], idle = [], queue = [], cb = {}, seq = 0, ready = 0, fromSrc = !SELF_URL, size0;
     for (var i = 0; i < nw; i++) (function () {
       var w; try { w = new Worker(url); } catch (e) { return; }
       w.onmessage = function (ev) {
-        var d = ev.data; if (d.ready) { ready++; w._rdy = 1; w._load = 0; w._n = 0; idle.push(w); pump(); return; }
+        var d = ev.data; if (d.dead) { gone(w); return; } if (d.ready) { ready++; w._rdy = 1; w._load = 0; w._n = 0; idle.push(w); pump(); return; }
         var f = cb[d.id]; delete cb[d.id]; w._load -= f[2]; if (--w._n <= 0) { w._n = 0; w._load = 0; idle.push(w); } pump(); d.err ? f[1](new Error(d.err)) : f[0](d.r);
       };
-      w.onerror = function (ev) { ev.preventDefault && ev.preventDefault(); };
+      w.onerror = function (ev) { ev.preventDefault && ev.preventDefault(); if (!w._rdy) gone(w); };
       ws.push(w);
     })();
     if (!ws.length) return null;
+    size0 = ws.length;
+    // (2.0.1) a helper that could not start (no room for its WebAssembly memory, for example) leaves the pool; when none is left, this thread does the jobs with the
+    // same code, one per turn. Before, a Save waited for it forever
+    function gone(w) { var at = ws.indexOf(w); if (at < 0) return; ws.splice(at, 1); w.terminate(); if (!ws.length) hereNext(); }
+    function hereNext() {
+      if (!queue.length) return;
+      later().then(function () {
+        var j = queue.shift(); if (!j) return; var f = cb[j.id]; delete cb[j.id];
+        if (j.low) f[0](null); else try { f[0](jobEncode(j)); } catch (e) { f[1](e); }
+        hereNext();
+      });
+    }
     function pump() { while (idle.length && queue.length) { var w = idle.pop(), j = queue.shift(); w._n++; w._load += cb[j.id][2]; if (j.nb) w.postMessage(j, [j.all.buffer]); else w.postMessage(j); } }
     function dropLow() { for (var q = queue.length - 1; q >= 0; q--) if (queue[q].low) { var f = cb[queue[q].id]; delete cb[queue[q].id]; queue.splice(q, 1); f[0](null); } }
-    POOL = { size: ws.length,
+    POOL = { size: size0,
       // 1.5.4: a Save's job goes at once to the ready helper with the least estimated work posted, even a busy one (it waits
       // in that helper's own queue). Jobs kept here reach a helper only when this thread handles a helper's answer, so while
       // the calling thread prepared text for 22-70 ms, helpers that had finished sat idle. warm()'s low jobs stay here (droppable).
@@ -2425,7 +2438,7 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
           var ii = idle.indexOf(best); if (ii >= 0) idle.splice(ii, 1);
           best._n++; best._load += cost || 1; if (job.nb) best.postMessage(job, [job.all.buffer]); else best.postMessage(job); return;
         }
-        queue.push(job); pump(); }); },
+        queue.push(job); if (ws.length) pump(); else if (queue.length === 1) hereNext(); }); },
       // (2.0) one job whose text comes in slices: add(string) for each, then run(job); null while no helper is ready
       parts: function (cost) {
         if (!ready) return null; dropLow(); var best = null, id = ++seq; for (var q = 0; q < ws.length; q++) if (ws[q]._rdy && (!best || ws[q]._load < best._load)) best = ws[q];

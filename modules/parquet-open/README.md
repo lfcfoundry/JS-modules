@@ -1,6 +1,6 @@
 # parquet-open
 
-**Version 0.1.0 · API 0**
+**Version 0.1.1 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -94,6 +94,7 @@ On a tiny file (8 rows) all but DuckDB are about level: parquet-open 2.9 / 2.1 /
 What the others do that this does not: SQL and filters (DuckDB-Wasm), writing (DuckDB-Wasm, parquet-wasm), and BROTLI pages in every browser (all three).
 
 ## Limits
+- A helper that cannot start (Chromium allows 124 WebAssembly memories in a tab) no longer matters to the answer: the work goes on without it (since 0.1.1).
 - Reading only.
 - ZSTD needs WebAssembly. BROTLI is read only where the browser itself can unpack it; of the three test browsers, only Firefox can. LZO and encrypted files are refused with a plain message.
 - Timestamps come as milliseconds with a fraction, good to about a microsecond; `exact` has every nanosecond where the file keeps them.

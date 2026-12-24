@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.1 · API 2 · 2026-12-23
+
+### Quick
+A helper whose WebAssembly could not start never answered, so packParallel, unpackColumnsParallel, the pool and tables.packParallel could wait forever (Chromium: 124 WebAssembly memories per tab, 6 to 8 per helper).
+
+### Deep
+A helper whose WebAssembly could not start never answered, so packParallel, unpackColumnsParallel, the pool and tables.packParallel could wait forever (Chromium: 124 WebAssembly memories per tab, 6 to 8 per helper). A failed helper now says so and its work goes to the helpers that started or to the calling thread; the same when memory runs out partway or its script stops. Same bytes. tests/helper-start-fails-browser.js breaks one, some or all helpers, and lets them run out after 1 to 8 memories: every call finishes with the right answer in the three browsers.
+
 ## 2.0.0 · API 2 · 2026-12-23
 
 ### Quick

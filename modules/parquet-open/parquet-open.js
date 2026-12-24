@@ -9,7 +9,7 @@
   'use strict';
 /*!
  * parquet-open.js: read a Parquet file into typed columns, in the page, without a database engine. Reading only; no SQL.
- * Version 0.1.0 (API 0)
+ * Version 0.1.1 (API 0)
  *
  *   var pf = await ParquetOpen.open(file);                         // a picked File, a Blob, bytes, or { size, read(from, to) }
  *   pf.rows; pf.columns;                                           // 129971, [{ name, type, declared, optional }, ...]
@@ -37,7 +37,8 @@
   }
   function wasmEngine() {
     if (WASM || !MOD) return WASM;
-    var X = new WebAssembly.Instance(MOD, {}).exports, E = Object.assign({ wasm: true }, X), have = X.memory.buffer.byteLength; E.lo = X.base(); have = X.memory.buffer.byteLength;
+    var X; try { X = new WebAssembly.Instance(MOD, {}).exports; } catch (e) { if (SELF_SRC) return null; e = new Error('no room for WebAssembly'); e.noRoom = true; throw e; }   // no room (Chromium allows about 125 WebAssembly memories in a tab): the page goes on in plain JavaScript, a helper hands its work back to the page
+    var E = Object.assign({ wasm: true }, X), have = X.memory.buffer.byteLength; E.lo = X.base(); have = X.memory.buffer.byteLength;
     E.u8 = new Uint8Array(X.memory.buffer);
     E.need = function (top) { if (top > have) { if (top > 1073741824) throw fail('one page of this file is too large to unpack here'); try { X.memory.grow(Math.min(16384 - (have >> 16), Math.ceil((top - have) / 65536) + 16)); } catch (e) { throw fail('not enough memory for this part of the file'); } have = X.memory.buffer.byteLength; } if (!E.u8.length) E.u8 = new Uint8Array(X.memory.buffer); };
     return WASM = E;
@@ -368,7 +369,7 @@
       var m = e.data; if (m.mod !== undefined) { ParquetOpen._setModule(m.mod); return; } if (m.leaves) { L = m.leaves; src = m.src; }
       ParquetOpen._readBundle(ParquetOpen._source(m.part || src), m.B, L, m.plain).then(function (r) {
         var tr = []; r.forEach(function (x) { x.segs.forEach(function (g) { [g.v, g.nulls, g.def, g.rep, g.ends, g.bytes, g.u16].concat(g.dict ? [g.dict.ends, g.dict.bytes, g.dict.u16] : []).forEach(function (a) { if (a && a.buffer && tr.indexOf(a.buffer) < 0) tr.push(a.buffer); }); }); }); postMessage({ id: m.id, r: r }, tr);
-      }, function (err) { postMessage({ id: m.id, err: String(err && err.message || err) }); });
+      }, function (err) { postMessage(err && err.noRoom ? { id: m.id, lost: true } : { id: m.id, err: String(err && err.message || err) }); });
     };
   }
   function planHelpers(keep, cap) {   // default helper count, the core-plan rule (modules/core-plan 1.0): real cores (threads / 2 from 8 threads up) minus keep,
@@ -392,7 +393,7 @@
   }
   function warm(n, o) { n = n || helperCount(o); if (o && o.idleMs !== undefined) IDLE.ms = o.idleMs; POOL = POOL.filter(function (h) { return !h.dead; }); if (canHelp(o)) while (POOL.length < n) POOL.push(makeHelper(o)); idleClose(); return POOL.length; }
   function closeHelpers() { if (IDLE.timer) clearTimeout(IDLE.timer); IDLE.timer = 0; POOL.forEach(function (h) { h.w.terminate(); h.w.onerror({}); }); POOL = []; }
-  function ask(h, msg, give) { return new Promise(function (ok) { var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, give); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
+  function ask(h, msg, give) { return new Promise(function (ok) { if (h.dead) return ok({ lost: true }); var id = nextId++; msg.id = id; h.wait[id] = ok; try { h.w.postMessage(msg, give); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
 
   function pageStarts(u8, pc) { var a = [], p = pc.a, R = { u8: u8, at: 0, to: u8.length }, h; try { while (p < pc.end) { a.push(p); h = pageHead(R, p, pc.end); if (!h) return []; p = h.next; } } catch (e) { return []; } return a; }   // bytes in memory: a helper gets a copy of whole pages only
   /** Cuts the work into bundles: small columns that lie side by side go together, a big column is split between helpers. */
@@ -547,5 +548,5 @@
     return pf;
   }
 
-  return { version: '0.1.0', open: open, sniff: sniff, warm: warm, closeHelpers: closeHelpers, _readBundle: readBundle, _source: source, _setModule: function (m) { MOD = m; }, _hasWasm: function () { return compile().then(function () { return !!wasmEngine(); }); } };
+  return { version: '0.1.1', open: open, sniff: sniff, warm: warm, closeHelpers: closeHelpers, _readBundle: readBundle, _source: source, _setModule: function (m) { MOD = m; }, _hasWasm: function () { return compile().then(function () { return !!wasmEngine(); }); } };
 }));

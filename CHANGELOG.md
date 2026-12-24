@@ -28,17 +28,17 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.25.1 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.25.2 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 2.0.0 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 2.0.1 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.1.3 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
-| [text-columns](modules/text-columns/README.md) | 0.11.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
-| [sqlite-open](modules/sqlite-open/README.md) | 0.1.1 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
-| [json-open](modules/json-open/README.md) | 0.1.2 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
-| [parquet-open](modules/parquet-open/README.md) | 0.1.0 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
+| [text-columns](modules/text-columns/README.md) | 0.11.1 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
+| [sqlite-open](modules/sqlite-open/README.md) | 0.1.2 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
+| [json-open](modules/json-open/README.md) | 0.1.3 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
+| [parquet-open](modules/parquet-open/README.md) | 0.1.1 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
 | [table-compare](modules/table-compare/README.md) | 0.1.1 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
@@ -71,16 +71,22 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
+- 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.0 · API 0: Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.
 - 2026-12-23 · **text-columns** 0.10.2 · API 0: Faster: the first big CSV file read on a page finishes 22 to 52% sooner in WebKitGTK. Faster: files with line breaks inside cells are read about a quarter sooner with helpers.
 - 2026-12-23 · **text-columns** 0.10.1 · API 0: Faster: big CSV files with accented text are read in about half the time with helpers (33 to 54% sooner on two real files). Fix: text could be cut a few letters off when a part of the file began with a byte order mark. Fix: columns picked by number out of file order could keep numbers among their text.
 - 2026-12-23 · **text-columns** 0.10.0 · API 0: Files with stray quote marks (12" pizza) or line breaks inside quotes are now read by the background helpers, so the page freezes far less: 0.16 instead of 0.70 seconds on a real 41 MB file in Chromium.
 - 2026-12-23 · **table-compare** 0.1.1 · API 0: Faster: files where about half the rows changed compare up to twice as fast, now also sooner than DuckDB-Wasm.
 - 2026-12-23 · **table-compare** 0.1.0 · API 0: New: shows which rows and cells changed between two versions of a CSV file. 1.5 to 6.8 times faster than DuckDB-Wasm on four of six file pairs; slower when about half the rows changed.
+- 2026-12-23 · **sqlite-open** 0.1.2 · API 0: When a helper has no memory to start, the page reads its part instead of stopping with an error.
 - 2026-12-23 · **sqlite-open** 0.1.1 · API 0: Faster: big tables are read 6 to 13% sooner. Small and middle-size tables are level.
 - 2026-12-23 · **sqlite-open** 0.1.0 · API 0: New: reads the tables of an SQLite file into columns, no SQLite engine needed. 1 million rows in 0.6 to 0.7 seconds, 3.1 to 3.7 times faster than sql.js in the three test browsers.
+- 2026-12-23 · **parquet-open** 0.1.1 · API 0: When a helper has no memory to start, the page reads its part instead of stopping with an error.
 - 2026-12-23 · **parquet-open** 0.1.0 · API 0: New: reads a Parquet file into columns, no database engine needed. 1.3 to 4.7 times faster than the fastest other reader on six files in the three test browsers.
+- 2026-12-23 · **lfc-pack** 2.0.1 · API 2: Saves and reads no longer wait forever when a helper cannot start; the work goes on without it.
 - 2026-12-23 · **lfc-pack** 2.0.0 · API 2: Tables now save in format 3 by default. Every 1.x reader refuses a format 3 file with a plain message. Format 3 adds a damage check on every piece, a first page that shows at once, fast scattered reads, dates kept as dates and the opt-in Save option quickOpen: true. See the README. Format 2 is retired: 2.0.0 no longer saves or opens it, and the Python and Go readers refuse it too. A format 2 file gets one plain sentence naming lfc-pack 1.8.9, the last version that opens it. To keep a format 2 file, open it in lfc-pack 1.8.9 and save it again. oldestReader: '1.x' now throws the same message. Format 1 is unchanged.
+- 2026-12-23 · **json-open** 0.1.3 · API 0: When a helper has no memory to start, the page reads its part instead of stopping with an error.
 - 2026-12-23 · **json-open** 0.1.2 · API 0: Faster: zipped .gz files are read 15 to 45% sooner.
 - 2026-12-23 · **json-open** 0.1.1 · API 0: Faster: zipped .gz files are read 10 to 29% sooner. Fix: in a damaged file, two column names with different broken letters that look the same could lose values.
 - 2026-12-23 · **json-open** 0.1.0 · API 0: New: reads JSON lines or a list of objects straight into columns, no object per row. 1.1 to 4.4 times faster than JSON.parse in the three test browsers.
