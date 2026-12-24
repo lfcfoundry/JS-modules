@@ -2,7 +2,7 @@
 
 **Version 1.0.1 · API 1**
 
-**Tested in:** ungoogled Chromium 156.0.8078.79-1 (qualified); Firefox 158.0 not qualified (available executable reported 162.0); WebKitGTK 2.52.6 not run (not extracted)
+**Tested in:** ungoogled Chromium 156.0.8078.79-1, Firefox 158.0 and WebKitGTK 2.54.5 (all passed; WebKitGTK had no OPFS)
 
 IOBench runs repeatable read, write and mixed workloads against browser storage APIs. It reports browser API operation timings, payload throughput, IOPS, latency distributions, integrity checks and backend limits; it does not measure raw physical disk speed.
 
@@ -93,8 +93,8 @@ The qualification page checks backend operations, adaptive planning metadata, gl
 | Browser build / qualification | OPFS synchronous and asynchronous | IndexedDB | File System Access | Evidence |
 |---|---|---|---|---|
 | Ungoogled Chromium 156.0.8078.79-1 (1.0.1) | Passed; sync used two independent workers. | Passed with three in-flight operations. | Picker and writable-file APIs were detected; actual selection and writes need a user gesture and were not automated. | Backend integrity, cancellation cleanup and standalone demo checks passed. Global targets passed with 1, 2 and 4 workers, including a target smaller than the requested worker count. No external requests or page errors. |
-| WebKitGTK 2.52.6 (1.0.0 only) | OPFS was unavailable in that qualification. | Passed with three in-flight operations. | Picker and writable-file APIs were not detected. | Prior-version evidence only; 1.0.1 was not tested here. |
-| Firefox 158.0 (1.0.1) | Not qualified. | Not qualified. | Not qualified. | The available local executable reported Firefox 162.0, outside the pinned test set, and was not counted. |
+| WebKitGTK 2.54.5 (1.0.1) | OPFS was unavailable under the automated driver, so both were skipped. | Passed with three in-flight operations, plus cancellation cleanup. | Picker and writable-file APIs were not detected. | Standalone demo loaded; no external requests or page errors (2026.12.24). |
+| Firefox 158.0 (1.0.1) | Passed; sync used two independent workers. | Passed with three in-flight operations, plus cancellation cleanup. | No file picker, so not available as a user would pick it. | Global targets passed with 1, 2 and 4 workers; no external requests (2026.12.24). |
 | Safari and mobile browsers | Not tested. | Not tested. | Not tested. | WebKitGTK does not establish Safari or iOS behavior. |
 
 The passing browser checks are correctness qualifications only. Operation counts from these short tests are not published as benchmark results. They do not validate private browsing, actual quota exhaustion, power-loss recovery or all device-specific restrictions.
