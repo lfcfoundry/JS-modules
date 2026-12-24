@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.11.2 · API 0 · 2026-12-24
+
+### Quick
+Helpers now send text that is not UTF-8 as one string too. A .gz file goes to the helpers from about 10 MB of unzipped text on a first read (was 32 MB). minBytes still sets your own limit.
+
+### Deep
+Two causes. (1) A piece that is not valid UTF-8 (Windows-1252, for example) went to the page as bytes and the page decoded every cell alone; the helper now decodes it once and sends one string, as it already did for valid UTF-8 (the positions count each bad sequence as the one U+FFFD it decodes to). (2) Helpers start while a .gz unpacks, so waiting for 32 MB of text was too late: now 9.5 MB on a first read, 7 MB in WebKitGTK once helpers run. First open on a brand-new page, ms, before / after / Papa Parse 5.7.2, middle of 5: online shop file (Windows-1252, 46 MB, never tuned on) zipped Chromium 958 / 405 / 1,177, Firefox 744 / 407 / 1,260, WebKitGTK 1,374 / 440 / 1,331; plain 1,142 / 318 / 1,066, 727 / 394 / 1,165, 1,219 / 327 / 1,117. Wine reviews saved as Windows-1252 (53 MB) before / after: zipped 877 / 468, 752 / 431, 977 / 540; plain 764 / 299, 646 / 446, 866 / 383. Zipped pieces of 13 to 20 MB (shop, wine in both encodings, airports, New York collisions), middle of 7: all 15 sooner, Chromium 8 to 43%, Firefox 11 to 41%, WebKitGTK 11 to 41%. Raising the .gz limit alone made the shop piece slower (Chromium 204 to 506), which is how cause 1 was found. Also fixed: with helpers, a cell starting with a byte order mark kept it while parse() drops it; both drop it now. New check tests/text-columns-bad-bytes-browser.js: 170 damaged files, 966 comparisons, none differ in the three browsers.
+
 ## 0.11.1 · API 0 · 2026-12-23
 
 ### Quick
