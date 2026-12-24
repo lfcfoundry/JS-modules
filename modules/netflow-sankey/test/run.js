@@ -353,5 +353,12 @@ t('resume (since 2.14.0): a layout with fixY resumed from an earlier result equa
 t('items named toString and hasOwnProperty are drawn, and no character an SVG cannot hold gets in', () => {
   const s = RL.toSvg([{ from: 'toString', to: 'hasOwnProperty', value: 3 }, { from: 'hasOwnProperty', to: 'a\u0000\ud83d', value: 2 }]); ok(s.includes('toString') && s.includes('hasOwnProperty') && !/[\u0000\ud800-\udfff]/.test(s), 'wrong picture');
 });
+/* 2.17.0: long names widen the gaps of a one-call picture; short names and your own gapLayer are left alone. */
+{
+  const SK = require('../netflow-sankey.js');
+  const long = [{ from: 'a', to: 'Home appliances and kitchen', value: 5 }, { from: 'Home appliances and kitchen', to: 'Returned within thirty days', value: 5 }], short = [{ from: 'a', to: 'b', value: 5 }, { from: 'b', to: 'c', value: 5 }];
+  const w = (d, o) => +/viewBox="0 0 ([\d.]+)/.exec(SK.toSvg(d, o))[1], usual = w(short, {});
+  ok(w(long, {}) > usual && w(long, { gapLayer: 190 }) === usual && w(long, { labels: false }) === usual, 'name gaps: long names widen the chart; short names, your own gapLayer and labels: false do not');
+}
 warmTest.then(() => { console.log(bad ? 'netflow-sankey: ' + bad + ' FAILED' : 'netflow-sankey: all passed'); process.exit(bad ? 1 : 0); });
 

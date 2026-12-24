@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.17.0 · API 2 · 2026-12-24
+
+### Quick
+Column gaps widen when long names need it; affected charts get wider and draw about 2 ms slower.
+
+### Deep
+Column gaps widen when long names need it; affected charts get wider and draw about 2 ms slower.
+
 ## 2.16.1 · API 2 · 2026-12-24
 
 ### Quick

@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.17.0 · API 2 · 2026-12-24
+- Long names no longer run into each other
+
 ## 2.16.1 · API 2 · 2026-12-24
 - Fixed: names like toString are accepted, and characters that made the SVG unreadable are handled.
 

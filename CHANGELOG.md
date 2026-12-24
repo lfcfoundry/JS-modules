@@ -45,7 +45,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [table-compare](modules/table-compare/README.md) | 0.2.0 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.1 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
-| [netflow-sankey](modules/netflow-sankey/README.md) | 2.16.1 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
+| [netflow-sankey](modules/netflow-sankey/README.md) | 2.17.0 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
 | [netflow-engine](modules/netflow-engine/README.md) | 2.7.1 · API 2 | [changelog](modules/netflow-engine/CHANGELOG.md) |
 | [guess-gate](modules/guess-gate/README.md) | 1.0.2 · API 1 | [changelog](modules/guess-gate/CHANGELOG.md) |
 | [netflow-chord](modules/netflow-chord/README.md) | 1.0.1 · API 1 | [changelog](modules/netflow-chord/CHANGELOG.md) |
@@ -95,6 +95,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **parquet-open** 0.1.3 · API 0: Fixes mixed-up rows when several files, small ones too, are read at the same time.
 - 2026-12-24 · **netflow-scene** 1.15.0 · API 1: Big scatters colored by a column open about twice as fast as saved pictures on the page.
 - 2026-12-24 · **netflow-scene** 1.14.3 · API 1: Tapping two items stacked at the very same depth now picks the one drawn on top.
+- 2026-12-24 · **netflow-sankey** 2.17.0 · API 2: Long names no longer run into each other
 - 2026-12-24 · **netflow-sankey** 2.16.1 · API 2: Fixed: names like toString are accepted, and characters that made the SVG unreadable are handled.
 - 2026-12-24 · **netflow-plot** 2.23.1 · API 2: Fixed: columns and words named like built-in words are kept, and Infinity counts as a missing value.
 - 2026-12-24 · **netflow-layers** 1.13.1 · API 1: Fixed: items named like built-in words or the number 0, and characters that made the SVG unreadable.
