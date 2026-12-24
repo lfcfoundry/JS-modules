@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * sqlite-open.js: read the tables of an SQLite database file into typed columns, in the page, without the SQLite engine. Reading only; no SQL.
- * Version 0.1.4 (API 0)
+ * Version 0.1.5 (API 0)
  *
  *   var db = await SqliteOpen.open(file);                          // a picked File, a Blob or bytes
  *   db.tables;                                                     // [{ name, columns, types, key, links, bytes, sql, ... }]
@@ -176,11 +176,17 @@
   function nameList(k, a, b) { var out = [], first = true, i; for (i = a; i < b; i++) { if (is(k[i], ',')) first = true; else if (first) { out.push(k[i].t); first = false; } } return out; }
   function reference(k, i) { var r = { to: k[i + 1] ? k[i + 1].t : '', toColumns: null }, e; if (is(k[i + 2], '(')) { e = group(k, i + 2); r.toColumns = nameList(k, i + 3, e); } return r; }
   function affinity(type) { var u = type.toUpperCase(); return /INT/.test(u) ? 'number' : /CHAR|CLOB|TEXT/.test(u) ? 'text' : !u || /BLOB/.test(u) ? '' : 'number'; }
+  function realText(v) {   // a number with a point or an exponent as SQLite writes it into a text column: always with a point (1e3 -> '1000.0', 1e21 -> '1.0e+21')
+    if (!v) return '0.0'; if (!isFinite(v)) return v < 0 ? '-Inf' : 'Inf';
+    var m = /^(-?)(\d)(?:\.(\d+))?e([-+]\d+)$/.exec(v.toExponential()), d = m[2] + (m[3] || ''), e = +m[4];
+    if (e < -4 || e > 16) return m[1] + d[0] + '.' + (d.slice(1) || '0') + 'e' + (e < 0 ? '-' : '+') + (Math.abs(e) < 10 ? '0' : '') + Math.abs(e);
+    if (e < 0) return m[1] + '0.' + '0'.repeat(-e - 1) + d; while (d.length <= e) d += '0'; return m[1] + d.slice(0, e + 1) + '.' + (d.slice(e + 1) || '0');
+  }
   function defaultOf(k, i, type) {   // the constant after DEFAULT, as the column would hold it; undefined when it is not a plain constant
     var a = affinity(type), sign = 1, x, v; while (is(k[i], '(')) i++; while (is(k[i], '-') || is(k[i], '+')) { if (is(k[i], '-')) sign = -sign; i++; } x = k[i]; if (!x) return undefined;
     if (x.q) { v = x.t; return a === 'number' && /^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(v) ? Number(v) : v; }
     if (x.u === 'NULL') return null; if (x.u === 'TRUE') v = 1; else if (x.u === 'FALSE') v = 0; else if (/^(\d|\.\d)/.test(x.t)) v = sign * Number(x.t); else return undefined;
-    return a === 'text' ? (/[.eE]/.test(x.t) && Number.isInteger(v) ? v + '.0' : String(v)) : v;
+    return a !== 'text' ? v : /^\d+$/.test(x.t) ? String(BigInt(x.t) * BigInt(sign)) : x.u === 'TRUE' || x.u === 'FALSE' || /^0x/i.test(x.t) ? String(v) : realText(v);
   }
   var RULE = /^(CONSTRAINT|PRIMARY|NOT|NULL|UNIQUE|CHECK|DEFAULT|COLLATE|REFERENCES|GENERATED|AS)$/;
   function readCreate(t) {   // fills in t from t.sql
@@ -406,5 +412,5 @@
     return db;
   }
 
-  return { version: '0.1.4', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
+  return { version: '0.1.5', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
 }));

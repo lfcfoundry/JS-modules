@@ -1,12 +1,12 @@
 # zip-open
 
-**Version 1.25.3 · API 1**
+**Version 1.25.4 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 89.1 KB gzipped (71.6 KB minified and gzipped), no dependencies.
+Opens `.zip`, gzip `.gz` and Excel `.xlsx` files safely, in the browser or Node. About 89.9 KB gzipped (71.6 KB minified and gzipped), no dependencies.
 
 - Text files come out as strings, and every Excel sheet comes out as CSV text.
 - Each entry is unpacked with the platform's own deflate and its checksum is checked.
