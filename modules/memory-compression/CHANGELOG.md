@@ -3,7 +3,7 @@
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
 ## 4.3.0 · API 4 · 2026-12-24
-- packAsync() no longer holds the page without helpers, when helpers fail, or for big typed arrays, raw bytes and lists with a few layouts: 3 to 39 ms at a time instead of 17 to 270. Same packed bytes.
+- Background packing no longer freezes the page
 
 ## 4.2.6 · API 4 · 2026-12-24
 - Fixes a rare case where a packed list with an empty field name would not open again.

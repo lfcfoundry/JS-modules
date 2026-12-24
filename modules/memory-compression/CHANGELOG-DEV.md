@@ -5,10 +5,10 @@ What changed in each version, newest first, for developers, in three depths: Qui
 ## 4.3.0 · API 4 · 2026-12-24
 
 ### Quick
-packAsync() works in slices in the cases that still ran as one long task (issue 1044): no pool, a pool that is blocked or fails, one big typed array, raw bytes, and lists of 2 to a few layouts.
+packAsync() works in slices where it still ran as one long task, so the page stays responsive.
 
 ### Deep
-packAsync() works in slices in the cases that still ran as one long task (issue 1044): no pool, a pool that is blocked or fails, one big typed array, raw bytes, and lists of 2 to a few layouts. Longest time the page was held, 4.2.5 to 4.3.0, ungoogled Chromium 156 / Firefox 158 / WebKitGTK 2.54.5: 300,000 links no pool 68 to 5, 81 to 6, 80 to 5 ms; failing pool 90 to 5, 95 to 5, 100 to 5 ms; 2,000,000 decimals 49 to 5, 47 to 5, 59 to 5 ms; 86,585 airports in two layouts 113 to 19, 112 to 11, 112 to 15 ms; 32 MB of bytes fast 131 to 8, 155 to 12, 166 to 11 ms; 8 MB small 203 to 29, 216 to 33, 177 to 26 ms. Total time, builds taking turns on one page, middle of 17: ordinary record lists level (0.93 to 1.00x); lists of two layouts 1.12, 1.07, 1.02x (up to 15 ms); 32 MB of bytes fast 1.04, 1.04, 1.07x (up to 11 ms); a failing pool costs a second start, 1.05 to 1.20x. The same bytes as pack() in every check of the new test/async-pages.js, also with 30 packs running at the same time, a yield forced at every possible place and memory given back in between. New: core.packSteps(data, opts).
+packAsync() works in slices where it still ran as one long task, so the page stays responsive. Same packed bytes; some saves take up to 15 ms longer.
 
 ## 4.2.6 · API 4 · 2026-12-24
 
