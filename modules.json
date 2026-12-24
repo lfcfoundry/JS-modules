@@ -735,7 +735,7 @@
   "tools": [
     {
       "id": "single-file-tools",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "api": 1,
       "summary": "Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer for one-file games.",
       "short": "Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer.",
