@@ -141,6 +141,7 @@ function lzmaDecodeFile(bytes, size, opts) {   // a classic .lzma file: props by
   if (unknown) { if (size === undefined) throw new Error('LZMA: the file does not say how big the result is: pass the size as the second argument'); }
   else if (high) throw new Error('LZMA: sizes above 4 GB are not supported');
   else if (size === undefined) size = bytes[5] + bytes[6] * 256 + bytes[7] * 65536 + bytes[8] * 16777216;
+  if (bytes[13] !== 0) throw new Error('LZMA: the file is damaged (its first stream byte is not zero)');
   return lzmaDecode(bytes.subarray(14), size, { lc: lc, lp: lp, pb: pb, maxSize: opts && opts.maxSize });   // byte 13 is the always-zero first stream byte
 }
 lzmaDecode.file = lzmaDecodeFile;
@@ -250,7 +251,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = lzmaDecode
 
   decode.file = function (bytes, size, opts) {     // same header handling as lzmaDecode.file in lzma-decode.js
     var d, lc, lp, pb, i, unknown = true, high = false;
-    if (bytes.length < 14) return jsDecode.file(bytes, size, opts);     // the JavaScript decoder owns the error messages
+    if (bytes.length < 14 || bytes[13] !== 0) return jsDecode.file(bytes, size, opts);     // the JavaScript decoder owns the error messages
     d = bytes[0]; lc = d % 9; d = (d - lc) / 9; lp = d % 5; pb = (d - lp) / 5;
     for (i = 5; i < 13; i++) if (bytes[i] !== 255) unknown = false;
     for (i = 9; i < 13; i++) if (bytes[i]) high = true;
