@@ -25,6 +25,9 @@
     -->
 <meta charset="utf-8"><title>test-isolation property-style probes</title>
 <script src="../test-isolation.js"></script>
+<script>/* This page is public and shares its address with every LFC Foundry app: keep it to its own names, so it can never read, change or clear a saved game or file. */
+Object.defineProperty(window, 'localStorage', { configurable: true, value: TestIsolation.wrap(window.localStorage, 'ti-page:') });
+</script>
 <script>
 // Seven things a real Storage does that the 1.0.0 wrapper got wrong; the answer is left in window.__result.
 var REAL = window.localStorage, P = 'iso:', r = {};
