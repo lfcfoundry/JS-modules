@@ -25,6 +25,16 @@ ok(worst < 0.01, 'worst gap to the exact odds ' + worst.toFixed(4));
 const s1 = S.create(P, cfg); while (!s1.run(137, 1e9).done); const s2 = S.create(P, cfg); s2.run(1e9, 1e9);
 ok(JSON.stringify(s1.snapshot().endpoints.map(e => e.count)) === JSON.stringify(s2.snapshot().endpoints.map(e => e.count)), 'cutting the run into batches gives identical counts');
 
+// since 2.5.1: with uncertain weights and many walkers per trial, a precise-enough stop waits for 30 trials and few trials give wide ranges
+{
+  const G = S.graph({ links: [{ from: 's', to: 'x', weight: 3 }, { from: 's', to: 'y', weight: 7 }] }), c = { linkWeight: { dist: 'gamma', a: [3, 7], b: [1.5, 2] }, arrivals: { dist: 'fixed', a: 200 } };
+  let early = 1e9, inside = 0;
+  for (let s = 1; s <= 200; s++) { const q = S.create(G, Object.assign({ seed: s * 7919, trials: 1e6, precision: 0.02 }, c)); q.run(1e9, 1e9); const n = q.snapshot(), e = n.endpoints.find(x => x.id === 'x'); early = Math.min(early, n.trials); if (e.lo <= 0.2972 && 0.2972 <= e.hi) inside++; }
+  ok(early >= 30 && inside >= 180, 'uncertain weights: stops after ' + early + ' trials at the least, truth inside the range ' + inside + ' of 200 times');
+  const one = S.create(G, Object.assign({ seed: 1, trials: 1 }, c)); one.run(1e9, 1e9); const e1 = one.snapshot().endpoints[0];
+  ok(e1.lo === 0 && e1.hi === 1, 'uncertain weights: one trial says nothing about their spread, so the range is 0 to 1');
+}
+
 // 3. arrivals from a distribution, uncertain weights, costs
 const cfg2 = { seed: 3, trials: 3000, arrivals: { dist: 'poisson', a: 12 }, linkWeight: { dist: 'gamma', a: P.w, b: Float64Array.from(P.w, w => w * 0.5) }, linkCost: { dist: 'lognormal', a: 5, b: 2 }, rule: 'weights', weights: P.w };
 const s3 = S.create(P, cfg2); s3.run(1e9, 1e9); const r3 = s3.snapshot();
