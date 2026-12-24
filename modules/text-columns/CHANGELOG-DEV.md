@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.11.3 · API 0 · 2026-12-24
+
+### Quick
+Helpers now start for plain files from 14 MB on a first read in Firefox and Chromium (was 32 MB); WebKit keeps 32 MB. Same answers. minBytes still sets your own limit.
+
+### Deep
+The old 32 MB floor dates from when helpers sent text cell by cell; they now send one string per piece, so they pay off earlier. Floor set on pieces of wine reviews, exoplanets and taxi trips: level on wine at 14 MB (Chromium 89 against 89 ms, was 8 ms slower at 12 MB), sooner on the others. In WebKitGTK wine at 26 MB is still 15% slower on a first read (180 against 156 ms), so that floor stays; later reads there would gain 17 to 34%. First opens on four files it was not set on, before / after / Papa Parse 5.7.2, middle of 5, ms: long text 28 MB Firefox 679 / 445 / 827, Chromium 487 / 280 / 757; loans 24 MB 419 / 398 / 777, 354 / 239 / 586; online shop 20 MB 262 / 203 / 607, 178 / 127 / 554; long text 15 MB 329 / 300 / 506, 205 / 141 / 418.
+
 ## 0.11.2 · API 0 · 2026-12-24
 
 ### Quick
