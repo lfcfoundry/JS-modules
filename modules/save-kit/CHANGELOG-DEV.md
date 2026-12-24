@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.6.1 · API 2 · 2026-12-24
+
+### Quick
+create() and save-kit-lite save(): when the main write throws, the backup is removed and the write tried once more; if that fails too the backup is put back and save() returns false as before.
+
+### Deep
+create() and save-kit-lite save(): when the main write throws, the backup is removed and the write tried once more; if that fails too the backup is put back and save() returns false as before. Successful saves run the same code as 2.6.0. While storage stays full there may be no backup slot.
+
 ## 2.6.0 · API 2 · 2026-11-26
 
 ### Quick
