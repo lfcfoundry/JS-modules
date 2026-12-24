@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## Unreleased
+
+- Documentation: checked against the decoder in 7-Zip 26.06, nothing to change.
+
 ## 1.7.0 · API 1 · 2026-11-08
 - New optional ppmd7Decode.warm({ order, memSize }) makes the first plain-JavaScript decode about 0.6 to 0.75 times as long.
 
