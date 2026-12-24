@@ -424,6 +424,23 @@ def t_csp_token():
 check("a --head page policy gets 'wasm-unsafe-eval' in script-src; a page without one gets no policy", t_csp_token)
 
 
+def t_policy_blocks():
+    m = lambda p: '<meta http-equiv="Content-Security-Policy" content="%s">' % p
+    for bad in ("default-src 'self'", "script-src 'self'", "script-src 'none'", "script-src 'unsafe-inline' 'sha256-AAAA'", "script-src 'unsafe-inline' 'nonce-x'", "default-src 'unsafe-inline'; script-src-elem 'self'",
+                "script-src 'unsafe-inline'; require-trusted-types-for 'script'", "script-src &#39;self&#39;"):
+        try:
+            pack.pack(b"<!doctype html><title>t</title><p>hi</p>", head=m(bad), check_node=False)
+        except SystemExit as e:
+            assert "policy" in str(e), e
+        else:
+            raise AssertionError("a policy that blocks the wrapper was accepted: " + bad)
+    for good in ("default-src 'none'; script-src 'unsafe-inline'", "img-src data:", "default-src 'unsafe-inline' data:"):
+        pack.pack(b"<!doctype html><title>t</title><p>hi</p>", head=m(good), check_node=False)
+
+
+check("a --head policy that would leave the page on Opening... stops the build and says why", t_policy_blocks)
+
+
 # ---- --wasm: the WebAssembly decoder rides behind the PPMd data -------------------------------------------------------------------
 WASM_FILE = pack.WASM_DECODER
 
