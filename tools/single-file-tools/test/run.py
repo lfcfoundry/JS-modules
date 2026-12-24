@@ -7,6 +7,7 @@ Cases whose tools are missing are skipped with a message saying what to install.
 
 What is built: a small fixture page with an embedded test font (made on the fly), CSS escapes, a JavaScript surrogate pair, several SVG pictures
 (one before, one after the biggest script, strings that look like SVG inside scripts) and a comment. Then each tool runs on it."""
+import importlib.util
 import base64, gzip, html.parser, io, json, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 HERE = pathlib.Path(os.environ.get("SFT_DIR") or pathlib.Path(__file__).resolve().parent.parent)
@@ -470,6 +471,26 @@ def t_bytes_loader():
     assert res[3]["message"] == pk.OLD_MSG and res[3]["written"] is None, res[3]
     # a server that forces charset=utf-8: the page must say it could not be unpacked, never write wrong text
     assert res[4].get("written") is None and res[4]["message"] == pk.DAMAGED_MSG, "utf-8 forced: %s" % str(res[4])[:300]
+
+
+def t_notice():
+    spec = importlib.util.spec_from_file_location("sft_pack", HERE / "pack.py"); P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)
+    f = TMP / "notice.txt"; note = "<!--\n  Copyright (c) 2026 Someone. MIT License. \u00a9\n-->"; f.write_text("\ufeff" + note + "\n", encoding="utf-8")
+    assert P.read_notice(str(f)) == note
+    gz = __import__("gzip").compress(b"<p>hi</p>", mtime=0)
+    for build, enc in ((P.build_page, "utf-8"), (P.build_page_bytes, "cp1252")):
+        plain, marked = build(gz), build(gz, notice=note)
+        if isinstance(plain, str): plain, marked = plain.encode(), marked.encode()
+        head = b"<!doctype html>"
+        added = marked[len(head):len(marked) - len(plain) + len(head)]
+        assert marked.startswith(head) and marked == head + added + plain[len(head):], "only the notice is added"
+        assert b"Copyright (c) 2026 Someone" in added
+    for bad in ("plain text", "<!-- a --><script>x</script><!-- b -->", "<!-- a --!> b -->", "<!--> b -->", "<!-->"):
+        f.write_text(bad, encoding="utf-8")
+        try: P.read_notice(str(f)); raise AssertionError("accepted " + bad)
+        except SystemExit: pass
+
+check("pack.py --notice adds one HTML comment and nothing else; other content is refused", t_notice)
 
 
 def t_bytes_page_shape():
