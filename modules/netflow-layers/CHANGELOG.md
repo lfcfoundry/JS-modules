@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.13.1 · API 1 · 2026-12-24
+- Fixed: items named like built-in words or the number 0, and characters that made the SVG unreadable.
+
 ## 1.13.0 · API 1 · 2026-11-14
 - New sift option: fewer link crossings than Graphviz on big maps for about a fifth to a third more layout time (off by default)
 

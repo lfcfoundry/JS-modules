@@ -1,8 +1,8 @@
 # ppmd-decode
 
-**Version 1.7.0 · API 1**
+**Version 1.7.1 · API 1**
 
-**Tested in:** node tests (145); first-decode paired runs, new browser per sample, ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6, Android Chrome 156 (owner phone)
+**Tested in:** not recorded.
 
 ## What it is and how it works
 

@@ -1,8 +1,8 @@
 # netflow-plot
 
-**Version 2.23.0 · API 2**
+**Version 2.23.1 · API 2**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry.
 
@@ -79,7 +79,7 @@ A 1,000,000-point line takes 2.2 to 2.5 ms in Chromium 156 against 14 from the t
 
 ### The small lines-only file (since 2.21.0)
 
-`netflow-plot-line.min.js` is one file that draws line charts only: 52.2 KB, 21.8 KB gzipped as `netflow-plot-line.min.js`, against 22.0 KB for uPlot 1.6.32's minified script (22.8 KB with its style sheet). It needs no other file, not even netflow-scene.
+`netflow-plot-line.min.js` is one file that draws line charts only: 53.5 KB, 22.5 KB gzipped as `netflow-plot-line.min.js`, about 2% over the 22.0 KB of uPlot 1.6.32's minified script (22.8 KB with its style sheet). It needs no other file, not even netflow-scene.
 
 ```html
 <script src="netflow-plot-line.min.js"></script>

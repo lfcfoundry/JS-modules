@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.7.1 · API 2 · 2026-12-24
+- Fixed: items named like built-in words (constructor, toString) were left out or drawn wrong.
+
 ## 2.7.0 · API 2 · 2026-11-26
 - Force pictures score better than Cytoscape and d3-force on real maps and keep fans close to their center; dense maps lay out about 2x faster. Pictures move.
 
