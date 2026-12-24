@@ -204,7 +204,7 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 | [parquet-open](modules/parquet-open/README.md) | 0.1.2 | 205.9 | 81.0 | Reads Parquet files into columns, 1.3 to 4.7 times faster than the fastest other reader. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/parquet-open/demo.html) |
 | [single-file-tools](tools/single-file-tools/README.md) *(tool)* | 1.3.0 | 28.7 | 10.8 | Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer. | — |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.3 | 45.2 | 17.1 | Reads SQLite tables into number and text columns, 1.6 to 59 times faster than sql.js. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/sqlite-open/demo.html) |
-| [table-compare](modules/table-compare/README.md) | 0.1.1 | 62.5 | 24.0 | Shows which rows and cells changed between two versions of a CSV file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/table-compare/demo.html) |
+| [table-compare](modules/table-compare/README.md) | 0.2.0 | 71.1 | 27.4 | Shows which rows and cells changed between two versions of a CSV file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/table-compare/demo.html) |
 | [text-columns](modules/text-columns/README.md) | 0.11.2 | 83.9 | 28.3 | Reads CSV and TSV into number and text columns, 2 to 6 times faster than Papa Parse on real files. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/text-columns/demo.html) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 | 500.6 | 154.6 | Zstandard compress and decompress, XXH64 and CRC-32, in WebAssembly. | — |
 

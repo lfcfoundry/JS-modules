@@ -42,7 +42,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.3 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
 | [json-open](modules/json-open/README.md) | 0.1.4 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
 | [parquet-open](modules/parquet-open/README.md) | 0.1.2 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
-| [table-compare](modules/table-compare/README.md) | 0.1.1 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
+| [table-compare](modules/table-compare/README.md) | 0.2.0 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.0 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
 | [netflow-sankey](modules/netflow-sankey/README.md) | 2.16.0 · API 2 | [changelog](modules/netflow-sankey/CHANGELOG.md) |
@@ -77,6 +77,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **webkit-driver** 1.5.0 · API 1: Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
 - 2026-12-24 · **text-columns** 0.11.2 · API 0: CSV files saved in older encodings such as Windows-1252 open 31 to 73% sooner when big, and zipped CSV files (.csv.gz) of about 13 to 28 MB of text open 8 to 43% sooner.
 - 2026-12-24 · **test-runner** 1.4.1 · API 1: A kept-open WebKitGTK now tells later checks how to send mouse clicks.
+- 2026-12-24 · **table-compare** 0.2.0 · API 0: New option for messy files: capitals, stray spaces, and date and money styles no longer count as changes when you turn it on.
 - 2026-12-24 · **lfc-regex** 0.1.0 · API 0: New: finds text by pattern or close spelling without freezing the page. With typos in 82,000 airport names, the right one comes first 98% of the time; the next best full test got 60%.
 - 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.

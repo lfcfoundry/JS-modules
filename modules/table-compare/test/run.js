@@ -24,6 +24,7 @@ const throws = async (name, a, b, opt, re) => { try { await run(a, b, opt, () =>
   { const c = TC.open(old, now, { spawn, helpers: 2 }); c.close(); await c.done.then(() => ok('closed early', false), (e) => ok('closed early', /closed/.test(e.message), e.message)); await c.page('added').then(() => ok('page after close', false), (e) => ok('page after close', /closed/.test(e.message), e.message)); }
   await TC.warm(2, spawn); await run(old, now, {}, async (r) => ok('after warm()', r.changed === 1, r));
   for (const s of [1, 77, 4242]) { const f = await fuzz(TC, 100, s, { spawn }); ok('random tables, seed ' + s, !f.bad && f.pairsSeen > 300, f); if (!f.bad) pass += 99; }
+  for (const s of [3, 58]) { const f = await fuzz(TC, 100, s, { spawn, loose: true }); ok('random tables, other ways of writing a value are the same, seed ' + s, !f.bad && f.spelled > 300, f); if (!f.bad) pass += 99; }
   { const f = await fuzz(TC, 100, 22, { spawn, early: true }); ok('random tables, changed columns spotted at the start', !f.bad && f.hows.alike > 3, f); }
   TC.closeHelpers(); console.log(pass + ' checks right, ' + fail + ' wrong'); process.exit(fail ? 1 : 0);
 })();
