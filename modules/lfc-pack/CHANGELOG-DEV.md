@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.3 · API 2 · 2026-12-24
+
+### Quick
+A Save that looks for templates turned byte text into strings with one decoder call a value; the column is now decoded once and cut.
+
+### Deep
+bcStrings (src/v2/core.js). Middle of 3, whole repack with templates and pairs, before / after ms: airports 13 MB Chromium 2,794 / 2,072, Firefox 2,293 / 2,212, WebKitGTK 2,410 / 2,106; online shop 20 MB 1,001 / 943, 867 / 752, 1,087 / 854; New York collisions 20 MB 2,259 / 2,000, 2,009 / 1,856, 1,971 / 1,730. The step itself, which runs on the page: 210 to 619 ms down to 32 to 127. Files byte for byte the same in all 9. A plain quick Save does not use this step. Accented text walks the bytes once to find the string places; damaged text, overlaps, values out of order or starting inside a character keep one call a value. New test: 4,000 of 4,000 random tables.
+
 ## 2.0.2 · API 2 · 2026-12-23
 
 ### Quick

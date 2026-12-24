@@ -32,7 +32,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 4.2.4 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 2.0.2 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 2.0.3 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.1.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.2.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.1.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
@@ -79,6 +79,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **test-runner** 1.4.1 · API 1: A kept-open WebKitGTK now tells later checks how to send mouse clicks.
 - 2026-12-24 · **table-compare** 0.2.0 · API 0: New option for messy files: capitals, stray spaces, and date and money styles no longer count as changes when you turn it on.
 - 2026-12-24 · **lfc-regex** 0.1.0 · API 0: New: finds text by pattern or close spelling without freezing the page. With typos in 82,000 airport names, the right one comes first 98% of the time; the next best full test got 60%.
+- 2026-12-24 · **lfc-pack** 2.0.3 · API 2: The idle repack (pairs: true) of tables with text given as bytes finishes 3 to 26% sooner and holds the page up far less. Files are the same.
 - 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.0 · API 0: Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.

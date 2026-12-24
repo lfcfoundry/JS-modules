@@ -2026,7 +2026,26 @@ function v2Core(root, Z, M, url, selfSrc) {   // url: this file's address, read 
     }
     return { bc: true, all: all, lens: lens, n: n, isNum: false };
   }
-  function bcStrings(c) { var B = c.bytes, S = c.start, E = c.end, n = S.length, out = new Array(n), i; for (i = 0; i < n; i++) out[i] = td.decode(B.subarray(S[i], E[i])); return out; }
+  // Text given as bytes to strings. Since 2.0.3 the whole column is decoded once and cut, instead of one decoder call a value (0.5 to 1 microseconds each):
+  // plain letters are cut at the byte places; valid UTF-8 is walked once to turn byte places into string places. Damaged text, values that overlap,
+  // go backwards or start inside a character, and columns with mostly unused bytes keep the call for each value.
+  function bcStrings(c) {
+    var B = c.bytes, S = c.start, E = c.end, n = S.length, out = new Array(n), i, a = n ? S[0] : 0, z = a, sum = 0, inOrder = true, t = null, p, u, s, e, u0, b;
+    for (i = 0; i < n; i++) { s = S[i]; e = E[i]; if (!(s >= z && e >= s && e <= B.length)) { inOrder = false; break; } z = e; sum += e - s; }
+    if (inOrder && n > 16 && z - a <= 2 * sum + 64) try { t = tdOne.decode(B.subarray(a, z)); } catch (x) { t = null; }
+    if (t !== null && t.length === z - a) { for (i = 0; i < n; i++) out[i] = t.substring(S[i] - a, E[i] - a); return out; }
+    if (t !== null) {
+      for (i = 0, p = a, u = 0; i < n; i++) {
+        s = S[i]; e = E[i]; if ((s < z && (B[s] & 0xC0) === 0x80) || (e < z && (B[e] & 0xC0) === 0x80)) break;
+        for (; p < s; p++) { b = B[p]; if (b < 128 || b >= 192) u += b >= 240 ? 2 : 1; }
+        for (u0 = u; p < e; p++) { b = B[p]; if (b < 128 || b >= 192) u += b >= 240 ? 2 : 1; }
+        out[i] = t.substring(u0, u);
+      }
+      if (i === n) return out;
+    }
+    for (i = 0; i < n; i++) out[i] = td.decode(B.subarray(S[i], E[i])); return out;
+  }
+  var tdOne = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   function prep(cols) {
     var names = Object.keys(cols), nc = names.length, n = nc ? colLen(cols[names[0]]) : 0, i;
     for (i = 0; i < nc; i++) if (colLen(cols[names[i]]) !== n) throw new Error('LFCP: columns differ in length (' + names[i] + ')');
