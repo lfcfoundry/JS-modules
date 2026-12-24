@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.3 · API 0 · 2026-12-24
+
+### Quick
+Overlapping reads shared one scratch area, also at normal settings on small files (bug hunt, fix 8).
+
+### Deep
+Overlapping reads shared one scratch area, also at normal settings on small files (bug hunt, fix 8). Speed level after repeats.
+
 ## 0.1.2 · API 0 · 2026-12-23
 
 ### Quick

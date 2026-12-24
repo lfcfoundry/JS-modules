@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.5 · API 0 · 2026-12-24
+- Fixes mixed-up rows when several files are read at the same time.
+
 ## 0.1.4 · API 0 · 2026-12-23
 - Fixed: a column named "__proto__" was left out of the rows from toRows().
 

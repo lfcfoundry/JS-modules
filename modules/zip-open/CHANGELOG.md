@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.3 · API 1 · 2026-12-24
+- With the workers option, fixes mixed-up rows when several files are read at the same time.
+
 ## 1.25.2 · API 1 · 2026-12-23
 - A zip no longer waits forever when its helpers have stopped.
 

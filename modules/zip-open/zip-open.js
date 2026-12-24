@@ -4,7 +4,7 @@
  * so a zip bomb stops at the limit. Text files come out as strings; every Excel sheet comes out as CSV text; problems are plain-words notes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.25.2 (API 1)
+ * Version 1.25.3 (API 1)
  *
  *   var r = await ZipOpen.expand(bytes, "data.zip");     // bytes: Uint8Array. r.files = [{ name, path, text }], r.notes = [plain words]
  *   var toc = ZipOpen.list(bytes);                         // every entry, without unpacking anything
@@ -1530,7 +1530,7 @@
     onmessage = function (ev) {
       var m = ev.data;
       if (m.op === 'open') { cur = m.blob; cache = {}; return; }
-      if (m.op === 'book') { var c = {}; ZipOpen._bookJob({ place: true, read: function (e, limit, sc) { return ZipOpen.readBlob(cur, e, limit, c, sc); }, raw: function (e) { return ZipOpen._rawBlob(cur, e); } }, m.entries, m.label, m.lim, m.total).then(function (r) { postMessage({ id: m.id, r: r }); }, function () { postMessage({ id: m.id, r: { lost: true } }); }); return; }
+      if (m.op === 'book') { var c = {}, file = cur;   /* not cur itself: another file can be opened here before this one is done */ ZipOpen._bookJob({ place: true, read: function (e, limit, sc) { return ZipOpen.readBlob(file, e, limit, c, sc); }, raw: function (e) { return ZipOpen._rawBlob(file, e); } }, m.entries, m.label, m.lim, m.total).then(function (r) { postMessage({ id: m.id, r: r }); }, function () { postMessage({ id: m.id, r: { lost: true } }); }); return; }
       ZipOpen._textJob(cur, m.entry, m.limit, cache).then(function (r) { postMessage({ id: m.id, r: r }); }, function (err) { postMessage({ id: m.id, r: { lost: true } }); });
     };
   }

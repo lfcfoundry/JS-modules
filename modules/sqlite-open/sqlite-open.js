@@ -8,7 +8,7 @@
   'use strict';
 /*!
  * sqlite-open.js: read the tables of an SQLite database file into typed columns, in the page, without the SQLite engine. Reading only; no SQL.
- * Version 0.1.3 (API 0)
+ * Version 0.1.4 (API 0)
  *
  *   var db = await SqliteOpen.open(file);                          // a picked File, a Blob or bytes
  *   db.tables;                                                     // [{ name, columns, types, key, links, bytes, sql, ... }]
@@ -236,7 +236,11 @@
   function engine(plain) { if (!plain) { if (!ENG.wasm) ENG.wasm = wasmEngine(); if (ENG.wasm) return ENG.wasm; } return ENG.plain || (ENG.plain = plainEngine()); }
   /** job: { G, root, leaves | null (WITHOUT ROWID), nc, alias, want: [column numbers in stored order], limit, plain }. -> [{ n, cols: [{ f, num, kinds, text, ends, blob, blobEnds }] }] */
   async function readPart(S, job) {
-    var G = job.G, E = engine(job.plain), nc = job.nc, cap = Math.max(256, Math.min(65536, Math.floor(24 * MB / (nc * 17)))), pg = E.setup(G.ps, G.U, nc, job.alias < 0 ? 0xffffffff : job.alias, 1, E.base), out = [], left = job.limit, ov = 0, BP = Math.max(1, Math.floor(4 * MB / G.ps)), at, n, page, i, st, p0, c0, list, first, mem, pl, whole, next = null;
+    var E = engine(job.plain), k = E === ENG.wasm ? 'wasm' : 'plain'; ENG[k] = null;   // this call has the engine to itself: it waits for the file in between, and another call starting meanwhile makes its own
+    try { return await readWith(E, S, job); } finally { ENG[k] = ENG[k] || E; }
+  }
+  async function readWith(E, S, job) {
+    var G = job.G, nc = job.nc, cap = Math.max(256, Math.min(65536, Math.floor(24 * MB / (nc * 17)))), pg = E.setup(G.ps, G.U, nc, job.alias < 0 ? 0xffffffff : job.alias, 1, E.base), out = [], left = job.limit, ov = 0, BP = Math.max(1, Math.floor(4 * MB / G.ps)), at, n, page, i, st, p0, c0, list, first, mem, pl, whole, next = null;
     pg = E.base + nc * cap * 17 + nc * 12 + 64; E.need(pg); pg = E.setup(G.ps, G.U, nc, job.alias < 0 ? 0xffffffff : job.alias, cap, E.base);
     function flush() {
       var n = Math.min(E.rows(), left), piece = { n: n, cols: [] }; if (!n) { E.reset(); return; }
@@ -281,8 +285,9 @@
   /* ---- helpers (Web Workers) ---- */
   var POOL = [], nextId = 1;
   function helperBody() {   // runs inside a helper; SqliteOpen is this file's code loaded there
+    var line = Promise.resolve();   // one job after the other: a job waits for the file in between, and a second one starting meanwhile would write into the same memory
     onmessage = function (e) {
-      var m = e.data; SqliteOpen._readPart(SqliteOpen._source(m.src), m.job).then(function (r) {
+      var m = e.data; line = line.then(function () { return SqliteOpen._readPart(SqliteOpen._source(m.src), m.job); }).then(function (r) {
         var tr = []; r.forEach(function (p) { p.cols.forEach(function (c) { ['num', 'kinds', 'text', 'ends', 'blob', 'blobEnds'].forEach(function (k) { if (c[k]) tr.push(c[k]); }); }); }); postMessage({ id: m.id, r: r }, tr);
       }, function (err) { postMessage(err && err.noRoom ? { id: m.id, lost: true } : { id: m.id, err: String(err && err.message || err) }); });
     };
@@ -330,7 +335,7 @@
       else if (e) { s = strOf(i); size = e[e.length - 1] >> shift; if (s.length < size) throw fail('text did not decode to its length'); }
       a = r0 ? (e ? e[r0 - 1] >> shift : 0) : 0;
       for (r = r0; r < r1; r++) {
-        q = kd ? kd[r] : only;
+        q = kd ? kd[r] : one === 3 ? (num[r] === num[r] ? 1 : 0) : only;   // a piece with only numbers and empty cells comes without the list of kinds: the empty ones are NaN
         if (q === 2) { v[at++] = exact ? s.substring(a, e[r] >> shift) : dec.decode(u.subarray(a, e[r] - (enc === 1 ? 0 : (e[r] - a) & 1))); }
         else v[at++] = q === 1 ? num[r] : q === 3 ? new Uint8Array(c.blob, r ? be[r - 1] : 0, be[r] - (r ? be[r - 1] : 0)).slice() : q === 4 && hasDef && def !== undefined ? def : null;
         if (e) a = e[r] >> shift;
@@ -401,5 +406,5 @@
     return db;
   }
 
-  return { version: '0.1.3', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
+  return { version: '0.1.4', open: open, sniff: sniff, guessLinks: guessLinks, warm: warm, closeHelpers: closeHelpers, _readPart: readPart, _source: source, _tokens: tokens, _hasWasm: function () { return !!wasmEngine(); } };
 }));

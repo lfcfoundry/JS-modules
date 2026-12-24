@@ -1,6 +1,6 @@
 # parquet-open
 
-**Version 0.1.2 · API 0**
+**Version 0.1.3 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 

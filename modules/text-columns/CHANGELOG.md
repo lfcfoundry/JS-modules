@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.11.4 · API 0 · 2026-12-24
+- Fixes mixed-up rows or a false damaged-file error when several files are read at the same time.
+
 ## 0.11.3 · API 0 · 2026-12-24
 - CSV files of 14 to 32 MB open 5 to 42% sooner in Firefox and Chromium, because the helpers now start for them too.
 
