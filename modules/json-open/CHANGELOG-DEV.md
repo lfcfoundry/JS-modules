@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.6 · API 0 · 2026-12-24
+
+### Quick
+wasm/jo.c waited for six more bytes after a high surrogate.
+
+### Deep
+wasm/jo.c waited for six more bytes after a high surrogate. 150,000 rows 30.9 to 32.2 ms Firefox, 30.8 to 31.0 ms Chromium (bug hunt).
+
 ## 0.1.5 · API 0 · 2026-12-24
 
 ### Quick

@@ -2,7 +2,7 @@
  * save-kit.js: safe localStorage saves, a rolling backup slot, and checksummed copy-paste save codes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.6.0 (API 2)
+ * Version 2.6.1 (API 2)
  *
  * What it gives you
  *  - validate(): rebuilds a state object from untrusted data using a field schema. Every field falls back on its own, so one
@@ -658,7 +658,13 @@
 //@end
           state[stamp] = now; if (pk) pk[stamp] = now;
           var txt = JSON.stringify(pk || state);
-          storage.setItem(key, txt);
+          // Storage full: the spare copy gives up its room for one more try, and goes back if that fails too (it may be the only good save).
+          try { storage.setItem(key, txt); } catch (e) {
+            var spare = storage.getItem(bak);
+            if (spare === null) throw e;
+            storage.removeItem(bak);
+            try { storage.setItem(key, txt); } catch (e2) { try { storage.setItem(bak, spare); } catch (e3) {} throw e2; }
+          }
 //@begin durable
           if (mirror) mirror.write(txt, now);
 //@end

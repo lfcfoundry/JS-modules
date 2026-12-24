@@ -62,7 +62,7 @@ static int str(const u8** pp, const u8* e, const u8** at, u32* len) {
     if (p + 2 > e) return MORE; c = p[1];
     if (c == 'u') {
       if (p + 6 > e) return MORE; u32 v, w; if (!hex4(p + 2, &v)) return BAD; p += 6;
-      if (v >= 0xD800 && v < 0xE000) { if (v < 0xDC00) { if (p + 6 > e) return MORE; if (p[0] == '\\' && p[1] == 'u' && hex4(p + 2, &w) && w >= 0xDC00 && w < 0xE000) { p += 6; v = 0x10000 + ((v - 0xD800) << 10) + (w - 0xDC00); } else v = 0xFFFD; } else v = 0xFFFD; }
+      if (v >= 0xD800 && v < 0xE000) { if (v < 0xDC00) { if (p + 2 > e || (p[0] == '\\' && p[1] == 'u' && p + 6 > e)) return MORE; if (p[0] == '\\' && p[1] == 'u' && hex4(p + 2, &w) && w >= 0xDC00 && w < 0xE000) { p += 6; v = 0x10000 + ((v - 0xD800) << 10) + (w - 0xDC00); } else v = 0xFFFD; } else v = 0xFFFD; }
       if (v < 0x80) *o++ = v; else if (v < 0x800) { *o++ = 0xC0 | v >> 6; *o++ = 0x80 | (v & 63); } else if (v < 0x10000) { *o++ = 0xE0 | v >> 12; *o++ = 0x80 | (v >> 6 & 63); *o++ = 0x80 | (v & 63); } else { *o++ = 0xF0 | v >> 18; *o++ = 0x80 | (v >> 12 & 63); *o++ = 0x80 | (v >> 6 & 63); *o++ = 0x80 | (v & 63); }
       continue;
     }
