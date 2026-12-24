@@ -2,7 +2,7 @@
 
 **Version 4.3.0 · API 4**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
+**Tested in:** Firefox 158, Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
