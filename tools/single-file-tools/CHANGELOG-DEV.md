@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.4.0 · API 1 · 2026-12-24
+
+### Quick
+New opt-in pack.py --notice FILE: one HTML comment (license or copyright) placed right after the doctype of the self-extracting page, in base64 and bytes mode, so it is readable without unpacking.
+
+### Deep
+New opt-in pack.py --notice FILE: one HTML comment (license or copyright) placed right after the doctype of the self-extracting page, in base64 and bytes mode, so it is readable without unpacking. Anything that is not exactly one comment is refused, so it cannot add markup or script. Without the flag the output is byte-identical to 1.3.0.
+
 ## 1.3.0 · API 1 · 2026-10-31
 
 ### Quick
