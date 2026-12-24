@@ -5,7 +5,7 @@
  * check against; what-if sweeps. Names and help texts for the random-number kinds are in the optional walker-sim-menu.js.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.5.0 (API 2)
+ * Version 2.5.1 (API 2)
  *
  *   var P = WalkerSim.graph({ links: [{ from: "start", to: "a", weight: 3 }, { from: "start", to: "b", weight: 1 }] });
  *   var sim = WalkerSim.create(P, { seed: 7, trials: 10000 }); sim.run(1e9, 1e9);   // run(max trials, max milliseconds)
@@ -423,9 +423,13 @@
     }
     function rangeOf(k) {   // the 95% range of end k's share
       var cnt = st.epCount[k], wl = wilson(cnt, st.walkers), share = st.walkers ? cnt / st.walkers : 0, lo = wl[0], hi = wl[1];
-      if (!weightsFixed && st.shareTrials >= 30) {
+      /* uncertain weights: walkers of one trial share the same drawn weights, so the spread between trials counts too (few trials: Student's t) */
+      var nt = st.shareTrials, df = nt - 1;
+      if (!weightsFixed && nt === 1 && st.walkers > 1) { lo = 0; hi = 1; }
+      else if (!weightsFixed && nt >= 2) {
+        var crit = nt >= 30 ? 1.96 : df <= 4 ? [12.706, 4.303, 3.182, 2.776][df - 1] : 1.96 + 2.5 / df;
         var smean = st.epShareSum[k] / st.shareTrials, ssd = Math.sqrt(Math.max(0, st.epShareSq[k] / st.shareTrials - smean * smean) * st.shareTrials / (st.shareTrials - 1));
-        var hw = 1.96 * ssd / Math.sqrt(st.shareTrials); lo = Math.min(lo, share - hw); hi = Math.max(hi, share + hw);
+        var hw = crit * ssd / Math.sqrt(nt); lo = Math.min(lo, share - hw); hi = Math.max(hi, share + hw);
       }
       return [Math.max(0, lo), Math.min(1, hi)];
     }
@@ -488,7 +492,7 @@
         tabAdd(st.epPerTrial[ep1], 1); sparseHit[ep1]++;
       }
       st.trial++; st.nTrials++;
-      if (precision && st.walkers >= minWalkers && (st.nTrials & 7) === 0 && widest() < precision) { st.stoppedEarly = true; st.trial = T; }
+      if (precision && st.walkers >= minWalkers && (weightsFixed || st.shareTrials >= 30) && (st.nTrials & 7) === 0 && widest() < precision) { st.stoppedEarly = true; st.trial = T; }
       if (st.walkers >= st.nextTrace || st.trial === T) {
         var row1 = { walkers: st.walkers, trial: st.nTrials, shares: [] };
         for (k = 0; k < K; k++) row1.shares.push(st.walkers ? st.epCount[k] / st.walkers : 0);
@@ -552,7 +556,7 @@
         }
         if (count > 0) st.shareTrials++;
         st.trial++; st.nTrials++; done++;
-        if (precision && st.walkers >= minWalkers && (st.nTrials & 7) === 0 && widest() < precision) { st.stoppedEarly = true; st.trial = T; }
+        if (precision && st.walkers >= minWalkers && (weightsFixed || st.shareTrials >= 30) && (st.nTrials & 7) === 0 && widest() < precision) { st.stoppedEarly = true; st.trial = T; }
         if (st.walkers >= st.nextTrace || st.trial === T) {
           var row = { walkers: st.walkers, trial: st.nTrials, shares: [] };
           for (k = 0; k < K; k++) row.shares.push(st.walkers ? st.epCount[k] / st.walkers : 0);
