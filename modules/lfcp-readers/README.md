@@ -1,8 +1,8 @@
 # lfcp-readers
 
-**Version 0.2.0 · API 0**
+**Version 0.2.1 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
+**Tested in:** not recorded.
 
 ## What it is and how it works
 

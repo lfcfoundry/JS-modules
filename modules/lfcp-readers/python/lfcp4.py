@@ -1,5 +1,5 @@
 """Read LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.0 (API 0)
+Copyright (c) 2026 LFC Foundry. MIT License. Version 0.2.1 (API 0)
 
 Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
 
@@ -81,6 +81,48 @@ def _f64s(b, at, n):
     return a
 
 
+class _Obj(list):
+    """A JSON object as its [key, value] pairs, so a key that is there twice is seen."""
+
+
+# the keys of each kind of header object, and the kind of the objects inside them
+_KEYS = dict.fromkeys(("f4", "rows", "groups", "need", "rp", "more"))
+_KEYS["ed"] = dict.fromkeys(("v", "patch", "hist"))
+_KEYS["cols"] = dict.fromkeys(("n", "t", "f", "segs", "fk", "words", "lt", "W", "list", "ty", "nz", "tx", "fs", "pad", "dp", "ro"))
+_KEYS["cols"]["rc"] = dict.fromkeys(("k", "a", "c", "d", "e", "t"))
+_FOLD = {**{c: c + 32 for c in range(65, 91)}, 0x17F: "s", 0x212A: "k"}      # some JSON readers also take these two letters for s and k
+
+
+def _tidy(v, keys, nulls=False):
+    """Refuses keys that repeat or differ only in capitals, and null inside a list (but not in the parts of a recipe). Leaves out
+    what a reader ignores: unknown keys, and keys that are null, which count as missing. "more" is kept as it is."""
+    if type(v) is _Obj:
+        if keys is None:
+            return _plain(v)
+        out, seen = {}, set()
+        for k, x in v:
+            f = k.translate(_FOLD)
+            if f in seen:
+                raise ValueError("the key %r is there twice, perhaps in other capitals" % k)
+            seen.add(f)
+            if k in keys and x is not None:
+                out[k] = _plain(x) if k == "more" else _tidy(x, keys[k], k == "a")
+        return out
+    if type(v) is list:
+        if not nulls and None in v:
+            raise ValueError("a list holds null")
+        return [_tidy(x, keys) if type(x) in (list, _Obj) else x for x in v]
+    return v
+
+
+def _plain(v):
+    return {k: _plain(x) for k, x in v} if type(v) is _Obj else [_plain(x) for x in v] if type(v) is list else v
+
+
+def _no_constant(name):
+    raise ValueError("%s is not JSON" % name)
+
+
 def _whole(*v):
     return all(type(x) is int and x >= 0 for x in v)
 
@@ -121,9 +163,9 @@ class Table:
         if not m or zlib.crc32(j[:m.start()]) != int(m[1]):
             raise DamagedFile("damaged file: the header does not match its checksum")
         try:
-            h = json.loads(j.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:
-            raise DamagedFile("damaged file: the header is not readable (%s)" % type(e).__name__) from None
+            h = _tidy(json.loads(j.decode("utf-8"), object_pairs_hook=_Obj, parse_constant=_no_constant), _KEYS)
+        except (ValueError, RecursionError) as e:
+            raise DamagedFile("damaged file: the header is not readable (%s)" % (str(e)[:80] or type(e).__name__)) from None
         self._base, self._size = 12 + hz, size - 12 - hz
         self._check(h)
         self._h, self.rows, self.edited = h, h["rows"], False
@@ -187,28 +229,37 @@ class Table:
             if r[0] + r[1] > self._size:
                 no("the file is cut off (a piece ends past the end of the file)")
             return r
-        if type(h) is not dict or type(h.get("f4")) is not int:
+        if type(h) is not dict or type(h.get("f4")) is not int or abs(h["f4"]) >= 1 << 63:
             no("the header is not a format 4 header")
         if h["f4"] != 1:
             raise NewerFile("this file needs a newer reader (f4 = %d)" % h["f4"])
-        need = h.get("need") or []
-        if type(need) is not list:
-            no("the list of needed features is not a list")
+        need = h.get("need", [])
+        if type(need) is not list or not all(type(n) is str for n in need):
+            no("the list of needed features is not a list of names")
         for n in need:
             if n not in NEED:
                 raise NewerFile("this file needs a newer reader (%s)" % (n,))
-        for c in h.get("cols") if type(h.get("cols")) is list else ():
-            if type(c) is dict and c.get("t") not in ("packed", "list"):
-                raise NewerFile("this file needs a newer reader (column kind %r)" % (c.get("t"),))
-        rows, cols, groups = h.get("rows"), h.get("cols"), h.get("groups") or []
+        rows, cols, groups, rp = h.get("rows"), h.get("cols"), h.get("groups", []), h.get("rp", [])
+        for i, c in enumerate(cols if type(cols) is list else ()):
+            if type(c) is not dict or type(c.get("t")) is not str:
+                no("column %d is not described" % i)
+            if c["t"] not in ("packed", "list"):
+                raise NewerFile("this file needs a newer reader (column kind %r)" % (c["t"],))
         if not _whole(rows) or rows > NONE or type(cols) is not list or type(groups) is not list or rows and not cols:
             no("rows or columns are missing")
+        if type(rp) is not list or not all(type(x) is int for x in rp):
+            no("the rows of the pieces are not a list of numbers")
         h["groups"] = groups
         for g in groups:
             ref(g)
         for i, c in enumerate(cols):
-            if type(c) is not dict or type(c.get("n")) is not str or type(c.get("f")) is not list:
+            if type(c.get("n")) is not str or type(c.get("f")) is not list:
                 no("column %d is not described" % i)
+            for k, kind in (("lt", str), ("W", int), ("ty", int), ("ro", int), ("rc", dict), ("segs", list), ("fk", list)):   # also where this kind of column does not use the key
+                if k in c and (type(c[k]) is not kind or kind is int and abs(c[k]) >= 1 << 63):
+                    no("column %d has a key %r of the wrong kind" % (i, k))
+            if not all(type(s) is list and len(s) == 2 and all(type(x) is int for x in s) for s in c.get("segs", ())) or not all(type(x) is int for x in c.get("fk", ())):
+                no("column %d has a broken segment list" % i)
             raw = 0
             for p in c["f"]:
                 n = piece(p, i)
@@ -216,8 +267,11 @@ class Table:
             for k in ("nz", "tx"):
                 if c.get(k) is not None:
                     ref(c[k])
+            for k in ("words", "list"):
+                if k in c:
+                    piece(c[k], i)
             for k in ("fs", "pad", "dp"):
-                x = c[k] = [[0, c[k]]] if type(c.get(k)) is int else c.get(k) or []
+                x = c[k] = [[0, c[k]]] if type(c.get(k)) is int else c.get(k, [])
                 if type(x) is not list or not all(type(y) is list and len(y) == 2 and _whole(y[0]) and type(y[1]) is int and 0 <= y[1] <= 30 for y in x) or any(a[0] >= b[0] for a, b in zip(x, x[1:])):
                     no("column %d has a broken writing style" % i)
             if c.get("t") == "packed":
@@ -229,14 +283,11 @@ class Table:
                 fk = c.get("fk")
                 if fk is not None and (type(fk) is not list or not _whole(*fk) or len(fk) != len(c["f"]) or sum(fk) != len(segs)):
                     no("column %d has segment counts that do not match" % i)
-                if c.get("words") is not None:
-                    piece(c["words"], i)
             else:
-                if type(c.get("W")) is not int or not 1 <= c["W"] <= 4 or c.get("lt") not in ("n", "s"):
+                if not 1 <= c.get("W", 0) <= 4 or c.get("lt") not in ("n", "s") or "list" not in c:
                     no("column %d has a broken value list entry" % i)
-                if c.get("ty") is not None and (type(c["ty"]) is not int or c["ty"] != 1 or c["lt"] != "n"):
+                if "ty" in c and (c["ty"] != 1 or c["lt"] != "n"):
                     raise NewerFile("this file needs a newer reader (value list type %r)" % (c["ty"],))
-                piece(c.get("list"), i)
                 if raw != rows * c["W"]:
                     no("column %d does not have %d rows" % (i, rows))
             if "rc" in c:
@@ -266,7 +317,7 @@ class Table:
         """rc: the column is worked out from others, and its frames hold only what the recipe gets wrong."""
         rc, cols = h["cols"][i]["rc"], h["cols"]
         real = lambda x: type(x) in (int, float) and abs(x) < 1e300
-        if "rc" not in (h.get("need") or []) or type(rc) is not dict or type(rc.get("a")) is not list:
+        if "rc" not in h.get("need", ()) or type(rc.get("a")) is not list or type(rc.get("k")) is not str:
             no("column %d has a broken recipe" % i)
         k, a = rc.get("k"), rc["a"]
         if k not in ("cat", "sum", "mul", "div"):
@@ -278,7 +329,7 @@ class Table:
             pairs = k == "sum" and all(type(x) is list and len(x) == 2 and real(x[1]) for x in a)
             src = [x[0] for x in a] if pairs else a
             ok = (pairs or k != "sum" and len(a) == 2 and real(rc.get("c"))) and rc.get("t") in (0, 1, 2)
-        ok = ok and real(rc.get("c", 0)) and type(rc["t"]) is int and type(rc.get("e", 0)) is int and (rc.get("d") is None or _whole(rc["d"]) and rc["d"] <= 12)
+        ok = ok and real(rc.get("c", 0)) and type(rc["t"]) is int and type(rc.get("e", 0)) is int and rc.get("e", 0) in (0, 1) and (rc.get("d") is None or _whole(rc["d"]) and rc["d"] <= 12)
         if not ok or not all(_whole(x) and x < len(cols) and x != i and type(cols[x]) is dict and "rc" not in cols[x] for x in src):
             no("column %d has a broken recipe" % i)
         if k == "cat" and any(cols[x].get(s) is not None for x in src for s in ("tx", "nz")):
@@ -287,7 +338,7 @@ class Table:
     def _check_order(self, h, no):
         """ro: the column's cells are stored in the order of another column's codes. rp: rows of each piece."""
         cols, moved = h["cols"], set()
-        if "ro" not in (h.get("need") or []):
+        if "ro" not in h.get("need", ()):
             if any("ro" in c for c in cols):
                 no("the row order is not announced")
             return
@@ -353,7 +404,7 @@ class Table:
         """Totals saved in the file: [{"by": column number, "rows", "keys", "count", "of": {column number: {"values", "sum", "min", "max"}}}]; [] when there are none or the table was edited."""
         more, out = self._h.get("more"), []
         ans = more.get("ans") if type(more) is dict and self._h.get("ed") is None else None
-        if type(ans) is not dict or ans.get("v") != 1:
+        if type(ans) is not dict or type(ans.get("v")) is not int or ans["v"] != 1:
             return out
         try:
             for by, n, rows, keys, of in ans["b"]:

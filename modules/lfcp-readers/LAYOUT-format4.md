@@ -37,7 +37,7 @@ A page of rules that does not depend on our browser code, so that any language c
 | `ed` | optional: edits made after the import (section 8) |
 | `more` | optional: extra parts a reader can leave out (section 8a) |
 
-A format 4 reader MUST know every key on this page: `ty`, `nz` and `tx` change what a cell says. No two keys may differ only in capital letters (some JSON readers mix them up). Other keys are allowed and are ignored. A later change that alters what a stored value means must be named in `need`, and anything optional that depends on the values goes in `more`, never in a new column key.
+A format 4 reader MUST know every key on this page: `ty`, `nz` and `tx` change what a cell says. In one object no key may be there twice, and no two keys may differ only in capital letters (some JSON readers mix them up, and take U+017F for s and U+212A for k): refuse such a file as damaged, except inside `more`. Every key MUST have the type given here: refuse any other, also when it is `false`, `0` or an empty text. A key that is `null` counts as missing. `null` inside a list is refused, except in the parts of a recipe (section 8c). Other keys are allowed and are ignored. A later change that alters what a stored value means must be named in `need`, and anything optional that depends on the values goes in `more`, never in a new column key.
 
 **A file made for a newer reader** has a name in `need` the reader does not know, an `f4` other than 1, or a column whose `t` is neither `"packed"` nor `"list"`. The message MUST name what is unknown and MUST be different from the one for a damaged file. Check these three before the rest of the header.
 
