@@ -66,6 +66,31 @@ You wake up in a cold, dark room. The door is locked.</textarea></label></div>
 <p><label>Show only this alike and higher: <input id="m" type="range" min="40" max="100" value="60"> <output id="mo"></output></label></p>
 <div class="wrap" tabindex="0"><table><thead><tr><th scope="col">Score</th><th scope="col">One</th><th scope="col">Another</th><th scope="col">Why</th></tr></thead><tbody id="t"></tbody></table></div>
 <p id="s" aria-live="polite"></p>
+<h2>Best match first</h2>
+<div class="row"><label>Find <input id="f" type="text" value="Pistarini Intl"></label><label>In this list, one per line <textarea id="g">Pisa International Airport
+Paris International Airport
+Pistarini Ministro Airfield
+Port International Airport
+Ministro Pistarini Airport
+Lisbon International Airport
+Christchurch International Airport</textarea></label></div>
+<p><label><input id="r" type="checkbox" checked> Put matches on rare words first (scores stay the same)</label></p>
+<div class="wrap" tabindex="0"><table><thead><tr><th scope="col">Score</th><th scope="col">Match</th><th scope="col">Why</th></tr></thead><tbody id="u"></tbody></table></div>
+<h2>Which rows are the same person</h2>
+<div class="row"><label>First row holds the column names, commas between cells <textarea id="p">Name,Born,City,Phone
+Katherine Shaw,1984-03-12,Dover,555-0142
+Katy Shaw,1984-03-12,Dover,555-0142
+Ben Crew-Smith,1971-11-02,Salem,555-0177
+Ben C Smith,1971-11-02,Salem,555-0178
+Ann Lee,1990-06-21,Dover,555-0101
+Ann Leigh,1962-01-30,Salem,555-0163
+John Smith,1979-08-08,Dover,555-0119
+Jane Smith,1981-04-17,Dover,555-0120
+William Ortiz,1955-12-25,Bristol,555-0134
+Bill Ortiz,1955-12-25,Bristol,555-0134
+Maria Gomez,1988-07-04,Bristol,555-0156
+Omar Haddad,1993-02-14,Salem,555-0188</textarea></label></div>
+<div class="wrap" tabindex="0"><table><thead><tr><th scope="col">Sure</th><th scope="col">One row</th><th scope="col">Another</th><th scope="col">What told it most</th><th scope="col">Verdict</th></tr></thead><tbody id="v"></tbody></table></div>
 <script src="lfc-similar.js"></script>
 <script>
 var $ = function (id) { return document.getElementById(id); }, stop = null;
@@ -76,5 +101,11 @@ async function many() {
   $('t').textContent = ''; r.forEach(function (x) { var tr = document.createElement('tr'); [x.score + '%', L[x.a], L[x.b], x.why].forEach(function (v, i) { var td = document.createElement('td'); if (!i) td.className = 'n'; td.textContent = v; tr.appendChild(td); }); $('t').appendChild(tr); });
   $('s').textContent = r.length + (r.length === 1 ? ' pair' : ' pairs') + (r.length === 200 ? ' (the first 200)' : '');
 }
-$('a').oninput = $('b').oninput = $('c').onchange = one; $('l').oninput = $('m').oninput = many; one(); many();
+function fill(id, rows) { $(id).textContent = ''; rows.forEach(function (x) { var tr = document.createElement('tr'); x.forEach(function (v, i) { var td = document.createElement('td'); if (!i) td.className = 'n'; td.textContent = v; tr.appendChild(td); }); $(id).appendChild(tr); }); }
+function best() { fill('u', LfcSimilar.closest($('f').value, $('g').value.split('\n'), { min: 20, limit: 8, rare: $('r').checked }).map(function (x) { return [x.score + '%', x.value, x.why]; })); }
+function people() {
+  var R = $('p').value.split('\n').filter(Boolean).map(function (l) { return l.split(','); }), H = R.shift() || [], show = function (i) { return R[i].join(', '); };
+  fill('v', R.length > 1 ? LfcSimilar.records(R).matches({ min: 50, limit: 100 }).map(function (x) { return [x.score + '%', show(x.a), show(x.b), H[x.why] || x.why, x.sure ? 'sure' : 'check this']; }) : []);
+}
+$('a').oninput = $('b').oninput = $('c').onchange = one; $('l').oninput = $('m').oninput = many; $('f').oninput = $('g').oninput = $('r').onchange = best; $('p').oninput = people; one(); many(); best(); people();
 </script>
