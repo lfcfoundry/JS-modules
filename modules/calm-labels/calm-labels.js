@@ -1,6 +1,6 @@
 /*!
  * calm-labels: writes names beside dots on a canvas and keeps them steady while everything moves. One call per frame, no other parts needed.
- * Version 0.3.0 (API 0)
+ * Version 0.3.1 (API 0)
  * Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules
  *
  * The rules, in order:
@@ -198,11 +198,17 @@ CalmLabels.rules = function (rules) {
 /* ---- names with lines: finds a spot for every label once, so that lines keep off names, dots and each other. Nothing here changes with time: place once, then draw the
    same spots in every picture of a film.
    labels: [{ x, y (the dot), w, h (room for its longest text), p (importance), fixed (width of the part that is always there, when a changing number follows it: the line then always meets that part) }]
-   o: { w, h, pad, avoid: [[x, y, w, h]], busy(x, y) 0 to 1 (what a name should rather not cover, such as the map), crowded: 'move' | 'bend' | 'break' | 'hide', gap, reach }
+   o: { w, h, pad, avoid: [[x, y, w, h]], busy(x, y) 0 to 1 (what a name should rather not cover, such as the map), crowded: 'move' | 'bend' | 'break' | 'hide', gap, reach,
+        areaOf(x, y): if the labels name areas, which label's area is there (its place in the list, or -1). A name then sits in its own area when it fits, and lines keep off other named areas and further from other dots }
    gives back, in the same order: [{ x, y, w, h (the text's box), line: [[x, y], ...] from the dot to the name, parts (the pieces to draw), shown }], with .crossings left */
 CalmLabels.place = function (labels, o) {
   o = o || {}; var W = o.w, H = o.h, pad = o.pad == null ? 8 : o.pad, gap = o.gap == null ? 5 : o.gap, mode = o.crowded || 'bend', avoid = o.avoid || [], n = labels.length, reach = o.reach || Math.max(W, H) * .6, G = 8, gw = Math.ceil(W / G) + 1, gh = Math.ceil(H / G) + 1, sum = new Float32Array((gw + 1) * (gh + 1)), i, j, k;
   if (o.busy) for (j = 0; j < gh; j++) for (i = 0, k = 0; i < gw; i++) { k += +o.busy(i * G, j * G) || 0; sum[(j + 1) * (gw + 1) + i + 1] = sum[j * (gw + 1) + i + 1] + k; }
+  // which named area lies where, on the same grid; and how big each is
+  var own = null, cells = []; if (o.areaOf) { own = new Int16Array(gw * gh).fill(-1); for (j = 0; j < gh; j++) for (i = 0; i < gw; i++) { k = o.areaOf(i * G, j * G); if (k >= 0 && k < n) { own[j * gw + i] = k; cells[k] = (cells[k] || 0) + 1; } } }
+  function inside(me, x, y, w, h) { for (var b = Math.round(y / G); b <= Math.round((y + h) / G); b++) for (var a = Math.round(x / G); a <= Math.round((x + w) / G); a++) if (own[b * gw + a] !== me) return false; return true; }
+  function onto(me, x, y, w, h) { var c = 0, a, b, k; for (b = Math.ceil(y / G); b * G <= y + h; b++) for (a = Math.ceil(x / G); a * G <= x + w; a++) { k = own[b * gw + a]; if (k >= 0 && k !== me) c++; } return c * 8; }   // a name on another named area reads as that area's
+  function trespass(me, line) { var c = 0, q, a, b, d, t, k, was = -1; for (q = 1; q < line.length; q++) { a = line[q - 1]; b = line[q]; d = Math.hypot(b[0] - a[0], b[1] - a[1]); for (t = 0; t < d; t += G) { k = own[Math.round((a[1] + (b[1] - a[1]) * t / d) / G) * gw + Math.round((a[0] + (b[0] - a[0]) * t / d) / G)]; if (k >= 0 && k !== me) { c += 2 * G; if (k !== was) c += 80; } was = k; } } return c; }
   function covered(x, y, w, h) { var a = Math.max(0, Math.floor(x / G)), b = Math.max(0, Math.floor(y / G)), c = Math.min(gw, Math.ceil((x + w) / G)), d = Math.min(gh, Math.ceil((y + h) / G)), q = gw + 1; return (sum[d * q + c] - sum[b * q + c] - sum[d * q + a] + sum[b * q + a]) / Math.max(1, (c - a) * (d - b)); }
   function hits(a, b, r, m) { return a[0] < r[0] + r[2] + m && a[0] + b[0] > r[0] - m && a[1] < r[1] + r[3] + m && a[1] + b[1] > r[1] - m; }
   // how much of the line from (ax, ay) to (bx, by) lies in a box: [from, to] along it, or null
@@ -216,9 +222,9 @@ CalmLabels.place = function (labels, o) {
     function put(x, y, line) {
       var c = 0, a, q, m, len = 0; if (x < pad || y < pad || x + w > W - pad || y + h > H - pad) return;
       for (a = 0; a < avoid.length; a++) { if (hits([x, y], [w, h], avoid[a], gap)) return; if (!hits([l.x, l.y], [0, 0], avoid[a], 2)) for (q = 1; q < line.length; q++) if (through(line[q - 1][0], line[q - 1][1], line[q][0], line[q][1], avoid[a][0], avoid[a][1], avoid[a][2], avoid[a][3], 2)) return; }
-      for (a = 0; a < n; a++) if (labels[a] !== l) { m = labels[a]; if (hits([x, y], [w, h], [m.x, m.y, 0, 0], 5)) c += 800; for (q = 1; q < line.length; q++) if (off(line[q - 1], line[q], m.x, m.y) < 6) c += 300; }
+      for (a = 0; a < n; a++) if (labels[a] !== l) { m = labels[a]; if (hits([x, y], [w, h], [m.x, m.y, 0, 0], 5)) c += 800; for (q = 1; q < line.length; q++) { k = off(line[q - 1], line[q], m.x, m.y); if (k < 6) c += 300; else if (own && k < 24) c += (24 - k) * 9; } }
       for (q = 1; q < line.length; q++) len += Math.hypot(line[q][0] - line[q - 1][0], line[q][1] - line[q - 1][1]);
-      c += len + len * len / 400 + (line.length ? 14 : 0) + (line.length > 2 ? 45 : 0) + (o.busy ? (a = covered(x, y, w, h)) * 340 + (a ? 40 : 0) : 0); all.push({ x: x, y: y, line: line, c: c });
+      c += len + len * len / 400 + (line.length ? 14 : 0) + (line.length > 2 ? 45 : 0) + (own && line.length ? trespass(labels.indexOf(l), line) : 0) + (own ? onto(labels.indexOf(l), x, y, w, h) : 0) + (own && inside(k = labels.indexOf(l), x, y, w, h) ? 340 * Math.min(1, w * h / (cells[k] * G * G)) : o.busy ? (a = covered(x, y, w, h)) * 340 + (a ? 40 : 0) : 0); all.push({ x: x, y: y, line: line, c: c });
     }
     function near(x, y) { // where the line meets the name: the middle of the side that faces the dot
       var cx = x + w / 2, cy = y + h / 2, dx = l.x - cx, dy = l.y - cy, ends = [], e, bend;
@@ -227,6 +233,7 @@ CalmLabels.place = function (labels, o) {
         if (mode === 'bend') { if (!e && ends[e][1] === cy) { bend = dx < 0 ? ends[e][0] - 16 : ends[e][0] + 16; if ((bend - l.x) * dx < 0) { put(x, y, [[l.x, l.y], [bend, cy], ends[e]]); var turn = l.x + Math.sign(ends[e][0] - l.x) * Math.abs(cy - l.y); if (Math.abs(turn - l.x) < Math.abs(ends[e][0] - l.x) - 8) put(x, y, [[l.x, l.y], [turn, cy], ends[e]]); put(x, y, [[l.x, l.y], [l.x, cy], ends[e]]); } } } }
     }
     for (s = 0; s < 8; s++) { if (l.fixed && (s === 1 || s > 5)) continue; k = (l.fixed || w) / 2; x = l.x + [r, -r - w, -k, -k, r * .7, r * .7, -w - r * .7, -w - r * .7][s]; y = l.y + [-h / 2, -h / 2, -h - r, r, -h - r * .5, r * .5, -h - r * .5, r * .5][s]; put(x, y, []); }
+    if (own) for (s = 0; s < 14; s++) { x = l.x - (l.fixed || w) / 2 + (s % 7 - 3) * w / 7; y = s < 7 ? l.y + r : l.y - h - r; if (x >= 0 && y >= 0 && x + w <= W && y + h <= H && inside(labels.indexOf(l), x, y, w, h)) put(x, y, []); }
     var grid = []; for (y = pad; y + h <= H - pad; y += 12) for (x = pad; x + w <= W - pad; x += 14) { var dx = Math.max(x - l.x, 0, l.x - x - w), dy = Math.max(y - l.y, 0, l.y - y - h), d = Math.hypot(dx, dy); if (d > 16 && d < reach) grid.push([d + d * d / 400 + (o.busy ? (d = covered(x, y, w, h)) * 340 + (d ? 40 : 0) : 0), x, y, Math.round(Math.atan2(y + h / 2 - l.y, x + w / 2 - l.x) * 24 / 6.2832)]); }
     grid.sort(function (a, b) { return a[0] - b[0]; }); var full = {}; for (s = 0; s < grid.length; s++) { k = grid[s][3]; if ((full[k] = (full[k] || 0) + 1) <= 14) near(grid[s][1], grid[s][2]); }
     all.sort(function (a, b) { return a.c - b.c; });
