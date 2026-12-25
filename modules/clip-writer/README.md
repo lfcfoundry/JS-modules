@@ -1,8 +1,8 @@
 # clip-writer
 
-**Version 1.4.1 · API 1**
+**Version 1.5.0 · API 1**
 
-**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.54.5
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Cut from Netflow Map, where it saves animations next to [gif-writer](../gif-writer/README.md).
 
@@ -46,6 +46,10 @@ ClipWriter.support(640, 360, 25).then(function (s) {          // which formats t
 **Saving options** (all off by default, so the bytes stay as before): `fastStart: true` (MP4: the index comes before the pictures so a player can start early), `sidx: true` (fragmented MP4: a seek index after the header; whole file only, not live pieces), `output: 'blob'` (`finish()` gives a Blob made from the pieces without first copying them into one array). The same options work as the last argument of `writeMp4` / `writeFmp4` (`{ fastStart, sidx, blob }`). Blob output is a measured trade, not a plain win: about 3 times faster than "array then Blob" in Firefox 158 on 250-picture clips, 4 to 44% slower in ungoogled Chromium 155, and a tie (within 10%) in WebKitGTK 2.52.6.
 
 **Sound** (MP4 and fragmented MP4, one track): `writeMp4(samples, w, h, avcC, audio)` and `writeFmp4(..., audio)` take `audio = { samples: [{ data, ticks }], sampleRate, channels, config, codec }`: `data` is one encoded packet, `ticks` its length in 1 / sampleRate seconds (1024 for AAC, 960 for Opus), `config` the encoder's setup bytes (AAC: AudioSpecificConfig; Opus: the OpusHead record, `codec: 'opus'`, sample rate 48000). With the encoder doing the work: `createWriter({ ..., format: 'mp4' or 'fmp4', audio: { sampleRate: 48000, channels: 2, codec: 'opus', bitrate: 96000 } })`, then `wr.addAudio([left, right])` (Float32Array per channel, samples in -1..1) next to each `add`. `support()` reports `aac` and `opus` (Firefox 158 and ungoogled Chromium 155 here: Opus only). In a live `onSegment` stream the sound that has arrived goes into the next piece, each with its own start time.
+
+## Target file size
+
+`ClipWriter.fit({ target, format, width, height, fps, frames, delay, draw })` makes an MP4 or WebM at or under a size such as `'6 MB'` or `'40 KB'`, with the same `draw(i, w, h)` as gif-writer. It sets the data rate and picture size from the target, measures the result and corrects. Browser encoders stop adding data at some point, so a large target on a simple picture gives a smaller file and `r.note` says so. `createWriter` also takes `bitrate` (bits a second).
 
 ## Limits
 - Needs the browser's video encoder: Chromium 156 has both MP4 and WebM, Firefox 158 both, WebKitGTK 2.54.5 WebM only here. Ask `support()` first and keep a GIF for the rest.

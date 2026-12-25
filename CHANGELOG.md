@@ -28,8 +28,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.2 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
-| [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
-| [clip-writer](modules/clip-writer/README.md) | 1.4.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
+| [gif-writer](modules/gif-writer/README.md) | 1.7.0 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
+| [clip-writer](modules/clip-writer/README.md) | 1.5.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.25.4 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.3.1 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
@@ -76,6 +76,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-25 · **gif-writer** 1.7.0 · API 1: New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.
+- 2026-12-25 · **clip-writer** 1.5.0 · API 1: New: ask for a file size and the video is made to fit it. MP4 or WebM as the browser offers.
 - 2026-12-25 · **calm-labels** 0.1.3 · API 0: Fixed: zooming the demo with two fingers did nothing. It works now. The guide shows how to use the names on an LFC-Gatlas map. The module itself is unchanged.
 - 2026-12-24 · **zstd-kit** 1.2.0 · API 1: Now uses Zstandard 1.6.0. Refuses a packed file that claims to unpack to more than it can hold; new optional maxSize on decompress.
 - 2026-12-24 · **zip-open** 1.25.4 · API 1: A skipped file's note names its compression method (Zstandard, Deflate64 and others) instead of only its number. Excel times and lengths of time now read as 07:19:25 or 204:00:00, not as 1899 or 1900 dates.

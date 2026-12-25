@@ -3,7 +3,7 @@
  * The writers hold the whole file in memory, which is fine for a slide-sized clip. About 8 times smaller than a GIF of the same pictures.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules. Cut from Netflow Map.
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.4.1 (API 1)
+ * Version 1.5.0 (API 1)
  *
  *   ClipWriter.support(w, h, fps).then(function (s) { ... s.mp4, s.webm ... });       // which formats this browser can make
  *   var wr = ClipWriter.createWriter({ w: 640, h: 360, fps: 25, format: 'mp4', bitsPerPixel: 0.1 });
@@ -323,7 +323,7 @@
       buf = new Uint8Array(fragSize(run.length, u, data, au, reordered(run, 0, run.length)));
       putFragment(run, 0, run.length, seq++, runT, buf, 0, u, data, au); for (i = 0; i < run.length; i++) runT += run[i].ms >>> 0; run = []; aq = []; o.onSegment(buf, false);
     };
-    var cfg = { codec: codecFor(format, w, h), width: w, height: h, framerate: o.fps, bitrate: Math.max(100000, Math.round(w * h * o.fps * (o.bitsPerPixel || 0.1))), latencyMode: 'quality' };
+    var cfg = { codec: codecFor(format, w, h), width: w, height: h, framerate: o.fps, bitrate: o.bitrate > 0 ? Math.max(1000, Math.round(o.bitrate)) : Math.max(100000, Math.round(w * h * o.fps * (o.bitsPerPixel || 0.1))), latencyMode: 'quality' };
     if (mp4ish) cfg.avc = { format: 'avc' };
     var enc = new VideoEncoder({
       output: function (chunk, meta) {
@@ -390,5 +390,69 @@
       cancel: function () { try { enc.close(); } catch (e) { /* closed */ } try { if (aenc) aenc.close(); } catch (e) { /* closed */ } }
     };
   }
-  return { version: '1.4.1', api: 1, support: support, createWriter: createWriter, writeMp4: writeMp4, writeFmp4: writeFmp4, writeFmp4Segments: writeFmp4Segments, writeWebm: writeWebm, writeWebmBlob: writeWebmBlob };
+  // ---- Target file size (advanced) -------------------------------------------------------------------------------------------
+  /** "6 MB", "6 kb", "1.5M", "900000" -> bytes (1 KB = 1000 bytes); 0 if it is not a size. */
+  function parseSize(text) {
+    var m = /^\s*([0-9]*[.,]?[0-9]+)\s*([kmg])?(?:i?b|bytes?)?\s*$/i.exec(String(text));
+    if (!m) return 0;
+    return Math.floor(parseFloat(m[1].replace(',', '.')) * ({ k: 1e3, m: 1e6, g: 1e9 }[(m[2] || '').toLowerCase()] || 1));
+  }
+  /**
+   * Makes a video at or under a chosen number of bytes: sets picture size and data rate from the target, encodes, measures and corrects.
+   * o: { target, format ('mp4' | 'webm'), width, height (the normal picture), fps, frames, delay(i) -> ms, draw(i, w, h) -> RGBA of w x h (may be a promise),
+   *      maxScale (default 3, up to 3840 wide), minWidth (default 96), onProgress(text), cancelled() -> true to stop }
+   * Gives { bytes, width, height, bitrate, every, frames, met, note }.
+   */
+  async function fit(o) {
+    var target = typeof o.target === 'number' ? o.target : parseSize(o.target);
+    if (!(target > 0) || !(o.frames > 0)) throw new RangeError('clip-writer: fit needs a size like "6 MB" and at least one picture');
+    var i, total = 0; for (i = 0; i < o.frames; i++) total += o.delay ? o.delay(i) : 100;
+    var maxS = o.maxScale || Math.min(3, Math.max(1, 3840 / o.width)), minS = Math.min(1, (o.minWidth || 96) / o.width), fps = o.fps || 12, rate = target * 8 / (total / 1000);
+    var clamp = function (s) { return Math.min(maxS, Math.max(minS, s)); };
+    var scale = clamp(Math.sqrt(rate / (fps * 0.12) / (o.width * o.height))), bitrate = rate * 0.9, every = 1;
+    var best = null, smallest = null, tries = 0;
+    async function attempt() {
+      var w = Math.max(2, Math.round(o.width * scale / 2) * 2), h = Math.max(2, Math.round(o.height * scale / 2) * 2), j, k, n = 0;
+      var step = Math.min(every, Math.max(1, Math.ceil(o.frames / 2)));
+      var wr = createWriter({ w: w, h: h, fps: Math.max(1, fps / step), format: o.format, bitrate: bitrate });
+      tries++;
+      try {
+        for (j = 0; j < o.frames; j += step, n++) {
+          var ms = 0; for (k = j; k < Math.min(o.frames, j + step); k++) ms += o.delay ? o.delay(k) : 100;
+          var rgba = await o.draw(j, w, h);
+          await wr.add(rgba.buffer, ms);
+          if (n % 4 === 0) {
+            if (o.cancelled && o.cancelled()) throw new Error('cancelled');
+            if (o.onProgress) o.onProgress('try ' + tries + ': ' + Math.round(j / o.frames * 100) + '%');
+            await new Promise(function (ok) { setTimeout(ok, 0); });
+          }
+        }
+        var out = await wr.finish();
+        return { bytes: out, width: w, height: h, bitrate: Math.round(bitrate), every: step, frames: n };
+      } catch (e) { wr.cancel(); throw e; }
+    }
+    var last = null;
+    while (tries < 8) {
+      var res = await attempt(), size = res.bytes.length, ratio = target * 0.94 / size;
+      if (!smallest || size < smallest.bytes.length) smallest = res;
+      if (size <= target && (!best || size > best.bytes.length)) best = res;
+      if (size <= target && (size >= target * 0.85 || (scale >= maxS && size < target * 0.5 && tries > 2))) break;
+      // Some encoders ignore or only half obey the data rate: when the file barely moved, change the picture size instead.
+      var deaf = last && Math.abs(Math.log(size / last.size)) < 0.4 * Math.abs(Math.log(bitrate / last.bitrate)) || last && bitrate === last.bitrate;
+      last = { size: size, bitrate: bitrate };
+      bitrate = Math.max(1000, bitrate * Math.min(4, Math.max(0.2, ratio)));
+      var perPixel = bitrate / (fps * o.width * o.height * scale * scale);
+      if (deaf || perPixel < 0.04 || perPixel > 0.3) {
+        var was = scale; scale = clamp(scale * Math.pow(Math.min(4, Math.max(0.2, ratio)), deaf ? 0.6 : 0.35));
+        if (scale === was && ratio < 1 && (deaf || scale === minS)) every = Math.min(every * 2, o.frames);
+      }
+    }
+    var got = best || smallest;
+    var note = '';
+    if (!best) note = 'Too small a target for a video of this length. This is the smallest made; a GIF with fewer pictures may fit.';
+    else if (got.bytes.length < target * 0.6) note = 'The browser would not make a bigger file from these pictures; more size would add little.';
+    else if (got.width < o.width * 0.4 || got.every > 1) note = 'Made small to fit: ' + got.width + ' x ' + got.height + (got.every > 1 ? ', ' + got.frames + ' of ' + o.frames + ' pictures' : '') + '.';
+    return { bytes: got.bytes, width: got.width, height: got.height, bitrate: got.bitrate, every: got.every, frames: got.frames, met: !!best, tries: tries, note: note };
+  }
+  return { version: '1.5.0', api: 1, fit: fit, parseSize: parseSize, support: support, createWriter: createWriter, writeMp4: writeMp4, writeFmp4: writeFmp4, writeFmp4Segments: writeFmp4Segments, writeWebm: writeWebm, writeWebmBlob: writeWebmBlob };
 }));

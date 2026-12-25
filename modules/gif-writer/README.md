@@ -1,12 +1,12 @@
 # gif-writer
 
-**Version 1.6.4 · API 1**
+**Version 1.7.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 155, WebKitGTK 2.52.6 (cloud); real laptop (16 cores): Firefox 161, Chrome 157 (palette search only, 2026.11.14)
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-gif-writer makes animated GIFs from canvas pictures, in the browser or Node. One file, 17.2 KB gzipped (12.4 KB minified and gzipped), no dependencies. Optional add-ons apply filters and use Web Workers. It was cut out of Netflow Map's GIF maker.
+gif-writer makes animated GIFs from canvas pictures, in the browser or Node. One file, 19.9 KB gzipped (12.4 KB minified and gzipped), no dependencies. Optional add-ons apply filters and use Web Workers. It was cut out of Netflow Map's GIF maker.
 
 - One shared palette for the whole animation, so colors do not flicker.
 - Only pixels that changed since the last frame are stored, cropped to the changed area.
@@ -59,6 +59,19 @@ img.src = URL.createObjectURL(new Blob([bytes], { type: 'image/gif' }));
 Each picture is compressed the moment you add it, so memory holds the compressed pictures, not the raw ones.
 
 **Advice:** give `makePalette` pictures spread across the whole animation, not just the first few. In the worst case we measured, that made the file 5.5% smaller for 9% more time (container Chromium; the direction is reliable, the exact numbers are not).
+
+## Target file size
+
+`GifWriter.fit` makes a GIF at or under a size such as `'6 MB'` or `'200 KB'` (1 KB = 1000 bytes). It encodes, measures and adjusts: a big target draws larger (up to 3 times), a small one shrinks the picture, then the colors, and drops pictures last. The film keeps its length.
+
+```js
+GifWriter.fit({ target: '200 KB', width: 960, height: 540, frames: n,
+  delay: function (i) { return 80; },
+  draw: function (i, w, h) { return drawAt(i, w, h); }   // RGBA bytes of w x h (may be a promise)
+}).then(function (r) { /* r.bytes, r.width, r.height, r.met, r.note */ });
+```
+
+`r.note` says when the file had to be made very small, when the target could not be met, or when a bigger file would add nothing. `GifWriter.parseSize(text)` gives bytes, or 0 for text that is not a size.
 
 ## WebAssembly (since 1.2.0)
 
