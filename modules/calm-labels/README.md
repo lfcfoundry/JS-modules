@@ -1,6 +1,6 @@
 # calm-labels
 
-**Version 0.1.0 · API 0**
+**Version 0.1.1 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (9 checks in Node, 6 in each browser); not run: phones
 
@@ -26,7 +26,7 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 
 ## Try it and test it
 
-**Try it:** `demo.html`, a map of 4,000 US cities and towns to drag, zoom and travel.
+**Try it:** `demo.html`, a map of the lower 48 states with 4,000 cities and towns to drag, zoom and travel. After a trip it says how smooth it was on your device.
 **Test it:** `node modules/calm-labels/test/run.js` (9 checks on the rules), and open `test/browser.html` in a browser (6 checks on what is really drawn).
 
 ## Use
@@ -60,7 +60,7 @@ Scale the canvas by `dpr` before you draw (`ctx.setTransform(dpr, 0, 0, dpr, 0, 
 | `CalmLabels.map(places)` | Names for a map that pans and zooms. Each place: `text`, `x`, `y`, `p`, and if you like `r` (size of its dot, 2), `size` (of the letters, 12), `ink` (color of a part in brackets). |
 | `CalmLabels()` | Names for dots you place yourself each frame. |
 | `draw(ctx, view or items, o)` | Draws one frame. Returns true while a name is still changing or the map has just moved. |
-| `clear()` | Takes every name away at once. |
+| `clear()` | Takes every name away at once, and lets the clock start again from anywhere. |
 | `shown()` | The ids of the names that are showing (for a map, the row number in `places`). |
 
 `o` needs `w`, `h`, `dpr`, `now` (milliseconds), `fg` (letters) and `bg` (their outline). It may hold `keepOff` (boxes to keep clear, such as buttons or a headline: `[[x1, y1, x2, y2]]`) and `dots` (more dots that names should not cover). Every other field is explained above `draw` in the file.
@@ -80,14 +80,14 @@ The same trips over 8,000 US places on a map of 443 x 760 pixels, on a fixed clo
 
 So it is calmer, and it shows fewer names. MapLibre is a complete map engine, and this only writes names. Speed against MapLibre: not measured.
 
-**Work per picture on the first trip, on the real clock** (average; smaller is better): Firefox 158 2.9 ms, ungoogled Chromium 156 1.5 ms, WebKitGTK 2.54.5 1.7 ms. Frame rate, middle: 61, 60 and 59 FPS. In the slowest 5% of pictures WebKitGTK fell to 48 FPS.
+**Work per picture on the first trip, on the real clock** (average; smaller is better): Firefox 158 2.6 ms, ungoogled Chromium 156 1.2 ms, WebKitGTK 2.54.5 1.4 ms. Frame rate, middle: 61, 60 and 59 FPS. In the slowest 5% of pictures WebKitGTK fell to 46 FPS.
 
 ## Prior art and credits
 
 - Names that never blink while a map zooms: Ken Been, Eli Daiches and Chee Yap, ["Dynamic Map Labeling"](https://doi.org/10.1109/TVCG.2006.136) (2006).
 - Choosing names along a path that is known ahead: Andreas Gemsa, Benjamin Niedermann and Martin Noellenburg, ["Trajectory-Based Dynamic Map Labeling"](https://arxiv.org/abs/1309.3963) (2013).
 - Moves in stages: Jeffrey Heer and George Robertson, ["Animated Transitions in Statistical Data Graphics"](https://doi.org/10.1109/TVCG.2007.70539) (2007).
-- All code here is our own. Demo data: US Census Bureau, 2020 Census (public domain).
+- All code here is our own. Demo data: US Census Bureau, 2020 Census and 2020 [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) (public domain).
 
 ## Limits
 

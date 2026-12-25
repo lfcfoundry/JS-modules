@@ -34,6 +34,6 @@ ok('a name in the way glides to a free side of its dot instead of leaving', func
 ok('names stay out of a box that must be kept clear', function () {
   var L = CalmLabels(), c = ctx(), o = { w: 400, h: 200, dpr: 1, fg: '#000', bg: '#fff', keepOff: [[60, 60, 300, 140]] }, f; for (f = 0; f < 120; f++) { o.now = 1000 + f * 16; L.draw(c, [{ id: 'in', x: 180, y: 100, r: 3, p: 100, text: 'Covered' }, { id: 'out', x: 180, y: 180, r: 3, p: 100, text: 'Free' }], o); } assert.deepStrictEqual(L.shown(), ['out']);
 });
-ok('clear() takes every name away', function () { var a = fly(places, still, 60); a.labels.clear(); assert.strictEqual(a.labels.shown().length, 0); });
+ok('clear() takes every name away, and the clock may start again from anywhere', function () { var a = fly(places, still, 60); a.labels.clear(); assert.strictEqual(a.labels.shown().length, 0); a.labels.draw(ctx(), still(), { w: 420, h: 760, dpr: 1, now: 20, phone: true, fg: '#000', bg: '#fff' }); a.labels.draw(ctx(), still(), { w: 420, h: 760, dpr: 1, now: 700, phone: true, fg: '#000', bg: '#fff' }); assert(a.labels.shown().length > 5); });
 ok('no names, no places, no trouble', function () { assert.strictEqual(fly([], still, 5).log[4].size, 0); });
 console.log(n + ' checks passed');
