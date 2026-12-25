@@ -1,8 +1,8 @@
 # calm-labels
 
-**Version 0.3.0 · API 0**
+**Version 0.3.1 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (21 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (23 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
@@ -96,6 +96,7 @@ var spots = CalmLabels.place(labels, {   // [{ x, y, w, h, p }]: the dot, the ro
   w: 960, h: 720,                        // size of the picture
   avoid: [[0, 0, 230, 190]],             // boxes to keep clear: x, y, width, height
   busy: function (x, y) { return overTheMap(x, y) ? 1 : 0; },   // what names should rather not cover
+  areaOf: function (x, y) { return whichCounty(x, y); },   // if the names are for areas: which label's area is here, or -1
   crowded: 'bend'                        // what to do when lines get in the way
 });
 spots.forEach(function (s, i) {
@@ -106,6 +107,8 @@ spots.forEach(function (s, i) {
 ```
 
 Call it once, then draw the same spots in every picture of the movie: nothing moves. Size each label for its longest text, so a changing number still fits. If that number comes and goes, give the width of the lasting part as `fixed` (`{ x, y, w: 120, fixed: 62, h, p }` for "Comal" in "Comal +43%"): the line then always meets the name, never the empty room beside it. Draw all lines first and the names last.
+
+If the names are for areas, such as counties, pass `areaOf`: for a point it gives the place in `labels` of the area that lies there, or -1. A name then sits inside its own area when it fits, and lines go around other named areas and wide of their dots when there is a way, so no line seems to point at the wrong place. `ctx.isPointInPath` answers it in one line.
 
 | `crowded` | When a line gets in the way |
 | --- | --- |

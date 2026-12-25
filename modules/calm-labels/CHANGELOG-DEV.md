@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.3.1 · API 0 · 2026-12-25
+
+### Quick
+`place` takes `areaOf`. Without it every spot is the same as in 0.3.0 (240 made-up sets, all four settings).
+
+### Details
+`areaOf(x, y)` gives the index in `labels` of the named area at a point, or -1. Read once per 8 pixels. Labels then sit in their own area when they fit; lines and names avoid other named areas, and lines keep 24 pixels from other dots when they can.
+
+### Deep
+Reason: in a film of 13 Texas counties one line ran across a named neighbor beside its dot and seemed to point there. Costs: 2 per pixel plus 80 per entry over another named area, up to 162 near another dot, 8 per grid point of a name on another named area. Nine map pictures with 5 to 24 names, 0.3.0 against 0.3.1 with `areaOf`: other named areas crossed 31 to 8; lines still in the way 2 to 1. A 16-pixel halo was tried: worse (17 areas, 5 in the way). Same spots in all three browsers. All nine pictures together, middle of 5 rounds, versions taking turns: Firefox 158 2037 to 1768 ms, ungoogled Chromium 156 2013 to 2017, WebKitGTK 2.54.5 2199 to 1904.
+
 ## 0.3.0 · API 0 · 2026-12-25
 
 ### Quick
