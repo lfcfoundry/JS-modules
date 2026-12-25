@@ -5,9 +5,9 @@
 <style>
 :root{--bg:#0c1220;--ink:#f3efe4;--dim:#a3aec4;--warm:#ffc857;--cold:#7f9fe6;--line:#34405c;--btn:#1b2540}
 .paper{--bg:#f8f5ee;--ink:#1d1f24;--dim:#5b616c;--warm:#c8430f;--cold:#3f6791;--line:#c9c2b3;--btn:#ebe5d8}
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box}html,body{overscroll-behavior:none;margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 #app{position:fixed;inset:0;max-width:980px;margin:auto}
-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y pinch-zoom}
 #head{position:absolute;left:18px;right:18px;top:max(14px,env(safe-area-inset-top));pointer-events:none}
 h1{font-size:24px;line-height:1.16;margin:0;font-weight:750;letter-spacing:-.01em;min-height:58px;text-wrap:balance}
 #sub{font-size:15px;line-height:1.35;margin:7px 0 0;color:var(--dim);min-height:41px}
@@ -15,27 +15,29 @@ h1{font-size:24px;line-height:1.16;margin:0;font-weight:750;letter-spacing:-.01e
 #bar{position:absolute;left:12px;right:12px;bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center}
 button{font:600 15px system-ui,sans-serif;color:var(--ink);background:var(--btn);border:0;border-radius:12px;min-height:46px;padding:0 14px;cursor:pointer}
 button:focus-visible{outline:3px solid var(--warm)}
-#dots{flex:1;display:flex;gap:5px}#dots i{flex:1;height:5px;border-radius:3px;background:var(--btn);overflow:hidden}#dots i b{display:block;height:100%;width:0;background:var(--dim)}
-#tip{position:absolute;left:14px;right:14px;bottom:70px;background:var(--btn);border-radius:14px;padding:12px 14px;display:none;font-size:14px}
+#dots{flex:1;display:flex;gap:5px}
+#tip{position:absolute;left:14px;right:14px;bottom:92px;background:var(--btn);border-radius:14px;padding:12px 14px;display:none;font-size:14px}
 #tip b{font-size:18px}#tip span{color:var(--dim);display:block;margin-top:2px}#tip svg{display:block;width:100%;height:150px;margin-top:8px;overflow:visible}
 #about,#hello{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:min(440px,calc(100vw - 28px));max-height:80vh;overflow:auto;padding:18px;font-size:15px;line-height:1.45}#about::backdrop,#hello::backdrop{background:#000a}#about h2,#hello h2{font-size:19px;margin:0 0 8px}#about p,#hello p{margin:0 0 10px}#about a{color:var(--cold)}
 #info{min-width:46px;padding:0}#tip svg{height:clamp(56px,calc(100vh - 555px),150px)}@media(max-height:480px){#hello{max-width:680px;padding:14px 18px;font-size:14px;line-height:1.35}#hello[open]{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}#hello h2,#hello>p{grid-column:1/-1;margin:0}#hello .eg{margin:0}#hello button{margin:0}#hello .n{display:none}h1{min-height:0;font-size:20px}#sub{min-height:0;font-size:13px;margin-top:3px}#tip svg{height:70px}}
 #hello{max-height:92vh;box-sizing:border-box}.eg{display:flex;gap:12px;align-items:center;margin:0 0 12px}.eg div{flex:0 0 84px;height:48px}.eg svg{width:100%;height:100%;overflow:visible}#hello .eg p{margin:0}.w{color:var(--warm)}.c{color:var(--cold)}#hello button{display:block;width:100%;margin-top:8px}#begin{background:var(--warm);color:var(--bg);font-size:17px;min-height:52px}#hello .n{font-size:13px;color:var(--dim);margin:8px 0 0;text-align:center}
 #plan{position:absolute;margin:0;padding:0;list-style:none;counter-reset:q;visibility:hidden;pointer-events:none}#plan li{counter-increment:q;display:flex;gap:12px;align-items:center;font-size:15px;line-height:1.3;margin:0 0 10px}#plan li::before{content:counter(q);flex:0 0 28px;height:28px;border-radius:14px;background:var(--btn);display:grid;place-items:center;font-weight:700}
-#dots{gap:3px}#next.big{background:var(--warm);color:var(--bg)}
-.side #tip{left:auto;width:43%}#app{max-width:1200px}</style></head><body><div id="app">
+#dots{gap:3px}#bar{flex-wrap:wrap;gap:4px 8px}#bar>button{flex:1 1 0;padding:0 4px}#bar>#info{flex:0 0 46px}#bar>button:disabled{opacity:.35;cursor:default}
+#dots{flex:0 0 100%}#dots button{flex:1;min-height:26px;padding:0;background:none;border-radius:4px;position:relative}#dots button::before,#dots b{content:"";position:absolute;left:0;top:10px;height:6px;border-radius:3px;background:var(--btn)}#dots button::before{width:100%}#dots b{width:0;background:var(--dim)}
+.side #bar{flex-wrap:nowrap}.side #dots{flex:1;order:3}.side #dots button{min-height:46px}.side #dots button::before,.side #dots b{top:20px}.side #bar>button{flex:0 0 92px}.side #info{order:4}
+.side #tip{bottom:70px;left:auto;width:43%}#app{max-width:1200px}</style></head><body><div id="app">
 <canvas id="back" aria-hidden="true"></canvas><canvas id="gl" role="img" aria-label="Every US county as a dot"></canvas><canvas id="text" aria-hidden="true"></canvas>
 <div id="head"><h1 aria-live="polite"></h1><p id="sub"></p></div><ol id="plan"><li>How many counties are like each one?</li><li>When was each county at its biggest?</li><li>Which states have the most like Jewell?</li><li>What do places like Maricopa share?</li></ol><div id="tip"></div>
 <dialog id="hello"><h2>Is your county growing or emptying out?</h2>
 <p>The US is divided into about 3,100 counties. Every 10 years, the government counts how many people live in each one.</p>
-<p>First you&#8217;ll meet two very different counties, at your own pace. Then we&#8217;ll see how all the others compare.</p>
-<button id="begin">Meet the two counties</button><button id="skip">Skip the tour and look up counties</button><p class="n">Takes about two minutes. No sound.</p></dialog><dialog id="about"><h2>About the data</h2>
+<p>First you&#8217;ll meet two very different counties. Then we&#8217;ll see how all the others compare.</p>
+<button id="begin">Start the tour</button><button id="skip">Skip the tour and look up counties</button><p class="n">Plays by itself in about a minute and a half. Use Back, Pause and Forward any time.</p></dialog><dialog id="about"><h2>About the data</h2>
 <p>Counts come from the US Census Bureau: <a href="https://www2.census.gov/library/publications/decennial/1990/population-of-states-and-counties-us-1790-1990/population-of-states-and-counties-of-the-united-states-1790-1990.pdf" rel="noreferrer">the 1790 to 1990 county book</a>, its later population files, and its 2016 to 2020 commuting survey.</p>
 <p>The older counts were read from a scan. About 30 of them are estimates filled in from the decades on either side.</p>
 <p>Missing: parts of Oklahoma in 1900 and 1910, a few single counties, about 11 Alaska areas, and every territory except Puerto Rico, which starts in 2000.</p>
 <p>&#8220;Near a big city&#8221; means a county of 250,000 or more people, or one where at least 1 in 10 workers travel to such a county. Being near a city goes along with growth. It does not prove the cause.</p>
 <p>The way the dots move draws on research by <a href="https://arxiv.org/abs/1908.00661" rel="noreferrer">Chalbi and others</a> and <a href="https://arxiv.org/abs/1907.03919" rel="noreferrer">Brehmer and others</a>.</p>
-<form method="dialog"><button>Close</button></form></dialog><div id="bar"><button id="prev" aria-label="Back">Back</button><div id="dots"></div><button id="info" aria-label="About the data">i</button><button id="play">Pause</button><button id="next">Next</button></div>
+<form method="dialog"><button>Close</button></form></dialog><div id="bar"><div id="dots"></div><button id="info" aria-label="About the data">i</button><button id="prev">Back</button><button id="play">Pause</button><button id="next">Forward</button></div>
 </div><script>/* View mover: carries the same items from one picture to the next. Copyright (c) 2026 LFC Foundry. MIT License.
    Ideas credited in NOTES: Heer & Robertson 2007 (stages, slow start and stop), Du et al. 2015 (move groups together),
    Chalbi et al. 2019 (things that change together read as one), Chevalier et al. 2014 (no stagger for its own sake). */
@@ -199,7 +201,7 @@ function drawPair(){const F='px system-ui,-apple-system,"Segoe UI",Roboto,sans-s
 function drawLive(){if(S.live<.01)return;const z=Math.min(1,V.rw/400),y=V.SH?top_+34:V.mapB+30,ti=(S.T-1890)/10;tx.globalAlpha=S.live;tx.fillStyle=css2.ink;tx.font='800 '+46*z+'px system-ui,sans-serif';const yr=String(1890+10*Math.min(13,Math.floor(ti+.02)));tx.fillText(yr,V.rx,y+22);
   const n=S.count;tx.font='800 '+28*z+'px system-ui,sans-serif';tx.fillStyle=css2.cold;const s=pct(n/N);{const yw=(tx.font='800 '+46*z+'px system-ui,sans-serif',tx.measureText('2010').width),fs=28*z;tx.font='800 '+fs+'px system-ui,sans-serif';const need=tx.measureText('62% used to be bigger').width,room=V.rw-yw-14;if(need>room)tx.font='800 '+fs*room/need+'px system-ui,sans-serif'}tx.textAlign='right';tx.fillText(s+' used to be bigger',W-V.L,y+18);tx.textAlign='left';
   // the bars the dots will land in
-  const most=435,hh=V.SH?V.axis-y-52:V.colH[12],cw=V.SH?V.rw/14:V.cw;for(let k=0;k<13;k++){const f=Math.max(0,Math.min(1,ti-k)),b=V.cnt[k]/most*hh*f;tx.fillStyle=css2.cold;tx.globalAlpha=S.live*.85;tx.fillRect(V.rx+k*cw+(V.SH?1:2),V.axis-b,cw-(V.SH?2:4),b);tx.globalAlpha=S.live}
+  const most=435,hh=V.SH?V.axis-y-52:Math.min(V.colH[12],V.axis-y-22-30),cw=V.SH?V.rw/14:V.cw;for(let k=0;k<13;k++){const f=Math.max(0,Math.min(1,ti-k)),b=V.cnt[k]/most*hh*f;tx.fillStyle=css2.cold;tx.globalAlpha=S.live*.85;tx.fillRect(V.rx+k*cw+(V.SH?1:2),V.axis-b,cw-(V.SH?2:4),b);tx.globalAlpha=S.live}
   tx.fillStyle=css2.dim;tx.font='500 12px system-ui,sans-serif';tx.textAlign='center';for(let k=0;k<13;k+=2)tx.fillText(YR[k],V.rx+(k+.5)*cw,V.axis+16);tx.textAlign='left';tx.font='500 13px system-ui,sans-serif';tx.fillText('The year those counties had the most people',V.rx,V.axis-hh-9);tx.globalAlpha=1}
 // ---------- state that eases
 const S={T:1890,live:0,outl:0,lines:0,grow:0,small:0,mapK:1,trayK:0,count:0,duo:1,only:1,spark:0,plan:0,where:1,tint:0};const tw=[];
@@ -216,9 +218,9 @@ const HUE=PAPER?'Orange':'Gold';
 const BLUE='<b class="c">Blue</b>',GOLD=`<b class="w">${HUE}</b>`;
 const open_=(sp,pl)=>{ease('where',sp||pl?0:1,500);ease('tint',sp||pl?1:0,300);ease('live',0,200);ease('lines',0,200);ease('small',0,400);ease('trayK',0,400);ease('mapK',1,400);ease('outl',0,500);ease('only',1,500);ease('duo',1,900);ease('spark',sp,500);ease('plan',pl,600,pl?500:0);if(cur!=='duo')view('duo',{dur:1200})};
 const SC=[
- {man:1,h:'In 1900, these two counties were nearly the same size',s:'Size means how many people live there. The bigger the circle, the more people.',len:2500,go(){for(let i=tw.length;i--;)if(tw[i].key==='T')tw.splice(i,1);S.T=1900;open_(0,0)}},
- {man:1,h:'Then one emptied out and the other boomed',s:`${BLUE} means it used to have more people. ${GOLD} means it has the most now.`,len:9500,go(){for(let i=tw.length;i--;)if(tw[i].key==='T')tw.splice(i,1);S.T=1900;open_(1,0);ease('T',2020,7600,1500,1)}},
- {man:1,h:'Is your county more like Jewell or Maricopa?',s:'Next, every US county joins in. We\u2019ll follow our two through four questions.',len:2500,go(){settleT();open_(0,1)}},
+ {h:'In 1900, these two counties were nearly the same size',s:'Size means how many people live there. The bigger the circle, the more people.',len:9000,go(){for(let i=tw.length;i--;)if(tw[i].key==='T')tw.splice(i,1);S.T=1900;open_(0,0)}},
+ {h:'Then one emptied out and the other boomed',s:`${BLUE} means it used to have more people. ${GOLD} means it has the most now.`,len:14000,go(){for(let i=tw.length;i--;)if(tw[i].key==='T')tw.splice(i,1);S.T=1900;open_(1,0);ease('T',2020,7600,1500,1)}},
+ {h:'Is your county more like Jewell or Maricopa?',s:'Next, every US county joins in. We\u2019ll follow our two through four questions.',len:11000,go(){settleT();open_(0,1)}},
  {h:'Most counties are like Jewell: they used to have more people',s:`Each dot is a county. <b class="w">${HUE}: biggest now or later.</b> <b class="c">Blue: used to be bigger.</b>`,len:16000,go(){ease('duo',0,1200);ease('spark',0,300);ease('plan',0,300);view('map',{dur:1300});ease('mapK',1,900);ease('outl',1,700);ease('lines',0,300);ease('small',0,600);ease('live',1,600,900);const z=S.only>.5;if(z)ease('T',1890,900);else S.T=1890;later(z?950:0,()=>{join();S.T=1890;ease('T',2020,10600,1500,1)})}},
  {h:'One in three was at its biggest by 1950',s:'Each dot drops into its county\u2019s biggest year. Jewell\u2019s was 1900. Maricopa\u2019s is <b class="w">now.</b>',len:10500,go(){settleT();ease('live',0,500);ease('lines',0,300);ease('small',0,600);ease('outl',0,600,200);ease('mapK',0,900,200);view('time',{dur:1250,group:pk,gap:130,at:350})}},
  {h:'In Jewell\u2019s state, Kansas, 87% of counties used to be bigger',s:'Each box is a state. In Maricopa\u2019s state, Arizona, only 40% <b class="c">used to be bigger.</b>',len:11000,go(){settleT();ease('live',0,300);ease('lines',0,300);ease('small',0,600);home(()=>{ease('mapK',0,900);ease('outl',0,700);view('grid',{dur:2300,group:sid,carry:1})})}},
@@ -236,17 +238,19 @@ const STAR=D.name.findIndex((n,i)=>n==='Jewell'&&D.st[i]==='KS');const log=[];le
 function head(h,s){const e=$('h1');e.textContent='';const t=typeof h==='function'?h():h;e.setAttribute('aria-label',t);hl=[];for(const word of t.split(' ')){const sp=document.createElement('span');sp.style.whiteSpace='nowrap';sp.ariaHidden='true';for(const c of word){const l=document.createElement('span');l.textContent=c;sp.append(l);hl.push(l)}e.append(sp,' ')}hl.at=now;$('#sub').innerHTML=s;tickHead()}
 function tickHead(){if(!hl)return;const f=STILL||PLAIN?99:(now-hl.at)/650;hl.forEach((l,i)=>l.style.opacity=Math.max(0,Math.min(1,(f-i/hl.length)/.3)));$('#sub').style.opacity=Math.max(0,Math.min(1,f*1.2-.5));if(f>1.5)hl=null}
 const join=()=>{for(const k of['duo','only','spark','plan','where'])if(S[k]>0)ease(k,0,k==='only'?700:300)};
-function goScene(k){rest=0;cue=[];tip(-1);scene=Math.max(0,Math.min(SC.length-1,k));sceneAt=now;head(SC[scene].h,SC[scene].s);SC[scene].go();if(scene>3)join();const M=SC[scene].man;$('#play').style.display=M?'none':'';$('#next').className=M?'big':'';$('#next').textContent=scene===2?'Show them all':'Next';$('#prev').style.visibility=scene?'visible':'hidden';$('#next').style.visibility=scene<SC.length-1?'visible':'hidden';[...$('#dots').children].forEach((e,i)=>e.firstChild.style.width=i<scene?'100%':'0')}
+function goScene(k){rest=0;cue=[];tip(-1);scene=Math.max(0,Math.min(SC.length-1,k));sceneAt=now;head(SC[scene].h,SC[scene].s);SC[scene].go();if(scene>3)join();frozen=false;$('#prev').disabled=!scene;$('#next').disabled=scene===SC.length-1;setPlay(playing);[...$('#dots').children].forEach((e,i)=>e.firstChild.style.width=i<scene?'100%':'0')}
 let rest=0,drawn=0;
 function step(t){if(!playing)sceneAt+=t-now;now=t;
   for(let i=0;i<cue.length;i++)if(cue[i]&&now>=cue[i].t){const c=cue.splice(i--,1)[0];c.f()}
   for(let i=tw.length;i--;){const w=tw[i];if(now<w.s)continue;if(w.from===null)w.from=S[w.key];const u=Math.min(1,(now-w.s)/w.ms),e=w.lin?u:u*u*(3-2*u);S[w.key]=w.from+(w.to-w.from)*e;if(u>=1)tw.splice(i,1)}
-  const live=tw.length||mv.busy||cue.length||S.textBusy||hl;if(live)rest=0;if(rest<3){rest++;drawn++;mv.tick(now);values();$('#back').style.opacity=S.outl;draw();drawWords();drawLive();drawPair();tickHead();$('#plan').style.opacity=S.plan;$('#plan').style.visibility=S.plan>.01?'visible':'hidden'}
+  const live=tw.length||mv.busy||cue.length||S.textBusy||hl;if(live&&!frozen)rest=0;if(rest<3){rest++;drawn++;mv.tick(now);values();$('#back').style.opacity=S.outl;draw();drawWords();drawLive();drawPair();tickHead();$('#plan').style.opacity=S.plan;$('#plan').style.visibility=S.plan>.01?'visible':'hidden'}
   const L=SC[scene].len;$('#dots').children[scene].firstChild.style.width=Math.min(100,(now-sceneAt)/L*100)+'%';
-  if(playing&&!SC[scene].man&&now-sceneAt>L){if(scene<SC.length-1)goScene(scene+1);else setPlay(false)}}
-function setPlay(p){playing=p;$('#play').textContent=p?'Pause':scene===SC.length-1?'Replay':'Play'}
+  if(playing&&now-sceneAt>L){if(scene<SC.length-1)goScene(scene+1);else setPlay(false)}}
+/* Pause stops the clock, so everything holds still. Back and Forward start it again for the new scene, which then waits if the tour is paused. */
+let frozen=false;
+function setPlay(p){const end=scene===SC.length-1,was=playing;playing=p;if(p||end)frozen=false;else if(was)frozen=true;$('#play').textContent=end?'Replay':p?'Pause':'Play'}
 function size(){rest=0;const a=$('#app').getBoundingClientRect();W=a.width;H=a.height;dpr=Math.min(3,devicePixelRatio||1);for(const c of document.querySelectorAll('canvas')){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
-  top_=tallest()+8;bot=H-68;layout();outline();for(const k in COLR)css2[k]=css(COLR[k]);css2.bg=css('--bg');css2.line=css('--line');
+  top_=tallest()+8;bot=H-(W>H*1.15&&W>560?68:88);layout();outline();for(const k in COLR)css2[k]=css(COLR[k]);css2.bg=css('--bg');css2.line=css('--line');
   order.sort((a,b)=>mx[b]-mx[a]);mv.set({...V[cur]});if(scene>=0){words=[];setWords(V[cur].labels,now-9999)}}
 function tallest(){const e=$('h1'),p=$('#sub'),a=e.innerHTML,b=p.innerHTML;let m=0;for(const c of SC){e.textContent=typeof c.h==='function'?c.h():c.h;p.innerHTML=c.s;m=Math.max(m,$('#head').getBoundingClientRect().bottom)}e.innerHTML=a;p.innerHTML=b;hl=null;return m}
 let picked=-1;
@@ -254,14 +258,20 @@ function tip(i){rest=0;picked=i;const t=$('#tip');if(i<0){t.style.display='none'
   t.innerHTML=`<b></b> <span></span><svg viewBox="0 0 100 74" preserveAspectRatio="none"><polyline fill="none" stroke="var(--${past(i)?'cold':'warm'})" stroke-width="2.5" vector-effect="non-scaling-stroke" points="${pts.map(a=>a.join()).join(' ')}"/></svg><span style="display:flex;justify-content:space-between;font-size:12px"><i style="font-style:normal">1890</i><i style="font-style:normal">1950</i><i style="font-style:normal">2020</i></span>`;
   t.children[0].textContent=D.name[i]+', '+nn;t.children[1].textContent=past(i)?`Most people ever: ${m.toLocaleString('en-US')} in ${YR[pk[i]]}. In 2020: ${p[13].toLocaleString('en-US')}.`:`At its biggest now: ${m.toLocaleString('en-US')} people in 2020.`;t.style.display='block'}
 $('#text').addEventListener('click',e=>{const b=$('#text').getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(S.only>.5)return;let best=-1,d=22*22;for(let i=0;i<N;i++){const z=(mv.x[i]-x)**2+(mv.y[i]-y)**2;if(z<d){d=z;best=i}}setPlay(false);tip(best)});
-$('#next').onclick=()=>{setPlay(scene+1<SC.length-1||playing);goScene(scene+1)};$('#prev').onclick=()=>goScene(scene-1);
-$('#play').onclick=()=>{if(!playing&&scene===SC.length-1){setPlay(true);goScene(0)}else setPlay(!playing)};
-SC.forEach(()=>{const i=document.createElement('i');i.append(document.createElement('b'));$('#dots').append(i)});
+const jump=k=>{if(k>=0&&k<SC.length&&k!==scene)goScene(k)};
+$('#next').onclick=()=>jump(scene+1);$('#prev').onclick=()=>jump(scene-1);
+$('#play').onclick=()=>{if(scene===SC.length-1){playing=true;goScene(0)}else setPlay(!playing)};
+addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='ArrowRight')jump(scene+1);else if(e.key==='ArrowLeft')jump(scene-1);else if(e.key===' '&&e.target.tagName!=='BUTTON')$('#play').click();else return;e.preventDefault()});
+{let X=0,Y=0,at=0;const c=$('#text');c.addEventListener('touchstart',e=>{X=e.touches[0].clientX;Y=e.touches[0].clientY;at=e.touches.length===1?e.timeStamp:0},{passive:true});c.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-X,dy=t.clientY-Y;if(at&&e.timeStamp-at<1500&&Math.abs(dx)>50&&Math.abs(dx)>2*Math.abs(dy))jump(scene+(dx<0?1:-1))},{passive:true})}
+SC.forEach((c,k)=>{const i=document.createElement('button');i.setAttribute('aria-label','Go to part '+(k+1)+' of '+SC.length);i.append(document.createElement('b'));i.onclick=()=>k===scene?goScene(k):jump(k);$('#dots').append(i)});
+// a finger lifting off a button counts at once: browsers can drop the click that follows a swipe
+{let el=null,X=0,Y=0;const bar=$('#bar');bar.addEventListener('touchstart',e=>{el=e.touches.length===1?e.target.closest('button'):null;X=e.touches[0].clientX;Y=e.touches[0].clientY},{passive:true});
+bar.addEventListener('touchend',e=>{const t=e.changedTouches[0],b=el;el=null;if(b&&!b.disabled&&e.cancelable&&Math.hypot(t.clientX-X,t.clientY-Y)<14){e.preventDefault();b.click()}},{passive:false})}
 addEventListener('resize',size);{const a=$('#about');let was=true;$('#info').onclick=()=>{was=playing;setPlay(false);a.showModal()};a.onclose=()=>{if(was)setPlay(true)}}
 const start=t=>{now=t;$('h1').textContent=SC[0].h;$('#sub').innerHTML=SC[0].s;size();goScene(0)};
-window.__t={drawn:()=>drawn,start,step,S,mv,log,rad,vis,col,V:()=>V,scene:()=>scene,goScene,words:()=>words,SC,setPlay,W:()=>[W,H]};
-if(q.get('hand')!=='1'){let base=0,off=0,hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=performance.now();else off+=performance.now()-hid});const f=t=>{if(!base){base=t;off=0}step(t-base-off);requestAnimationFrame(f)},w=$('#hello');start(0);setPlay(false);step(0);
-  let begun=0;w.showModal();const go=k=>{if(begun)return;begun=1;w.close();setPlay(true);if(k)goScene(k);requestAnimationFrame(f)};$('#begin').onclick=()=>go(0);$('#skip').onclick=()=>go(SC.length-1);w.addEventListener('close',()=>{if(!begun)$('#app').addEventListener('click',e=>{e.stopPropagation();go(0)},{capture:true,once:true})})}
+window.__t={frozen:()=>frozen,playing:()=>playing,drawn:()=>drawn,start,step,S,mv,log,rad,vis,col,V:()=>V,scene:()=>scene,goScene,words:()=>words,SC,setPlay,W:()=>[W,H]};
+if(q.get('hand')!=='1'){let vt=0,last=0;const f=t=>{if(last&&!frozen)vt+=Math.min(250,t-last);last=t;step(vt);requestAnimationFrame(f)},w=$('#hello');start(0);playing=false;step(0);
+  let begun=0;w.showModal();const go=k=>{if(begun)return;begun=1;w.close();playing=true;goScene(k);requestAnimationFrame(f)};$('#begin').onclick=()=>go(0);$('#skip').onclick=()=>go(SC.length-1);w.addEventListener('close',()=>{if(!begun)$('#app').addEventListener('click',e=>{e.stopPropagation();go(0)},{capture:true,once:true})})}
 })();
 
 </script></body></html>
