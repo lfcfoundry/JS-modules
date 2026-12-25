@@ -1,6 +1,6 @@
 # clip-writer
 
-**Version 1.5.0 · API 1**
+**Version 1.5.1 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -49,7 +49,7 @@ ClipWriter.support(640, 360, 25).then(function (s) {          // which formats t
 
 ## Target file size
 
-`ClipWriter.fit({ target, format, width, height, fps, frames, delay, draw })` makes an MP4 or WebM at or under a size such as `'6 MB'` or `'40 KB'`, with the same `draw(i, w, h)` as gif-writer. It sets the data rate and picture size from the target, measures the result and corrects. Browser encoders stop adding data at some point, so a large target on a simple picture gives a smaller file and `r.note` says so. `createWriter` also takes `bitrate` (bits a second).
+`ClipWriter.fit({ target, format, width, height, fps, frames, delay, draw })` makes an MP4 or WebM at or under a size such as `'6 MB'` or `'1,500 KB'` (the unit is needed), with the same `draw(i, w, h)` as gif-writer. It sets the data rate and picture size from the target, measures the result and corrects. Browser encoders stop adding data at some point, so a large target on a simple picture gives a smaller file and `r.note` says so. `createWriter` also takes `bitrate` (bits a second).
 
 ## Limits
 - Needs the browser's video encoder: Chromium 156 has both MP4 and WebM, Firefox 158 both, WebKitGTK 2.54.5 WebM only here. Ask `support()` first and keep a GIF for the rest.

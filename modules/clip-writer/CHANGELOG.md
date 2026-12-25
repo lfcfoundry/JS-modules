@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.1 · API 1 · 2026-12-25
+- Fixed: sizes read correctly, a refused try keeps the earlier good video, and big targets finish sooner.
+
 ## 1.5.0 · API 1 · 2026-12-25
 - New: ask for a file size and the video is made to fit it. MP4 or WebM as the browser offers.
 
