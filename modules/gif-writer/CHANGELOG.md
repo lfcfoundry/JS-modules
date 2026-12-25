@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.0 · API 1 · 2026-12-25
+- New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.
+
 ## 1.6.4 · API 1 · 2026-11-06
 - Making repeat GIFs is a little faster again: the color search now reuses the same working memory as the writer, about 5 to 10% less time per GIF after the first. Same files.
 

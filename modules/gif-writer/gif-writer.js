@@ -4,7 +4,7 @@
  * are left transparent, and every picture is compressed the moment it is added.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.6.4 (API 1)
+ * Version 1.7.0 (API 1)
  *
  *   var pal = GifWriter.makePalette([rgba1, rgba2], 255);          // rgba: Uint8ClampedArray from ctx.getImageData(...).data
  *   var enc = GifWriter.createEncoder(width, height, pal, { loop: true });
@@ -461,6 +461,81 @@
       count: function () { return frames.length; }
     };
   }
+  // ---- Target file size (advanced) -------------------------------------------------------------------------------------------
+  /** "6 MB", "6 kb", "1.5M", "900000" -> bytes (1 KB = 1000 bytes, so the file fits either way of counting); 0 if it is not a size. */
+  function parseSize(text) {
+    var m = /^\s*([0-9]*[.,]?[0-9]+)\s*([kmg])?(?:i?b|bytes?)?\s*$/i.exec(String(text));
+    if (!m) return 0;
+    return Math.floor(parseFloat(m[1].replace(',', '.')) * ({ k: 1e3, m: 1e6, g: 1e9 }[(m[2] || '').toLowerCase()] || 1));
+  }
+  // From richest to simplest: [size against the normal picture, colors, color tolerance, keep every Nth picture]. Pictures are dropped last.
+  function rungs(maxScale) {
+    var out = [], s;
+    for (s = maxScale; s > 1.05; s /= 1.18) out.push([s, 255, 0, 1]);
+    return out.concat([[1, 255, 0, 1], [1, 255, 6, 1], [0.85, 255, 6, 1], [0.72, 255, 8, 1], [0.6, 255, 10, 1], [0.5, 128, 12, 1], [0.42, 128, 14, 1],
+      [0.35, 64, 16, 1], [0.3, 64, 18, 1], [0.3, 48, 20, 2], [0.24, 32, 22, 2], [0.2, 32, 26, 3], [0.16, 16, 30, 4], [0.13, 16, 34, 6], [0.1, 8, 40, 8], [0.07, 8, 48, 16], [0.05, 4, 64, 1e9]]);
+  }
+  function guess(r) { return Math.pow(r[0], 1.5) * Math.pow(Math.log(r[1]) / Math.log(255), 1.3) / Math.pow(Math.min(r[3], 64), 0.6) / (1 + r[2] / 40); }   // rough relative size, only to pick what to try next
+  /**
+   * Makes a GIF at or under a chosen number of bytes by trying real settings and measuring the file.
+   * o: { target (bytes or "6 MB"), width, height (the normal picture), frames (count), delay(i) -> ms, draw(i, w, h) -> RGBA of w x h (may be a promise),
+   *      maxScale (default 3, up to 3840 wide: how much larger a big target may draw), minWidth (default 32), loop, onProgress(text), cancelled() -> true to stop }
+   * Gives { bytes, width, height, colors, tolerance, every, frames, met, note }.
+   */
+  async function fit(o) {
+    var target = typeof o.target === 'number' ? o.target : parseSize(o.target);
+    if (!(target > 0) || !(o.frames > 0)) throw new RangeError('gif-writer: fit needs a size like "6 MB" and at least one picture');
+    var R = rungs(o.maxScale || Math.min(3, Math.max(1, 3840 / o.width))), minW = o.minWidth || 32, tries = 0, made = {};
+    var pause = function () { return new Promise(function (ok) { setTimeout(ok, 0); }); };
+    async function attempt(r) {
+      var w = Math.max(Math.min(minW, o.width), Math.round(o.width * r[0])), h = Math.max(2, Math.round(o.height * w / o.width)), key = [w, r[1], r[2], r[3]].join();
+      if (made[key]) return made[key];
+      var picks = [], i, k, step = Math.min(r[3], Math.max(1, Math.ceil(o.frames / 2)));   // at least two pictures, and always the last one
+      for (i = 0; i < o.frames; i += step) picks.push(i);
+      if (picks[picks.length - 1] !== o.frames - 1) picks.push(o.frames - 1);
+      tries++;
+      var keys = [], nk = Math.min(6, picks.length);
+      for (k = 0; k < nk; k++) keys.push(new Uint8ClampedArray(await o.draw(picks[Math.round(k * (picks.length - 1) / Math.max(1, nk - 1))], w, h)));
+      var enc = createEncoder(w, h, makePalette(keys, r[1]), { loop: o.loop, tolerance: r[2] });
+      for (k = 0; k < picks.length; k++) {
+        var from = picks[k], to = k + 1 < picks.length ? picks[k + 1] : o.frames, ms = 0;
+        for (i = from; i < to; i++) ms += o.delay ? o.delay(i) : 100;   // dropped pictures give their time to the one kept, so the film keeps its length
+        enc.add(await o.draw(from, w, h), ms);
+        if (k % 4 === 0) {
+          if (o.cancelled && o.cancelled()) throw new Error('cancelled');
+          if (o.onProgress) o.onProgress('try ' + tries + ': ' + Math.round(k / picks.length * 100) + '%');
+          await pause();
+        }
+      }
+      var bytes = enc.finish();
+      return (made[key] = { bytes: bytes, width: w, height: h, colors: r[1], tolerance: r[2], every: step, frames: picks.length });
+    }
+    // Search the list: lo is the last setting known to be too big, hi the first known to fit.
+    var lo = -1, hi = R.length, at = R.findIndex(function (r) { return r[0] === 1; }), best = null, over = null, smallest = null;
+    while (hi - lo > 1) {
+      var res = await attempt(R[at]), size = res.bytes.length;
+      if (!smallest || size < smallest.bytes.length) smallest = res;
+      if (size <= target) { hi = at; best = res; } else { lo = at; over = res; }
+      if (best && best.bytes.length >= target * 0.88) break;
+      var want = guess(R[at]) * target / size;
+      for (at = lo + 1; at < hi - 1 && guess(R[at]) > want; at++);
+    }
+    // Fill the gap between the two neighbors by size of picture, so a big target is really used.
+    for (var n = 0; n < 3 && best && over && best.bytes.length < target * 0.88 && over.width - best.width > 4; n++) {
+      var part = (Math.log(target * 0.95) - Math.log(best.bytes.length)) / (Math.log(over.bytes.length) - Math.log(best.bytes.length));
+      part = Math.min(0.85, Math.max(0.15, part));
+      var r = R[hi], s = best.width * Math.pow(over.width / best.width, part) / o.width;
+      var mid = await attempt([s, r[1], r[2], r[3]]);
+      if (mid.bytes.length <= target) best = mid; else over = mid;
+    }
+    var out = best || smallest;
+    var res2 = { bytes: out.bytes, width: out.width, height: out.height, colors: out.colors, tolerance: out.tolerance, every: out.every, frames: out.frames, met: !!best, tries: tries, note: '' };
+    if (!best) res2.note = 'Too small a target for this animation. This is the smallest it can be made.';
+    else if (hi === 0 && out.bytes.length < target * 0.8) res2.note = 'This is already the sharpest version; a bigger file would add nothing.';
+    else if (out.width < o.width * 0.4 || out.every > 1) res2.note = 'Made small to fit: ' + out.width + ' x ' + out.height + ', ' + out.colors + ' colors, ' + out.frames + ' of ' + o.frames + ' pictures.';
+    return res2;
+  }
+
   compileEarly();
-  return { makePalette: makePalette, createEncoder: createEncoder, lzw: lzw, wasmAvailable: function () { return !!wasmModule(); }, wasmReady: function () { return earlyP; }, wasmModule: wasmModule };
+  return { fit: fit, parseSize: parseSize, makePalette: makePalette, createEncoder: createEncoder, lzw: lzw, wasmAvailable: function () { return !!wasmModule(); }, wasmReady: function () { return earlyP; }, wasmModule: wasmModule };
 }));

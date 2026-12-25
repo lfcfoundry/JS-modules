@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.0 · API 1 · 2026-12-25
+
+### Quick
+New GifWriter.fit and GifWriter.parseSize: build a GIF to a target size (KB = 1000 bytes).
+
+### Deep
+New GifWriter.fit and GifWriter.parseSize: build a GIF to a target size (KB = 1000 bytes). In Netflow Map and LFC-Gatlas runs no file was over its target; 40 KB to 600 KB targets made 95 to 98% of the target; large targets can stop well under once the picture is already at full sharpness (6 MB made 773 KB on a small Netflow map). No change when no target is given. Phones not run.
+
 ## 1.6.4 · API 1 · 2026-11-06
 
 ### Quick
