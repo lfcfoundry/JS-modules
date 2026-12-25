@@ -32,6 +32,7 @@ function newWorld(withCW) {
   hist = { entries: ['start'], index: 0, queue: [], pushes: 0 };
   hist.pushState = function () { hist.entries = hist.entries.slice(0, hist.index + 1); hist.entries.push('e' + (++hist.pushes)); hist.index++; };
   hist.back = function () { if (hist.index > 0) { hist.index--; hist.queue.push(1); } };
+  hist.go = function (n) { if (hist.index + n >= 0) { hist.index += n; hist.queue.push(1); } };
   win = { list: {}, history: hist };
   win.addEventListener = function (t, f) { (win.list[t] = win.list[t] || []).push(f); };
   win.removeEventListener = function (t, f) { win.list[t] = (win.list[t] || []).filter(function (x) { return x !== f; }); };
@@ -171,6 +172,16 @@ check('fallback: the lower panel closed by its own button is stepped over later'
   assert.strictEqual(hist.index, 2);
   userBack(); flush(); assert.strictEqual(order.join(), 'b'); assert.strictEqual(hist.index, 0, 'the buried entry was stepped over, no dead back press');
   assert.strictEqual(listeners(), 0);
+});
+
+check('fallback: both panels closed by their own buttons, the lower one first, leave no entry behind; the next panel still closes on the first back press', function () {
+  newWorld(false); var a = panel(false), b = panel(false), c = panel(false), hits = 0;
+  [a, b].forEach(function (el) { BackClose.watch(el, function () { el.hidden = true; }, { historyFallback: true }); });
+  BackClose.watch(c, function () { hits++; c.hidden = true; }, { historyFallback: true });
+  a.hidden = false; b.hidden = false; a.hidden = true; flush(); b.hidden = true; flush();
+  assert.strictEqual(hist.index, 0, 'both entries are gone'); assert.strictEqual(listeners(), 0);
+  userBack();                                                       // the first page of the tab: nothing to go back to
+  c.hidden = false; userBack(); assert.strictEqual(hits, 1, 'one back press closes the next panel'); assert.strictEqual(c.hidden, true);
 });
 
 check('fallback: handle.close() takes the same route as the back button', function () {

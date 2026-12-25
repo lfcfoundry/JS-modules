@@ -3,7 +3,7 @@
  * Uses CloseWatcher, which is also what the Escape key and the desktop close gestures go through.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.2.0 (API 1)
+ * Version 1.2.1 (API 1)
  *
  *   var panelBack = BackClose.watch(panel, function () { closePanel(); });   // panel: any element that uses the `hidden` attribute
  *   closeButton.onclick = function () { panelBack.close(); };                // optional: the X button and pad B take the same route
@@ -50,12 +50,13 @@
     if (stack.length || ignore) { if (!listening) { window.addEventListener('popstate', onPop); listening = true; } }
     else if (listening) { window.removeEventListener('popstate', onPop); listening = false; }
   }
-  function backOne() { ignore++; try { window.history.back(); } catch (e) { ignore--; } }
+  function backOne(n) { ignore++; try { if (n > 1) window.history.go(-n); else window.history.back(); } catch (e) { ignore--; } }
+  function dropDone() { var n = 0; while (stack.length && stack[stack.length - 1].done) { stack.pop(); n++; } return n; }   // entries of panels closed another way
   function onPop() {
     if (ignore > 0) { ignore--; sync(); return; }              // the popstate of an entry we removed ourselves
     var r = stack.pop();
     if (r) r.onBack();
-    while (stack.length && stack[stack.length - 1].done) { stack.pop(); backOne(); }   // entries of panels closed another way: step over them
+    var n = dropDone(); if (n) backOne(n);                     // step over them in one move
     sync();
   }
   function push(r) {
@@ -65,7 +66,7 @@
   function unpush(r) {                                         // the panel closed another way: take our entry out again
     var i = stack.indexOf(r);
     if (i < 0) return;
-    if (i === stack.length - 1) { stack.pop(); backOne(); }
+    if (i === stack.length - 1) { stack.pop(); backOne(1 + dropDone()); }   // and the closed ones right under it: left there, one later back press would do nothing and the next would be ignored
     else r.done = true;                                        // buried under a newer panel: skipped when the user reaches it
     sync();
   }

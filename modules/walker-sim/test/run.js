@@ -282,6 +282,15 @@ const Pw = S.graph({ links: pinLinks, start: 's' }), pins = {
   delete require.cache[require.resolve(menuFile)]; const M = require(menuFile);
   ok(M.DISTS.length === 16 && M.DIST_BY.poisson.discrete === true && M.DISTS.every(d => S.DRAW[d.id] || d.id === 'empirical'), 'walker-sim-menu.js adds DISTS and DIST_BY: ' + M.DISTS.length + ' kinds, each with a draw function');
 }
+{     // a weight of 0 means nobody goes that way, item names, and ways with no walkers on them
+  const c = S.graph({ links: [{ from: 's', to: 'a', weight: 0 }, { from: 's', to: 'b', weight: 3 }, { from: 's', to: 'c' }], start: 's' }), x = S.exactSummary(c, { rule: 'weights', weights: c.w });
+  ok(Math.abs(x.p[x.ends.indexOf('b')] - 0.75) < 1e-12 && Math.abs(x.p[x.ends.indexOf('c')] - 0.25) < 1e-12 && !(x.p[x.ends.indexOf('a')] > 0), 'a link weight of 0 stays 0 (it counted as 1 before 2.5.2), a missing weight counts as 1');
+  let named = null; try { named = S.graph({ links: ['toString', 'valueOf', 'hasOwnProperty'].map(to => ({ from: 's', to, weight: 1 })), start: 's' }); } catch (e) { /* refused */ }
+  ok(named && named.n === 4, 'items may be called toString, valueOf or hasOwnProperty');
+  const loop = [{ from: 'a', to: 'b', weight: 0.01 }, { from: 'b', to: 'a', weight: 1 }, { from: 'a', to: 'c', weight: 1 }, { from: 'c', to: 'a', weight: 1 }, { from: 'c', to: 'b', weight: 0 }, { from: 'c', to: 'c', weight: 0 }, { from: 'b', to: 'c', weight: 0 }, { from: 'b', to: 'b', weight: 0 }, { from: 'b', to: 'end', weight: 0.02 }];
+  const L = S.graph({ links: loop, start: 'a' }), t0 = Date.now(); let y = null; try { y = S.exactSummary(L, { rule: 'weights', weights: Float64Array.from(loop, l => l.weight), stepCap: 20000 }); } catch (e) { y = { err: e.message }; }
+  ok(y && !y.err && Math.abs(y.p[y.ends.indexOf('end')] - 1) < 1e-9 && Date.now() - t0 < 2000, 'a loop with ways of weight 0 is answered, and quickly: ' + (y && y.err || (Date.now() - t0) + ' ms'));
+}
 // real threads: two worker_threads each run half the trials, the exports travel by structured clone, and the sum equals one run
 (async () => {
   const { Worker } = require('worker_threads'), file = path.resolve(process.argv[2] || path.join(__dirname, '..', 'walker-sim.js'));

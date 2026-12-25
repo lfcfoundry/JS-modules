@@ -5,7 +5,7 @@
  * check against; what-if sweeps. Names and help texts for the random-number kinds are in the optional walker-sim-menu.js.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.5.1 (API 2)
+ * Version 2.5.2 (API 2)
  *
  *   var P = WalkerSim.graph({ links: [{ from: "start", to: "a", weight: 3 }, { from: "start", to: "b", weight: 1 }] });
  *   var sim = WalkerSim.create(P, { seed: 7, trials: 10000 }); sim.run(1e9, 1e9);   // run(max trials, max milliseconds)
@@ -641,10 +641,10 @@
   }
 
   /* ---------------------------------------------------------------- plain input: a list of links -> the compact graph the walkers use */
-  var BAD_IDS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+  var BAD_IDS = new Set(['__proto__', 'constructor', 'prototype']);
   /**
    * input: { links: [{ from, to, weight }], nodes: [id or { id, label }] (optional), start: id (optional) }.
-   * weight is how likely this way on is compared with the other ways out of the same item (missing or not above 0 counts as 1).
+   * weight is how likely this way on is compared with the other ways out of the same item (missing or not a number counts as 1; 0 means nobody goes that way).
    * Items that only appear in links are added. If start is missing, a likely beginning is picked (an item nothing points to that reaches the most).
    */
   function graph(input) {
@@ -652,7 +652,7 @@
     var nodes = [], index = new Map(), f = [], t = [], w = [], eo = [], links = input.links || [], i;
     function addNode(n) {
       var id = n !== null && typeof n === 'object' ? String(n.id) : String(n);
-      if (BAD_IDS[id]) throw new Error('"' + id + '" cannot be used as an item name here.');
+      if (BAD_IDS.has(id)) throw new Error('"' + id + '" cannot be used as an item name here.');
       if (!index.has(id)) { index.set(id, nodes.length); nodes.push({ id: id, label: n !== null && typeof n === 'object' && n.label !== undefined ? String(n.label) : id }); }
       return index.get(id);
     }
@@ -660,8 +660,8 @@
     for (i = 0; i < links.length; i++) {
       var l = links[i];
       if (!l) continue;
-      var a = addNode(l.from), b = addNode(l.to), wt = Number(l.weight);
-      f.push(a); t.push(b); w.push(wt > 0 && isFinite(wt) ? wt : 1); eo.push(i);
+      var a = addNode(l.from), b = addNode(l.to), wt = l.weight === null || l.weight === '' ? NaN : Number(l.weight);
+      f.push(a); t.push(b); w.push(wt >= 0 && isFinite(wt) ? wt : 1); eo.push(i);
     }
     var n = nodes.length, m = f.length;
     var P = { n: n, m: m, nodes: nodes, index: index, edges: links, eorig: Int32Array.from(eo), from: Int32Array.from(f), to: Int32Array.from(t), w: Float64Array.from(w),
@@ -735,6 +735,7 @@
         for (k = P.outStart[u]; k < P.outStart[u + 1]; k++) {
           e = P.outEdge[k];
           var w = P.to[e], flow = xu * p[e];
+          if (flow === 0) continue;      // nobody goes that way: listing the item anyway would list it again every step, and the list would double
           moves[e] += flow;
           if (y[w] === 0) nxt.push(w);
           y[w] += flow; mass += flow;
@@ -1061,7 +1062,7 @@
  * Turn it off for one run with cfg.wasm = false. sim.engine says which loop a run used ('wasm' or 'js'); WalkerSim.wasm says whether this file found WebAssembly usable.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.5.1 (API 2)
+ * Version 2.5.2 (API 2)
  */
 
 (function (root, factory) {

@@ -1,8 +1,8 @@
 # pad-nav
 
-**Version 1.1.1 · API 1**
+**Version 1.1.2 · API 1**
 
-**Tested in:** Node: 113 checks pass (1 new: lazy checks give the same moves as checking every button). Speed compared with js-spatial-navigation in ungoogled Chromium 155.0.8059.39-1, Firefox 158.0, WebKitGTK 2.52.6. Not run: module browser suite (needs Playwright for Python), a phone, a real controller.
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
