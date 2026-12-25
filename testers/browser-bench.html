@@ -76,7 +76,7 @@ footer button{min-height:32px;font-size:12px;padding:2px 10px;opacity:.7}
 </header>
 <main>
 <div id="startCard" class="card">
-<button class="primary go" id="bQuick">Start test<small>about a minute</small></button>
+<button class="primary go" id="bQuick">Start test<small>about a minute and a half</small></button>
 <button class="link" id="bFull">Longer, steadier run (about 1.7 minutes)</button>
 </div>
 
@@ -1604,7 +1604,7 @@ LfcRegex.List = List; LfcRegex.Hard = Hard; LfcRegex._ = { parse, build, Lanes, 
 </script>
 <script>
 "use strict";
-var idbDurability="",VERSION="2.5.1",SUITE="core-2.2.9", SCHEMA=1;
+var idbDurability="",VERSION="3.0.0",SUITE="all-3.0", SCHEMA=1;
 
 /* ---------- error log (local only) ---------- */
 var errLog=[];
@@ -1748,7 +1748,7 @@ function makeWorker(){
 
 /* ---------- tests ---------- */
 /* 1000 = ungoogled Chromium 156.0.8078.79-1 on a 4-logical-processor test machine (calibration of 2026-12-17, app 2.2.1); the WebGL bonus score is simply its triangle count */
-var REF={js:182,wasm:338,draw:6550,layout:462,threads:5700,mem:4350,storage:14520,webgl:1000};
+var REF={js:182,wasm:338,draw:6550,layout:462,threads:5700,mem:4350,storage:14520,webgl:100,dworst:62.9,lworst:41.1,one:1500,gzip:120,simd:23.6,regex:752,zoom:0.562};
 var TESTS=[
  {id:"js",name:"Script speed",unit:"M steps/s",what:"Plain JavaScript on the page: a sorting routine (compare and swap) chewing through bars you can watch re-order. Counts steps per second."},
  {id:"wasm",name:"WebAssembly",unit:"M steps/s",what:"A small WebAssembly module built inside this page that computes the Mandelbrot set one row at a time while the view slowly zooms in and out; the picture is the fractal it is painting. Counts the module's loop steps per second, so zooming does not change the score."},
@@ -1757,7 +1757,14 @@ var TESTS=[
  {id:"threads",name:"Background workers",unit:"runs/s",what:"A compute job on every logical processor at once; one live bar per worker. The score is the total across workers."},
  {id:"mem",name:"Memory",unit:"MB/s",what:"A worker filling, copying and reading large arrays and allocating fresh memory; memory cells light up as megabytes move."},
  {id:"storage",name:"Browser storage",unit:"records/s",what:"IndexedDB: batches of 4 KB records written, then read back, each transaction awaited; the records stack up as they are saved. This is the browser database, not your disk."},
- {id:"webgl",bonus:true,name:"WebGL bonus",unit:"triangles",what:"Bonus, not in the overall score: a WebGL scene shown full size where triangles are added until the frame rate drops below 55 FPS. Skipped when WebGL is not available."}
+ {id:"webgl",name:"3D graphics (WebGL)",unit:"million triangles/s",what:"A WebGL scene of 100,000 moving triangles, drawn and finished again and again as fast as the device can."},
+ {id:"dworst",name:"Drawing worst case",unit:"frames/s at the slowest 5%",what:"4,000 sprites drawn frame after frame, each timed on its own. The score comes from the slowest 5%, which is what you see as stutter."},
+ {id:"lworst",name:"Layout worst case",unit:"updates/s at the slowest 5%",what:"The page layout job timed one update at a time. The score comes from the slowest 5%."},
+ {id:"one",name:"One worker",unit:"runs/s",what:"The background job on a single worker: how fast one processor is."},
+ {id:"gzip",name:"Compression",unit:"MB/s",what:"The browser's built-in gzip, packing and unpacking."},
+ {id:"simd",name:"WebAssembly SIMD",unit:"billion steps/s",what:"WebAssembly working on four numbers in each step."},
+ {id:"regex",name:"Pattern search",unit:"MB/s",what:"Five patterns over a log file, with the browser's own engine and with our LFC-regex."},
+ {id:"zoom",name:"Detroit map zoom",unit:"map trips/s",what:"Our map engine LFC-Gatlas opens a Detroit-area map, zooms into the city and back, waiting each time until the picture is whole."}
 ];
 var MODES={quick:{rounds:5,ms:500,warm:400,label:"Quick"},full:{rounds:9,ms:1000,warm:800,label:"Full"}};
 
@@ -1818,7 +1825,7 @@ var PREP={
   function frame(N){var x=vpx,c;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);
    for(c=0;c<8;c++){x.fillStyle=cols[c];x.beginPath();for(var k=c;k<N;k+=8){var X=px[k]+vx[k],Y=py[k]+vy[k];if(X<0||X>VPW)vx[k]=-vx[k];if(Y<0||Y>VPH)vy[k]=-vy[k];px[k]=X;py[k]=Y;x.moveTo(X+4,Y);x.arc(X,Y,4,0,6.2832)}x.fill()}
    vpCap("Drawing: "+Math.round(N).toLocaleString("en-US")+" sprites")}
-  return{warm:2600,info:function(){return st.info},round:function(ms,measured){return adaptRound(st,ms,frame,measured)},done:function(){},note:"page, adaptive"};
+  return{warm:2600,frame:frame,info:function(){return st.info},round:function(ms,measured){return adaptRound(st,ms,frame,measured)},done:function(){},note:"page, adaptive"};
  },
  layout:async function(){
   vpShow("dom");var box=$("vpdom");box.innerHTML="";
@@ -1830,8 +1837,7 @@ var PREP={
   function step(){for(var q=0;q<10;q++){ph+=0.011;wrap.style.width=(30+70*(0.5-0.5*Math.cos(ph*6.2832)))+"%";sink+=wrap.offsetHeight}return 10}
   function cap(){var t=performance.now();if(t-lastCap>200){lastCap=t;vpCap("Page layout: 700 words re-flow as the page narrows and widens ("+Math.round(wrap.offsetWidth)+" px wide, "+Math.round(wrap.offsetHeight/21.7)+" lines)")}}
   vpCap("Page layout: 700 words re-flow as the page narrows and widens");
-  var st={worst:0};
-  return{round:async function(ms){st.worst=0;var r=await runMain(step,cap,ms,st);st.info={worstMs:Math.round(st.worst*10)/10};return r},info:function(){return st.info},done:function(){box.innerHTML="";vpShow("c2d")},note:"page"};
+  return{round:function(ms){return runMain(step,cap,ms)},step:step,show:cap,done:function(){box.innerHTML="";vpShow("c2d")},note:"page"};
  },
  threads:async function(){
   var n=Math.max(1,Math.min(16,navigator.hardwareConcurrency||4)),ws=[],tot=new Array(n).fill(0),i;
@@ -1840,8 +1846,7 @@ var PREP={
   var timer=setInterval(function(){var x=vpx,mx=1,k;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);for(k=0;k<n;k++)if(tot[k]>mx)mx=tot[k];
    var bh=(VPH-30)/n;for(k=0;k<n;k++){x.fillStyle=STAGE_COLORS[4];x.fillRect(60,20+k*bh,(VPW-100)*tot[k]/mx*0.95,bh-5);x.fillStyle="#cfd9ee";x.font="bold 30px sans-serif";x.fillText("W"+(k+1),6,20+k*bh+bh*.6)}},60);
   vpCap("Background workers: "+n+" workers running at once");
-  return{round:async function(ms){tot.fill(0);var rs=await Promise.all(ws.map(function(w){return w.call({cmd:"run",kernel:"js",ms:ms,tick:true})}));var t=0;rs.forEach(function(r){t+=r.units/r.ms*1000});return t},done:function(){clearInterval(timer);ws.forEach(function(w){w.terminate()})},note:n+" workers",
-    solo:async function(ms){tot.fill(0);var r=await ws[0].call({cmd:"run",kernel:"js",ms:ms,tick:true});return{n:n,one:r.units/r.ms*1000}}};
+  return{round:async function(ms){tot.fill(0);ms*=2;var rs=await Promise.all(ws.map(function(w){return w.call({cmd:"run",kernel:"js",ms:ms,tick:true})}));var t=0;rs.forEach(function(r){t+=r.units/r.ms*1000});return t},done:function(){clearInterval(timer);ws.forEach(function(w){w.terminate()})},note:n+" workers"};
  },
  mem:async function(){
   var h=await prepWorkerKernel("mem"),units=0;
@@ -1875,7 +1880,7 @@ var PREP={
   var cv=$("vpgl"),gl=null;try{gl=cv.getContext("webgl",{antialias:false})}catch(e){}
   if(!gl)throw{skip:"WebGL is not available here"};
   vpShow("gl");
-  var MAXT=600000,V=MAXT*3,d=new Float32Array(V*5),sd=5,k;
+  var MAXT=100000,V=MAXT*3,d=new Float32Array(V*5),sd=5,k;
   function r(){sd=(Math.imul(sd,1664525)+1013904223)|0;return (sd>>>8)/16777216}
   for(k=0;k<MAXT;k++){var cx=r()*2-1,cy=r()*2-1,ph=r()*6.2832,hue=r();
    for(var q=0;q<3;q++){var o=(k*3+q)*5;d[o]=cx;d[o+1]=cy;d[o+2]=ph;d[o+3]=q;d[o+4]=hue}}
@@ -1886,12 +1891,46 @@ var PREP={
   gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw{skip:"WebGL shaders failed"};
   gl.useProgram(p);var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);
   [["c",2,0],["ph",1,8],["q",1,12],["hue",1,16]].forEach(function(a){var l=gl.getAttribLocation(p,a[0]);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,a[1],gl.FLOAT,false,20,a[2])});
-  var ut=gl.getUniformLocation(p,"t"),st={confirm:true,N:20000,max:MAXT*100,probe:function(){gl.viewport(0,0,VPW,VPH);gl.clearColor(.06,.1,.2,1);gl.clear(gl.COLOR_BUFFER_BIT)}};
-  function frame(N,now){gl.viewport(0,0,VPW,VPH);gl.clearColor(.06,.1,.2,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(ut,now/700);var left=Math.floor(N);while(left>0){var c=Math.min(left,MAXT);gl.drawArrays(gl.TRIANGLES,0,c*3);left-=c}vpCap("WebGL: "+Math.round(N).toLocaleString("en-US")+" triangles")}
-  return{warm:2600,info:function(){return st.info},round:function(ms,measured){return adaptRound(st,ms,frame,measured)},done:function(){vpShow("c2d")},note:"page, adaptive"};
+  var ut=gl.getUniformLocation(p,"t"),px=new Uint8Array(4),shown=0;
+  function batch(){gl.viewport(0,0,VPW,VPH);gl.clearColor(.06,.1,.2,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(ut,performance.now()/700);gl.drawArrays(gl.TRIANGLES,0,MAXT*3);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)}
+  vpCap("WebGL: scenes of "+MAXT.toLocaleString("en-US")+" moving triangles, as fast as they can be finished");
+  return{round:async function(ms){var busy=0,n=0,t;do{t=performance.now();batch();busy+=performance.now()-t;n++;if(t-shown>30){await frame();shown=performance.now()}else await yieldNow()}while(busy<ms);return n*MAXT/busy/1000},done:function(){vpShow("c2d")},note:"page"};
+ },
+ /* the slowest 5% of pieces of work, timed one by one: a steadier and finer measure of stutter than frame counting */
+ dworst:async function(){
+  var h=await PREP.draw();
+  return{round:async function(ms){var d=[],t0=performance.now(),t;do{t=performance.now();h.frame(4000);vpx.getImageData(0,0,1,1);d.push(performance.now()-t);await frame()}while(performance.now()-t0<ms*2);return 1000/p95(d)},done:h.done,note:"page"};
+ },
+ lworst:async function(){
+  var h=await PREP.layout();
+  return{round:async function(ms){var d=[],t0=performance.now(),t;do{for(var i=0;i<8;i++){t=performance.now();h.step();d.push(performance.now()-t)}h.show();await yieldNow()}while(performance.now()-t0<ms);return 1000/p95(d)},done:h.done,note:"page"};
+ },
+ one:async function(){
+  var h=await prepWorkerKernel("js");vpShow("c2d");vpIdle("One worker alone: how fast one processor is");
+  return{round:async function(ms){var r=await h.w.call({cmd:"run",kernel:"js",ms:ms,tick:false});return r.units/r.ms*1000},done:function(){h.w.terminate()},note:"1 worker"};
+ },
+ gzip:async function(){
+  if(typeof CompressionStream!=="function")throw{skip:"built-in compression is not available here"};
+  vpShow("c2d");vpIdle("Compression: packing and unpacking 2 MB of records with gzip");var last={};
+  return{round:async function(ms){var r=await gzipReading(ms/2);if(r.skip)throw{skip:r.skip};last=r;return Math.sqrt(r.pack*r.unpack)},done:function(){cur.extras.gzip=last},note:"page"};
+ },
+ simd:async function(){
+  vpShow("c2d");vpIdle("SIMD: WebAssembly working on four numbers at once");var last={};
+  return{round:async function(ms){var r=await simdReading(ms/2);if(r.skip)throw{skip:r.skip};last=r;return r.gops},done:function(){cur.extras.simd=last},note:"page"};
+ },
+ regex:async function(){
+  vpShow("c2d");vpIdle("Pattern search: five patterns over 1 MB of log lines");var last={};
+  return{round:async function(ms){var r=await regexReading(ms/2);last=r;return r.ours?Math.sqrt(r.browser*r.ours):r.browser},done:function(){cur.extras.regex=last},note:"page"};
+ },
+ zoom:async function(){
+  if(!document.createElement("canvas").getContext("webgl2"))throw{skip:"needs WebGL 2, which is not available here"};
+  var host=$("vpmap");vpShow("map");vpCap("LFC-Gatlas, our own map engine (frozen copy): open, zoom into Detroit, zoom back");
+  var env=gatlasEnv();
+  return{round:async function(ms){var t0=performance.now(),n=0;do{await gatlasCycle(host,env);n++}while(performance.now()-t0<ms*2&&!stopFlag);return n/((performance.now()-t0)/1000)},done:function(){host.innerHTML="";vpShow("c2d")},note:"LFC-Gatlas 2031"};
  }
 };
 
+function p95(a){a.sort(function(x,y){return x-y});return Math.max(.02,a[Math.floor(a.length*.95)]||a[a.length-1])}
 /* ---------- statistics ---------- */
 function median(a){var s=a.slice().sort(function(x,y){return x-y}),n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):0}
 function geomean(a){if(!a.length)return 0;var s=0;a.forEach(function(x){s+=Math.log(x)});return Math.exp(s/a.length)}
@@ -1922,8 +1961,8 @@ var COLORS=["#2563eb","#ea580c","#0d9488","#7c3aed","#db2777","#ca8a04","#475569
 function newRun(mode,label){
   return{app:"LFC Browser Bench",version:VERSION,suite:SUITE,order:TESTS.map(function(t){return t.id}),schema:SCHEMA,id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),label:label||(ENV.browser+" "+ENV.version).trim(),when:new Date().toString(),mode:mode,env:ENV,tests:{},extras:{},overall:0,complete:false};
 }
-/* 2.3.0 and 2.4.0 did not change the scored tests, so 2.2.9 and 2.3.0 runs still compare */
-function comparable(run){return run.suite===SUITE||run.version==="2.2.9"||run.version==="2.3.0"||run.version==="2.4.0"||run.version==="2.4.1"||run.version==="2.4.2"||run.version==="2.5.0"}
+/* 3.0.0 counts every test, so totals from 2.x do not compare */
+function comparable(run){return run.suite===SUITE}
 /* which core tests went into an overall score: totals only compare when these match */
 function coreSet(run){return TESTS.filter(function(t){var r=run.tests[t.id];return!t.bonus&&r&&!r.skipped&&r.score>0}).map(function(t){return t.id}).join()}
 /* a run stopped before every core test finished all its rounds has no overall score */
@@ -1955,9 +1994,9 @@ function vpIdle(t){
 var mch=new MessageChannel(),yq=[];mch.port1.onmessage=function(){var f=yq.shift();if(f)f()};
 function yieldNow(){return new Promise(function(r){yq.push(r);mch.port2.postMessage(0)})}
 /* as many fixed units as possible; the picture refreshes between slices */
-async function runMain(step,draw,ms,stats){
-  var t0=performance.now(),u=0,now=t0,prev=t0;
-  while(now-t0<ms){if(stats){stats.worst=Math.max(stats.worst,now-prev);prev=now}var s=now;do{u+=step();now=performance.now()}while(now-s<10);if(draw)draw();await yieldNow();now=performance.now()}
+async function runMain(step,draw,ms){
+  var t0=performance.now(),u=0,now=t0;
+  while(now-t0<ms){var s=now;do{u+=step();now=performance.now()}while(now-s<10);if(draw)draw();await yieldNow();now=performance.now()}
   return u/(now-t0)*1000;
 }
 /* adaptive load: the target is the screen's own refresh (never slower than 60 FPS, so fast screens do not get an easier test);
@@ -2043,28 +2082,6 @@ async function gzipReading(ms){
   if(b.out.length!==data.length)throw new Error("unpacked size differs");
   return{pack:a.mbs,unpack:b.mbs};
 }
-async function extraReadings(M){
-  var list=[["gzip",gzipReading,"Compression"],["simd",simdReading,"SIMD"],["regex",regexReading,"Pattern search"],["zoom",zoomReading,"Detroit map zoom"]];
-  for(var i=0;i<list.length&&!stopFlag;i++){
-    $("progTitle").innerHTML="<b>Extra reading "+(i+1)+" of "+list.length+": "+list[i][2]+"</b>";$("progSub").textContent="Not part of the score";
-    await frame();
-    try{cur.extras[list[i][0]]=await list[i][1](M.ms)}catch(e){cur.extras[list[i][0]]={skip:"failed: "+(e&&e.message||e)};logErr(list[i][0]+" "+(e&&e.stack||e))}
-  }
-}
-/* worst pauses come from the per-round detail: the middle round, so one hiccup does not decide it */
-function pauseOf(run,id,key){var r=run.tests[id],v=(r&&r.detail||[]).map(function(d){return d[key]}).filter(function(x){return x>0});return v.length?median(v):0}
-function extraLines(run){
-  var L=[],x=run.extras||{},d=pauseOf(run,"draw","frameP95Ms"),p=pauseOf(run,"layout","worstMs");
-  if(d)L.push(["Drawing pauses","1 in 20 frames took longer than "+fmt(d)+" ms"]);
-  if(p)L.push(["Page layout pauses","in a typical round the longest wait between updates was "+fmt(p)+" ms"]);
-  if(x.cores)L.push(["One worker against all",x.cores.n+" workers did "+x.cores.times.toFixed(1)+" times the work of one"]);
-  if(x.gzip)L.push(["Compression (gzip)",x.gzip.skip||"packs "+fmt(x.gzip.pack)+" MB/s, unpacks "+fmt(x.gzip.unpack)+" MB/s"]);
-  if(x.regex)L.push(["Pattern search (regex)",x.regex.skip||"the browser searched "+fmt(x.regex.browser)+" MB/s"+(x.regex.ours?", our LFC-regex "+fmt(x.regex.ours)+" MB/s":"")]);
-  if(x.zoom)L.push(["Detroit map zoom",x.zoom.skip||fmt(x.zoom.fps)+" pictures a second, longest pause "+fmt(x.zoom.worst)+" ms, "+x.zoom.late+" of "+x.zoom.pictures+" pictures late"]);
-  if(x.simd)L.push(["WebAssembly SIMD",x.simd.skip||x.simd.times.toFixed(1)+" times as fast as one number at a time ("+fmt(x.simd.gops)+" billion steps/s)"]);
-  return L;
-}
-/* pattern search: the browser's own engine and our LFC-regex on the same made-up log text */
 async function regexReading(ms){
   var names=["alice","bruno","carla","devon","elena","farid","grace","hiro"],seed=11,rows=[],len=0,i;
   function rnd(n){seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>8)%n}
@@ -2083,8 +2100,8 @@ async function regexReading(ms){
   return{browser:a.mbs,ours:b.mbs,found:a.found};
 }
 /* Detroit map zoom on a frozen copy of LFC-Gatlas 2026.12.24.2031: the map's own engine, its own colors and figures,
-   on a fixed 960 x 440 screen at 1 dot per point, so every device gets the same picture */
-async function gatlasZoom(host,env){
+   opened from nothing, zoomed into Detroit and back, each step until the picture is whole, on a fixed 960 x 440 screen */
+async function gatlasCycle(host,env){
   var W=960,H=440,el=document.createElement("div");
   el.style.cssText="position:absolute;left:0;top:0;width:"+W+"px;height:"+H+"px;transform-origin:0 0";
   host.appendChild(el);el.style.transform="scale("+(host.clientWidth/W)+")";
@@ -2092,7 +2109,7 @@ async function gatlasZoom(host,env){
   Element.prototype.getBoundingClientRect=function(){return this!==el&&el.contains(this)?{x:0,y:0,left:0,top:0,right:this.offsetWidth,bottom:this.offsetHeight,width:this.offsetWidth,height:this.offsetHeight}:real.call(this)};
   Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:function(){return 1}});
   function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
-  async function rest(){var t=performance.now();await wait(300);while(!m.loading.whole&&performance.now()-t<12000)await wait(100);await wait(200)}
+  async function rest(){var t=performance.now();await frame();while(!m.loading.whole&&performance.now()-t<12000)await frame()}
   try{
     await Geo.start(await env.wasm(),{helpers:0});
     var cols={people:["PEOPLE"],land:["ALAND",1/2589988.11]};
@@ -2107,14 +2124,7 @@ async function gatlasZoom(host,env){
     m.go([Math.min(P[0],P[2]),Math.min(P[1],P[3]),Math.max(P[0],P[2]),Math.max(P[1],P[3])],1);await rest();
     var home=m.at(),D={x:P[4],y:P[5]},CLOSE=14;
     function path(u){var q=Math.sin(Math.PI*u),e=q*q*(3-2*q),k=home.k*Math.pow(CLOSE,e),f=home.k/k*(1-e);return{k:k,x:D.x-(D.x-home.x)*f,y:D.y-(D.y-home.y)*f}}
-    /* both ends are loaded before the clock starts, as on a map that has been open a moment */
     m.at(path(.5));await rest();m.at(path(0));await rest();
-    env.started&&env.started();
-    var T=4000,TOTAL=8000,gaps=[];
-    await new Promise(function(res){var t0=0,last=0;(function f(now){if(!t0)t0=now;if(last)gaps.push(now-last);last=now;m.at(path(((now-t0)%T)/T));if(now-t0<TOTAL&&!env.stop())requestAnimationFrame(f);else res()})(performance.now())});
-    m.at(path(0));
-    var sum=gaps.reduce(function(a,g){return a+g},0),late=Math.max(env.refresh,16.67)*1.5;
-    return{fps:gaps.length*1000/sum,worst:Math.max.apply(null,gaps),late:gaps.filter(function(g){return g>late}).length,pictures:gaps.length};
   }finally{
     if(m)try{m.close()}catch(e){}
     Element.prototype.getBoundingClientRect=real;
@@ -2135,12 +2145,6 @@ class GPart{
 }
 function gatlasEnv(){var dec=new TextDecoder();return{refresh:refMs,stop:function(){return stopFlag},earcut:dec.decode(gbytes("earcut.js")),reader:dec.decode(gbytes("geo2.js")),
   wasm:function(){return WebAssembly.compile(gbytes("geo2.wasm"))},file:function(f){return GMETA[f][1].length?{blob:new GPart(f)}:{blob:new GPart(f)}}}}
-async function zoomReading(){
-  await measureRefresh();
-  if(!document.createElement("canvas").getContext("webgl2"))return{skip:"needs WebGL 2, which is not available here"};
-  var host=$("vpmap");vpShow("map");vpCap("LFC-Gatlas, our own map engine (frozen copy): zooming into Detroit");
-  try{return await gatlasZoom(host,gatlasEnv())}finally{host.innerHTML="";vpShow("c2d")}
-}
 /* ---------- running ---------- */
 async function runAll(modeKey){
   if(running)return;
@@ -2168,13 +2172,11 @@ async function runAll(modeKey){
       else{rec.skipped=true;rec.reason="failed: "+(e&&e.message||e);logErr(t.id+" "+(e&&e.stack||e))}
     }
     if(rec.detail&&rec.detail.length&&rec.detail[0].pace){rec.paceLimited=rec.detail[0].pace;rec.note+="; pace-limited: this browser showed a frame only every "+rec.paceLimited+" ms even with almost nothing drawn, so the test held that pace and the score does not compare with browsers that hold 60 FPS"}
-    if(h&&h.solo&&!stopFlag&&rec.rate){try{$("progSub").textContent="One worker alone";var so=await h.solo(M.ms);cur.extras.cores={n:so.n,times:rec.rate/so.one}}catch(e3){logErr("solo "+(e3&&e3.message||e3))}}
     if(h)try{h.done()}catch(e2){}
     if(!rec.rates.length&&!rec.skipped){delete cur.tests[t.id]}
     updateRec(t,rec);setLane(ti,rec.skipped?"skip":"done",rec.skipped?0:1,rec.skipped?"skipped":fmt(rec.score));setProgress(step/totalSteps,totalSteps-step,M);render();
     await frame();await frame();
   }
-  if(!stopFlag)await extraReadings(M);
   cur.complete=allCoreDone(cur);cur.overall=cur.complete?overall(cur):0;cur.finished=new Date().toString();
   if(Object.keys(cur.tests).length)addSaved(cur);
   running=false;document.body.dataset.state="done";setButtons();render();scrollTo(0,0);
@@ -2237,15 +2239,12 @@ function renderResult(){
   var tick='<u style="left:'+(100000/max).toFixed(1)+'%" title="reference 1000"></u>';
   core.forEach(function(t){
     var i=TESTS.indexOf(t),r=cur.tests[t.id],v=scoreOf(cur,t.id),part=r&&!r.skipped&&v&&r.rates.length<MODES[cur.mode].rounds;
-    h+='<div class="res"><div class="nm"><span>'+t.name+'</span><span>'+(v?fmt(v)+(part?" (unfinished)":""):r&&r.skipped?"could not run":"not run")+'</span></div><div class="tr"><i style="width:'+(v/max*100).toFixed(1)+'%;background:'+STAGE_COLORS[i]+'"></i>'+tick+'</div>';
+    h+='<div class="res"><div class="nm"><span>'+t.name+'</span><span>'+(v?fmt(v)+(part?" (unfinished)":""):r&&r.skipped?"could not run":"not run")+'</span></div><div class="tr"><i style="width:'+(v/max*100).toFixed(1)+'%;background:'+STAGE_COLORS[i%8]+'"></i>'+tick+'</div>';
     others.forEach(function(o){var w=scoreOf(o.run,t.id);if(w)h+='<div class="other"><span class="tr"><i style="width:'+(w/max*100).toFixed(1)+'%;background:var(--grey)"></i></span><span>'+esc(runName(o.run))+' '+fmt(w)+'</span></div>'});
     h+='</div>';
   });
-  h+='<p class="mute">The thin mark on each bar is 1000. That is what our test computer scored: a rented cloud computer with 4 processors, running Linux and the Chromium browser. It is a fixed yardstick, not a PC you can buy.</p>';
+  h+='<p class="mute">The thin mark on each bar is 1000. That is what our test computer scored: a rented cloud computer with 4 processors, running Linux and the Chromium browser. It is a fixed yardstick, not a PC you can buy. The one exception is 3D graphics, whose mark is set for a laptop.</p>';
   var g=cur.tests.webgl;
-  if(g)h+='<p><b>3D bonus (WebGL):</b> '+(g.skipped?"could not run here.":g.rates.length?fmt(g.rate)+" triangles"+(g.paceLimited?" (at this browser's slower frame pace)":" at full frame rate")+". Not part of the overall score.":"not run.")+'</p>';
-  var ex=extraLines(cur);
-  if(ex.length){h+='<h2 style="font-size:17px;margin:16px 0 4px">Extra readings</h2><p class="mute" style="margin:0">Not part of the overall score.</p>';ex.forEach(function(e){h+='<p style="margin:8px 0"><b>'+e[0]+':</b> '+esc(e[1])+'</p>'})}
   var noisy=TESTS.filter(function(t){var r=cur.tests[t.id];return r&&!r.skipped&&r.spread>10}).map(function(t){return t.name});
   if(noisy.length)h+='<p class="mute">Rounds varied more than 10% in: '+noisy.join(", ")+'. Run again to check.</p>';
   $("chart").innerHTML=h;
@@ -2267,7 +2266,9 @@ function report(run){
   TESTS.forEach(function(t){var r=run.tests[t.id];if(!r)return;
     L.push(t.name+": "+(r.skipped?"skipped ("+r.reason+")":"score "+fmt(r.score)+" ("+fmt(r.rate)+" "+t.unit+", rounds "+r.rates.length+", wobble "+r.spread+"%; "+r.note+")"))});
   if(run.extras&&run.extras.idb)L.push("Browser storage write safety setting: "+run.extras.idb);
-  extraLines(run).forEach(function(e){L.push("Extra, "+e[0]+": "+e[1])});
+  var x=run.extras||{};
+  if(x.gzip)L.push("Compression detail: packs "+fmt(x.gzip.pack)+" MB/s, unpacks "+fmt(x.gzip.unpack)+" MB/s");
+  if(x.regex)L.push("Pattern search detail: browser "+fmt(x.regex.browser)+" MB/s"+(x.regex.ours?", LFC-regex "+fmt(x.regex.ours)+" MB/s":""));
   L.push(run.overall?"SUMMARY overall "+fmt(run.overall):"SUMMARY no overall score (stopped early)");
   return L.join("\n");
 }
@@ -2307,7 +2308,7 @@ function init(){
   $("ver").textContent="LFC Browser Bench "+VERSION+" - 1000 is what our 4-processor cloud test computer scored.";
   var chips=[ENV.browser+" "+ENV.version,ENV.platform,ENV.cores+" logical processors",ENV.memoryGB?ENV.memoryGB+" GB memory hint":"memory hint hidden",ENV.screen+" @"+ENV.dpr+"x",ENV.wasm?"WebAssembly ok":"no WebAssembly",ENV.webgl?"WebGL ok":"no WebGL",ENV.offscreenCanvas?"off-screen drawing ok":"no off-screen drawing"];
   $("env").innerHTML=chips.map(function(c){return '<span class="chip">'+esc(c)+"</span>"}).join("");
-  $("what").innerHTML='<p class="mute">Each test runs several timed rounds after a warm-up. The score is the middle round, scaled so 1000 is what our test computer scored (a rented cloud computer with 4 processors, running Linux and the Chromium browser, measured December 17, 2026), and the overall score is the geometric mean of the seven core tests that ran. Higher is faster. Extra readings (pauses, one worker against all, compression, pattern search, Detroit map zoom, SIMD) are shown separately and never scored. Wobble shows how much rounds disagreed (typical distance from the middle round).</p><ul>'+TESTS.map(function(t){return "<li><b>"+t.name+"</b> ("+t.unit+"): "+t.what+"</li>"}).join("")+'</ul><p class="mute">These are browser speed scores for comparing browsers and computers. They are not disk speed, native benchmark results or a promise of how any app will feel. Keep the tab in front, plug in laptops, close other heavy tabs, and run twice to check repeatability.</p>';
+  $("what").innerHTML='<p class="mute">Each test runs several timed rounds after a warm-up. The score is the middle round, scaled so 1000 is what our test computer scored (a rented cloud computer with 4 processors, running Linux and the Chromium browser, measured December 17, 2026), and the overall score is the geometric mean of the fifteen tests that ran; every test counts. Higher is faster. The 3D graphics mark of 1000 is set from a laptop with real graphics hardware, because our test computer is not a fair yardstick for graphics. Wobble shows how much rounds disagreed (typical distance from the middle round).</p><ul>'+TESTS.map(function(t){return "<li><b>"+t.name+"</b> ("+t.unit+"): "+t.what+"</li>"}).join("")+'</ul><p class="mute">These are browser speed scores for comparing browsers and computers. They are not disk speed, native benchmark results or a promise of how any app will feel. Keep the tab in front, plug in laptops, close other heavy tabs, and run twice to check repeatability.</p>';
   loadSaved();
   saved.forEach(function(s){picked[s.id]=false});
   buildLanes();vpIdle("Press Start");setButtons();render();
