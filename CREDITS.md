@@ -21,6 +21,9 @@ Every credit links to the original paper, repository or page; where no online co
 | [lz4-wasm](https://github.com/PSeitz/lz4-wasm) 0.9.2 | Pascal Seitz | MIT (per npm) | lz4-kit |
 | [gorhill/lz4-wasm](https://github.com/gorhill/lz4-wasm) | Raymond Hill | BSD-2-Clause | lz4-kit |
 | [wasm-lz4](https://github.com/cruise-automation/wasm-lz4) 2.0.0 | Cruise | Apache-2.0 | lz4-kit |
+| [deck.gl](https://deck.gl/docs/developer-guide/animations-and-transitions) 9.4.3 | vis.gl contributors, OpenJS Foundation | MIT | story-glide |
+| [GSAP](https://gsap.com/docs/v3/GSAP/) 3.15.1 | GreenSock | GSAP standard no-charge license | story-glide |
+| [D3](https://d3js.org/d3-transition) 7.9.2 | Mike Bostock and contributors | ISC | story-glide |
 
 Licenses and links checked on 2026-11-20 (npm registry, the repositories' license files, GitHub search).
 
@@ -71,6 +74,9 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | Parquet format and its test files | Apache Parquet, [parquet-format](https://github.com/apache/parquet-format), [parquet-testing](https://github.com/apache/parquet-testing) (Apache 2.0) | parquet-open |
 | Snappy and LZ4 block formats (notes only, own code) | Google, [Snappy](https://github.com/google/snappy/blob/main/format_description.txt); Yann Collet, [LZ4](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md) | parquet-open |
 | zstd 1.6.0 and libdeflate 1.25 (unpacking parts compiled in) | Meta, [zstd](https://github.com/facebook/zstd) (BSD); Eric Biggers, [libdeflate](https://github.com/ebiggers/libdeflate) (MIT) | parquet-open |
+| Animated moves between charts: slow start and stop, one change at a time | Heer and Robertson, [Animated Transitions in Statistical Data Graphics](https://doi.org/10.1109/TVCG.2007.70539), 2007 | story-glide |
+| Moving neighbors together | Du, Cao, Zhao and Lin, [Trajectory Bundling for Animated Transitions](https://doi.org/10.1145/2702123.2702476), 2015 | story-glide |
+| Things that change together are read as one group | Chalbi and others, [Common Fate for Animated Transitions in Visualization](https://arxiv.org/abs/1908.00661), 2019 | story-glide |
 | zstd unpacking in Go, and the Go runtime in the page copy | [klauspost/compress](https://github.com/klauspost/compress) (BSD, MIT and Apache 2.0 parts); [Go](https://go.dev/) (BSD) | lfcp-readers |
 | Zip format | PKWARE [APPNOTE](https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.9.TXT) | zip-open |
 | English nickname list | Carlton Northern and others, [nicknames](https://github.com/carltonnorthern/nicknames) (Apache 2.0) | lfc-similar |

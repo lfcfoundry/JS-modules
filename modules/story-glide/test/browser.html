@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 LFC Foundry. MIT License. Open this page in a browser: it runs a small story by hand and prints what passed. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>story-glide checks</title>
+<style>#app{width:400px;height:700px}pre{font:13px/1.4 monospace;white-space:pre-wrap}</style></head><body><div id="app"></div><pre id="out"></pre><script src="../story-glide.js"></script><script>
+(function () {
+  'use strict';
+  var out = [], bad = 0, N = 60, t = 0, g, grp = [], i, app = document.getElementById('app'); for (i = 0; i < N; i++) grp.push(i % 4);
+  function ok(name, v) { if (!v) bad++; out.push((v ? 'PASS ' : 'FAIL ') + name); }
+  function $(s) { return app.querySelector(s); }
+  function layout(b) {
+    var m = { x: [], y: [], r: [], labels: [{ text: 'A map', x: 50, y: b.top + 20 }] }, i, o = [0, 1, 2, 3];
+    for (i = 0; i < N; i++) { m.x.push(30 + i % 10 * 30); m.y.push(b.top + 50 + (i / 10 | 0) * 30); m.r.push(6); }
+    return { map: m, years: StoryGlide.stacks(grp, 4, { left: b.left, width: b.inner, base: b.bottom - 20, height: 200 }), groups: StoryGlide.boxes(grp, o, { left: b.left, top: b.top, width: b.inner, height: 300, cols: 2 }) };
+  }
+  function make(more) {
+    var o = { root: app, count: N, layout: layout, home: 'map', clock: 'hand', look: 'night', still: false, links: [[0, 1], [0, 2]], follow: [{ item: 3, name: 'Three' }], pick: function (k) { return { title: 'Dot ' + k, text: '<i>plain</i> {warm|bold}' }; }, about: { lines: ['See {https://example.com/a|here}'] },
+      scenes: [{ title: 'One <b>x</b>', text: '{warm|Gold} & <img src=x onerror=1>', view: 'map', ms: 2000, color: function (k) { return k % 2 ? 'warm' : '#336699'; } }, { title: 'Two', text: 'b', view: 'years', links: true, ms: 3000 }, { title: 'Three', text: 'c', view: 'groups', home: true, ms: 6000, move: { ms: 800, group: grp, carry: true } }] }, k;
+    for (k in more) o[k] = more[k]; t = 0; return g = StoryGlide.create(o);
+  }
+  function run(ms) { var e = t + ms; while (t < e) { t += 20; g.step(t); } }
+  function click(e) { e.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: arguments[1] || 0, clientY: arguments[2] || 0 })); }
+  function pixel(x, y) { var c = document.createElement('canvas'), s = app.querySelectorAll('canvas')[1], d = s.width / 400, q; c.width = s.width; c.height = s.height; q = c.getContext('2d'); g.wake(); g.step(t); q.drawImage(s, 0, 0); return q.getImageData(Math.round(x * d), Math.round(y * d), 1, 1).data; }
+  try {
+    make(); ok('text is never read as HTML', !$('img') && $('.sg-head p').textContent.indexOf('<img') > 0 && $('.sg-head h2').textContent.indexOf('<b>x</b>') > 0);
+    ok('the about box makes safe links', $('.sg-about a').getAttribute('href') === 'https://example.com/a');
+    run(1500); var a = pixel(g.mover.x[1], g.mover.y[1]), b = pixel(g.mover.x[2], g.mover.y[2]);
+    ok('dots are drawn in their colors (' + [].join.call(a) + ' and ' + [].join.call(b) + ')', a[0] > 200 && a[2] < 130 && b[2] > b[0] && b[3] > 150);
+    run(700); ok('a scene ends by itself', g.info().scene === 1); run(1500); ok('the dots reach the view', g.info().view === 'years' && !g.info().moving && Math.abs(g.mover.x[5] - g.views.years.x[5]) < .01);
+    click($('.sg-play')); run(5000); ok('Pause holds the scene', g.info().scene === 1 && $('.sg-play').textContent === 'Play'); var d = g.info().drawn; run(1000); ok('a paused story draws nothing', g.info().drawn - d <= 3);
+    click($('.sg-play')); click($('.sg-next')); run(300); ok('an unlike view is reached through the map', g.info().view === 'map'); run(2800); ok('and then arrives', g.info().view === 'groups' && !g.info().moving);
+    ok('Forward is off at the end', $('.sg-next').disabled && $('.sg-play').textContent === 'Replay'); run(4000); ok('it stops at the end', !g.info().playing && g.info().scene === 2);
+    click($('.sg-back')); run(200); ok('Back', g.info().scene === 1); click($('.sg-parts').children[2]); run(200); ok('the progress bar jumps', g.info().scene === 2);
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' })); run(100); ok('arrow keys', g.info().scene === 1);
+    run(1500); var r = app.getBoundingClientRect(); click(app.querySelectorAll('canvas')[2], r.left + g.mover.x[7], r.top + g.mover.y[7]); run(60); ok('tapping a dot tells about it, as plain text', $('.sg-tip').textContent === 'Dot 7<i>plain</i> bold');
+    app.style.width = '700px'; app.style.height = '360px'; g.resize(); run(100); ok('it lays itself out again for a wide, short screen', g.side && app.classList.contains('sg-side') && g.views.years.x[3] > 400); app.style.width = '400px'; app.style.height = '700px';
+    g.destroy(); ok('destroy leaves nothing behind', !app.children.length && !app.className);
+    make({ still: true }); run(60); g.go(1); run(60); ok('with less motion asked for, dots are simply there', !g.info().moving && Math.abs(g.mover.x[5] - g.views.years.x[5]) < .01); g.destroy();
+    make({ webgl: false }); run(1500); a = pixel(g.mover.x[1], g.mover.y[1]); ok('without WebGL it draws on a plain canvas', !g.webgl && a[0] > 200); g.destroy();
+    make({ clock: '', hello: { title: 'Hi', lines: ['x'], skip: 'Skip' } }); ok('nothing moves before Start', $('.sg-hello').open && g.info().scene === -1); click($('.sg-begin')); ok('Start starts it', !$('.sg-hello').open && g.info().scene === 0 && g.info().playing);
+    var c, gl, x;
+    var o0 = g.info(), n0 = 0; g.destroy(); make({ clock: '', hello: false, scenes: [0, 1, 2, 3].map(function (k) { return { title: 'S' + k, text: 't', view: k % 2 ? 'years' : 'map', ms: k < 3 ? 150 : 9000 }; }) });
+    setTimeout(function count() { if (!n0) o0 = g.info().drawn; if (n0++ < 20) return requestAnimationFrame(count); var d = g.info().drawn - o0; ok('one picture per screen refresh, also after scenes changed by themselves (' + d + ' in 20)', g.info().scene === 3 && d >= 17 && d <= 23); finish(); }, 800);
+    function finish() {
+    c = app.querySelectorAll('canvas')[1]; gl = g.webgl && c.getContext('webgl2'); x = gl && gl.getExtension('WEBGL_lose_context');
+    if (x) { x.loseContext(); setTimeout(function () { x.restoreContext(); setTimeout(function () { ok('drawing comes back after the browser drops it', !gl.isContextLost() && gl.getError() === 0); done(); }, 300); }, 100); } else done(); }
+  } catch (e) { bad++; out.push('FAIL ' + e.stack); done(); }
+  function done() { if (g) g.destroy(); out.push(bad ? bad + ' FAILED' : 'ALL ' + out.length + ' PASSED'); document.getElementById('out').textContent = out.join('\n'); window.__r = out.join('\n'); }
+})();
+</script></body></html>

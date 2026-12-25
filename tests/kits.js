@@ -76,6 +76,7 @@ var steps = [
   ['json-open', 'node', ['modules/json-open/test/run.js']],
   ['parquet-open', 'node', ['modules/parquet-open/test/run.js']],
   ['lfcp-readers', 'node', ['modules/lfcp-readers/test/run.js']],
+  ['story-glide', 'node', ['modules/story-glide/test/run.js']],
   ['table-compare', 'node', ['modules/table-compare/test/run.js']],
   ['lfc-regex', 'node', ['modules/lfc-regex/test/run.js']],
   ['lfc-similar', 'node', ['modules/lfc-similar/test/run.js']],
