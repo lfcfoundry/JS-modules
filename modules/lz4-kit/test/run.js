@@ -74,7 +74,7 @@ function decodeLinked(src, hist, bmax) {   // a block that may reach back into t
 }
 (async () => {
   let threw = false; try { K.compress(new Uint8Array(1)); } catch (e) { threw = /init\(\)/.test(e.message); } ok(threw, 'calls before init() say so');
-  await K.init(); ok(K.ready(), 'ready after init'); ok(K.lz4Version === '1.11.1' && K.version === '1.1.4', 'version labels');
+  await K.init(); ok(K.ready(), 'ready after init'); ok(K.lz4Version === '1.11.1' && K.version === '1.2.0', 'version labels');
   const sizes = [0, 1, 7, 13, 100, 4096, 65537, 300000, 2100000];
   for (const n of sizes) for (const kind of ['random', 'text', 'pattern']) {
     const b = sample(n, kind);
@@ -216,5 +216,7 @@ function decodeLinked(src, hist, bmax) {   // a block that may reach back into t
     const twice = new Uint8Array(small.length * 2); twice.set(small); twice.set(small, small.length); ok(eq(K.decompress(both), twice), 'skippable frames before, between and after are skipped');
   }
   K.release(); ok(eq(K.decompress(K.compress(small)), small), 'works again after release()');
+  // maxSize: the most bytes a caller is ready to get back
+  { const a = new Uint8Array(3e6), f = K.compress(a), say = (g) => { try { g(); return ''; } catch (e) { return e.message; } }; ok(K.decompress(f, null, { maxSize: 3e6 }).length === 3e6, 'maxSize, just enough'); ok(/more than maxSize/.test(say(() => K.decompress(f, null, { maxSize: 3e6 - 1 }))), 'maxSize, one too few'); ok(/more than maxSize/.test(say(() => K.decompress(f, 3e6, { maxSize: 10 }))), 'maxSize under the size given'); }
   console.log('lz4-kit checks: ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })();

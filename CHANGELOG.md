@@ -32,16 +32,16 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 4.3.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 2.0.5 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 2.0.6 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.6.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
-| [zstd-kit](modules/zstd-kit/README.md) | 1.1.1 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
-| [lz4-kit](modules/lz4-kit/README.md) | 1.1.4 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
+| [zstd-kit](modules/zstd-kit/README.md) | 1.2.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
+| [lz4-kit](modules/lz4-kit/README.md) | 1.2.0 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.12.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.5 · API 0 | [changelog](modules/sqlite-open/CHANGELOG.md) |
 | [json-open](modules/json-open/README.md) | 0.1.6 · API 0 | [changelog](modules/json-open/CHANGELOG.md) |
-| [parquet-open](modules/parquet-open/README.md) | 0.1.3 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
+| [parquet-open](modules/parquet-open/README.md) | 0.2.0 · API 0 | [changelog](modules/parquet-open/CHANGELOG.md) |
 | [table-compare](modules/table-compare/README.md) | 0.2.0 · API 0 | [changelog](modules/table-compare/CHANGELOG.md) |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 · API 1 | [changelog](modules/io-bench/CHANGELOG.md) |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.1 · API 1 | [changelog](modules/pcodec-js/CHANGELOG.md) |
@@ -74,6 +74,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-24 · **zstd-kit** 1.2.0 · API 1: Now uses Zstandard 1.6.0. Refuses a packed file that claims to unpack to more than it can hold; new optional maxSize on decompress.
 - 2026-12-24 · **zip-open** 1.25.4 · API 1: A skipped file's note names its compression method (Zstandard, Deflate64 and others) instead of only its number. Excel times and lengths of time now read as 07:19:25 or 204:00:00, not as 1899 or 1900 dates.
 - 2026-12-24 · **zip-open** 1.25.3 · API 1: With the workers option, fixes mixed-up rows when several files are read at the same time.
 - 2026-12-24 · **webkit-driver** 1.5.0 · API 1: Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
@@ -92,6 +93,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **ppmd-pack** 2.0.4 · API 2: A --head page policy that would leave the page stuck now stops the build and says why.
 - 2026-12-24 · **ppmd-decode** 1.7.1 · API 1: Documentation: checked against the decoder in 7-Zip 26.06, nothing to change.
 - 2026-12-24 · **pcodec-js** 1.7.1 · API 1: Documentation: keep your own checksum, a damaged file often opens with wrong numbers. No code change.
+- 2026-12-24 · **parquet-open** 0.2.0 · API 0: Now notices damaged files that carry checksums and refuses them; checksums: false reads them anyway. Files with checksums open a little slower (up to 10% packed, up to 43% not packed).
 - 2026-12-24 · **parquet-open** 0.1.3 · API 0: Fixes mixed-up rows when several files, small ones too, are read at the same time.
 - 2026-12-24 · **netflow-scene** 1.15.0 · API 1: Big scatters colored by a column open about twice as fast as saved pictures on the page.
 - 2026-12-24 · **netflow-scene** 1.14.3 · API 1: Tapping two items stacked at the very same depth now picks the one drawn on top.
@@ -108,6 +110,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **memory-compression** 4.2.5 · API 4: Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
 - 2026-12-24 · **lzma-pack** 2.0.5 · API 2: A --head page policy that would leave the page stuck on "Opening..." now stops the build and says why.
 - 2026-12-24 · **lzma-decode** 1.7.2 · API 1: lzmaDecode.file refuses a .lzma file whose first stream byte is not zero, as 7-Zip does.
+- 2026-12-24 · **lz4-kit** 1.2.0 · API 1: New optional maxSize on decompress, to cap how much memory a file can ask for.
 - 2026-12-24 · **lz4-kit** 1.1.4 · API 1: Old .lz4 format files and dictionary frames are named instead of being called damaged.
 - 2026-12-24 · **lfcp-readers** 0.3.0 · API 0: Saving a big table as CSV needs far less memory and is faster; Python gains write_csv.
 - 2026-12-24 · **lfcp-readers** 0.2.1 · API 0: Fixed: damaged files are now refused the same way by the Python, Go and page readers.
@@ -119,6 +122,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **lfc-regex** 0.3.0 · API 0: Guesses real misspellings better: the right word comes first 42% of the time on school and student spelling (was 37%), or 47% when told which words are common. Preparing a list takes about half as long. Fixed: close spelling missed two added letters side by side, the y setting was ignored, hundreds of kept close-spelling searches could crash, and a few rare patterns could still take most of a minute.
 - 2026-12-24 · **lfc-regex** 0.2.0 · API 0: Searching a list with typos takes about a tenth of the time (2 to 3 ms in 82,000 names), and searching text needs about a third of the memory.
 - 2026-12-24 · **lfc-regex** 0.1.0 · API 0: New: finds text by pattern or close spelling without freezing the page. With typos in 82,000 airport names, the right one comes first 98% of the time; the next best full test got 60%.
+- 2026-12-24 · **lfc-pack** 2.0.6 · API 2: Now uses Zstandard 1.6.0 and refuses damaged files that claim an impossible size.
 - 2026-12-24 · **lfc-pack** 2.0.5 · API 2: Fixes saves of a number column named __proto__ breaking later saves on the same page.
 - 2026-12-24 · **lfc-pack** 2.0.4 · API 2: A column that mixes numbers and text, or holds true and false, now comes back from a save exactly as it was. Before, some of its values were changed or lost.
 - 2026-12-24 · **lfc-pack** 2.0.3 · API 2: The idle repack (pairs: true) of tables with text given as bytes finishes 3 to 26% sooner and holds the page up far less. Files are the same.

@@ -4,7 +4,7 @@
 # Needs clang 18+ with the wasm32 target, wasm-ld, curl and sha256sum. Nothing from the zstd package is run, only compiled.
 set -e
 cd "$(dirname "$0")"
-V=1.5.7; SHA=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+V=1.6.0; SHA=2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8
 W=${ZSTD_WORK:-/tmp/lfc-zstd-kit-zstd}; mkdir -p "$W"
 if [ ! -d "$W/zstd-$V" ]; then
   curl -fsSL -o "$W/zstd-$V.tar.gz" "https://github.com/facebook/zstd/releases/download/v$V/zstd-$V.tar.gz"

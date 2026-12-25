@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.2.0 · API 0 · 2026-12-24
+
+### Quick
+Page checksums compared by default.
+
+### Deep
+Page checksums compared by default. One changed byte, 48 tries on 4 files: noticed 48 (11 before). Cost on a 25 to 43 MB wine table, on the page, Chromium/Firefox/WebKitGTK: ZSTD +4/-1/+7%, Snappy +8/+4/+10%, not packed +31/+34/+43%. Claimed sizes the bytes cannot hold are refused.
+
 ## 0.1.3 · API 0 · 2026-12-24
 
 ### Quick

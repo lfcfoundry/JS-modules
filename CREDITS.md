@@ -8,7 +8,7 @@ Every credit links to the original paper, repository or page; where no online co
 
 | Module | Code | Authors | License |
 |---|---|---|---|
-| [zstd-kit](modules/zstd-kit/README.md), embedded by [lfc-pack](modules/lfc-pack/README.md) | [Zstandard](https://facebook.github.io/zstd/) 1.5.7 with its XXH64, compiled unchanged to WebAssembly | Yann Collet and Meta Platforms | BSD-3-Clause ([NOTICE-zstd.txt](modules/zstd-kit/NOTICE-zstd.txt)) |
+| [zstd-kit](modules/zstd-kit/README.md), embedded by [lfc-pack](modules/lfc-pack/README.md) | [Zstandard](https://facebook.github.io/zstd/) 1.6.0 with its XXH64, compiled unchanged to WebAssembly | Yann Collet and Meta Platforms | BSD-3-Clause ([NOTICE-zstd.txt](modules/zstd-kit/NOTICE-zstd.txt)) |
 | [lz4-kit](modules/lz4-kit/README.md) | [LZ4](https://lz4.org/) 1.11.1, compiled unchanged to WebAssembly | Yann Collet and contributors ([github.com/lz4/lz4](https://github.com/lz4/lz4)) | BSD-2-Clause ([NOTICE-lz4.txt](modules/lz4-kit/NOTICE-lz4.txt)) |
 | [pcodec-js](modules/pcodec-js/README.md) | Pcodec 1.0.4, compiled to WebAssembly, plus one small patch | Martin Loncaric and contributors ([github.com/pcodec/pcodec](https://github.com/pcodec/pcodec)) | Apache-2.0 ([NOTICE-pcodec.txt](modules/pcodec-js/NOTICE-pcodec.txt)) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | PPMd variant H, ported to JavaScript | Dmitry Shkarin; cleaned up by Igor Pavlov in the [LZMA SDK](https://www.7-zip.org/sdk.html) | Public domain |
@@ -70,7 +70,7 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | JSON format, JSON lines | IETF, [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259); [jsonlines.org](https://jsonlines.org/) | json-open |
 | Parquet format and its test files | Apache Parquet, [parquet-format](https://github.com/apache/parquet-format), [parquet-testing](https://github.com/apache/parquet-testing) (Apache 2.0) | parquet-open |
 | Snappy and LZ4 block formats (notes only, own code) | Google, [Snappy](https://github.com/google/snappy/blob/main/format_description.txt); Yann Collet, [LZ4](https://github.com/lz4/lz4/blob/dev/doc/lz4_Block_format.md) | parquet-open |
-| zstd 1.5.7 and libdeflate 1.25 (unpacking parts compiled in) | Meta, [zstd](https://github.com/facebook/zstd) (BSD); Eric Biggers, [libdeflate](https://github.com/ebiggers/libdeflate) (MIT) | parquet-open |
+| zstd 1.6.0 and libdeflate 1.25 (unpacking parts compiled in) | Meta, [zstd](https://github.com/facebook/zstd) (BSD); Eric Biggers, [libdeflate](https://github.com/ebiggers/libdeflate) (MIT) | parquet-open |
 | zstd unpacking in Go, and the Go runtime in the page copy | [klauspost/compress](https://github.com/klauspost/compress) (BSD, MIT and Apache 2.0 parts); [Go](https://go.dev/) (BSD) | lfcp-readers |
 | Zip format | PKWARE [APPNOTE](https://pkwaredownloads.blob.core.windows.net/pkware-general/Documentation/APPNOTE-6.3.9.TXT) | zip-open |
 | English nickname list | Carlton Northern and others, [nicknames](https://github.com/carltonnorthern/nicknames) (Apache 2.0) | lfc-similar |

@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.0 · API 1 · 2026-12-24
+- Now uses Zstandard 1.6.0.
+- Refuses a packed file that claims to unpack to more than it can hold; new optional maxSize on decompress.
+
 ## 1.1.1 · API 1 · 2026-12-17
 - Text of 2 MB or more now saves faster: the tuner looks at a 64 KB sample instead of 32 KB.
 

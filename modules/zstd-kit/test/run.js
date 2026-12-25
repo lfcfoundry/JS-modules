@@ -45,6 +45,12 @@ function sample(n, kind) {
   for (const n of [0, 1, 1000, 5000000]) { const b = sample(n, 'random'); ok(K.crc32(b) === zlib.crc32(b), 'crc32 ' + n); }
   ok(K.crc32('123456789') === 0xcbf43926, 'crc32 check value');
   K.release(); ok(eq(K.decompress(K.compress(t)), t), 'works after release()');
+  // sizes a frame cannot hold are refused before memory is taken for them; maxSize refuses honest frames over a limit
+  var D2 = require('../zstd-kit-dec.js'), big = new Uint8Array(3e6), lie, why, KD; await D2.init(); lie = K.compress(big); lie = new Uint8Array(lie);
+  ok(lie[4] >> 6 === 2 && eq(D2.decompress(lie), big), 'zeros, 3 MB from ' + lie.length + ' bytes, still open'); new DataView(lie.buffer).setUint32(5 + (lie[4] & 32 ? 0 : 1), 1500000000, true);
+  for (KD of [K, D2]) { var room0 = process.memoryUsage().arrayBuffers + process.memoryUsage().external; try { KD.decompress(lie); why = ''; } catch (e) { why = e.message; } ok(/damaged/.test(why) && process.memoryUsage().external + process.memoryUsage().arrayBuffers - room0 < 2e8, 'a frame that lies about its size: ' + why); try { KD.decompress(K.compress(t), 1500000000); why = ''; } catch (e) { why = e.message; } ok(/damaged/.test(why), 'a size given wrongly: ' + why); }
+  ok(eq(K.decompress(K.compress(t), null, { maxSize: t.length }), t), 'maxSize, just enough'); try { K.decompress(K.compress(t), null, { maxSize: t.length - 1 }); why = ''; } catch (e) { why = e.message; } ok(/more than maxSize/.test(why), 'maxSize, one too few: ' + why);
+  var two = Buffer.concat([K.compress(big), Buffer.from([0x50, 0x2A, 0x4D, 0x18, 3, 0, 0, 0, 1, 2, 3]), K.compress(t)]), rnd = require('crypto').randomBytes(900000); ok(eq(K.decompress(two, big.length + t.length).subarray(big.length), t), 'frames in a row with a skippable one'); ok(eq(D2.decompress(K.compress(rnd)), rnd), 'random bytes');
   console.log((fail ? 'FAILED ' : 'all zstd-kit checks passed ') + pass + ' ok, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();
