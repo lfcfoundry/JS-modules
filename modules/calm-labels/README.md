@@ -1,6 +1,6 @@
 # calm-labels
 
-**Version 0.1.1 · API 0**
+**Version 0.1.2 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (9 checks in Node, 6 in each browser); not run: phones
 
@@ -35,9 +35,9 @@ On a map:
 
 ```js
 var labels = CalmLabels.map(places);   // [{ text, x, y, p }], most important first
-function frame() {
+function frame(now) {   // the time the browser hands you: move the map by it, or the steps come out uneven
   // move the map, clear the canvas, draw your dots, then the names:
-  var more = labels.draw(ctx, { x: x, y: y, k: k }, { w: w, h: h, dpr: devicePixelRatio, now: performance.now(), fg: '#222', bg: '#fff' });
+  var more = labels.draw(ctx, { x: x, y: y, k: k }, { w: w, h: h, dpr: devicePixelRatio, now: now, fg: '#222', bg: '#fff' });
   if (more) requestAnimationFrame(frame);
 }
 ```

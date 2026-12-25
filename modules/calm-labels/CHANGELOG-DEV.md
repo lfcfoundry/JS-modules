@@ -2,6 +2,16 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.2 · API 0 · 2026-12-24
+
+### Quick
+The demo moves evenly: its map is drawn by LFC-Gatlas and follows the frame time. The module works as before; its example does the same.
+
+### Deep
+Demo at 1536 x 827, sharpness 1.25, first zoom of the trip (4.6 s), one run each. How far one step of the zoom is from its neighbors, slowest 5% and worst: Firefox 158 23 and 64% to 0 and 2%; ungoogled Chromium 156 89 and 122% to 0 and 3%; WebKitGTK 2.54.5 (1024 x 730) 6 and 22% to 0 and 2%. Cause: the demo placed the map by performance.now() when its drawing began, not by the time of the frame. Work per picture: Firefox 3.6 to 1.3 ms, Chromium 1.5 to 1.3 ms (late pictures 96 to 62), WebKitGTK 4.2 to 5.6 ms (worst picture 10 to 37 ms). The page grows from 193 to 509 KB (about 95 to 240 KB zipped), and needs WebGL2: there is no plain drawing any more. The map is drawn by LFC-Gatlas 2026.12.24.2246 with the states as its one level; dots and names are a layer in the same picture.
+
+Tested in: Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (9 checks in Node; demo buttons, drag, trip and rest in each browser); not run: phones
+
 ## 0.1.1 · API 0 · 2026-12-24
 
 ### Quick
