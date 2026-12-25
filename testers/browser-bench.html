@@ -119,7 +119,7 @@ footer button{min-height:32px;font-size:12px;padding:2px 10px;opacity:.7}
 
 <script>
 "use strict";
-var VERSION="2.3.0", SCHEMA=1;
+var idbDurability="",VERSION="2.4.1",SUITE="core-2.2.9", SCHEMA=1;
 
 /* ---------- error log (local only) ---------- */
 var errLog=[];
@@ -345,7 +345,8 @@ var PREP={
   function step(){for(var q=0;q<10;q++){ph+=0.011;wrap.style.width=(30+70*(0.5-0.5*Math.cos(ph*6.2832)))+"%";sink+=wrap.offsetHeight}return 10}
   function cap(){var t=performance.now();if(t-lastCap>200){lastCap=t;vpCap("Page layout: 700 words re-flow as the page narrows and widens ("+Math.round(wrap.offsetWidth)+" px wide, "+Math.round(wrap.offsetHeight/21.7)+" lines)")}}
   vpCap("Page layout: 700 words re-flow as the page narrows and widens");
-  return{round:function(ms){return runMain(step,cap,ms)},done:function(){box.innerHTML="";vpShow("c2d")},note:"page"};
+  var st={worst:0};
+  return{round:async function(ms){st.worst=0;var r=await runMain(step,cap,ms,st);st.info={worstMs:Math.round(st.worst*10)/10};return r},info:function(){return st.info},done:function(){box.innerHTML="";vpShow("c2d")},note:"page"};
  },
  threads:async function(){
   var n=Math.max(1,Math.min(16,navigator.hardwareConcurrency||4)),ws=[],tot=new Array(n).fill(0),i;
@@ -354,7 +355,8 @@ var PREP={
   var timer=setInterval(function(){var x=vpx,mx=1,k;x.fillStyle="#0f1b34";x.fillRect(0,0,VPW,VPH);for(k=0;k<n;k++)if(tot[k]>mx)mx=tot[k];
    var bh=(VPH-30)/n;for(k=0;k<n;k++){x.fillStyle=STAGE_COLORS[4];x.fillRect(60,20+k*bh,(VPW-100)*tot[k]/mx*0.95,bh-5);x.fillStyle="#cfd9ee";x.font="bold 30px sans-serif";x.fillText("W"+(k+1),6,20+k*bh+bh*.6)}},60);
   vpCap("Background workers: "+n+" workers running at once");
-  return{round:async function(ms){tot.fill(0);var rs=await Promise.all(ws.map(function(w){return w.call({cmd:"run",kernel:"js",ms:ms,tick:true})}));var t=0;rs.forEach(function(r){t+=r.units/r.ms*1000});return t},done:function(){clearInterval(timer);ws.forEach(function(w){w.terminate()})},note:n+" workers"};
+  return{round:async function(ms){tot.fill(0);var rs=await Promise.all(ws.map(function(w){return w.call({cmd:"run",kernel:"js",ms:ms,tick:true})}));var t=0;rs.forEach(function(r){t+=r.units/r.ms*1000});return t},done:function(){clearInterval(timer);ws.forEach(function(w){w.terminate()})},note:n+" workers",
+    solo:async function(ms){tot.fill(0);var r=await ws[0].call({cmd:"run",kernel:"js",ms:ms,tick:true});return{n:n,one:r.units/r.ms*1000}}};
  },
  mem:async function(){
   var h=await prepWorkerKernel("mem"),units=0;
@@ -370,7 +372,7 @@ var PREP={
   var name="lfc-browser-bench-"+Math.random().toString(36).slice(2);
   var db=await new Promise(function(res,rej){var q=indexedDB.open(name,1);q.onupgradeneeded=function(){q.result.createObjectStore("r")};q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)};q.onblocked=function(){rej(new Error("blocked"))}}).catch(function(e){throw{skip:"IndexedDB could not open ("+(e&&e.message||e)+")"}});
   var buf=new Uint8Array(4096);for(var i=0;i<4096;i++)buf[i]=(i*31+7)&255;
-  function tx(mode,fn){return new Promise(function(res,rej){var t=db.transaction("r",mode);fn(t.objectStore("r"));t.oncomplete=function(){res()};t.onerror=function(){rej(t.error)};t.onabort=function(){rej(t.error||new Error("aborted"))}})}
+  function tx(mode,fn){return new Promise(function(res,rej){var t=db.transaction("r",mode);if(mode==="readwrite")idbDurability=t.durability||"not reported";fn(t.objectStore("r"));t.oncomplete=function(){res()};t.onerror=function(){rej(t.error)};t.onabort=function(){rej(t.error||new Error("aborted"))}})}
   var n=0,saved=0,wr=new Float64Array(20),rd=new Float64Array(20),wrote=0,readn=0;
   async function one(){var bi=n++%20,base=bi*100;await tx("readwrite",function(s){for(var k=0;k<100;k++)s.put(buf,base+k)});saved+=100;wrote+=100;wr[bi]=performance.now();await tx("readonly",function(s){for(var k=0;k<100;k++)s.get(base+k)});readn+=100;rd[bi]=performance.now();return 200}
   await one();
@@ -381,7 +383,7 @@ var PREP={
     for(c=0;c<100;c++){x.fillStyle="rgba(251,146,60,"+(0.12+0.88*aw)+")";x.fillRect(20+c*cw,y,cw-1.5,6);x.fillStyle="rgba(34,211,238,"+(0.12+0.88*ar)+")";x.fillRect(20+c*cw,y+7,cw-1.5,6)}}
    x.fillStyle="#cfd9ee";x.font="bold 30px sans-serif";x.fillText(wrote.toLocaleString("en-US")+" written (orange)   "+readn.toLocaleString("en-US")+" read (cyan)",20,VPH-12)},40);
   vpCap("Browser storage: 4 KB records written to the database and read back, batch by batch");
-  return{round:async function(ms){var t0=performance.now(),u=0,t;do{u+=await one();t=performance.now()}while(t-t0<ms);return u/(t-t0)*1000},done:function(){clearInterval(timer);db.close();indexedDB.deleteDatabase(name)},note:"IndexedDB"};
+  return{round:async function(ms){var t0=performance.now(),u=0,t;do{u+=await one();t=performance.now()}while(t-t0<ms);return u/(t-t0)*1000},done:function(){cur.extras.idb=idbDurability;clearInterval(timer);db.close();indexedDB.deleteDatabase(name)},note:"IndexedDB"};
  },
  webgl:async function(){
   await measureRefresh();
@@ -433,10 +435,12 @@ var STAGE_COLORS=["#2563eb","#ea580c","#0d9488","#7c3aed","#db2777","#ca8a04","#
 var COLORS=["#2563eb","#ea580c","#0d9488","#7c3aed","#db2777","#ca8a04","#475569","#16a34a"];
 
 function newRun(mode,label){
-  return{app:"LFC Browser Bench",version:VERSION,schema:SCHEMA,id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),label:label||(ENV.browser+" "+ENV.version).trim(),when:new Date().toString(),mode:mode,env:ENV,tests:{},overall:0,complete:false};
+  return{app:"LFC Browser Bench",version:VERSION,suite:SUITE,order:TESTS.map(function(t){return t.id}),schema:SCHEMA,id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),label:label||(ENV.browser+" "+ENV.version).trim(),when:new Date().toString(),mode:mode,env:ENV,tests:{},extras:{},overall:0,complete:false};
 }
-/* 2.3.0 changed only the page around the tests, so 2.2.9 runs still compare */
-function comparable(run){return run.version===VERSION||run.version==="2.2.9"}
+/* 2.3.0 and 2.4.0 did not change the scored tests, so 2.2.9 and 2.3.0 runs still compare */
+function comparable(run){return run.suite===SUITE||run.version==="2.2.9"||run.version==="2.3.0"||run.version==="2.4.0"}
+/* which core tests went into an overall score: totals only compare when these match */
+function coreSet(run){return TESTS.filter(function(t){var r=run.tests[t.id];return!t.bonus&&r&&!r.skipped&&r.score>0}).map(function(t){return t.id}).join()}
 /* a run stopped before every core test finished all its rounds has no overall score */
 function allCoreDone(run){return TESTS.every(function(t){if(t.bonus)return true;var r=run.tests[t.id];return!!r&&(r.skipped||r.rates.length>=MODES[run.mode].rounds)})}
 function overall(run){var s=[];TESTS.forEach(function(t){if(t.bonus)return;var r=run.tests[t.id];if(r&&!r.skipped&&r.score>0)s.push(r.score)});return s.length?geomean(s):0}
@@ -466,9 +470,9 @@ function vpIdle(t){
 var mch=new MessageChannel(),yq=[];mch.port1.onmessage=function(){var f=yq.shift();if(f)f()};
 function yieldNow(){return new Promise(function(r){yq.push(r);mch.port2.postMessage(0)})}
 /* as many fixed units as possible; the picture refreshes between slices */
-async function runMain(step,draw,ms){
-  var t0=performance.now(),u=0,now=t0;
-  while(now-t0<ms){var s=now;do{u+=step();now=performance.now()}while(now-s<10);if(draw)draw();await yieldNow();now=performance.now()}
+async function runMain(step,draw,ms,stats){
+  var t0=performance.now(),u=0,now=t0,prev=t0;
+  while(now-t0<ms){if(stats){stats.worst=Math.max(stats.worst,now-prev);prev=now}var s=now;do{u+=step();now=performance.now()}while(now-s<10);if(draw)draw();await yieldNow();now=performance.now()}
   return u/(now-t0)*1000;
 }
 /* adaptive load: the target is the screen's own refresh (never slower than 60 FPS, so fast screens do not get an easier test);
@@ -509,6 +513,61 @@ async function adaptRound(st,ms,drawFrame){
     })(t0);
   });
 }
+/* ---------- extra readings: timed after the scored tests, never part of the overall score ---------- */
+function simdWasm(){
+  function u(n){var o=[];do{var b=n&127;n>>>=7;if(n)b|=128;o.push(b)}while(n);return o}
+  function sec(id,b){return[id].concat(u(b.length),b)}
+  function f32(v){return[0x43].concat(Array.from(new Uint8Array(new Float32Array([v]).buffer)))}
+  /* both functions run n rounds of x = x*a + b on 8 independent values: single numbers in one, groups of four (SIMD) in the other */
+  function body(simd){
+    var c=[],k,splat=simd?[0xfd,0x13]:[],mul=simd?[0xfd,0xe6,0x01]:[0x94],add=simd?[0xfd,0xe4,0x01]:[0x92];
+    for(k=1;k<=8;k++)c=c.concat(f32(k/16),splat,[0x21,k]);
+    c.push(0x03,0x40);
+    for(k=1;k<=8;k++)c=c.concat([0x20,k],f32(0.999),splat,mul,f32(0.001),splat,add,[0x21,k]);
+    c=c.concat([0x20,0,0x41,1,0x6b,0x22,0,0x0d,0,0x0b,0x20,1]);
+    for(k=2;k<=8;k++)c=c.concat([0x20,k],add);
+    if(simd)c=c.concat([0xfd,0x1f,0]);
+    c.push(0x0b);var f=[1,8,simd?0x7b:0x7d].concat(c);return u(f.length).concat(f);
+  }
+  return new Uint8Array([0,97,115,109,1,0,0,0].concat(sec(1,[1,0x60,1,0x7f,1,0x7d]),sec(3,[2,0,0]),sec(7,[2,1,115,0,0,1,118,0,1]),sec(10,[2].concat(body(false),body(true)))));
+}
+async function simdReading(ms){
+  var bytes=simdWasm();if(!WebAssembly.validate(bytes))return{skip:"SIMD is not available here"};
+  var x=(await WebAssembly.instantiate(bytes)).instance.exports,rate=[];
+  for(var i=0;i<2;i++){var f=i?x.v:x.s,n=0,t0=performance.now(),t;f(100000);
+    t0=performance.now();do{f(100000);n+=100000;t=performance.now()}while(t-t0<ms);rate.push(n*(i?32:8)/(t-t0)/1e6);await yieldNow()}
+  return{times:rate[1]/rate[0],gops:rate[1]*2};
+}
+async function gzipReading(ms){
+  if(typeof CompressionStream!=="function"||typeof DecompressionStream!=="function")return{skip:"built-in compression is not available here"};
+  var words=["alpha","bravo","delta","river","stone","cloud","seven","amber"],seed=7,rows=[],len=0;
+  while(len<2e6){seed=(Math.imul(seed,1664525)+1013904223)|0;var w=seed>>>8,line='{"id":'+rows.length+',"name":"'+words[w&7]+" "+words[(w>>3)&7]+'","value":'+(w%100000)+"}\n";rows.push(line);len+=line.length}
+  var data=new TextEncoder().encode(rows.join(""));
+  async function pipe(buf,T){return new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new T("gzip"))).arrayBuffer())}
+  async function timed(buf,T){var n=0,t0=performance.now(),t,out;do{out=await pipe(buf,T);n++;t=performance.now()}while(t-t0<ms);return{out:out,mbs:n*data.length/1e6/((t-t0)/1000)}}
+  var a=await timed(data,CompressionStream),b=await timed(a.out,DecompressionStream);
+  if(b.out.length!==data.length)throw new Error("unpacked size differs");
+  return{pack:a.mbs,unpack:b.mbs};
+}
+async function extraReadings(M){
+  var list=[["gzip",gzipReading,"Compression"],["simd",simdReading,"SIMD"]];
+  for(var i=0;i<list.length&&!stopFlag;i++){
+    $("progTitle").innerHTML="<b>Extra reading "+(i+1)+" of "+list.length+": "+list[i][2]+"</b>";$("progSub").textContent="Not part of the score";
+    await frame();
+    try{cur.extras[list[i][0]]=await list[i][1](M.ms)}catch(e){cur.extras[list[i][0]]={skip:"failed: "+(e&&e.message||e)};logErr(list[i][0]+" "+(e&&e.stack||e))}
+  }
+}
+/* worst pauses come from the per-round detail: the middle round, so one hiccup does not decide it */
+function pauseOf(run,id,key){var r=run.tests[id],v=(r&&r.detail||[]).map(function(d){return d[key]}).filter(function(x){return x>0});return v.length?median(v):0}
+function extraLines(run){
+  var L=[],x=run.extras||{},d=pauseOf(run,"draw","frameP95Ms"),p=pauseOf(run,"layout","worstMs");
+  if(d)L.push(["Drawing pauses","1 in 20 frames took longer than "+fmt(d)+" ms"]);
+  if(p)L.push(["Page layout pauses","in a typical round the longest wait between updates was "+fmt(p)+" ms"]);
+  if(x.cores)L.push(["One worker against all",x.cores.n+" workers did "+x.cores.times.toFixed(1)+" times the work of one"]);
+  if(x.gzip)L.push(["Compression (gzip)",x.gzip.skip||"packs "+fmt(x.gzip.pack)+" MB/s, unpacks "+fmt(x.gzip.unpack)+" MB/s"]);
+  if(x.simd)L.push(["WebAssembly SIMD",x.simd.skip||x.simd.times.toFixed(1)+" times as fast as one number at a time ("+fmt(x.simd.gops)+" billion steps/s)"]);
+  return L;
+}
 /* ---------- running ---------- */
 async function runAll(modeKey){
   if(running)return;
@@ -536,11 +595,13 @@ async function runAll(modeKey){
       else{rec.skipped=true;rec.reason="failed: "+(e&&e.message||e);logErr(t.id+" "+(e&&e.stack||e))}
     }
     if(rec.detail&&rec.detail.length&&rec.detail[0].pace){rec.paceLimited=rec.detail[0].pace;rec.note+="; pace-limited: this browser showed a frame only every "+rec.paceLimited+" ms even with almost nothing drawn, so the test held that pace and the score does not compare with browsers that hold 60 FPS"}
+    if(h&&h.solo&&!stopFlag&&rec.rate){try{$("progSub").textContent="One worker alone";var so=await h.solo(M.ms);cur.extras.cores={n:so.n,times:rec.rate/so.one}}catch(e3){logErr("solo "+(e3&&e3.message||e3))}}
     if(h)try{h.done()}catch(e2){}
     if(!rec.rates.length&&!rec.skipped){delete cur.tests[t.id]}
     updateRec(t,rec);setLane(ti,rec.skipped?"skip":"done",rec.skipped?0:1,rec.skipped?"skipped":fmt(rec.score));setProgress(step/totalSteps,totalSteps-step,M);render();
     await frame();await frame();
   }
+  if(!stopFlag)await extraReadings(M);
   cur.complete=allCoreDone(cur);cur.overall=cur.complete?overall(cur):0;cur.finished=new Date().toString();
   if(Object.keys(cur.tests).length)addSaved(cur);
   running=false;document.body.dataset.state="done";setButtons();render();scrollTo(0,0);
@@ -592,11 +653,12 @@ function renderResult(){
   var done=core.filter(function(t){var r=cur.tests[t.id];return r&&!r.skipped&&r.rates.length>=MODES[cur.mode].rounds}).length;
   if(cur.overall){
     h+='<div class="mute">Overall score, higher is faster</div><div class="big">'+fmt(cur.overall)+'</div>';
-    h+='<p class="verdict">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,1000))+' our reference computer (1000).</p>';
-    others.forEach(function(o){if(o.run.overall)h+='<p class="mute" style="margin:2px 0">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,o.run.overall))+' '+(runName(o.run)==="last run"?"your last run":esc(o.run.label))+' ('+fmt(o.run.overall)+').</p>'});
+    if(done<core.length)h+='<p class="verdict">Only '+done+' of '+core.length+' tests ran, so this total cannot be compared with the reference.</p>';
+    else h+='<p class="verdict">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,1000))+' our reference computer (1000).</p>';
+    others.forEach(function(o){if(o.run.overall&&coreSet(o.run)===coreSet(cur))h+='<p class="mute" style="margin:2px 0">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,o.run.overall))+' '+(runName(o.run)==="last run"?"your last run":esc(o.run.label))+' ('+fmt(o.run.overall)+').</p>'});
     var sc=core.filter(function(t){return scoreOf(cur,t.id)}).sort(function(a,b){return scoreOf(cur,b.id)-scoreOf(cur,a.id)});
     if(sc.length>1)h+='<p class="mute">Strongest: '+sc[0].name+'. Weakest: '+sc[sc.length-1].name+'.</p>';
-    if(done<core.length)h+='<p class="mute">'+(core.length-done)+' test(s) could not run here, so the overall score covers the other '+done+'.</p>';
+    if(done<core.length)h+='<p class="mute">'+(core.length-done)+' test(s) could not run here. Totals are only compared between runs with the same tests.</p>';
   }else h+='<p class="verdict">Stopped after '+done+' of '+core.length+' tests.</p><p class="mute">No overall score: run all the tests to get one.</p>';
   var max=1500;[cur].concat(others.map(function(o){return o.run})).forEach(function(r){core.forEach(function(t){max=Math.max(max,scoreOf(r,t.id))})});
   var tick='<u style="left:'+(100000/max).toFixed(1)+'%" title="reference 1000"></u>';
@@ -609,6 +671,10 @@ function renderResult(){
   h+='<p class="mute">The thin mark on each bar is the reference, 1000.</p>';
   var g=cur.tests.webgl;
   if(g)h+='<p><b>3D bonus (WebGL):</b> '+(g.skipped?"could not run here.":g.rates.length?fmt(g.rate)+" triangles"+(g.paceLimited?" (at this browser's slower frame pace)":" at full frame rate")+". Not part of the overall score.":"not run.")+'</p>';
+  var ex=extraLines(cur);
+  if(ex.length){h+='<h2 style="font-size:17px;margin:16px 0 4px">Extra readings</h2><p class="mute" style="margin:0">Not part of the overall score.</p>';ex.forEach(function(e){h+='<p style="margin:8px 0"><b>'+e[0]+':</b> '+esc(e[1])+'</p>'})}
+  var noisy=TESTS.filter(function(t){var r=cur.tests[t.id];return r&&!r.skipped&&r.spread>10}).map(function(t){return t.name});
+  if(noisy.length)h+='<p class="mute">Rounds varied more than 10% in: '+noisy.join(", ")+'. Run again to check.</p>';
   $("chart").innerHTML=h;
 }
 function renderRuns(){
@@ -627,6 +693,8 @@ function report(run){
   L.push("LFC Browser Bench "+run.version+" | "+(run.label===who?"":run.label+" | ")+who+" | "+e.platform+" | "+e.cores+" logical processors | memory hint "+(e.memoryGB||"n/a")+" GB | "+e.screen+" @"+e.dpr+"x | mode "+run.mode);
   TESTS.forEach(function(t){var r=run.tests[t.id];if(!r)return;
     L.push(t.name+": "+(r.skipped?"skipped ("+r.reason+")":"score "+fmt(r.score)+" ("+fmt(r.rate)+" "+t.unit+", rounds "+r.rates.length+", wobble "+r.spread+"%; "+r.note+")"))});
+  if(run.extras&&run.extras.idb)L.push("Browser storage write safety setting: "+run.extras.idb);
+  extraLines(run).forEach(function(e){L.push("Extra, "+e[0]+": "+e[1])});
   L.push(run.overall?"SUMMARY overall "+fmt(run.overall):"SUMMARY no overall score (stopped early)");
   return L.join("\n");
 }
@@ -666,7 +734,7 @@ function init(){
   $("ver").textContent="LFC Browser Bench "+VERSION+" - scores are relative to this app's reference level and are only comparable between runs of the same version.";
   var chips=[ENV.browser+" "+ENV.version,ENV.platform,ENV.cores+" logical processors",ENV.memoryGB?ENV.memoryGB+" GB memory hint":"memory hint hidden",ENV.screen+" @"+ENV.dpr+"x",ENV.wasm?"WebAssembly ok":"no WebAssembly",ENV.webgl?"WebGL ok":"no WebGL",ENV.offscreenCanvas?"off-screen drawing ok":"no off-screen drawing"];
   $("env").innerHTML=chips.map(function(c){return '<span class="chip">'+esc(c)+"</span>"}).join("");
-  $("what").innerHTML='<p class="mute">Each test runs several timed rounds after a warm-up. The score is the middle round, scaled so 1000 is this version\'s reference level, and the overall score is the geometric mean of the seven core tests that ran. Higher is faster. Wobble shows how much rounds disagreed (typical distance from the middle round).</p><ul>'+TESTS.map(function(t){return "<li><b>"+t.name+"</b> ("+t.unit+"): "+t.what+"</li>"}).join("")+'</ul><p class="mute">These are browser speed scores for comparing browsers and computers. They are not disk speed, native benchmark results or a promise of how any app will feel. Keep the tab in front, plug in laptops, close other heavy tabs, and run twice to check repeatability.</p>';
+  $("what").innerHTML='<p class="mute">Each test runs several timed rounds after a warm-up. The score is the middle round, scaled so 1000 is this version\'s reference level, and the overall score is the geometric mean of the seven core tests that ran. Higher is faster. Extra readings (pauses, one worker against all, compression, SIMD) are shown separately and never scored. Wobble shows how much rounds disagreed (typical distance from the middle round).</p><ul>'+TESTS.map(function(t){return "<li><b>"+t.name+"</b> ("+t.unit+"): "+t.what+"</li>"}).join("")+'</ul><p class="mute">These are browser speed scores for comparing browsers and computers. They are not disk speed, native benchmark results or a promise of how any app will feel. Keep the tab in front, plug in laptops, close other heavy tabs, and run twice to check repeatability.</p>';
   loadSaved();
   saved.forEach(function(s){picked[s.id]=false});
   buildLanes();vpIdle("Press Start");setButtons();render();

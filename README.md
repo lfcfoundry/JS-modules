@@ -362,6 +362,8 @@ Rules for anyone running the tests:
 
 ## More from LFC Foundry
 
+**LFC-Gatlas** is our browser geo and GIS maps project: thematic maps and infographics drawn from LFCP-geo files. See [how the maps work](https://lfcfoundry.github.io/JS-modules/testers/how-our-maps-work.html) and the [United States map](https://lfcfoundry.github.io/JS-modules/testers/united-states-map.html).
+
 - [Apple Press](https://github.com/lfcfoundry/apple-press): a clicker game for kids ([play](https://lfcfoundry.github.io/apple-press/play/))
 - [Story Editor](https://github.com/lfcfoundry/story-editor): an offline editor for branching stories, plus MIT packages cut from it: story format and checker, game builder and player, story map layout, a self-unzipping page packer, and a Firefox test kit ([try it](https://lfcfoundry.github.io/story-editor/play/))
 - [Fancy Banana](https://github.com/lfcfoundry/fancy-banana): a one-tap flying-banana arcade game ([play](https://lfcfoundry.github.io/fancy-banana/play/))
