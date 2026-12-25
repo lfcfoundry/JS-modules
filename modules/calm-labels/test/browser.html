@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!-- Copyright (c) 2026 LFC Foundry. MIT License. Open this page in a browser: it draws a few names by a clock moved by hand and prints what passed. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>calm-labels checks</title><style>pre{font:13px/1.4 monospace;white-space:pre-wrap}</style></head><body><pre id="out"></pre><script src="../calm-labels.js"></script><script>
+(function () {
+  'use strict';
+  var out = [], bad = 0, W = 400, H = 300; function ok(name, v) { if (!v) bad++; out.push((v ? 'PASS ' : 'FAIL ') + name); }
+  function stage() { var c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); }
+  function ink(c, x1, y1, x2, y2) { var d = c.getImageData(x1, y1, x2 - x1, y2 - y1).data, n = 0, i; for (i = 0; i < d.length; i += 4) if (d[i + 3] > 60 && d[i] < 140) n++; return n; }
+  var O = { w: W, h: H, dpr: 1, fg: '#000000', bg: '#ffffff' };
+  function play(L, c, items, from, to) { for (var t = from; t < to; t += 16) { O.now = t; c.clearRect(0, 0, W, H); L.draw(c, typeof items === 'function' ? items(t) : items.map(function (q) { return Object.assign({}, q); }), O); } }
+  try {
+    var c = stage(), L = CalmLabels(), one = [{ id: 1, x: 100, y: 100, r: 3, p: 10, text: 'Philadelphia' }]; play(L, c, one, 1000, 1200); var half = ink(c, 100, 85, 220, 115), end = ink(c, 165, 85, 220, 115); play(L, c, one, 1200, 2600); var full = ink(c, 100, 85, 220, 115);
+    ok('a name is written in from the left (' + half + ' of ' + full + ')', half > 0 && half < full * .8 && end < ink(c, 165, 85, 220, 115)); ok('nothing is drawn left of its dot', ink(c, 0, 0, 95, H) === 0);
+    play(L, c, [], 2600, 3600); ok('a name whose place is gone folds away', ink(c, 0, 0, W, H) === 0);
+    L = CalmLabels(); play(L, c, [{ id: 1, x: 390, y: 100, r: 3, p: 10, text: 'By the edge' }], 1000, 2600); ok('at the right edge it goes to the other side', ink(c, 300, 85, 385, 115) > 40);
+    L = CalmLabels(); O.fg = '#ffffff'; O.bg = '#000000'; play(L, c, one, 1000, 2600); O.fg = '#000000'; O.bg = '#ffffff'; play(L, c, one, 2600, 2700); ok('new colors are used at once', ink(c, 104, 85, 220, 115) === full);
+    var pl = [], i; for (i = 0; i < 300; i++) pl.push({ text: 'Place ' + i, x: (i * 37 % 100) / 10, y: (i * 61 % 97) / 10, p: 300 - i }); L = CalmLabels.map(pl); var more = true; for (i = 0; i < 260; i++) { O.now = 1000 + i * 16; c.clearRect(0, 0, W, H); more = L.draw(c, { x: 5, y: 5, k: 30 }, O); } ok('a map shows names and comes to rest (' + L.shown().length + ' names)', L.shown().length > 8 && !more && ink(c, 0, 0, W, H) > 500);
+  } catch (e) { bad++; out.push('FAIL ' + e.stack); }
+  out.push(bad ? bad + ' FAILED' : 'ALL ' + out.length + ' PASSED'); document.getElementById('out').textContent = out.join('\n'); window.__r = out.join('\n');
+})();
+</script></body></html>
