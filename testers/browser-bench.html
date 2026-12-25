@@ -7,8 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; worker-src blob:; img-src data: blob:; connect-src 'none'">
 <title>LFC Browser Bench</title>
 <style>
-:root{--bg:#f4f6fa;--card:#fff;--ink:#14213d;--mute:#5b6678;--line:#d9dfe9;--blue:#2563eb;--green:#15803d;--red:#b91c1c;--band:#0f1b34;--grey:#9aa4b5}
-@media(prefers-color-scheme:dark){:root{--bg:#0b1220;--card:#131c30;--ink:#e8edf7;--mute:#9fb0c9;--line:#26324b;--blue:#6ea0ff;--green:#4ade80;--red:#f87171;--band:#060b16;--grey:#6b7790}}
+:root{--bg:#f7f4ee;--card:#fcfaf6;--ink:#1c1a17;--mute:#6b655c;--line:#e8e2d6;--blue:#c2440e;--green:#15803d;--red:#b91c1c;--band:#55524c;--grey:#a39d92;--soft:#ebe5d8}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{background:var(--band);color:#fff;padding:14px 16px}
@@ -29,6 +28,7 @@ input[type=text]{font:inherit;min-height:48px;padding:6px 10px;border-radius:10p
 #vpgl,#vpdom{display:none}
 #vpdom{overflow:hidden;font:12px sans-serif;color:#fff}
 #vpdom i{display:inline-block;width:24px;height:18px;margin:3px;border-radius:4px;opacity:.95}#vpdom .lw{box-sizing:border-box;border-right:4px solid #38bdf8;padding:4px 10px;min-height:60px;font:600 14px/1.55 sans-serif;color:#0f1b34}#vpdom .lw b{font-weight:600;padding:0 3px;margin:0 2px;border-radius:3px}
+@media (max-height:500px) and (orientation:landscape){#vpwrap{min-width:300px;margin:0 auto}}
 #vpcap{position:absolute;left:10px;right:10px;bottom:0;height:44px;display:flex;align-items:center;color:var(--mute);font-size:13px;line-height:1.3;overflow:hidden;pointer-events:none}
 #prog{position:sticky;top:8px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.18)}
 .lane{display:flex;align-items:center;gap:8px;min-height:30px}
@@ -67,6 +67,43 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:5px 6px;b
 .runs .sw{width:14px;height:14px;border-radius:3px;flex:none}
 footer{max-width:980px;margin:0 auto;padding:4px 12px 28px;color:var(--mute);font-size:13px}
 footer button{min-height:32px;font-size:12px;padding:2px 10px;opacity:.7}
+/* 3.1: the county story look */
+header{display:none}
+.card{border:0;border-radius:16px}
+button,.btn{border:0;background:var(--soft);border-radius:12px;font-weight:700}
+button small,.btn small{font-weight:400}
+button.primary{background:var(--blue)}button.primary small{color:#ffe8dc}
+input[type=text],textarea{background:#fff}
+body[data-state=start]{background:var(--band)}
+body[data-state=start] main{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center}
+body[data-state=running] main{padding-top:calc(max(0px,100vh - 600px)/2 + 12px)}
+#startCard{width:100%;max-width:440px;margin:12px auto;padding:22px}
+#startCard h2{margin:0 0 12px;font-size:24px;line-height:1.2}#startCard p{margin:0 0 10px;font-size:15px}
+.go{min-height:56px;font-size:18px}
+.link{background:var(--soft);color:var(--ink);min-height:48px;margin-top:8px}
+body[data-state=start] #more{width:100%;max-width:440px;margin:0 auto}
+body[data-state=start] footer{color:#e8e2d6}
+#head{text-align:center;margin:4px 0 14px}
+#progTitle small{display:block;font-size:14px;color:var(--mute)}
+#progTitle b{display:block;font-size:30px;line-height:1.2}
+#vpbox{background:none;margin:0 auto;width:100%;padding-left:0;border:1px solid transparent;border-radius:0}
+#vpwrap{border-radius:14px}
+#vpcap{justify-content:center;text-align:center}
+#prog{position:static;box-shadow:none;background:none;text-align:center;padding:0;margin:8px auto;width:100%;max-width:760px}
+#live{min-height:38px;font-size:15px}#live b{font-size:28px}
+#seg{display:flex;gap:4px;margin:10px 0 6px}#seg i{flex:1;height:5px;border-radius:3px;background:#ddd6c8}#seg i.on{background:var(--band)}#seg i.now{background:var(--blue)}
+.ctl{display:flex;gap:8px;margin-top:10px}.ctl button{flex:1;min-height:48px;margin:0}
+body[data-state=running] #lanes:not(.open){display:none}
+#lanes{width:100%;max-width:760px;margin:0 auto 12px}
+body[data-state=done] #result{max-width:520px;margin:0 auto;background:none;padding:10px 6px}
+.big{font-size:76px;letter-spacing:-2px;line-height:1}
+.grp{display:flex;justify-content:space-between;font-size:18px;font-weight:700;margin:16px 0 4px}
+.res{display:grid;grid-template-columns:minmax(0,11em) 1fr 3.6em;gap:0 8px;align-items:center;margin:0;min-height:24px;font-size:14px}
+.res>span:first-child{line-height:1.2}.res>b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+.res .tr{height:8px;margin:0;border-radius:4px}.res .tr i{border-radius:4px;background:var(--blue)}
+.res .other{grid-column:1/-1}
+@media (max-height:500px) and (orientation:landscape){#head{margin:0 0 4px}#progTitle small{display:inline;margin-right:8px}#progTitle b{display:inline;font-size:18px}#prog{margin:0 auto}#live{display:none}#seg{margin:4px 0}.ctl button{min-height:40px}.ctl{margin-top:4px}body[data-state=running] #vpbox{padding-bottom:0}body[data-state=running] #vpcap{display:none}body[data-state=running] main{padding:4px 12px}#vpwrap{width:calc((100vh - 150px)*960/440)}}
+body[data-state=start] #head,body[data-state=done] #head,body[data-state=done] #lanes{display:none}
 </style>
 </head>
 <body data-state="start">
@@ -76,27 +113,31 @@ footer button{min-height:32px;font-size:12px;padding:2px 10px;opacity:.7}
 </header>
 <main>
 <div id="startCard" class="card">
-<button class="primary go" id="bQuick">Start test<small>about a minute and a half</small></button>
-<button class="link" id="bFull">Longer, steadier run (about 1.7 minutes)</button>
+<h2>How fast is this browser?</h2>
+<p>Fifteen short tests. Each one draws what it is doing, so you can watch.</p>
+<p>Your score is compared with our test computer, which is 1000. Nothing leaves your device.</p>
+<button class="primary go" id="bQuick">Start the test</button>
+<button class="link" id="bFull">Longer, steadier run</button>
 </div>
-
-<div class="card" id="prog">
-<div id="progTitle"></div>
-<div class="bar"><i id="progBar"></i></div>
-<div class="mute" id="progSub"></div>
-<button id="bStop" disabled>Stop</button>
-</div>
+<div id="head"><div id="progTitle"></div></div>
 
 <div class="card" id="result" aria-live="polite">
-<div id="chart"></div>
+<div id="scorehead"></div>
 <div class="row" style="margin-top:12px">
-<button class="primary" id="bAgain">Run again</button>
-<button id="bSave">Save results<small>to compare elsewhere</small></button>
-<button id="bCopy">Copy results<small>plain text</small></button>
+<button class="primary" id="bCopy" style="flex:1 1 100%">Copy results</button>
+<button id="bAgain" style="flex:1">Run again</button>
+<button id="bSave" style="flex:1">Save results</button>
 </div>
+<div id="chart"></div>
 </div>
 
 <div class="card" id="vpbox" style="padding-left:0;padding-right:0;padding-top:0"><div id="vpwrap"><canvas id="vp" width="960" height="440" aria-label="Live view of the running test"></canvas><canvas id="vpgl" width="960" height="440"></canvas><div id="vpmap" style="display:none;position:relative;width:100%;aspect-ratio:960/440;overflow:hidden"></div><div id="vpdom"></div></div><div id="vpcap"></div></div>
+<div class="card" id="prog">
+<div id="live"></div>
+<div id="seg"></div>
+<div class="mute" id="progSub"></div>
+<div class="ctl"><button id="bStop" disabled>Stop</button><button id="bSoFar">Results so far</button></div>
+</div>
 <div class="card" id="lanes" aria-label="Test progress"></div>
 
 <div class="card runs" id="more">
@@ -988,7 +1029,7 @@ G.openZoomMap = async function (el, o) {
   const fingers = new Map(); let moved = 0, trail = []; const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const stop = () => { to = glide = fly = null; };
   cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, at(e)); stop(); hush = performance.now() + 400; if (fingers.size === 1) { moved = 0; trail = [[performance.now(), ...at(e)]]; } };
-  cv.onpointermove = e => { const p = at(e), q = fingers.get(e.pointerId); if (!q) { if (e.pointerType === 'mouse' && !to && !fly) tell(hit(...p), ...p, false); return; } if (fingers.size === 1) { moved += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]); if (moved > 5) { if (!moving) { moving = 1; hush = performance.now() + 50; tell(null); m.gaps.length = 0; last = 0; } cv.style.cursor = 'grabbing'; const d = back(p[0] - q[0], p[1] - q[1]); cx -= d[0] / k; cy -= d[1] / k; twist(k); } trail.push([performance.now(), ...p]); if (trail.length > 12) trail.shift(); } else { if (!moving) { moving = 1; tell(null); } const a = [...fingers].find(f => f[0] !== e.pointerId)[1], m0 = [(q[0] + a[0]) / 2, (q[1] + a[1]) / 2], m1 = [(p[0] + a[0]) / 2, (p[1] + a[1]) / 2], z = Math.hypot(p[0] - a[0], p[1] - a[1]) / Math.max(1, Math.hypot(q[0] - a[0], q[1] - a[1])), w = mapAt(...m0); zz = k, nk = clamp(k * z, k0 * .7, k0 * (o.deepest || 400)), n = under(w, m1[0], m1[1], nk); k = nk; cx = n.x; cy = n.y; twist(zz); moved = 9; trail = []; } fingers.set(e.pointerId, p); ask(); };
+  cv.onpointermove = e => { const p = at(e), q = fingers.get(e.pointerId); if (!q) { if (e.pointerType === 'mouse' && !to && !fly) tell(hit(...p), ...p, false); return; } if (fingers.size === 1) { moved += Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]); if (moved > 5) { if (!moving) { moving = 1; hush = performance.now() + 50; tell(null); m.gaps.length = 0; last = 0; } cv.style.cursor = 'grabbing'; const d = back(p[0] - q[0], p[1] - q[1]); cx -= d[0] / k; cy -= d[1] / k; twist(k); } trail.push([performance.now(), ...p]); if (trail.length > 12) trail.shift(); } else { if (!moving) { moving = 1; tell(null); } const a = [...fingers].find(f => f[0] !== e.pointerId)[1], m0 = [(q[0] + a[0]) / 2, (q[1] + a[1]) / 2], m1 = [(p[0] + a[0]) / 2, (p[1] + a[1]) / 2], z = Math.hypot(p[0] - a[0], p[1] - a[1]) / Math.max(1, Math.hypot(q[0] - a[0], q[1] - a[1])), w = mapAt(...m0), zz = k, nk = clamp(k * z, k0 * .7, k0 * (o.deepest || 400)), n = under(w, m1[0], m1[1], nk); k = nk; cx = n.x; cy = n.y; twist(zz); moved = 9; trail = []; } fingers.set(e.pointerId, p); ask(); };
   cv.onpointerup = cv.onpointercancel = e => { fingers.delete(e.pointerId); cv.style.cursor = 'grab'; if (fingers.size) return; moving = 0; if (moved <= 5) { if (e.type === 'pointerup') { const p = at(e); tell(hit(...p), ...p, true); } } else { const now = performance.now(), t = trail.filter(q => now - q[0] < 90); if (t.length > 1) { const a = t[0], b = t[t.length - 1], d = Math.max(8, b[0] - a[0]); glide = [(b[1] - a[1]) / d, (b[2] - a[2]) / d]; if (Math.hypot(...glide) < .08) glide = null; } } ask(); };
   cv.onpointerleave = e => { if (!fingers.size && e.pointerType === 'mouse') tell(null); };
   const zoomTo = (x, y, q) => { fly = glide = null; flewIn = false; const z = clamp((to ? to.k : k) * q, k0 * .7, k0 * (o.deepest || 400)); to = { k: z, sx: x, sy: y }; ask(); };
@@ -1604,7 +1645,7 @@ LfcRegex.List = List; LfcRegex.Hard = Hard; LfcRegex._ = { parse, build, Lanes, 
 </script>
 <script>
 "use strict";
-var idbDurability="",VERSION="3.0.0",SUITE="all-3.0", SCHEMA=1;
+var idbDurability="",VERSION="3.1.0",SUITE="all-3.1", SCHEMA=1;
 
 /* ---------- error log (local only) ---------- */
 var errLog=[];
@@ -1748,7 +1789,7 @@ function makeWorker(){
 
 /* ---------- tests ---------- */
 /* 1000 = ungoogled Chromium 156.0.8078.79-1 on a 4-logical-processor test machine (calibration of 2026-12-17, app 2.2.1); the WebGL bonus score is simply its triangle count */
-var REF={js:182,wasm:338,draw:6550,layout:462,threads:5700,mem:4350,storage:14520,webgl:100,dworst:62.9,lworst:41.1,one:1500,gzip:120,simd:23.6,regex:752,zoom:0.562};
+var REF={js:182,wasm:338,draw:6550,layout:462,threads:5700,mem:4350,storage:14520,webgl:100,dworst:62.9,lworst:41.1,one:1500,gzip:120,simd:23.6,regex:752,zoom:0.283};
 var TESTS=[
  {id:"js",name:"Script speed",unit:"M steps/s",what:"Plain JavaScript on the page: a sorting routine (compare and swap) chewing through bars you can watch re-order. Counts steps per second."},
  {id:"wasm",name:"WebAssembly",unit:"M steps/s",what:"A small WebAssembly module built inside this page that computes the Mandelbrot set one row at a time while the view slowly zooms in and out; the picture is the fractal it is painting. Counts the module's loop steps per second, so zooming does not change the score."},
@@ -1764,7 +1805,7 @@ var TESTS=[
  {id:"gzip",name:"Compression",unit:"MB/s",what:"The browser's built-in gzip, packing and unpacking."},
  {id:"simd",name:"WebAssembly SIMD",unit:"billion steps/s",what:"WebAssembly working on four numbers in each step."},
  {id:"regex",name:"Pattern search",unit:"MB/s",what:"Five patterns over a log file, with the browser's own engine and with our LFC-regex."},
- {id:"zoom",name:"Detroit map zoom",unit:"map trips/s",what:"Our map engine LFC-Gatlas opens a Detroit-area map, zooms into the city and back, waiting each time until the picture is whole."}
+ {id:"zoom",name:"Detroit map zoom",unit:"zooms per second of waiting",what:"Our map engine LFC-Gatlas opens a Detroit-area map, then zooms into the city and back out. The score counts the time spent waiting: opening, late pictures, and finishing each picture."}
 ];
 var MODES={quick:{rounds:5,ms:500,warm:400,label:"Quick"},full:{rounds:9,ms:1000,warm:800,label:"Full"}};
 
@@ -1878,23 +1919,24 @@ var PREP={
  webgl:async function(){
   await measureRefresh();
   var cv=$("vpgl"),gl=null;try{gl=cv.getContext("webgl",{antialias:false})}catch(e){}
+  if(gl&&gl.isContextLost()){var nc=cv.cloneNode();cv.replaceWith(nc);cv=nc;gl=cv.getContext("webgl",{antialias:false})}
   if(!gl)throw{skip:"WebGL is not available here"};
   vpShow("gl");
   var MAXT=100000,V=MAXT*3,d=new Float32Array(V*5),sd=5,k;
   function r(){sd=(Math.imul(sd,1664525)+1013904223)|0;return (sd>>>8)/16777216}
-  for(k=0;k<MAXT;k++){var cx=r()*2-1,cy=r()*2-1,ph=r()*6.2832,hue=r();
+  for(k=0;k<MAXT;k++){var rad=.06+.9*Math.sqrt(r()),an=(k%5)*1.2566+rad*5+(r()-.5)*(.25+.35*(1-rad)),cx=Math.cos(an)*rad*.46,cy=Math.sin(an)*rad,ph=r()*6.2832,hue=rad;
    for(var q=0;q<3;q++){var o=(k*3+q)*5;d[o]=cx;d[o+1]=cy;d[o+2]=ph;d[o+3]=q;d[o+4]=hue}}
   function sh(t,src){var s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);return s}
   var p=gl.createProgram();
-  gl.attachShader(p,sh(gl.VERTEX_SHADER,"attribute vec2 c;attribute float ph;attribute float q;attribute float hue;uniform float t;varying float h;void main(){vec2 o=vec2(q==1.?.02:(q==2.?.01:-.02),q==0.?.02:-.02);vec2 pos=c+vec2(sin(t+ph),cos(t*.8+ph))*.04+o;h=hue;gl_Position=vec4(pos,0.,1.);}"));
+  gl.attachShader(p,sh(gl.VERTEX_SHADER,"attribute vec2 c;attribute float ph;attribute float q;attribute float hue;uniform float t;varying float h;void main(){vec2 o=vec2(q==1.?.006:(q==2.?.003:-.006),q==0.?.012:-.012);vec2 m=vec2(c.x/.46,c.y);float a=t*.12;m=vec2(m.x*cos(a)-m.y*sin(a),m.x*sin(a)+m.y*cos(a));vec2 pos=vec2(m.x*.46,m.y)+vec2(sin(t+ph),cos(t*.8+ph))*.008+o;h=hue;gl_Position=vec4(pos,0.,1.);}"));
   gl.attachShader(p,sh(gl.FRAGMENT_SHADER,"precision mediump float;varying float h;void main(){gl_FragColor=vec4(.3+.7*h,.5+.4*sin(h*6.),.9-.6*h,1.);}"));
   gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw{skip:"WebGL shaders failed"};
   gl.useProgram(p);var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,d,gl.STATIC_DRAW);
   [["c",2,0],["ph",1,8],["q",1,12],["hue",1,16]].forEach(function(a){var l=gl.getAttribLocation(p,a[0]);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,a[1],gl.FLOAT,false,20,a[2])});
   var ut=gl.getUniformLocation(p,"t"),px=new Uint8Array(4),shown=0;
-  function batch(){gl.viewport(0,0,VPW,VPH);gl.clearColor(.06,.1,.2,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(ut,performance.now()/700);gl.drawArrays(gl.TRIANGLES,0,MAXT*3);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)}
-  vpCap("WebGL: scenes of "+MAXT.toLocaleString("en-US")+" moving triangles, as fast as they can be finished");
-  return{round:async function(ms){var busy=0,n=0,t;do{t=performance.now();batch();busy+=performance.now()-t;n++;if(t-shown>30){await frame();shown=performance.now()}else await yieldNow()}while(busy<ms);return n*MAXT/busy/1000},done:function(){vpShow("c2d")},note:"page"};
+  function batch(){gl.viewport(0,0,VPW,VPH);gl.clearColor(.06,.1,.2,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(ut,performance.now()/700);gl.drawArrays(gl.TRIANGLES,0,MAXT*3);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);if(gl.isContextLost())throw{skip:"the graphics stopped during this test, so it has no score"}}
+  vpCap("WebGL: scenes of "+MAXT.toLocaleString("en-US")+" triangles in a turning spiral, drawn as fast as they can be finished");
+  return{round:async function(ms){var busy=0,n=0,t;do{t=performance.now();batch();busy+=performance.now()-t;n++;if(t-shown>30){await frame();shown=performance.now()}else await yieldNow()}while(busy<ms);return n*MAXT/busy/1000},done:function(){vpIdle("");vpShow("c2d")},note:"page"};
  },
  /* the slowest 5% of pieces of work, timed one by one: a steadier and finer measure of stutter than frame counting */
  dworst:async function(){
@@ -1923,10 +1965,11 @@ var PREP={
   return{round:async function(ms){var r=await regexReading(ms/2);last=r;return r.ours?Math.sqrt(r.browser*r.ours):r.browser},done:function(){cur.extras.regex=last},note:"page"};
  },
  zoom:async function(){
+  await measureRefresh();
   if(!document.createElement("canvas").getContext("webgl2"))throw{skip:"needs WebGL 2, which is not available here"};
-  var host=$("vpmap");vpShow("map");vpCap("LFC-Gatlas, our own map engine (frozen copy): open, zoom into Detroit, zoom back");
+  var host=$("vpmap");vpShow("map");vpCap("LFC-Gatlas, our own map engine (frozen copy): zoom into Detroit and back out");
   var env=gatlasEnv();
-  return{round:async function(ms){var t0=performance.now(),n=0;do{await gatlasCycle(host,env);n++}while(performance.now()-t0<ms*2&&!stopFlag);return n/((performance.now()-t0)/1000)},done:function(){host.innerHTML="";vpShow("c2d")},note:"LFC-Gatlas 2031"};
+  return{round:async function(){return 1000/Math.max(1,await gatlasCycle(host,env))},done:function(){host.innerHTML="";vpShow("c2d")},note:"LFC-Gatlas 2031"};
  }
 };
 
@@ -2109,7 +2152,9 @@ async function gatlasCycle(host,env){
   Element.prototype.getBoundingClientRect=function(){return this!==el&&el.contains(this)?{x:0,y:0,left:0,top:0,right:this.offsetWidth,bottom:this.offsetHeight,width:this.offsetWidth,height:this.offsetHeight}:real.call(this)};
   Object.defineProperty(window,"devicePixelRatio",{configurable:true,get:function(){return 1}});
   function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
-  async function rest(){var t=performance.now();await frame();while(!m.loading.whole&&performance.now()-t<12000)await frame()}
+  async function rest(){var t=performance.now();await frame();while(!m.loading.whole){if(performance.now()-t>12000)throw{skip:"the map did not finish drawing"};await frame()}return performance.now()-t}
+  var gone=false;el.addEventListener("webglcontextlost",function(){gone=true},true);
+  var T0=performance.now(),lost=0,late=Math.max(env.refresh,16.7)*1.25;
   try{
     await Geo.start(await env.wasm(),{helpers:0});
     var cols={people:["PEOPLE"],land:["ALAND",1/2589988.11]};
@@ -2124,7 +2169,12 @@ async function gatlasCycle(host,env){
     m.go([Math.min(P[0],P[2]),Math.min(P[1],P[3]),Math.max(P[0],P[2]),Math.max(P[1],P[3])],1);await rest();
     var home=m.at(),D={x:P[4],y:P[5]},CLOSE=14;
     function path(u){var q=Math.sin(Math.PI*u),e=q*q*(3-2*q),k=home.k*Math.pow(CLOSE,e),f=home.k/k*(1-e);return{k:k,x:D.x-(D.x-home.x)*f,y:D.y-(D.y-home.y)*f}}
-    m.at(path(.5));await rest();m.at(path(0));await rest();
+    lost=performance.now()-T0;
+    /* the zoom runs on the clock, so every device shows the same movement; what counts against it is waiting and late pictures */
+    async function move(a,b){await new Promise(function(res){var t0=0,last=0;(function f(now){if(!t0)t0=now;if(last)lost+=Math.max(0,now-last-late);last=now;var u=Math.min(1,(now-t0)/1200);m.at(path(a+(b-a)*u));if(u<1&&!env.stop())requestAnimationFrame(f);else res()})(performance.now())});lost+=await rest()}
+    await move(0,.5);await wait(250);await move(.5,1);
+    if(gone)throw{skip:"the graphics stopped during this test, so it has no score"};
+    return lost;
   }finally{
     if(m)try{m.close()}catch(e){}
     Element.prototype.getBoundingClientRect=real;
@@ -2151,21 +2201,21 @@ async function runAll(modeKey){
   running=true;stopFlag=false;var M=MODES[modeKey];
   var prev=saved.filter(comparable).filter(function(x){return x.overall}).pop();picked={};if(prev)picked[prev.id]=true;
   cur=newRun(modeKey,$("label").value.trim());var runT0=performance.now();
-  $("progBar").style.width="0";document.body.dataset.state="running";scrollTo(0,0);vpIdle("Starting...");buildLanes();setButtons();render();
+  $("live").textContent="";$("lanes").classList.remove("open");$("bSoFar").textContent="Results so far";document.body.dataset.state="running";scrollTo(0,0);vpIdle("Starting...");buildLanes();setButtons();render();
   var totalSteps=TESTS.length*(M.rounds+1),step=0;
   for(var ti=0;ti<TESTS.length&&!stopFlag;ti++){
     var t=TESTS[ti],rec={rates:[],score:0,spread:0,unit:t.unit,note:"",skipped:false};
     cur.tests[t.id]=rec;
-    $("progTitle").innerHTML="<b>Test "+(ti+1)+" of "+TESTS.length+": "+t.name+"</b>";
-    $("progSub").textContent="Warming up";setLane(ti,"run",0,"...");
+    $("progTitle").innerHTML="<small>Test "+(ti+1)+" of "+TESTS.length+"</small><b>"+t.name+"</b>";
+    $("progSub").textContent="Warming up";setLane(ti,"run",0,"...");$("live").textContent="";setSeg(ti);
     var h=null;
     try{
       h=await PREP[t.id]();rec.note=h.note||"";
       await h.round(h.warm?(modeKey==="full"?h.warm*1.6:h.warm):M.warm,false);step++;
       for(var r=0;r<M.rounds&&!stopFlag;r++){
-        $("progSub").textContent="Round "+(r+1)+" of "+M.rounds+(rec.rates.length?"; last "+fmt(rec.rates[rec.rates.length-1])+" "+t.unit:"");
+        $("progSub").textContent="Round "+(r+1)+" of "+M.rounds;
         var rate=await h.round(M.ms,true);rec.rates.push(rate);step++;(rec.detail=rec.detail||[]).push(Object.assign({atS:Math.round((performance.now()-runT0)/100)/10},h.info&&h.info()||{}));
-        updateRec(t,rec);setLane(ti,"run",(r+1)/M.rounds,fmt(rec.score));setProgress(step/totalSteps,totalSteps-step,M);render();await frame();
+        updateRec(t,rec);$("live").innerHTML="<b>"+fmt(rate)+"</b> "+t.unit;setLane(ti,"run",(r+1)/M.rounds,fmt(rec.score));setProgress(step/totalSteps,totalSteps-step,M);render();await frame();
       }
     }catch(e){
       if(e&&e.skip){rec.skipped=true;rec.reason=e.skip;step=(ti+1)*(M.rounds+1)}
@@ -2189,8 +2239,8 @@ function updateRec(t,rec){
   var med=median(use);rec.rate=med;rec.score=Math.round(med/REF[t.id]*1000*10)/10;
   rec.spread=Math.round(median(use.map(function(x){return Math.abs(x-med)}))/med*1000)/10;
 }
+function setSeg(now){var h="";for(var i=0;i<TESTS.length;i++)h+='<i class="'+(i<now?"on":i===now?"now":"")+'"></i>';$("seg").innerHTML=h}
 function setProgress(f,left,M){
-  $("progBar").style.width=Math.round(f*100)+"%";
   var s=Math.round(left*(M.ms+40)/1000);
   $("progSub").textContent=$("progSub").textContent.split("   About")[0]+"   About "+(s>=60?Math.floor(s/60)+" min "+(s%60)+" s":s+" s")+" left";
 }
@@ -2223,25 +2273,32 @@ function scoreOf(run,id){var r=run.tests[id];return r&&!r.skipped&&r.score>0?r.s
 function versus(a,b){var p=Math.round((a/b-1)*100);return p===0?"the same speed as":Math.abs(p)+"% "+(p>0?"faster":"slower")+" than"}
 function runName(r){return r.env&&r.env.ua===ENV.ua&&r.label===(ENV.browser+" "+ENV.version).trim()?"last run":r.label}
 function renderResult(){
-  if(!cur){$("chart").innerHTML="";return}
+  if(!cur){$("chart").innerHTML=$("scorehead").innerHTML="";return}
   var others=compareList().slice(1),core=TESTS.filter(function(t){return!t.bonus}),h="";
   var done=core.filter(function(t){var r=cur.tests[t.id];return r&&!r.skipped&&r.rates.length>=MODES[cur.mode].rounds}).length;
   if(cur.overall){
-    h+='<div class="mute">Overall score, higher is faster</div><div class="big">'+fmt(cur.overall)+'</div>';
+    h+='<div class="mute">Your score (higher is faster)</div><div class="big">'+fmt(cur.overall)+'</div>';
     if(done<core.length)h+='<p class="verdict">Only '+done+' of '+core.length+' tests ran, so this total cannot be compared with the reference.</p>';
-    else h+='<p class="verdict">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,1000))+' our reference computer (1000).</p>';
+    else h+='<p class="verdict">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,1000))+' our test computer (1000).</p>';
     others.forEach(function(o){if(o.run.overall&&coreSet(o.run)===coreSet(cur))h+='<p class="mute" style="margin:2px 0">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,o.run.overall))+' '+(runName(o.run)==="last run"?"your last run":esc(o.run.label))+' ('+fmt(o.run.overall)+').</p>'});
     var sc=core.filter(function(t){return scoreOf(cur,t.id)}).sort(function(a,b){return scoreOf(cur,b.id)-scoreOf(cur,a.id)});
     if(sc.length>1)h+='<p class="mute">Strongest: '+sc[0].name+'. Weakest: '+sc[sc.length-1].name+'.</p>';
     if(done<core.length)h+='<p class="mute">'+(core.length-done)+' test(s) could not run here. Totals are only compared between runs with the same tests.</p>';
   }else h+='<p class="verdict">Stopped after '+done+' of '+core.length+' tests.</p><p class="mute">No overall score: run all the tests to get one.</p>';
+  $("scorehead").innerHTML=h;h="";
   var max=1500;[cur].concat(others.map(function(o){return o.run})).forEach(function(r){core.forEach(function(t){max=Math.max(max,scoreOf(r,t.id))})});
   var tick='<u style="left:'+(100000/max).toFixed(1)+'%" title="reference 1000"></u>';
-  core.forEach(function(t){
-    var i=TESTS.indexOf(t),r=cur.tests[t.id],v=scoreOf(cur,t.id),part=r&&!r.skipped&&v&&r.rates.length<MODES[cur.mode].rounds;
-    h+='<div class="res"><div class="nm"><span>'+t.name+'</span><span>'+(v?fmt(v)+(part?" (unfinished)":""):r&&r.skipped?"could not run":"not run")+'</span></div><div class="tr"><i style="width:'+(v/max*100).toFixed(1)+'%;background:'+STAGE_COLORS[i%8]+'"></i>'+tick+'</div>';
-    others.forEach(function(o){var w=scoreOf(o.run,t.id);if(w)h+='<div class="other"><span class="tr"><i style="width:'+(w/max*100).toFixed(1)+'%;background:var(--grey)"></i></span><span>'+esc(runName(o.run))+' '+fmt(w)+'</span></div>'});
-    h+='</div>';
+  [["Thinking",["js","wasm","threads","one","mem","gzip","simd","regex"]],["Drawing",["draw","dworst","webgl","zoom"]],["Pages and saving",["layout","lworst","storage"]]].forEach(function(g){
+    var vs=g[1].map(function(id){return scoreOf(cur,id)}),all=vs.every(function(v){return v>0});
+    h+='<div class="grp"><span>'+g[0]+'</span><span>'+(all?fmt(Math.round(Math.exp(vs.reduce(function(a,v){return a+Math.log(v)},0)/vs.length))):"")+'</span></div>';
+    g[1].forEach(function(id){
+      var t=core.filter(function(x){return x.id===id})[0];if(!t)return;
+      var r=cur.tests[t.id],v=scoreOf(cur,t.id),part=r&&!r.skipped&&v&&r.rates.length<MODES[cur.mode].rounds;
+      h+='<div class="res"><span>'+t.name+'</span><div class="tr"><i style="width:'+(v/max*100).toFixed(1)+'%"></i>'+tick+'</div><b>'+(v?fmt(v)+(part?"*":""):r&&r.skipped?"failed":"-")+'</b>';
+      others.forEach(function(o){var w=scoreOf(o.run,t.id);if(w)h+='<div class="other"><span class="tr"><i style="width:'+(w/max*100).toFixed(1)+'%;background:var(--grey)"></i></span><span>'+esc(runName(o.run))+' '+fmt(w)+'</span></div>'});
+      h+='</div>';
+      if(r&&r.skipped)h+='<div class="mute">'+esc(r.reason||"")+'</div>';
+    });
   });
   h+='<p class="mute">The thin mark on each bar is 1000. That is what our test computer scored: a rented cloud computer with 4 processors, running Linux and the Chromium browser. It is a fixed yardstick, not a PC you can buy. The one exception is 3D graphics, whose mark is set for a laptop.</p>';
   var g=cur.tests.webgl;
@@ -2277,11 +2334,12 @@ function report(run){
 function download(name,text,type){var b=new Blob([text],{type:type||"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(a.href)},500)}
 $("bQuick").onclick=function(){runAll("quick")};
 $("bFull").onclick=function(){runAll("full")};
+$("bSoFar").onclick=function(){var o=$("lanes").classList.toggle("open");$("bSoFar").textContent=o?"Hide results":"Results so far";if(o)$("lanes").scrollIntoView({block:"nearest"})};
 $("bAgain").onclick=function(){runAll(cur?cur.mode:"quick")};
 $("bStop").onclick=function(){stopFlag=true;$("progTitle").innerHTML="<b>Stopping after this round...</b>"};
 $("bCopy").onclick=function(){
   var t=report(cur),ta=$("txt");ta.value=t;
-  function fb(){ta.select();try{document.execCommand("copy")}catch(e){}$("bCopy").firstChild.nodeValue="Copied"}
+  function fb(){ta.select();var ok=false;try{ok=document.execCommand("copy")}catch(e){}$("bCopy").firstChild.nodeValue=ok?"Copied":"Copy failed: open Results as text"}
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){$("bCopy").firstChild.nodeValue="Copied"},fb);else fb();
   setTimeout(function(){$("bCopy").firstChild.nodeValue="Copy results"},1500);
 };
