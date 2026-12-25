@@ -629,6 +629,21 @@ function countUnpacked(counter) {
     assert.strictEqual(r && r.score, 9);
     assert.strictEqual(JSON.parse(st._d.g).score, 9);
   });
+  await test('durable: with storage full, the IndexedDB copy still takes the save and the next start brings it back, visit after visit', async K => {
+    const st = mem(), idb = fakeIdb(); let max = 1e9;
+    const store = { getItem: st.getItem, removeItem: st.removeItem, setItem(k, v) { let n = v.length; for (const x of Object.keys(st._d)) if (x !== k) n += st._d[x].length; if (n > max) throw new Error('QuotaExceededError'); st.setItem(k, v); } };
+    const make = () => K.create({ key: 'g', schema, storage: store, durable: true, indexedDB: idb });
+    const a = make(); a.save({ score: 1 }); await a.flushed();
+    max = 1;                                                  // other pages of the site filled the storage
+    await new Promise(r => setTimeout(r, 3));
+    assert.strictEqual(a.save({ score: 1234 }), false);       // still false: not kept in the usual place
+    assert.strictEqual(await a.flushed(), true);
+    assert.strictEqual(JSON.parse(st._d.g).score, 1);         // the older save stands
+    for (let v = 0; v < 2; v++) { const b = make(); b.load(); const r = await b.recover(); assert.strictEqual(r && r.score, 1234); }
+    max = idb.dbs['save-kit-durable:g'].main.t.length;   // room for one save, not for the spare too
+    const c = make(); c.load(); assert.strictEqual((await c.recover()).score, 1234);
+    assert.strictEqual(JSON.parse(st._d.g).score, 1234);      // back in the usual place: the spare gave up its room
+  });
   await test('durable: recover() gives null when localStorage is as new or newer, and without the option', async K => {
     const st = mem(), idb = fakeIdb();
     const a = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb });

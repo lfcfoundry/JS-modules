@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.6.2 · API 2 · 2026-12-24
+- When browser storage is full, the second copy (durable option) is still written, so the save can be recovered after a reload.
+
 ## 2.6.1 · API 2 · 2026-12-24
 - Fixes saving with completely full storage: the backup's room is used so the save still lands.
 

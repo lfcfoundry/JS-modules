@@ -2,7 +2,7 @@
  * save-kit.js: safe localStorage saves, a rolling backup slot, and checksummed copy-paste save codes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.6.1 (API 2)
+ * Version 2.6.2 (API 2)
  *
  * What it gives you
  *  - validate(): rebuilds a state object from untrusted data using a field schema. Every field falls back on its own, so one
@@ -604,6 +604,14 @@
         return { out: out, mt: mt, bt: bt, pend: out && used === a && bt === undefined ? pend : null };
       } catch (e) { return { out: null, mt: undefined, bt: undefined }; }
     }
+    function putMain(txt) {   // the spare copy gives up its room for one more try, and goes back if that fails too (it may be the only good save)
+      try { storage.setItem(key, txt); } catch (e) {
+        var spare = storage.getItem(bak);
+        if (spare === null) throw e;
+        storage.removeItem(bak);
+        try { storage.setItem(key, txt); } catch (e2) { try { storage.setItem(bak, spare); } catch (e3) {} throw e2; }
+      }
+    }
     var api = {
       validate: function (input) { return validateWith(fields, defaults, input); },
       // Returns a clean state rebuilt from the better slot (the main slot unless the backup has fewer broken numbers), else null.
@@ -658,12 +666,13 @@
 //@end
           state[stamp] = now; if (pk) pk[stamp] = now;
           var txt = JSON.stringify(pk || state);
-          // Storage full: the spare copy gives up its room for one more try, and goes back if that fails too (it may be the only good save).
-          try { storage.setItem(key, txt); } catch (e) {
-            var spare = storage.getItem(bak);
-            if (spare === null) throw e;
-            storage.removeItem(bak);
-            try { storage.setItem(key, txt); } catch (e2) { try { storage.setItem(bak, spare); } catch (e3) {} throw e2; }
+          // Storage full: the durable copy, which has room of its own, still takes this save, and recover() brings it back at the next start.
+          // save() still returns false: that write is not finished yet (flushed() tells when, and whether, it was kept).
+          try { putMain(txt); } catch (e) {
+//@begin durable
+            if (mirror) mirror.write(txt, now);
+//@end
+            throw e;
           }
 //@begin durable
           if (mirror) mirror.write(txt, now);
@@ -701,7 +710,7 @@
             var sx = x ? stampOf(x) : undefined;
             if (!x || badFields(x) > 0 || !isNum(sx) || sx <= base) return null;
             var out = finish(x);
-            if (out) { try { storage.setItem(key, rec.t); } catch (e) {} }
+            if (out) { try { putMain(rec.t); } catch (e) { /* no room: the durable copy keeps it */ } }
             return out;
           } catch (e) { return null; }
         });

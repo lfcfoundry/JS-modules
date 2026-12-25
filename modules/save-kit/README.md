@@ -1,6 +1,6 @@
 # save-kit
 
-**Version 2.6.1 · API 2**
+**Version 2.6.2 · API 2**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -88,6 +88,7 @@ kit.recover().then(function (newer) { if (newer) state = newer; });   // null al
 
 - Only the newest save is written while an IndexedDB write is running, so autosave every second costs one write at a time.
 - `recover()` compares the copy with the save `load()` returned, so call it right after `load()`. A save made before it answers does not hide the newer copy. The newer copy is also written back to `localStorage`.
+- When `localStorage` is full (about 5 MB, shared by every page of the site), `save()` returns `false`, but the IndexedDB copy, which has room of its own, still takes the save and `recover()` brings it back at the next start. A game that reloads its page to use the recovered save must carry it across (for example in `sessionStorage`), because the main slot may still hold the older one.
 - `kit.flushed()` resolves `true` once the newest save is on disk (`false` with no IndexedDB). Without IndexedDB, saving works as before.
 - `SaveKit.durableCopy(name)` is the same copy for an app with its own save format: `write(text, seq)` (seq only goes up, e.g. the save time), `newer(seq)` resolves `{ text, seq }` when the copy that was there when the page opened is newer than what the app loaded (else `null`), and `flushed()`. A 3.9 MB text is on disk 11 to 25 ms after `write()`, and `newer()` answers in 10 to 24 ms.
 - Cost in the three test browsers: no measurable extra time in `save()` or `load()`; the copy is on disk 2 ms (2 KB save) to 8-12 ms (200 KB) later, off the page's critical path.

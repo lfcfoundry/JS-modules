@@ -7,7 +7,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | Module or tool | Version | History |
 |---|---|---|
 | [stage-curtains](modules/stage-curtains/README.md) | 1.4.3 · API 1 | [changelog](modules/stage-curtains/CHANGELOG.md) |
-| [save-kit](modules/save-kit/README.md) | 2.6.1 · API 2 | [changelog](modules/save-kit/CHANGELOG.md) |
+| [save-kit](modules/save-kit/README.md) | 2.6.2 · API 2 | [changelog](modules/save-kit/CHANGELOG.md) |
 | [hold-press](modules/hold-press/README.md) | 1.1.0 · API 1 | [changelog](modules/hold-press/CHANGELOG.md) |
 | [env-probes](modules/env-probes/README.md) | 1.1.0 · API 1 | [changelog](modules/env-probes/CHANGELOG.md) |
 | [fx-governor](modules/fx-governor/README.md) | 1.1.1 · API 1 | [changelog](modules/fx-governor/CHANGELOG.md) |
@@ -90,6 +90,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **sqlite-open** 0.1.4 · API 0: Fixes mixed-up rows when tables are read at the same time, and lost numbers in a column whose first words come far down.
 - 2026-12-24 · **sprite-baker** 1.11.1 · API 1: Documentation: how long one picture holds the page, by size. No code change.
 - 2026-12-24 · **single-file-tools** 1.4.0 · API 1: pack.py --notice FILE puts your license or copyright note at the top of the small page.
+- 2026-12-24 · **save-kit** 2.6.2 · API 2: When browser storage is full, the second copy (durable option) is still written, so the save can be recovered after a reload.
 - 2026-12-24 · **save-kit** 2.6.1 · API 2: Fixes saving with completely full storage: the backup's room is used so the save still lands.
 - 2026-12-24 · **ppmd-pack** 2.0.4 · API 2: A --head page policy that would leave the page stuck now stops the build and says why.
 - 2026-12-24 · **ppmd-decode** 1.7.1 · API 1: Documentation: checked against the decoder in 7-Zip 26.06, nothing to change.
