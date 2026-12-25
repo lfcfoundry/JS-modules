@@ -37,6 +37,26 @@ ok('names stay out of a box that must be kept clear', function () {
 ok('clear() takes every name away, and the clock may start again from anywhere', function () { var a = fly(places, still, 60); a.labels.clear(); assert.strictEqual(a.labels.shown().length, 0); a.labels.draw(ctx(), still(), { w: 420, h: 760, dpr: 1, now: 20, phone: true, fg: '#000', bg: '#fff' }); a.labels.draw(ctx(), still(), { w: 420, h: 760, dpr: 1, now: 700, phone: true, fg: '#000', bg: '#fff' }); assert(a.labels.shown().length > 5); });
 ok('no names, no places, no trouble', function () { assert.strictEqual(fly([], still, 5).log[4].size, 0); });
 
+/* rules, areas, passing and staying */
+ok('rules: a hidden name is gone and leaves its room, a restyled one keeps its place, and taking the rules off brings all back', function () {
+  var at = [{ text: 'Big Town', x: 5, y: 5, p: 300, level: 'city', people: 90000 }, { text: 'San Small', x: 5.1, y: 5, p: 200, level: 'city', people: 900 }], L = CalmLabels.map(at, { sides: [0] }), c = ctx(), f = 0, go = function (n) { for (n += f; f < n; f++) L.draw(c, { x: 5, y: 5, k: 60 }, { w: 420, h: 760, dpr: 1, now: 1000 + f * 1000 / 60, fg: '#000', bg: '#fff' }); return L.shown().join(); };
+  assert.strictEqual(go(120), '0'); L.look(CalmLabels.rules([{ for: 'city', when: 'people', op: 'over', value: '50k', show: '0' }])); assert.strictEqual(go(200), '1');
+  L.look(CalmLabels.rules([{ for: 'any', when: 'name', value: 'san', color: '#a00', size: '1.3', caps: '1' }, { for: 'city', when: 'people', op: 'over', value: '50,000', show: '0' }])); assert.strictEqual(go(30), '1'); L.look(null); go(60); assert(L.shown().length === 1);
+});
+ok('rules: a later rule wins, and a rule about a missing number does not apply', function () {
+  var f = CalmLabels.rules([{ for: 'any', when: 'always', show: '0' }, { for: 'state', when: 'always', show: '1', color: 'red', weight: '800' }, { for: 'any', when: 'figure', op: 'under', value: '5%', slant: 'italic', show: '1' }]);
+  assert.strictEqual(f({ level: 'city', text: 'a' }), null); assert.deepStrictEqual(f({ level: 'state', text: 'a' }), { color: 'red', weight: 800 }); assert.deepStrictEqual(f({ level: 'state', value: 3 }), { color: 'red', weight: 800, italic: true });
+});
+ok('two areas in one line: the tall one moves its name a line and both show; a name too wide for its area stays out', function () {
+  var a = [{ text: 'Nevada', x: 5, y: 5, p: 300, wide: 3, tall: 1 }, { text: 'California', x: 5.4, y: 5, p: 200, wide: 3, tall: 3 }, { text: 'Rhode Island', x: 5, y: 7, p: 400, wide: .3, tall: .3 }], r = fly(a, still, 120); assert.deepStrictEqual(Array.from(r.log[119]).sort(), [0, 1]);
+});
+ok('names that pass each other both stay when `pass` is on, and a followed name stays inside the picture', function () {
+  function run(pass) { var L = CalmLabels(), c = ctx(), f, o = { w: 600, h: 200, dpr: 1, fg: '#000', bg: '#fff', pass: pass, few: 9 }; for (f = 0; f < 200; f++) { o.now = 1000 + f * 16; var u = Math.max(0, f - 100) * 3; L.draw(c, [{ id: 'a', x: 100 + u, y: 100, gx: 100 + (f > 95 ? 300 : 0), gy: 100, r: 3, p: 10, text: 'Going right' }, { id: 'b', x: 400 - u, y: 104, gx: 400 - (f > 95 ? 300 : 0), gy: 104, r: 3, p: 9, text: 'Going left' }], o); } return L.tally.gone; }
+  assert.strictEqual(run(true), 0); assert(run(false) > 0);
+  var L = CalmLabels(), c = ctx(), f, seen = 0; c.drawImage = function (a, x) { if (arguments.length === 5) { seen++; assert(x >= -4, 'left at ' + x); } }; for (f = 0; f < 200; f++) L.draw(c, [{ id: 'me', x: 300 - f * 1.6, y: 60, r: 3, p: 1000, text: 'Followed name', stay: true, sides: [1] }], { w: 400, h: 200, dpr: 1, now: 1000 + f * 16, fg: '#000', bg: '#fff' }); assert(seen > 20);
+});
+ok('in a very quick zoom fewer names come and go within a second', function () { var quick = function (t) { return { x: 5, y: 5, k: 20 * Math.pow(2, Math.min(2, Math.max(0, t - 1)) * 2.5) }; }, on = brief(fly(places, quick, 300).log), off = brief(fly(places, quick, 300, { swift: false }).log); console.log('     ' + on + ' against ' + off); assert(on < off); });
+
 /* names with lines: counted by walking along every drawn line in half-pixel steps, without the module's own geometry */
 function count(L, R) {
   var names = 0, through = 0, cross = 0, walk = R.map(function (q) { var o = []; q.parts.forEach(function (p) { for (var k = 1; k < p.length; k++) { var m = Math.ceil(Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]) * 2), t; for (t = 0; t <= m; t++) o.push([p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t / m, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t / m]); } }); return o; });

@@ -2,6 +2,19 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.3.0 · API 0 · 2026-12-25
+
+### Quick
+Label work from LFC-Gatlas and Netflow Map brought into the module. New options; one change in behavior: maps hold back new names in very fast movement (`swift: false` gives 0.2.0's names).
+
+### Details
+`look` option and `labels.look(fn)`; `CalmLabels.rules(list)`; places take `wide`, `tall`, `level`, `people`, `value`; items take `stay`, `wide` and sides 8 to 10; `draw` takes `pass`, `land`, `swift`.
+
+### Deep
+Swift: over .9 screens a second or a zoom that doubles in .6 s, until slow for 110 ms. Names that came and went within a second, simulated trips over 4,000 places: quick zoom in 189 to 70, quick zoom out 41 to 35, flicks 200 to 179, calm trip 21 and 21; names on screen in the quick zoom in 58.9 to 48.0 on average. With `swift: false` all five trips gave the same counts as 0.2.0. Time per picture, 4,000 places on 1000 x 700, 0.2.0 to 0.3.0 (middle of 5 runs in Firefox and Chromium, 7 in WebKitGTK, versions taking turns): Firefox 158 steady 5.98 to 5.06 ms, zoom 5.71 to 3.34; ungoogled Chromium 156 7.06 to 7.06, 7.25 to 4.84; WebKitGTK 2.54.5 2.02 to 1.77, 1.54 to 1.17. The zoom gain comes from the names held back.
+
+Tested in: Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (21 checks in Node, 6 in each browser); not run: phones
+
 ## 0.2.0 · API 0 · 2026-12-25
 
 ### Quick
