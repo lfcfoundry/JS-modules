@@ -1,13 +1,14 @@
 # calm-labels
 
-**Version 0.2.0 · API 0**
+**Version 0.3.0 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (16 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (21 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
 Writes names beside dots on a canvas and keeps them calm while a map or chart moves. One file, no dependencies.
 
+- While a map moves too fast to read, only the most important names come in; the rest wait until it slows down (`swift: false` turns this off).
 - It looks about 0.4 seconds ahead and picks names for where the dots will be. Two names are let in together only if they stay apart on the way there.
 - A name writes itself in letter by letter, from left to right. It stays on its dot and never changes size.
 - A showing name stays until something is about to reach it, and folds away just in time.
@@ -29,7 +30,7 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 ## Try it and test it
 
 **Try it:** `demo.html`, a map of the lower 48 states with 4,000 cities and towns to drag, zoom and travel. After a trip it says how smooth it was on your device.
-**Test it:** `node modules/calm-labels/test/run.js` (16 checks on the rules), and open `test/browser.html` in a browser (6 checks on what is really drawn).
+**Test it:** `node modules/calm-labels/test/run.js` (21 checks on the rules), and open `test/browser.html` in a browser (6 checks on what is really drawn).
 
 ## Use
 
@@ -66,6 +67,28 @@ labels.draw(ctx, [{ id: 1, x: 120, y: 80, r: 4, p: 10, text: 'Oslo' }], { w: w, 
 
 Scale the canvas by `dpr` before you draw (`ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`); all places and sizes are in page pixels.
 
+### Rules for names
+
+Give each name its own look, or leave it out. `look` is asked once for every name; an empty answer means "as usual", and `null` means "don't show".
+
+```js
+var labels = CalmLabels.map(places, { look: function (place) { return place.p < 100 ? null : place.level === 'state' ? { color: '#8b1e1e', caps: true } : {}; } });
+labels.look(newRule);   // change the rules later; names that stay keep their place
+```
+
+The answer may hold `color`, `size` (1.3 is larger), `weight`, `italic` and `caps`. For rules a person sets in a form, `CalmLabels.rules` turns a plain list into that function. A later rule wins:
+
+```js
+labels.look(CalmLabels.rules([
+  { for: 'state', when: 'always', color: '#8b1e1e', caps: '1' },
+  { for: 'city', when: 'people', op: 'under', value: '50k', show: '0' }
+]));   // places carry level, people and value
+```
+
+### Names of whole areas
+
+Give a place `wide` and `tall`, the room of its area in map units. Its name is written in the middle, only when it fits. In a tall area it can move one line down or up when a neighbor has the middle, so California and Nevada both keep theirs.
+
 ### Names with lines, for pictures and movies
 
 ```js
@@ -100,11 +123,13 @@ With very many names in a small space, `'bend'` and `'move'` can still leave a f
 | `CalmLabels.map(places)` | Names for a map that pans and zooms. Each place: `text`, `x`, `y`, `p`, and if you like `r` (size of its dot, 2), `size` (of the letters, 12), `ink` (color of a part in brackets). |
 | `CalmLabels()` | Names for dots you place yourself each frame. |
 | `draw(ctx, view or items, o)` | Draws one frame. Returns true while a name is still changing or the map has just moved. |
+| `look(fn)` | Sets the rule for how each name looks and whether it shows; `null` takes it off. |
+| `CalmLabels.rules(list)` | Turns a list of plain rules into that function. |
 | `clear()` | Takes every name away at once, and lets the clock start again from anywhere. |
 | `shown()` | The ids of the names that are showing (for a map, the row number in `places`). |
 | `CalmLabels.place(labels, o)` | Finds spots with lines for a still picture or a movie, once. Gives, in the same order, `x`, `y`, `w`, `h` (the text's box), `line`, `parts` (the pieces to draw) and `shown`. |
 
-`o` needs `w`, `h`, `dpr`, `now` (milliseconds), `fg` (letters) and `bg` (their outline). It may hold `keepOff` (boxes to keep clear, such as buttons or a headline: `[[x1, y1, x2, y2]]`) and `dots` (more dots that names should not cover). Every other field is explained above `draw` in the file.
+`o` needs `w`, `h`, `dpr`, `now` (milliseconds), `fg` (letters) and `bg` (their outline). It may hold `keepOff` (boxes to keep clear, such as buttons or a headline: `[[x1, y1, x2, y2]]`) and `dots` (more dots that names should not cover). For dots that travel, `pass: true` lets two names cross each other, with the younger one faint for that moment, and `land` (pixels) holds a new name back until its dot has nearly arrived. `stay: true` on an item keeps a followed name inside the picture. Every other field is explained above `draw` in the file.
 
 A reader who asked their device for less motion gets plain fades and no glides.
 
@@ -131,6 +156,7 @@ So it is calmer, and it shows fewer names. MapLibre is a complete map engine, an
 - Choosing names along a path that is known ahead: Andreas Gemsa, Benjamin Niedermann and Martin Noellenburg, ["Trajectory-Based Dynamic Map Labeling"](https://arxiv.org/abs/1309.3963) (2013).
 - Moves in stages: Jeffrey Heer and George Robertson, ["Animated Transitions in Statistical Data Graphics"](https://doi.org/10.1109/TVCG.2007.70539) (2007).
 - Names with lines: the way around a box and the small bridge over a line come from our own [Mind Mapper](https://github.com/lfcfoundry/mind-mapper), moving two clashing names together from our netflow-layers module.
+- Waiting names in fast movement and moving an area's name by a line were first built for [LFC-Gatlas](https://github.com/lfcfoundry/LFC-Gatlas); names that cross softly for [Netflow Map](https://github.com/lfcfoundry/netflow-map).
 - All code here is our own. Demo data: US Census Bureau, 2020 Census and 2020 [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) (public domain).
 
 ## Limits

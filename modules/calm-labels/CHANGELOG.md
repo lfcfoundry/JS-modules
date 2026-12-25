@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.3.0 · API 0 · 2026-12-25
+- New: rules for names. Leave some out, or change their color, size, weight, capitals or slant.
+- New: names for whole areas, written only when they fit; a tall area moves its name a line to make room.
+- New: names can cross each other softly, wait for their dot, or always stay in the picture.
+- Calmer: while a map moves too fast to read, only the most important names come in.
+
 ## 0.2.0 · API 0 · 2026-12-25
 - New: `CalmLabels.place` puts names beside a map with a line to each place, for pictures and movies. Lines keep off other names and each other.
 - New: a setting for when there is no room: bend the line, move the name, leave a gap, or hide the less important name.

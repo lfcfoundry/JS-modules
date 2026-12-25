@@ -14,7 +14,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gpu-blur](modules/gpu-blur/README.md) | 1.5.1 · API 1 | [changelog](modules/gpu-blur/CHANGELOG.md) |
 | [fly-to-mini](modules/fly-to-mini/README.md) | 1.2.0 · API 1 | [changelog](modules/fly-to-mini/CHANGELOG.md) |
 | [sticker-text](modules/sticker-text/README.md) | 1.2.0 · API 1 | [changelog](modules/sticker-text/CHANGELOG.md) |
-| [calm-labels](modules/calm-labels/README.md) | 0.2.0 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
+| [calm-labels](modules/calm-labels/README.md) | 0.3.0 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
 | [story-glide](modules/story-glide/README.md) | 0.1.0 · API 0 | [changelog](modules/story-glide/CHANGELOG.md) |
 | [idle-core](modules/idle-core/README.md) | 1.3.0 · API 1 | [changelog](modules/idle-core/CHANGELOG.md) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 · API 1 | [changelog](modules/frame-kit/CHANGELOG.md) |
@@ -78,6 +78,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 - 2026-12-25 · **gif-writer** 1.7.0 · API 1: New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.
 - 2026-12-25 · **clip-writer** 1.5.0 · API 1: New: ask for a file size and the video is made to fit it. MP4 or WebM as the browser offers.
+- 2026-12-25 · **calm-labels** 0.3.0 · API 0: New: rules for names. Leave some out, or change their color, size, weight, capitals or slant. New: names for whole areas, written only when they fit; a tall area moves its name a line to make room. New: names can cross each other softly, wait for their dot, or always stay in the picture. Calmer: while a map moves too fast to read, only the most important names come in.
 - 2026-12-25 · **calm-labels** 0.2.0 · API 0: New: `CalmLabels.place` puts names beside a map with a line to each place, for pictures and movies. Lines keep off other names and each other. New: a setting for when there is no room: bend the line, move the name, leave a gap, or hide the less important name.
 - 2026-12-25 · **calm-labels** 0.1.3 · API 0: Fixed: zooming the demo with two fingers did nothing. It works now. The guide shows how to use the names on an LFC-Gatlas map. The module itself is unchanged.
 - 2026-12-24 · **zstd-kit** 1.2.0 · API 1: Now uses Zstandard 1.6.0. Refuses a packed file that claims to unpack to more than it can hold; new optional maxSize on decompress.
