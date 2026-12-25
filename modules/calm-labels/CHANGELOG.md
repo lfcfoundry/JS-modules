@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.2.0 · API 0 · 2026-12-25
+- New: `CalmLabels.place` puts names beside a map with a line to each place, for pictures and movies. Lines keep off other names and each other.
+- New: a setting for when there is no room: bend the line, move the name, leave a gap, or hide the less important name.
+
 ## 0.1.3 · API 0 · 2026-12-25
 - Fixed: zooming the demo with two fingers did nothing. It works now.
 - The guide shows how to use the names on an LFC-Gatlas map. The module itself is unchanged.
