@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How our maps are different</title><meta name="claude:search" content="A one-page draft explaining how these US data maps are stored and drawn, compared with common map tools. It shows two simple diagrams, a side-by-side list and measured speed charts, including where others are ahead."><style>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LFC-Gatlas: how our maps are different</title><meta name="claude:search" content="A one-page draft explaining how these US data maps are stored and drawn, compared with common map tools. It shows two simple diagrams, a side-by-side list and measured speed charts, including where others are ahead."><style>
 :root{--bg:#fff;--fg:#17202b;--mu:#55606d;--card:#f2f4f7;--us:#1f6fd6;--them:#97a1ad;--area:#cfe0f7;--cut:#c2410c}
 @media(prefers-color-scheme:dark){:root{--bg:#12161c;--fg:#eef1f5;--mu:#a9b4c0;--card:#1c222b;--us:#5aa2ff;--them:#6d7886;--area:#24405f;--cut:#ff9a62}}
 :root[data-theme=dark]{--bg:#12161c;--fg:#eef1f5;--mu:#a9b4c0;--card:#1c222b;--us:#5aa2ff;--them:#6d7886;--area:#24405f;--cut:#ff9a62}
@@ -11,8 +11,8 @@ svg{width:100%;height:auto;margin:6px 0}svg text{fill:var(--fg);font:10.5px syst
 .c,.g,.n{background:var(--card);border-radius:10px;padding:12px;margin:10px 0}
 .t{font-size:11.5px;font-weight:600;border-radius:9px;padding:1px 8px;white-space:nowrap;border:1.5px solid}.d{color:var(--us)}.s{color:var(--mu)}.l{color:var(--cut)}
 .r{display:grid;grid-template-columns:72px 1fr 84px;gap:8px;align-items:center;margin-top:6px;font-size:14px}.r i{display:block;height:14px}.r em{display:block;height:100%;background:var(--them);border-radius:4px}.r em.us{background:var(--us)}.r u{text-decoration:none;text-align:right}
-a{color:var(--us)}.c h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}</style></head><body><main><h1>How our maps are different</h1>
-<p>These maps color areas of the United States with data: states, counties, ZIP areas, down to single census blocks. Here is how they work, where they lead, and where they do not.</p>
+a{color:var(--us)}.c h3{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}</style></head><body><main><h1>LFC-Gatlas: how our maps are different</h1>
+<p>LFC-Gatlas maps color areas of the United States with data: states, counties, ZIP areas, down to single census blocks. Here is how they work, where they lead, and where they do not.</p>
 <h2>1. One LFCP-geo map, not thousands of squares</h2><svg viewBox="0 0 340 190" role="img" aria-label="Common way: the map is cut into many small squares, made again for each zoom level. Ours: the LFCP-geo format with each border stored once, plus a few detail steps.">
 <text x="8" y="14" class="h">Common way: map tiles</text><text x="182" y="14" class="h">Ours: LFCP-geo format</text>
 <g transform="translate(14,28)"><path d="M20 48 L52 22 L100 40 L112 82 L70 110 L28 94 Z" class="area"/><g class="cut"><path d="M0 44H132M0 88H132M44 0V132M88 0V132"/></g><rect width="132" height="132" class="frame"/></g>
