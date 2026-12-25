@@ -1,6 +1,6 @@
 # gif-writer
 
-**Version 1.7.0 · API 1**
+**Version 1.7.1 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -62,7 +62,7 @@ Each picture is compressed the moment you add it, so memory holds the compressed
 
 ## Target file size
 
-`GifWriter.fit` makes a GIF at or under a size such as `'6 MB'` or `'200 KB'` (1 KB = 1000 bytes). It encodes, measures and adjusts: a big target draws larger (up to 3 times), a small one shrinks the picture, then the colors, and drops pictures last. The film keeps its length.
+`GifWriter.fit` makes a GIF at or under a size such as `'6 MB'` or `'200 KB'` (1 KB = 1000 bytes; the unit is needed, and `1,500 KB` is 1.5 MB). It encodes, measures and adjusts: a big target draws larger (up to 3 times), a small one shrinks the picture, then the colors, and drops pictures last. The film keeps its length.
 
 ```js
 GifWriter.fit({ target: '200 KB', width: 960, height: 540, frames: n,

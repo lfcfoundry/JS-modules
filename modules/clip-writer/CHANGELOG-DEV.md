@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.1 · API 1 · 2026-12-25
+
+### Quick
+Target size fixes: "1,500 KB" reads as 1.5 MB; a size needs a unit; if the video encoder refuses a later try the earlier good one is kept; large targets finish sooner (Firefox test 48 s to 9 s).
+
+### Deep
+Target size fixes: "1,500 KB" reads as 1.5 MB; a size needs a unit; if the video encoder refuses a later try the earlier good one is kept; large targets finish sooner (Firefox test 48 s to 9 s). Module tests and size runs pass in three test browsers. Phones not run.
+
 ## 1.5.0 · API 1 · 2026-12-25
 
 ### Quick

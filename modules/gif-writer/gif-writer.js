@@ -4,7 +4,7 @@
  * are left transparent, and every picture is compressed the moment it is added.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.7.0 (API 1)
+ * Version 1.7.1 (API 1)
  *
  *   var pal = GifWriter.makePalette([rgba1, rgba2], 255);          // rgba: Uint8ClampedArray from ctx.getImageData(...).data
  *   var enc = GifWriter.createEncoder(width, height, pal, { loop: true });
@@ -462,11 +462,13 @@
     };
   }
   // ---- Target file size (advanced) -------------------------------------------------------------------------------------------
-  /** "6 MB", "6 kb", "1.5M", "900000" -> bytes (1 KB = 1000 bytes, so the file fits either way of counting); 0 if it is not a size. */
+  /** "6 MB", "6 kb", "1.5M", "1,500 KB", "900 bytes" -> bytes (1 KB = 1000 bytes, so the file fits either way of counting); 0 if it is not a size.
+   * The unit is needed: "6" alone could mean anything. A comma before groups of three digits is a thousands mark, otherwise it is the decimal point. */
   function parseSize(text) {
-    var m = /^\s*([0-9]*[.,]?[0-9]+)\s*([kmg])?(?:i?b|bytes?)?\s*$/i.exec(String(text));
+    var m = /^\s*([1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?|\d*[.,]?\d+)\s*(?:([kmg])(?:i?b|bytes?)?|b|bytes?)\s*$/i.exec(String(text));
     if (!m) return 0;
-    return Math.floor(parseFloat(m[1].replace(',', '.')) * ({ k: 1e3, m: 1e6, g: 1e9 }[(m[2] || '').toLowerCase()] || 1));
+    var n = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(m[1]) ? m[1].replace(/,/g, '') : m[1].replace(',', '.');
+    return Math.floor(parseFloat(n) * ({ k: 1e3, m: 1e6, g: 1e9 }[(m[2] || '').toLowerCase()] || 1));
   }
   // From richest to simplest: [size against the normal picture, colors, color tolerance, keep every Nth picture]. Pictures are dropped last.
   function rungs(maxScale) {

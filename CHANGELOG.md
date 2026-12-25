@@ -28,8 +28,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.2 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
-| [gif-writer](modules/gif-writer/README.md) | 1.7.0 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
-| [clip-writer](modules/clip-writer/README.md) | 1.5.0 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
+| [gif-writer](modules/gif-writer/README.md) | 1.7.1 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
+| [clip-writer](modules/clip-writer/README.md) | 1.5.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.25.4 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.3.1 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
@@ -76,7 +76,9 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-25 · **gif-writer** 1.7.1 · API 1: Fixed: "1,500 KB" now means 1.5 MB, and a file size needs a unit such as KB or MB.
 - 2026-12-25 · **gif-writer** 1.7.0 · API 1: New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.
+- 2026-12-25 · **clip-writer** 1.5.1 · API 1: Fixed: sizes read correctly, a refused try keeps the earlier good video, and big targets finish sooner.
 - 2026-12-25 · **clip-writer** 1.5.0 · API 1: New: ask for a file size and the video is made to fit it. MP4 or WebM as the browser offers.
 - 2026-12-25 · **calm-labels** 0.3.1 · API 0: New: tell `place` which area lies where, and lines go around other named areas instead of over them; a name that fits sits inside its own area. Nothing changes if you do not ask.
 - 2026-12-25 · **calm-labels** 0.3.0 · API 0: New: rules for names. Leave some out, or change their color, size, weight, capitals or slant. New: names for whole areas, written only when they fit; a tall area moves its name a line to make room. New: names can cross each other softly, wait for their dot, or always stay in the picture. Calmer: while a map moves too fast to read, only the most important names come in.

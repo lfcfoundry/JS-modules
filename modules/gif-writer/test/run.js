@@ -187,5 +187,10 @@ function goldenHashes(G) {
     const pj = JSON.stringify(G.makePalette([busy, f2], 255, { wasm: false })), pw = [1, 2, 3].map(() => { const e = G.createEncoder(W, H, pal); e.add(busy, 100); e.finish(); return JSON.stringify(G.makePalette([busy, f2], 255)); });
     ok(pw.every((x) => x === pj), 'kept instance: palette searches between encoders give the JavaScript colors');
   }
+  {   // target size text: a thousands comma, a decimal comma, and no guessing without a unit
+    const want = { '1,500 KB': 1500000, '1,5 MB': 1500000, '0,500 MB': 500000, '6 kb': 6000, '1.5M': 1500000, '12,000,000 bytes': 12000000, '900 b': 900, '6': 0, '900000': 0, '6 NB': 0, 'six MB': 0, '6 MB please': 0, '': 0 };
+    for (const [k, v] of Object.entries(want)) ok(G.parseSize(k) === v, 'size "' + k + '" reads as ' + v + ' (got ' + G.parseSize(k) + ')');
+    let threw = false; try { await G.fit({ target: '6', width: 8, height: 8, frames: 1, draw: () => new Uint8ClampedArray(256) }); } catch (e) { threw = true; } ok(threw, 'size "6" is refused, not read as 6 bytes');
+  }
   if (fails) { console.log(fails + ' FAILED'); process.exit(1); } else console.log('gif-writer: all passed');
 })();

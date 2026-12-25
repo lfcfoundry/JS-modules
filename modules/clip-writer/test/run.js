@@ -217,5 +217,37 @@ function readFmp4(f) {
     const gm = Buffer.from(C.writeMp4(plain, 64, 64, Uint8Array.from(good))), g = gm.indexOf('avcC');
     ok(gm.subarray(g + 4, g + 4 + good.length).equals(Buffer.from(good)), 'set-up: good settings are left exactly as they are');
   }
+  {   // target size, with a pretend encoder: it refuses above a data rate and stops adding bytes at a ceiling
+    for (const [k, v] of Object.entries({ '1,500 KB': 1500000, '6 MB': 6000000, '6': 0, '6 NB': 0 })) ok(C.parseSize(k) === v, 'size "' + k + '" reads as ' + v);
+    let tries = 0, maxRate = Infinity, ceiling = Infinity, cfg;
+    global.ImageData = function (d, w, h) { this.data = d; this.width = w; this.height = h; };
+    global.document = { createElement: () => ({ getContext: () => ({ putImageData() {} }) }) };
+    global.VideoFrame = function () { this.close = () => {}; };
+    global.VideoEncoder = function (io) {
+      let n = 0; const got = [];
+      this.encodeQueueSize = 0; this.close = () => {};
+      this.configure = (c) => { cfg = c; tries++; };
+      this.encode = (f, o) => { got.push(o.keyFrame); n++; };
+      this.flush = async () => {
+        if (cfg.bitrate > maxRate) throw new Error('EncodingError: rate not supported');
+        const each = Math.max(1, Math.round(Math.min(ceiling, cfg.bitrate * n / 12 / 8) / n));
+        got.forEach((key, i) => io.output({ byteLength: each, type: key ? 'key' : 'delta', timestamp: i * 83000, copyTo() {} }));
+      };
+    };
+    const job = (extra) => Object.assign({ format: 'webm', width: 320, height: 180, fps: 12, frames: 24, delay: () => 1000 / 12, draw: () => new Uint8ClampedArray(16) }, extra);
+    ceiling = 100000; maxRate = 2e6; tries = 0;
+    const kept = await C.fit(job({ target: '6 MB' }));
+    ok(kept.met && kept.bytes.length > 50000, 'refused higher rate: the earlier good try is kept (' + kept.bytes.length + ' bytes)');
+    ceiling = Infinity; maxRate = 3e5; tries = 0;
+    const less = await C.fit(job({ target: '6 MB' }));
+    ok(less.met && less.bytes.length > 10000, 'refused from the first try: it asks for less until one is accepted (' + tries + ' tries)');
+    maxRate = 0; let said = ''; try { await C.fit(job({ target: '6 MB' })); } catch (e) { said = e.message; }
+    ok(/not supported/.test(said), 'always refused: the reason reaches the caller');
+    ceiling = 100000; maxRate = Infinity; tries = 0;
+    const stop = await C.fit(job({ target: '6 MB' }));
+    ok(stop.met && tries <= 3, 'nothing more to gain: stops after ' + tries + ' tries, not 8');
+    let drawn = ''; try { await C.fit(job({ target: '6 MB', draw: () => { throw new Error('my drawing broke'); } })); } catch (e) { drawn = e.message; }
+    ok(drawn === 'my drawing broke', 'an error from draw() is not taken for an encoder refusal');
+  }
   console.log(fails ? 'clip-writer: ' + fails + ' FAILED' : 'clip-writer: all passed'); process.exit(fails ? 1 : 0);
 })();

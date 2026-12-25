@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.1 · API 1 · 2026-12-25
+- Fixed: "1,500 KB" now means 1.5 MB, and a file size needs a unit such as KB or MB.
+
 ## 1.7.0 · API 1 · 2026-12-25
 - New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.
 
