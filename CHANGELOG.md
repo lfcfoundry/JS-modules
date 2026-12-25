@@ -14,7 +14,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gpu-blur](modules/gpu-blur/README.md) | 1.5.1 · API 1 | [changelog](modules/gpu-blur/CHANGELOG.md) |
 | [fly-to-mini](modules/fly-to-mini/README.md) | 1.2.0 · API 1 | [changelog](modules/fly-to-mini/CHANGELOG.md) |
 | [sticker-text](modules/sticker-text/README.md) | 1.2.0 · API 1 | [changelog](modules/sticker-text/CHANGELOG.md) |
-| [calm-labels](modules/calm-labels/README.md) | 0.1.1 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
+| [calm-labels](modules/calm-labels/README.md) | 0.1.2 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
 | [story-glide](modules/story-glide/README.md) | 0.1.0 · API 0 | [changelog](modules/story-glide/CHANGELOG.md) |
 | [idle-core](modules/idle-core/README.md) | 1.3.0 · API 1 | [changelog](modules/idle-core/CHANGELOG.md) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 · API 1 | [changelog](modules/frame-kit/CHANGELOG.md) |
@@ -138,6 +138,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **image-decode** 1.3.0 · API 1: JPEG XL pictures are recognized, and supports() and pick() can choose them where the browser reads them (Chromium 156 and Firefox 158).
 - 2026-12-24 · **gpu-blur** 1.5.1 · API 1: Blurring a very large picture no longer fails when it runs without helpers.
 - 2026-12-24 · **clip-writer** 1.4.1 · API 1: MP4 files made with Firefox now open at the right size with pictures in order; 30 FPS clips keep their full length.
+- 2026-12-24 · **calm-labels** 0.1.2 · API 0: The demo moves evenly now: its map is drawn by [LFC-Gatlas](https://github.com/lfcfoundry/LFC-Gatlas), and the names sit in the same picture. The module works as before; its example now moves the map by the browser's own frame time.
 - 2026-12-24 · **calm-labels** 0.1.1 · API 0: Faster: choosing many new names at once takes about half as long at worst in Chromium. The demo now draws the nation and its states, and starts with a loading screen.
 - 2026-12-24 · **calm-labels** 0.1.0 · API 0: New: writes names beside dots on a map or chart and keeps them calm while everything moves. Names write themselves in from left to right and leave before they bump into each other.
 - 2026-12-24 · **back-close** 1.2.1 · API 1: In browsers without CloseWatcher, a back press is no longer swallowed after closing two layers by their buttons.
