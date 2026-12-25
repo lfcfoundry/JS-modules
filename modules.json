@@ -119,6 +119,20 @@
       "category": "looks"
     },
     {
+      "id": "story-glide",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "StoryGlide",
+      "summary": "Tells a story with data: the same dots glide between a map, a timeline, boxes and a network inside a timed tour with a start screen, Back, Pause and Forward, keys and swipes. One dot per item, up to about 20,000. No dependencies.",
+      "short": "A timed data story: the same dots glide from map to timeline to boxes, with Back and Pause.",
+      "file": "modules/story-glide/story-glide.js",
+      "readme": "modules/story-glide/README.md",
+      "demo": "modules/story-glide/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "visualization"
+    },
+    {
       "id": "idle-core",
       "version": "1.3.0",
       "api": 1,

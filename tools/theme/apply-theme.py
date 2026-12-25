@@ -10,7 +10,7 @@ css = open(os.path.join(root, 'tools/theme/theme.css'), encoding='utf-8').read()
 cut = css.index('/* lfc-page:')
 band_css = css[:cut]
 # Pages whose own look must stay (full-window pages and pages that paint their own body): the band only, or nothing.
-NONE = {'back-close', 'cartoon-3d-kit', 'pad-nav', 'stage-curtains', 'netflow-engine'}   # full-window demos (a band would push them off the screen) and a page whose own security policy blocks inline styles
+NONE = {'back-close', 'cartoon-3d-kit', 'pad-nav', 'stage-curtains', 'netflow-engine', 'story-glide'}   # full-window demos (a band would push them off the screen) and a page whose own security policy blocks inline styles
 BAND_ONLY = {'fly-to-mini', 'field-report', 'gpu-blur'}   # paint their own body (gradient, dark page) or are drawing surfaces
 # Full-window pages get a small corner link instead of a band: nothing moves and nothing is pushed off the screen.
 CORNER = {'back-close': 'modules/back-close/demo.html', 'cartoon-3d-kit': 'modules/cartoon-3d-kit/demo.html', 'pad-nav': 'modules/pad-nav/demo.html', 'stage-curtains': 'modules/stage-curtains/demo.html', 'netflow-engine': 'modules/netflow-engine/demo.html', 'cartoon-3d-kit/crowd': 'modules/cartoon-3d-kit/crowd-demo.html'}
