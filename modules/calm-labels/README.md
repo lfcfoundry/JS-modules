@@ -1,8 +1,8 @@
 # calm-labels
 
-**Version 0.3.1 · API 0**
+**Version 0.4.0 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (23 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (36 checks in Node, 8 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
@@ -14,7 +14,7 @@ Writes names beside dots on a canvas and keeps them calm while a map or chart mo
 - A showing name stays until something is about to reach it, and folds away just in time.
 - On a map, the 12 most important places in view get their room first. One of them that is in the way glides to a free side of its dot instead of leaving, and a new name never pushes out one that is showing.
 
-For a still picture or a movie whose names sit beside the map, `CalmLabels.place` finds each name a spot once, with a line to its dot. Lines keep off other names, other dots and each other, and a setting says what to do when there is no room.
+For a still picture or a movie whose names sit beside the map, `CalmLabels.place` finds each name a spot once, with a line to its dot. Lines keep off other names, other dots and each other, and a setting says what to do when there is no room. For a film whose camera flies or tilts, `CalmLabels.film` plans every name's way through the whole film ahead of time. `CalmLabels.along` writes names that bend along roads.
 
 ## Why it exists
 
@@ -24,13 +24,15 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 
 - Your own canvas map with hundreds or thousands of named places.
 - Networks and dot charts whose dots move.
+- Films of a map, also with a moving, tilted camera.
+- Highways, rail lines and trails that need their names along them.
 
-**Not for:** a finished street map with tiles (use MapLibre), names along roads, or names that must all show at once.
+**Not for:** a finished street map with tiles (use MapLibre), or names that must all show at once.
 
 ## Try it and test it
 
 **Try it:** `demo.html`, a map of the lower 48 states with 4,000 cities and towns to drag, zoom and travel. After a trip it says how smooth it was on your device.
-**Test it:** `node modules/calm-labels/test/run.js` (21 checks on the rules), and open `test/browser.html` in a browser (6 checks on what is really drawn).
+**Test it:** `node modules/calm-labels/test/run.js` (36 checks on the rules), and open `test/browser.html` in a browser (8 checks on what is really drawn).
 
 ## Use
 
@@ -119,6 +121,28 @@ If the names are for areas, such as counties, pass `areaOf`: for a point it give
 
 With very many names in a small space, `'bend'` and `'move'` can still leave a few lines in the way; `spots.crossings` counts them. `'hide'` leaves none.
 
+### Names in a film with a moving camera
+
+```js
+var names = CalmLabels.film(labels, {   // [{ text, w, h, p }]: the text, the room it needs, importance
+  w: 960, h: 600, from: 0, to: 20,      // size of the picture, seconds of the film
+  at: function (i, t) { return onScreen(i, t); }   // where label i's place is at second t: [x, y], or null when out of sight
+});
+names.draw(ctx, t, { font: '600 18px system-ui' });   // for every picture: dots, lines and names
+```
+
+The whole film is known ahead, so each name gets one calm way through it: it stays beside its dot, glides to a better side when it must, and takes a line when it is crowded. The more important name has the better place. The same second always gives the same picture, so pictures can be drawn in any order. `names.at(t)` gives the plain numbers if you draw them yourself: `x`, `y`, `dot`, `line`, `faint`, `part` (how much is written, 0 to 1) and `shown`. A label may also hold `from` and `to` (seconds it is wanted) and `fixed`, as above. `avoid` takes boxes to keep clear, or a function of the time.
+
+### Names along roads
+
+```js
+var roads = CalmLabels.along(lines);   // [{ text, xy: [x, y, x, y, ...], p }], flat map units
+roads.draw(ctx, view, { w: w, h: h, dpr: devicePixelRatio, now: now, fg: '#333', bg: '#fff', keepOff: cities.boxes() });
+cities.draw(ctx, view, o);             // place names from CalmLabels.map, drawn last
+```
+
+A name stands at a fixed spot of its road and bends with it. Zooming in adds names between the ones already there; a name that shows never slides along its road. Pieces of one road that meet end to end count as one. `cities.boxes()` gives the room of the place names, so that road names keep off them. A line may hold `size`, `ink` and `from`, the zoom (pixels per map unit) at which your map starts to draw that road.
+
 ## API
 
 | Call | What it does |
@@ -130,6 +154,9 @@ With very many names in a small space, `'bend'` and `'move'` can still leave a f
 | `CalmLabels.rules(list)` | Turns a list of plain rules into that function. |
 | `clear()` | Takes every name away at once, and lets the clock start again from anywhere. |
 | `shown()` | The ids of the names that are showing (for a map, the row number in `places`). |
+| `boxes()` | The room of every name that shows, as `[[x1, y1, x2, y2]]`. |
+| `CalmLabels.film(labels, o)` | Plans names for a film with a moving camera, once. Gives `draw(ctx, t, look)` and `at(t)`. |
+| `CalmLabels.along(lines, opt)` | Names that bend along lines. `draw`, `clear` and `shown` as above. `opt`: `size`, `every` (pixels between two names on one line, 420), `bend` (degrees a name may turn, 70), `cap` (most names at once, 60). |
 | `CalmLabels.place(labels, o)` | Finds spots with lines for a still picture or a movie, once. Gives, in the same order, `x`, `y`, `w`, `h` (the text's box), `line`, `parts` (the pieces to draw) and `shown`. |
 
 `o` needs `w`, `h`, `dpr`, `now` (milliseconds), `fg` (letters) and `bg` (their outline). It may hold `keepOff` (boxes to keep clear, such as buttons or a headline: `[[x1, y1, x2, y2]]`) and `dots` (more dots that names should not cover). For dots that travel, `pass: true` lets two names cross each other, with the younger one faint for that moment, and `land` (pixels) holds a new name back until its dot has nearly arrived. `stay: true` on an item keeps a followed name inside the picture. Every other field is explained above `draw` in the file.
@@ -153,6 +180,10 @@ So it is calmer, and it shows fewer names. MapLibre is a complete map engine, an
 
 **Names with lines** (`place`), checked by a separate counter on 18 made-up sets of names on a 960 x 720 picture: with 7, 15 or 25 names no line runs through a name and no lines cross, under all four settings. The same spots came out in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.54.5. Longest time for one picture in any of the three: 0.27 seconds, once per movie.
 
+**Names in a film** (`film`), a 20 second tilted flight over 34 US cities on 960 x 600, counted from the outside in all 1,200 pictures: no name touches another. The usual way, with every name to the right of its dot, has about 38 overlaps in each picture; it shows 28 names on average, `film` 21. Planning the film takes 2.9 seconds in Firefox 158, 2.4 in ungoogled Chromium 156 and 2.5 in WebKitGTK 2.54.5, once; drawing the names takes 0.9, 0.3 and 2.5 ms a picture.
+
+**Names along roads** (`along`), a hard 17 second zoom over all US interstates and US highways on 960 x 600 at double sharpness: no name touches another or a city name. 204 names came and 35 of them left within a second. Middle time per picture: Firefox 158 3.9 ms, ungoogled Chromium 156 3.7 ms, WebKitGTK 2.54.5 11 ms. Not compared with other map engines yet.
+
 ## Prior art and credits
 
 - Names that never blink while a map zooms: Ken Been, Eli Daiches and Chee Yap, ["Dynamic Map Labeling"](https://doi.org/10.1109/TVCG.2006.136) (2006).
@@ -165,7 +196,8 @@ So it is calmer, and it shows fewer names. MapLibre is a complete map engine, an
 ## Limits
 
 - It shows fewer names at once than MapLibre, mostly while the map moves fast.
-- One line per name. No names along lines, no right-to-left writing checked.
+- One line per name; no right-to-left writing checked. Road names are written letter by letter, so scripts whose letters join, such as Arabic, are not for `along`.
+- `film` needs the whole camera way ahead of time; for a map a person moves, use `CalmLabels.map`.
 - Three or more dots crowded together can leave one without a name.
 - Letters use the system font.
 - A screen reader does not see names on a canvas; give the page its own list.

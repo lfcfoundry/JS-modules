@@ -223,7 +223,7 @@ Draw maps, flow charts and animated pictures from data.
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
-| [calm-labels](modules/calm-labels/README.md) | 0.3.1 | 45.8 | 16.3 | Names beside dots on a map or chart that stay calm while everything moves. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
+| [calm-labels](modules/calm-labels/README.md) | 0.4.0 | 76.7 | 26.7 | Names beside dots on a map or chart that stay calm while everything moves. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 | 42.5 | 13.1 | Turns pictures into an MP4 or WebM video file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/clip-writer/demo.html) |
 | [gif-writer](modules/gif-writer/README.md) | 1.7.1 | 51.9 | 20.0 | Writes animated GIFs from canvas frames with one shared palette. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/gif-writer/demo.html) |
 | [netflow-chord](modules/netflow-chord/README.md) | 1.0.1 | 7.9 | 3.1 | A small chord layout: arcs and bands as typed lists, no dependencies. | — |

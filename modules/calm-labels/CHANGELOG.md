@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.4.0 · API 0 · 2026-12-25
+- New: `CalmLabels.film` keeps names and their lines calm in a film whose camera flies or tilts.
+- New: `CalmLabels.along` writes names that bend along roads and stay put while you zoom.
+- Fixed: names no longer shake by half a dot when a zoom starts or stops.
+- New: `boxes()` tells other drawings which room the names take.
+
 ## 0.3.1 · API 0 · 2026-12-25
 - New: tell `place` which area lies where, and lines go around other named areas instead of over them; a name that fits sits inside its own area. Nothing changes if you do not ask.
 

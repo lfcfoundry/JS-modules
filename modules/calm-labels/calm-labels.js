@@ -1,6 +1,6 @@
 /*!
  * calm-labels: writes names beside dots on a canvas and keeps them steady while everything moves. One call per frame, no other parts needed.
- * Version 0.3.1 (API 0)
+ * Version 0.4.0 (API 0)
  * Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules
  *
  * The rules, in order:
@@ -13,7 +13,7 @@
  */
 function CalmLabels(opt) {
   var O = Object.assign({ every: 100, rest: 2000, letter: 30, base: 160, longest: 720, fold: 1.7, gap: 8, pace: 45, few: 1, measure: 80, young: 900, keep: .15, slack: 4, soft: 6, early: -250, far: 2.2, lean: 16, rush: 2.2, sides: [0, 1, 2, 3], lead: 0, slide: 320, look: null, glide: 0, first: 0, settle: 1200, faint: .16 }, opt);
-  var FACE = 'px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', PAD = 4, CELL = 48, live = new Map(), pace = new Map(), art = new Map(), sizes = new Map(), glyph = new Map(), pen = null, last = 0, tickAt = 0, still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null, tally = { born: 0, gone: 0, slid: 0, shown: 0 };
+  var FACE = 'px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', PAD = 4, CELL = 48, live = new Map(), pace = new Map(), art = new Map(), sizes = new Map(), glyph = new Map(), pen = null, seen = null, last = 0, tickAt = 0, still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null, tally = { born: 0, gone: 0, slid: 0, shown: 0 };
   /* "Strom Thurmond (R-SC)": the name strong, the part in brackets smaller and quieter */
   function split(text) { var m = /^(.*\S) \(([^()]{1,16})\)$/.exec(text); return m && m[1].length > 3 ? [m[1], m[2]] : [text, '']; }
   function size(q, o) { var z = q.size || (o.phone ? q.big ? 14 : 12 : q.big ? 16 : 13); return q.lk && q.lk.size ? Math.round(z * q.lk.size * 2) / 2 : z; }
@@ -87,7 +87,7 @@ function CalmLabels(opt) {
    *       ahead (ms until the dots are where gx, gy say; 400), reach (how much farther they go on after that; 1 is not at all), few (how many new names each time; 3),
    *       land (px: a new name waits until its dot is this near to its goal), swift (true: the picture moves too fast to read, so only the most important names may come), pass (true: names may cross each other on the way, and the younger one turns faint for that moment) } */
   function draw(c, items, o) {
-    var gap = o.now - last, dt = Math.min(50, Math.max(0, gap)), jump = gap > 600, asked = typeof items === 'function', moving = false, list = null, due = jump || o.now - tickAt >= O.every; last = o.now;
+    seen = o; var gap = o.now - last, dt = Math.min(50, Math.max(0, gap)), jump = gap > 600, asked = typeof items === 'function', moving = false, list = null, due = jump || o.now - tickAt >= O.every; last = o.now;
     if (!asked) {
       list = items; var by = new Map();
       items.forEach(function (q) {
@@ -103,7 +103,10 @@ function CalmLabels(opt) {
     live.forEach(function (s, id) {
       var q = s.q, m = s.m, n = m.n; if (s.want) { if (o.now >= s.at) s.a = Math.min(1, s.a + dt / m.time); } else s.a = Math.max(0, s.a - (s.rate || O.fold) * dt / m.time);
       if (s.a !== s.want) moving = true; if (!s.want && !s.a) { if (s.rest > o.now) { moving = true; return; } live.delete(id); if (q.stay) { moving = true; tickAt = -1e9; } return; } if (!s.a) return;
-      var a = picture(s, o), k = o.dpr, g = s.sms ? rest(s, o.now) : 0, x = nudge(left(q.x, q.r, m.w, s.side), m.w, o.w, q.stay) - PAD + s.ox * g, ym = mid(q.y, q.r, m.z, s.side) + s.oy * g, y = ym - m.h / 2, W = a.width, H = a.height; if (Math.abs(q.x - s.px) + Math.abs(q.y - s.py) < .02) { x = Math.round(x * k) / k; y = Math.round(y * k) / k; } s.px = q.x; s.py = q.y; if (s.sms) { moving = true; if (!g) s.sms = s.ox = s.oy = 0; }
+      var a = picture(s, o), k = o.dpr, g = s.sms ? rest(s, o.now) : 0, x = nudge(left(q.x, q.r, m.w, s.side), m.w, o.w, q.stay) - PAD + s.ox * g, ym = mid(q.y, q.r, m.z, s.side) + s.oy * g, y = ym - m.h / 2, W = a.width, H = a.height; /* a name at rest sits on whole screen dots (sharp). It slides off them when it starts to move and back on after a short rest: rounding at once shows as shaking at the start and end of a zoom */
+      s.still = Math.abs(q.x - s.px) + Math.abs(q.y - s.py) < .02 ? s.still + dt : 0; s.px = q.x; s.py = q.y; if (s.sit < 0 || jump) { s.sit = 1; s.off = false; s.jx = null; }
+      if (!s.still && s.sit) s.off = true; if (s.jx === null || s.still && !s.off) { s.jx = Math.round(x * k) / k - x; s.jy = Math.round(y * k) / k - y; }
+      if (s.off) { s.sit = Math.max(0, s.sit - dt / 220); if (!s.sit) s.off = false; } else if (s.sit < 1 && s.still > 120) s.sit = Math.min(1, s.sit + dt / 260); if (s.sit < 1 || s.off) moving = true; var u_ = s.sit * s.sit * (3 - 2 * s.sit); x += s.jx * u_; y += s.jy * u_; if (s.sms) { moving = true; if (!g) s.sms = s.ox = s.oy = 0; }
       if (s.a >= 1) { c.globalAlpha = s.dim; c.drawImage(a, x, y, W / k, H / k); return; }
       if (still && still.matches) { c.globalAlpha = s.a * s.dim; c.drawImage(a, x, y, W / k, H / k); return; }   /* less motion asked for: only fade */
       /* each letter fades up over the time of five letters while it slides the last few pixels into place */
@@ -154,11 +157,13 @@ function CalmLabels(opt) {
     made.sort(function (a, b) { return Math.round((a[2].Y - b[2].Y) / 30) || a[2].X - b[2].X; });
     made.forEach(function (a, j) {
       var wait = 0; live.forEach(function (s) { if (!s.want && s.a) { var g = s.a * s.m.time / (s.rate || O.fold), q = s.q; if (g > wait && meet(boxOf(q, s.m, s.side, o.w), a[2], 0, reach) < Infinity) wait = g; } });
-      live.set(a[0].id, { a: 0, want: 1, born: now, at: now + Math.max(wait, j * O.pace), side: a[2].side, q: a[0], m: a[1], rest: 0, over: a[2].over, ox: 0, oy: 0, sat: -1e9, sms: 0, lk: a[0].lk, px: 0, py: 0, cv: null, dim: 1 }); tally.born++;
+      live.set(a[0].id, { a: 0, want: 1, born: now, at: now + Math.max(wait, j * O.pace), side: a[2].side, q: a[0], m: a[1], rest: 0, over: a[2].over, ox: 0, oy: 0, sat: -1e9, sms: 0, lk: a[0].lk, px: 0, py: 0, still: 0, sit: -1, off: false, jx: null, jy: 0, cv: null, dim: 1 }); tally.born++;
     });
     tally.shown = on;
   }
-  return { draw: draw, look: function (f) { asks = typeof f === 'function' ? f : null; asked1.clear(); tickAt = -1e9; }, wide: function (q, o) { return measure(q, o).w; }, clear: function () { live.clear(); pace.clear(); last = tickAt = 0; }, tally: tally, shown: function () { return Array.from(live).filter(function (x) { return x[1].want; }).map(function (x) { return x[0]; }); } };
+  /* the room of every name that shows, where it is and where it is going: [[x1, y1, x2, y2]], for whatever else is drawn on the map */
+  function boxes() { var l = []; if (seen) live.forEach(function (s) { if (!s.want || !s.q) return; var b = boxNow(s.q, s, seen); l.push([b.x - b.w / 2, b.y - b.h / 2, b.x + b.w / 2, b.y + b.h / 2]); if (Math.abs(b.X - b.x) + Math.abs(b.Y - b.y) > 2) l.push([b.X - b.w / 2, b.Y - b.h / 2, b.X + b.w / 2, b.Y + b.h / 2]); }); return l; }
+  return { draw: draw, look: function (f) { asks = typeof f === 'function' ? f : null; asked1.clear(); tickAt = -1e9; }, wide: function (q, o) { return measure(q, o).w; }, clear: function () { live.clear(); pace.clear(); last = tickAt = 0; }, tally: tally, boxes: boxes, shown: function () { return Array.from(live).filter(function (x) { return x[1].want; }).map(function (x) { return x[0]; }); } };
 }
 /** Place names for a map that pans and zooms. places: [{ text, x, y (flat map units), p (importance, below 500; 40 * log10(people) works well), r, ink,
  *  wide, tall (map units: for the name of an area, written in its middle and only when it fits; a tall area may move its name one line) }], most important first.
@@ -177,7 +182,7 @@ CalmLabels.map = function (places, opt) {
     var list = function () { var l = [], a = (w / 2 + side) / k, b = (h / 2 + 12) / k, a2 = (w / 2 + side) / k2, b2 = (h / 2 + 12) / k2, i, s, q; for (i = 0; i < places.length && l.length < most; i++) { s = places[i]; if (Math.abs(s.x - view.x) < a && Math.abs(s.y - view.y) < b && Math.abs(s.x - x2) < a2 && Math.abs(s.y - y2) < b2) { q = { id: i, r: s.r || 2, p: s.p, text: s.text, ink: s.ink, size: s.size || 12, of: s }; if (s.wide) { q.r = 0; q.wide = s.wide * k * .96; q.sides = s.tall * k > q.size * 5 ? AREA : AREA1; } at(i, q); l.push(q); } } return l; };
     return names.draw(c, list, Object.assign({ cap: 999, few: 20, swift: fast && SWIFT }, o, { at: at, loose: moving, ahead: A, reach: moving && Math.abs(vk) * A < .1 ? 1.8 : 1 })) || moving;
   }
-  return { draw: draw, look: names.look, clear: function () { names.clear(); was = null; }, shown: names.shown, tally: names.tally };
+  return { draw: draw, look: names.look, clear: function () { names.clear(); was = null; }, shown: names.shown, boxes: names.boxes, tally: names.tally };
 };
 /** Rules a person can set, turned into the question that `look` asks about every name. They run top to bottom, and a later rule wins.
  *  rules: [{ for: 'any' or a place's `level`, when: 'always' | 'people' | 'figure' | 'name', op: 'over' | 'under', value ('50,000', '50k', 'San'),
@@ -302,5 +307,151 @@ CalmLabels.place = function (labels, o) {
       at.sort(function (x, y) { return x - y; }).forEach(function (t) { if (t < 6 || t > len - 6 || t < last + 11) return; last = t; for (var k = 0; k <= 6; k++) { var w = Math.PI * k / 6, d = t - 5 * Math.cos(w), z = 5 * Math.sin(w) * (ux < 0 ? -1 : 1); path.push([a[0] + ux * d + uy * z, a[1] + uy * d - ux * z]); } }); path.push(b); }
     q.parts = [path]; });
   out.crossings = left / 2; return out;
+};
+/* ---- names in a film whose camera moves: the whole way is known ahead, so every name gets a calm path once, before the first picture.
+   labels: [{ text, w, h (room of its text), p (importance), fixed (width of the part that is always there), from, to (seconds it is wanted; default all) }]
+   o: { w, h, from, to (seconds), at(i, t) gives [x, y] of label i's place on the screen, or null when it is out of sight; avoid(t) or a list: [[x, y, w, h]]; pad, gap, step (.1), slide (1), write (.5) }
+   Gives { at(t), draw(ctx, t, look), left }. at(t) is the same for the same t, so pictures can be drawn in any order or on several machines:
+   [{ x, y (corner of the text), dot: [x, y], line: [[x, y], [x, y]] or [], faint (how strong the line is), part (0 to 1, how much of the name is written), shown }] */
+CalmLabels.film = function (labels, o) {
+  var W = o.w, H = o.h, A = o.from || 0, B = o.to, dt = o.step || .1, N = Math.max(2, Math.ceil((B - A) / dt) + 1), n = labels.length, pad = o.pad == null ? 10 : o.pad, gap = o.gap == null ? 6 : o.gap, slide = o.slide || 1, write = o.write || .5, i, j, k, t, c;
+  var P = [], O = [], M = [], sure = 1e9; dt = (B - A) / (N - 1);
+  labels.forEach(function (l, i) { var a = new Float32Array(N * 2); for (t = 0; t < N; t++) { var s = A + t * dt, q = s < (l.from == null ? A : l.from) - 1e-6 || s > (l.to == null ? B : l.to) + 1e-6 ? null : o.at(i, s); a[2 * t] = q ? q[0] : NaN; a[2 * t + 1] = q ? q[1] : NaN; } P.push(a); O.push(ways(l)); });
+  var off = []; for (t = 0; t < N; t++) off.push(typeof o.avoid === 'function' ? o.avoid(A + t * dt) || [] : o.avoid || []);
+  /* the places a name can take around its dot: close by without a line, or farther out with one */
+  function ways(l) { var w = l.w, h = l.h, r = gap + 5, f = l.fixed || w, v = [[r, -h / 2, 0], [-r - w, -h / 2, 5], [-f / 2, -h - r, 3], [-f / 2, r, 4], [r * .7, -h - r * .5, 4], [r * .7, r * .5, 5], [-w - r * .7, -h - r * .5, 7], [-w - r * .7, r * .5, 8]]; if (l.fixed) v = v.filter(function (q, i) { return i !== 1 && i < 6; });
+    [30, 56, 90, 135].forEach(function (d) { for (var a = 0; a < 12; a++) { var x = Math.cos(a * Math.PI / 6), y = Math.sin(a * Math.PI / 6); v.push([(x > .3 ? 0 : x < -.3 ? -w : -w / 2) + x * d, -h / 2 + y * (d + h / 2), 16 + d * .5 + d * d / 90]); } }); return v; }
+  function lineOf(l, x, y, X, Y) { /* from the dot toward the middle of the lasting part, ending just before the text */
+    var w = l.fixed || l.w, dx = X + w / 2 - x, dy = Y + l.h / 2 - y, k = Math.min(Math.abs(dx) > 1e-6 ? (Math.abs(dx) - w / 2 - 3) / Math.abs(dx) : -1e9, 1), m = Math.min(Math.abs(dy) > 1e-6 ? (Math.abs(dy) - l.h / 2 - 1) / Math.abs(dy) : -1e9, 1); k = Math.max(k, m, 0); return [x + dx * k, y + dy * k, Math.hypot(dx, dy) * k]; }
+  function box(ax, ay, aw, ah, bx, by, bw, bh, g) { return ax < bx + bw + g && ax + aw + g > bx && ay < by + bh + g * .5 && ay + ah + g * .5 > by; }
+  function thru(ax, ay, bx, by, x, y, w, h) { var a = 0, b = 1, d = bx - ax, e = by - ay, k, p, q, r; for (k = 0; k < 4; k++) { p = k === 0 ? -d : k === 1 ? d : k === 2 ? -e : e; q = k === 0 ? ax - x : k === 1 ? x + w - ax : k === 2 ? ay - y : y + h - ay; if (p === 0) { if (q < 0) return false; continue; } r = q / p; if (p < 0) { if (r > a) a = r; } else if (r < b) b = r; if (a >= b) return false; } return true; }
+  function side(a, b, c, d, e, f) { return (c - a) * (f - b) - (d - b) * (e - a); }
+  function cut(a, b, c, d, e, f, g, h) { return side(a, b, c, d, e, f) * side(a, b, c, d, g, h) < 0 && side(e, f, g, h, a, b) * side(e, f, g, h, c, d) < 0; }
+  function near(ax, ay, bx, by, x, y) { var d = bx - ax, e = by - ay, k = ((x - ax) * d + (y - ay) * e) / (d * d + e * e || 1); k = k < 0 ? 0 : k > 1 ? 1 : k; return Math.hypot(ax + d * k - x, ay + e * k - y); }
+  /* what it costs, for each second, that name i stands at offset (u, v) at step t; the names in `done` are already on their way */
+  function cost(i, t, u, v, done) {
+    var l = labels[i], x = P[i][2 * t], y = P[i][2 * t + 1], X = x + u, Y = y + v, c = 0, q, a, e = lineOf(l, x, y, X, Y), has = e[2] > 16; if (X < pad || Y < pad || X + l.w > W - pad || Y + l.h > H - pad) return sure;
+    for (q = 0; q < off[t].length; q++) { a = off[t][q]; if (box(X, Y, l.w, l.h, a[0], a[1], a[2], a[3], gap)) c += 9000; else if (has && thru(x, y, e[0], e[1], a[0], a[1], a[2], a[3])) c += 1200; }
+    for (q = 0; q < n; q++) { if (q === i) continue; var px = P[q][2 * t], py = P[q][2 * t + 1], m = labels[q]; if (px !== px) continue;
+      if (!done[q] || !M[q].on[t]) { if (box(X, Y, l.w, l.h, px - 3, py - 3, 6, 6, 2)) c += 120; continue; }   /* a dot counts in full while its name shows, and a little before: under another name it could never get one */
+      var K1 = c; c = 0; if (box(X, Y, l.w, l.h, px - 3, py - 3, 6, 6, 2)) c += 900; else if (box(X, Y - 2, l.w, l.h + 4, px - 16, py - 5, 32, 10, 0)) c += 300;   /* right beside a strange dot it would read as that dot's name */
+      if (has && near(x, y, e[0], e[1], px, py) < 7) c += 500;
+      var mx = px + M[q].u[t], my = py + M[q].v[t], f = M[q].end, ex = f[3 * t], ey = f[3 * t + 1], him = f[3 * t + 2] > 16; if (box(X, Y, l.w, l.h, mx, my, m.w, m.h, gap)) c += 9000; if (has && thru(x, y, e[0], e[1], mx - 3, my - 2, m.w + 6, m.h + 4)) c += 3000;
+      if (him) { if (thru(px, py, ex, ey, X - 3, Y - 2, l.w + 6, l.h + 4)) c += 3000; if (near(px, py, ex, ey, x, y) < 7) c += 500;  if (has && cut(x, y, e[0], e[1], px, py, ex, ey)) c += 1500; }
+      if (box(mx, my - 2, m.w, m.h + 4, x - 16, y - 5, 32, 10, 0)) c += 300;
+      c = K1 + (rank[q] < rank[i] ? c * .12 : c);   /* a less important name gives way: it looks for another place after this one */
+    }
+    return c;
+  }
+  function solve(i, done) {
+    var l = labels[i], V = O[i], K = V.length, F = new Float32Array(N * K), hide = 260 + 340 * rank[i], inOut = 230, t, a, b, tries, ban = {}, best = new Float64Array(K + 1), from = new Int16Array(N * (K + 1)), next, m, c;
+    for (t = 0; t < N; t++) for (a = 0; a < K; a++) F[t * K + a] = P[i][2 * t] !== P[i][2 * t] ? sure : Math.min(sure, (cost(i, t, V[a][0], V[a][1], done) + V[a][2]) * dt);
+    var go = new Float32Array(K * K); for (a = 0; a < K; a++) for (b = 0; b < K; b++) go[a * K + b] = a === b ? 0 : 120 + Math.hypot(V[a][0] - V[b][0], V[a][1] - V[b][1]) * .9 + (thru(V[a][0] + l.w / 2, V[a][1] + l.h / 2, V[b][0] + l.w / 2, V[b][1] + l.h / 2, -l.w / 2, -l.h / 2, l.w, l.h) ? 160 : 0);
+    for (tries = 0; tries < 5; tries++) {
+      for (a = 0; a < K; a++) best[a] = F[a] + inOut * .4; best[K] = hide * dt;
+      for (t = 1; t < N; t++) { next = new Float64Array(K + 1); m = K; for (a = 0; a < K; a++) if (best[a] < best[m] || m === K && a === 0) m = a;
+        for (b = 0; b < K; b++) { var w = best[b], g = b; if (best[K] + inOut < w) { w = best[K] + inOut; g = K; } if (best[m] + 120 < w) for (a = 0; a < K; a++) { c = best[a] + go[a * K + b]; if (c < w) { w = c; g = a; } } next[b] = w + F[t * K + b] + (ban[t] && g !== b && g < K ? ban[t] : 0); from[t * (K + 1) + b] = g; }
+        var sum = best[K], gg = K; if (best[m] + inOut < sum) { sum = best[m] + inOut; gg = m; } next[K] = sum + (P[i][2 * t] !== P[i][2 * t] ? 0 : hide * dt); from[t * (K + 1) + K] = gg; best = next; }
+      m = 0; for (a = 1; a <= K; a++) if (best[a] < best[m]) m = a; var way = new Int16Array(N); for (t = N - 1; t >= 0; t--) { way[t] = m; m = from[t * (K + 1) + m]; }
+      var q = smooth(i, way), bad = 0; /* a glide that would brush another name is tried at another moment */
+      for (t = 1; t < N; t++) if (way[t] !== way[t - 1] && way[t] < K && way[t - 1] < K) { var z = Math.ceil(slide / 2 / dt), s; for (s = Math.max(0, t - z); s < Math.min(N, t + z); s++) if (q.on[s] && cost(i, s, q.u[s], q.v[s], done) >= 1500 && cost(i, s, V[way[s]][0], V[way[s]][1], done) < 1500) { ban[t] = (ban[t] || 0) + 500; bad++; break; } }
+      if (!bad) return q;
+    }
+    return q;
+  }
+  /* the steps become a glide: an even mean over the time around each moment */
+  function smooth(i, way) {
+    var V = O[i], K = V.length, u = new Float32Array(N), v = new Float32Array(N), on = new Uint8Array(N), end = new Float32Array(3 * N), z = Math.max(1, Math.round(slide / 2 / dt)), t, s, a, b, w, sum, runs = []; for (t = 0; t < N; t++) on[t] = way[t] < K ? 1 : 0;
+    for (t = 0; t < N; t++) if (on[t]) { sum = a = b = 0; for (s = -z; s <= z; s++) { var q = t + s; if (q < 0 || q >= N || !on[q]) continue; var ok = true, d; for (d = Math.min(q, t); d < Math.max(q, t); d++) if (!on[d]) { ok = false; break; } if (!ok) continue; w = 1 + Math.cos(Math.PI * s / (z + 1)); sum += w; a += V[way[q]][0] * w; b += V[way[q]][1] * w; } u[t] = a / sum; v[t] = b / sum; }
+    for (t = 0; t < N; t++) { if (on[t] && !(t && on[t - 1])) runs.push([t, t]); if (on[t]) { runs[runs.length - 1][1] = t; var e = lineOf(labels[i], P[i][2 * t], P[i][2 * t + 1], P[i][2 * t] + u[t], P[i][2 * t + 1] + v[t]); end[3 * t] = e[0]; end[3 * t + 1] = e[1]; end[3 * t + 2] = e[2]; } }
+    return { u: u, v: v, on: on, end: end, runs: runs };
+  }
+  var order = labels.map(function (l, i) { return i; }).sort(function (a, b) { return (labels[b].p || 0) - (labels[a].p || 0) || a - b; }), rank = []; order.forEach(function (i, k) { rank[i] = 1 - k / Math.max(1, n); });
+  var done = labels.map(function () { return false; }), rounds = o.rounds || 3; for (k = 0; k < rounds; k++) order.forEach(function (i) { done[i] = false; M[i] = solve(i, done); done[i] = true; });
+  /* last look: where a name would still touch a more important one, it leaves for that time */
+  order.forEach(function (i, k) { var t, way = null, q = M[i]; for (t = 0; t < N; t++) if (q.on[t]) for (j = 0; j < k; j++) { var m = order[j], r = M[m]; if (r.on[t] && box(P[i][2 * t] + q.u[t], P[i][2 * t + 1] + q.v[t], labels[i].w, labels[i].h, P[m][2 * t] + r.u[t], P[m][2 * t + 1] + r.v[t], labels[m].w, labels[m].h, 0)) { q.on[t] = 0; way = 1; break; } }
+    if (way) { q.runs = []; for (t = 0; t < N; t++) if (q.on[t]) { if (!(t && q.on[t - 1])) q.runs.push([t, t]); q.runs[q.runs.length - 1][1] = t; } } q.runs = q.runs.filter(function (r) { return (r[1] - r[0]) * dt >= Math.min(1, (B - A) / 2) || !(P[i][2 * r[0]] !== P[i][2 * r[0]]) && r[0] === 0 && r[1] === N - 1; }); });
+  function ease(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }
+  function when(s) { return labels.map(function (l, i) {
+    var q = M[i], f = (s - A) / dt, t = Math.max(0, Math.min(N - 2, Math.floor(f))), g = f - t, no = { x: 0, y: 0, dot: [0, 0], line: [], faint: 0, part: 0, shown: false }, r = null, z; for (z = 0; z < q.runs.length; z++) if (f >= q.runs[z][0] - 1e-6 && f <= q.runs[z][1] + 1e-6) r = q.runs[z]; if (!r) return no; var p = o.at(i, s); if (!p) return no; if (t + 1 > r[1]) { t = Math.max(r[0], r[1] - 1); g = f - t; }
+    var X = p[0] + q.u[t] + (q.u[t + 1] - q.u[t]) * g, Y = p[1] + q.v[t] + (q.v[t + 1] - q.v[t]) * g, e = lineOf(l, p[0], p[1], X, Y), a = r[0] === 0 && !o.open ? 1 : (f - r[0]) * dt / write, b = r[1] === N - 1 && !o.open ? 1 : (r[1] - f) * dt / write, part = Math.max(0, Math.min(1, a, b));
+    return { x: X, y: Y, dot: [p[0], p[1]], line: e[2] > 16 ? [[p[0], p[1]], [e[0], e[1]]] : [], faint: ease((e[2] - 16) / 12) * ease(part * 2), part: part, shown: part > 0 }; }); }
+  return { at: when, draw: function (ctx, s, look) { /* a plain way to draw them: dots and lines first, names on top, written in from left to right */
+    look = look || {}; var R = when(s), fg = look.fg || '#fff', bg = look.bg || 'rgba(0,0,0,.6)'; ctx.save(); ctx.lineCap = ctx.lineJoin = 'round'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    R.forEach(function (q, i) { if (!q.shown) return; var d = q.dot, m = q.line; if (m.length) [[bg, 3.6], [fg, 1.3]].forEach(function (k) { ctx.globalAlpha = q.faint; ctx.strokeStyle = k[0]; ctx.lineWidth = k[1]; ctx.beginPath(); ctx.moveTo(m[0][0], m[0][1]); ctx.lineTo(m[1][0], m[1][1]); ctx.stroke(); }); ctx.globalAlpha = ease(q.part * 2); ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(d[0], d[1], 4.4, 0, 7); ctx.fill(); ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(d[0], d[1], 3, 0, 7); ctx.fill(); });
+    R.forEach(function (q, i) { if (!q.shown) return; var l = labels[i], T = l.text || '', u = q.part * (T.length + 3), whole = Math.max(0, Math.min(T.length, Math.floor(u - 3))), y = q.y + l.h / 2; ctx.font = l.font || look.font || '600 18px system-ui,sans-serif'; ctx.strokeStyle = bg; ctx.fillStyle = l.color || fg; ctx.lineWidth = 4;
+      function put(s, x, a) { ctx.globalAlpha = a; ctx.strokeText(s, x, y); ctx.fillText(s, x, y); } if (whole) put(T.slice(0, whole), q.x, 1); for (var k = whole; k < T.length && k < u; k++) put(T.charAt(k), q.x + ctx.measureText(T.slice(0, k + 1)).width - ctx.measureText(T.charAt(k)).width, ease((u - k) / 3)); }); ctx.restore(); },
+    get left() { var c = 0, t; order.forEach(function (i, k) { for (t = 0; t < N; t++) if (M[i].on[t]) for (j = 0; j < k; j++) { var m = order[j]; if (M[m].on[t] && box(P[i][2 * t] + M[i].u[t], P[i][2 * t + 1] + M[i].v[t], labels[i].w, labels[i].h, P[m][2 * t] + M[m].u[t], P[m][2 * t + 1] + M[m].v[t], labels[m].w, labels[m].h, 0)) c++; } }); return c * dt; }, runs: function (i) { return M[i].runs.map(function (r) { return [A + r[0] * dt, A + r[1] * dt]; }); } };
+};
+/** Names written along lines: roads, or anything else long and thin. lines: [{ text, xy: [x, y, x, y, ...] (flat map units), p (importance), size, ink, from (pixels per map unit from which on it may be named: give the scale at which the road is drawn) }]. A name has fixed spots on its line (the middle, then the quarters, and so on):
+ *  zooming in adds names between those already there, and a name that shows never moves along its line. draw(c, view, o): view and o as for CalmLabels.map; o.keepOff: [[x1, y1, x2, y2]] such as the place names (labels.boxes()).
+ *  opt: { size (12), join (false: leave the pieces apart), every (px between two names on one line; 420), apart (px between two equal names; 260), bend (degrees a name may turn in all; 70), cap (60), write (ms; 420), weight (600) } */
+CalmLabels.along = function (lines, opt) {
+  var O = Object.assign({ size: 12, every: 420, apart: 260, bend: 70, cap: 60, write: 420, weight: 600, tick: 90 }, opt), FACE = 'px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif', live = new Map(), wide = new Map(), pen = null, last = -1e9, tickAt = -1e9, was = null, vx = 0, vy = 0, vk = 0, D = Math.PI / 180;
+  /* pieces of one road that meet end to end become one long line, so that its name can stand in the middle of the whole */
+  function join(list) {
+    var by = new Map(), out = []; list.forEach(function (l) { var g = by.get(l.text); if (!g) by.set(l.text, g = []); g.push(l); });
+    by.forEach(function (g) { var ends = new Map(), done = new Set(); function key(x, y) { return Math.round(x * 1e4) + ' ' + Math.round(y * 1e4); } function add(k, l) { var a = ends.get(k); if (!a) ends.set(k, a = []); a.push(l); }
+      g.forEach(function (l) { var n = l.xy.length; add(key(l.xy[0], l.xy[1]), l); add(key(l.xy[n - 2], l.xy[n - 1]), l); });
+      g.forEach(function (l) { if (done.has(l)) return; done.add(l); var parts = [l.xy], side, k, m, x, y; for (side = 0; side < 2; side++) for (;;) { var e = side ? parts[0] : parts[parts.length - 1], q = side ? 0 : e.length - 2; x = e[q]; y = e[q + 1]; k = key(x, y); m = (ends.get(k) || []).filter(function (z) { return !done.has(z); }); if (!m.length) break; if (m.length > 1) { var ax = side ? e[2] - x : e[q - 2] - x, ay = side ? e[3] - y : e[q - 1] - y, turn = function (z) { var v = z.xy, f = key(v[0], v[1]) === k, h = v.length, bx = f ? v[2] - x : v[h - 4] - x, by = f ? v[3] - y : v[h - 3] - y; return (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by) || 1); }; m.sort(function (a, b) { return turn(a) - turn(b); }); }
+          var z = m[0], v = z.xy, first = key(v[0], v[1]) === k, w = v; done.add(z); if (first === !!side) { w = []; for (var i = v.length - 2; i >= 0; i -= 2) w.push(v[i], v[i + 1]); } if (side) parts.unshift(w); else parts.push(w); }
+        if (parts.length === 1) { out.push(l); return; } var xy = []; parts.forEach(function (p, j) { for (var i = j ? 2 : 0; i < p.length; i++) xy.push(p[i]); }); out.push(Object.assign({}, l, { xy: xy })); }); });
+    return out;
+  }
+  var L = (O.join === false ? lines : join(lines)).map(function (l, i) { var n = l.xy.length / 2, far = new Float64Array(n), b = [1e99, 1e99, -1e99, -1e99], j, x, y; for (j = 0; j < n; j++) { x = l.xy[2 * j]; y = l.xy[2 * j + 1]; if (j) far[j] = far[j - 1] + Math.hypot(x - l.xy[2 * j - 2], y - l.xy[2 * j - 1]); if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; } return { i: i, xy: l.xy, far: far, len: far[n - 1] || 0, b: b, p: l.p || 0, text: l.text, size: l.size || O.size, ink: l.ink, from: l.from || 0 }; }).filter(function (l) { return l.len > 0 && l.text; }).sort(function (a, b) { return b.p - a.p || b.len - a.len; });
+  function font(z) { return O.weight + ' ' + z + FACE; }
+  function measure(t, z) { var k = z + '|' + t, m = wide.get(k), i; if (m) return m; if (!pen) pen = document.createElement('canvas').getContext('2d'); pen.font = font(z); m = { mid: [], w: pen.measureText(t).width, ch: Array.from(t) }; for (i = 0; i < m.ch.length; i++) { var a = pen.measureText(m.ch.slice(0, i + 1).join('')).width, c = pen.measureText(m.ch[i]).width; m.mid.push(a - c / 2); } wide.set(k, m); return m; }
+  /* the spot at a distance along the line, a little evened out so that small kinks do not shake the letters */
+  var hint = 0; function spot(l, d, out) { var f = l.far, a = hint < f.length - 1 && f[hint] <= d ? hint : 0, b = f.length - 1, m; if (a + 1 < f.length && d <= f[a + 1]) b = a + 1; while (b - a > 1) { m = (a + b) >> 1; if (f[m] <= d) a = m; else b = m; } hint = a; m = (d - f[a]) / (f[b] - f[a] || 1); out[0] = l.xy[2 * a] + (l.xy[2 * b] - l.xy[2 * a]) * m; out[1] = l.xy[2 * a + 1] + (l.xy[2 * b + 1] - l.xy[2 * a + 1]) * m; }
+  var sit = 1, quiet = 0, off1 = false, cursor = 0, atK = 0, noK = 1e-9, no = new Set(), A = [0, 0], B = [0, 0], C = [0, 0];
+  /* where every letter lies on the screen: [x, y, angle] each, or null when the line is too short or too crooked there */
+  function lay(l, d, V, W, H, flip, kind) {
+    var m = measure(l.text, l.size), k = V.k, half = m.w / 2, ease = l.size * .9, n = m.ch.length, out = new Float32Array(3 * n), i, s, a0 = 0, prev = 0, turn = 0, lo = 0, hi = 0; if ((d * k < half + ease || (l.len - d) * k < half + ease)) return null;
+    if (flip === undefined) { spot(l, d - half / k, A); spot(l, d + half / k, B); flip = B[0] - A[0] < 0 || Math.abs(B[0] - A[0]) < 1e-9 && B[1] > A[1]; }
+    for (i = 0; i < n; i++) { s = d + (flip ? half - m.mid[i] : m.mid[i] - half) / k; spot(l, s - ease / k, A); spot(l, s, C); spot(l, s + ease / k, B); var x = ((A[0] + B[0]) / 2 + C[0]) / 2, y = ((A[1] + B[1]) / 2 + C[1]) / 2, an = flip ? Math.atan2(A[1] - B[1], A[0] - B[0]) : Math.atan2(B[1] - A[1], B[0] - A[0]);
+      if (i) { while (an - prev > Math.PI) an -= 2 * Math.PI; while (an - prev < -Math.PI) an += 2 * Math.PI; if (Math.abs(an - prev) > (kind ? 34 : 24) * D) return null; a0 = an - first; if (a0 < lo) lo = a0; if (a0 > hi) hi = a0; } else var first = an; prev = an; out[3 * i] = (x - V.x) * k + W / 2; out[3 * i + 1] = (y - V.y) * k + H / 2; out[3 * i + 2] = an; }
+    if (hi - lo > (kind ? 1.25 : 1) * O.bend * D) return null; var mid = first + (lo + hi) / 2; mid = Math.atan2(Math.sin(mid), Math.cos(mid)); if (Math.abs(mid) > (kind ? 112 : 91) * D) return null; out.flip = flip; return out;
+  }
+  /* what a name covers, as a row of small squares */
+  function squares(p, z) { var s = [], i, r = z * .62; for (i = 0; i < p.length; i += 3) s.push(p[i], p[i + 1], r); return s; }
+  function hits(a, b, g) { for (var i = 0; i < a.length; i += 3) for (var j = 0; j < b.length; j += 3) if (Math.abs(a[i] - b[j]) < a[i + 2] + b[j + 2] + g && Math.abs(a[i + 1] - b[j + 1]) < a[i + 2] + b[j + 2] + g) return true; return false; }
+  function off(s, list, g) { for (var j = 0; j < (list ? list.length : 0); j++) { var r = list[j]; for (var i = 0; i < s.length; i += 3) if (s[i] + s[i + 2] + g > r[0] && s[i] - s[i + 2] - g < r[2] && s[i + 1] + s[i + 2] + g > r[1] && s[i + 1] - s[i + 2] - g < r[3]) return true; } return false; }
+  function boxed(s) { var x = 1e9, y = 1e9, X = -1e9, Y = -1e9, i; for (i = 0; i < s.length; i += 3) { x = Math.min(x, s[i] - s[i + 2]); X = Math.max(X, s[i] + s[i + 2]); y = Math.min(y, s[i + 1] - s[i + 2]); Y = Math.max(Y, s[i + 1] + s[i + 2]); } return [x, y, X, Y]; }
+  /* all outlines first, then all letters, so that no outline covers a neighbor */
+  function write(c, s, q, X, Y, o) { c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 3.4; c.strokeStyle = o.bg; c.fillStyle = s.l.ink || o.fg; c.font = font(s.l.size); for (var pass = 0; pass < 2; pass++) { var m = measure(s.l.text, s.l.size), n = m.ch.length, i, p = s.p; for (i = 0; i < n; i++) { if (m.ch[i] === ' ') continue; var a = s.u >= 1 ? 1 : Math.max(0, Math.min(1, (s.u * (n + 3) - i) / 3)); if (a <= 0) break; var co = Math.cos(p[3 * i + 2]) * q, si = Math.sin(p[3 * i + 2]) * q; c.globalAlpha = a; c.setTransform(co, si, -si, co, (p[3 * i] - X) * q, (p[3 * i + 1] - Y) * q); if (pass) c.fillText(m.ch[i], 0, 0); else c.strokeText(m.ch[i], 0, 0); } } c.restore(); }
+  function draw(c, view, o) {
+    var W = o.w, H = o.h, k = view.k, now = o.now, dt = 0, e, busy = false, calm = was && was.x === view.x && was.y === view.y && was.k === k; if (was && now - was.t < 300 && now >= was.t) { dt = Math.max(1, now - was.t); e = Math.min(1, dt / 60); vx += ((view.x - was.x) / dt - vx) * e; vy += ((view.y - was.y) / dt - vy) * e; vk += (Math.log2(k / was.k) / dt - vk) * e; } else vx = vy = vk = 0; was = { t: now, x: view.x, y: view.y, k: k };
+    var AH = 380, moving = Math.abs(vk) * AH * 100 + (Math.abs(vx) + Math.abs(vy)) * AH * k > .3, F = moving ? { x: view.x + vx * AH, y: view.y + vy * AH, k: k * Math.pow(2, vk * AH) } : view, fast = (Math.abs(vx) + Math.abs(vy)) * k * 1000 / Math.min(W, 700) > .9 || Math.abs(vk) * 1000 > .8;
+    if (now - tickAt >= O.tick || now < tickAt) { tickAt = now; var AF = 2000; choose(F, view, moving ? { x: view.x + vx * AF, y: view.y + vy * AF, k: k * Math.pow(2, Math.max(-2, Math.min(2, vk * AF))) } : null, W, H, o, fast, now); }
+    /* names at rest sit on whole screen dots, which is sharp. They slide off them when the map starts to move, and back on after a short rest: rounding at once would show as shaking */
+    if (!dt) { sit = 1; quiet = 0; off1 = false; } quiet = calm ? quiet + dt : 0; if (!calm && sit) off1 = true; if (off1) { sit = Math.max(0, sit - Math.min(dt, 50) / 220); if (!sit) off1 = false; } else if (sit < 1 && quiet > 120) sit = Math.min(1, sit + Math.min(dt, 50) / 260); if (sit < 1) busy = true;
+    var S = [], dead = []; live.forEach(function (s, id) { var p = lay(s.l, s.d, view, W, H, s.flip, 1); if (!p) { if (!s.p) { dead.push(id); return; } s.out = s.out || now; if (now - s.out > 60) { dead.push(id); return; } p = s.p; } s.p = p; var u = (now - s.t0) / O.write; if (s.out) u = Math.min(u, s.from - (now - s.out) / (O.write * .45)); u = u > 1 ? 1 : u; s.u = u; if (s.out && u <= 0) { dead.push(id); return; } if (u < 1) busy = true; S.push(s); }); dead.forEach(function (id) { live.delete(id); });
+    /* a name still being written is written letter by letter. A finished one is kept as one picture until its bend has changed by a third of a pixel, at most five new pictures at a time: turned letters are slow to draw */
+    var q = o.dpr || 1, ways = o.fg + o.bg + q, fresh = 0, sitE = sit * sit * (3 - 2 * sit); S.forEach(function (s) { var z = s.l.size, p = s.p, n = p.length, i, b; if (s.u < 1) { s.pic = null; write(c, s, q, 0, 0, o); return; }
+      b = boxed(squares(p, z)); if (b[2] < 0 || b[3] < 0 || b[0] > W || b[1] > H) return; var g = s.pic, same = g && g.ways === ways, e = 0; if (same) { for (i = 0; i < n; i += 3) e = Math.max(e, Math.abs(p[i] - p[0] - g.p[i] + g.p[0]), Math.abs(p[i + 1] - p[1] - g.p[i + 1] + g.p[1]), Math.abs(p[i + 2] - g.p[i + 2]) * 8); same = e < .34 || fresh > 4 && e < 1.4; if (e >= .34) busy = true; }
+      if (!same) { fresh++; var x = Math.floor(b[0]) - 3, y = Math.floor(b[1]) - 3, w = Math.ceil((b[2] - x + 5) * q), h = Math.ceil((b[3] - y + 5) * q), cv = g && g.cv; if (!cv || cv.width < w || cv.height < h) { cv = document.createElement('canvas'); cv.width = w + 12; cv.height = h + 12; } var t = cv.getContext('2d'); t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, cv.width, cv.height); write(t, s, q, x, y, o); g = s.pic = { cv: cv, w: w, h: h, x: x - p[0], y: y - p[1], p: p, ways: ways }; }
+      var X = (p[0] + g.x) * q, Y = (p[1] + g.y) * q; if (calm && !off1) { s.jx = Math.round(X) - X; s.jy = Math.round(Y) - Y; } c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(g.cv, 0, 0, g.w, g.h, X + (s.jx || 0) * sitE, Y + (s.jy || 0) * sitE, g.w, g.h); });
+    c.globalAlpha = 1; c.setTransform(o.dpr || 1, 0, 0, o.dpr || 1, 0, 0); last = now; return busy || moving;
+  }
+  function choose(F, V, Z, W, H, o, fast, now) {
+    var used = [], names = new Map(), id, still = matchStill(), ahead = Z && (o.keepOff || []).map(function (r) { var x = ((r[0] + r[2] - W) / 2 / V.k + V.x - Z.x) * Z.k + W / 2, y = ((r[1] + r[3] - H) / 2 / V.k + V.y - Z.y) * Z.k + H / 2, a = (r[2] - r[0]) / 2, b = (r[3] - r[1]) / 2; return [x - a, y - b, x + a, y + b]; });
+    function near2(l, x, y) { var a = names.get(l.text), i, u; if (a && a.some(function (q) { return Math.hypot(q[0] - x, q[1] - y) < O.apart; })) return true; for (i = 0; i < used.length; i++) { u = used[i].b; if (x > u[0] && x < u[2] && y > u[1] && y < u[3] && hits([x, y, l.size * .6], used[i].s, 0)) return true; } return false; }
+    function put(l, s, d, flip) { var u = { s: s, b: boxed(s) }, z = Z && lay(l, d, Z, W, H, flip, 1); if (z) { u.z = squares(z, l.size); u.zb = boxed(u.z); } used.push(u); var a = names.get(l.text); if (!a) names.set(l.text, a = []); a.push([s[(s.length / 6 | 0) * 3], s[(s.length / 6 | 0) * 3 + 1]]); }
+    function free(s, g) { if (off(s, o.keepOff, g)) return false; var b = boxed(s), i, u; for (i = 0; i < used.length; i++) { u = used[i].b; if (b[0] < u[2] + g && b[2] > u[0] - g && b[1] < u[3] + g && b[3] > u[1] - g && hits(s, used[i].s, g)) return false; } return true; }
+    /* the ones that show stay, the more important first, until something is about to reach them */
+    Array.from(live).filter(function (x) { return !x[1].out; }).sort(function (a, b) { return b[1].l.p - a[1].l.p || a[1].t0 - b[1].t0; }).forEach(function (x) { var s = x[1], l = s.l, p = lay(l, s.d, F, W, H, s.flip, 1), q = p && squares(p, l.size), b = q && boxed(q), gone = !q || F.k < l.from || !free(q, 0) || twinNear(l, q) || off(squares(s.p || p, l.size), o.keepOff, 0); if (gone && !(b && (b[0] > W || b[1] > H || b[2] < 0 || b[3] < 0))) { s.out = now; s.from = Math.max(.01, Math.min(1, (now - s.t0) / O.write)); } else if (!q || b[0] > W + 80 || b[1] > H + 80 || b[2] < -80 || b[3] < -80) live.delete(x[0]); else put(l, q, s.d, s.flip); });
+    function twinNear(l, s) { var a = names.get(l.text), x = s[(s.length / 6 | 0) * 3], y = s[(s.length / 6 | 0) * 3 + 1]; return a && a.some(function (q) { return Math.hypot(q[0] - x, q[1] - y) < O.apart * .6; }); }
+    /* will it still have room in a second, at this speed? */
+    function later(l, d, flip) { if (!Z) return true; spot(l, d, C); var x = (C[0] - Z.x) * Z.k + W / 2, y = (C[1] - Z.y) * Z.k + H / 2, p, s, b, i, u; if (x < 0 || y < 0 || x > W || y > H) return false; if (!(p = lay(l, d, Z, W, H, flip, 1))) return false; s = squares(p, l.size); if (off(s, ahead, 2)) return false; b = boxed(s); for (i = 0; i < used.length; i++) if ((u = used[i].zb) && b[0] < u[2] && b[2] > u[0] && b[1] < u[3] && b[3] > u[1] && hits(s, used[i].z, 0)) return false; return true; }
+    function spotInView(l, d, X) { spot(l, d, C); var pad = O.every / F.k * .5; return C[0] > X[0] - pad && C[0] < X[2] + pad && C[1] > X[1] - pad && C[1] < X[3] + pad; }
+    if (fast) return; var X = [F.x - W / 2 / F.k, F.y - H / 2 / F.k, F.x + W / 2 / F.k, F.y + H / 2 / F.k], room = O.cap - live.size, made = 0, work = 160, all = L.length, seen;
+    if (F.k !== atK) { atK = F.k; if (Math.abs(Math.log2(F.k / noK)) > .12) { noK = F.k; no.clear(); } }
+    if (cursor >= all) cursor = 0; for (seen = 0; seen < all && room > 0 && work > 0; seen++, cursor = (cursor + 1) % all) { var l = L[cursor], b = l.b; if (F.k < l.from || Z && Z.k < l.from || b[2] < X[0] || b[0] > X[2] || b[3] < X[1] || b[1] > X[3]) continue; var px = l.len * F.k; if (px < l.text.length * l.size * .5) continue;
+      for (var step = 0; step < 14; step++) { var parts = 1 << step; if (step && Math.min(px, Z ? l.len * Z.k : px) / parts < O.every) break; for (var j = 1; j < 2 * parts && room > 0; j += 2) { id = l.i + ' ' + j / parts; if (live.has(id) || no.has(id)) continue; var d0 = l.len * j / (2 * parts), d1 = spotInView(l, d0, X) ? d0 : -1; if (d1 < 0) continue; for (var tries = 0, ok = false, bent = 0; tries < 5 && !ok && room > 0; tries++) { var d = d0 + l.len / (2 * parts) * [0, .22, -.22, .44, -.44][tries]; spot(l, d, C); if (C[0] < X[0] || C[0] > X[2] || C[1] < X[1] || C[1] > X[3]) continue;
+        var ex = (C[0] - F.x) * F.k + W / 2, ey = (C[1] - F.y) * F.k + H / 2; if (off([ex, ey, l.size * .6], o.keepOff, 5) || near2(l, ex, ey)) continue; work--; var p = lay(l, d, F, W, H), q; if (!p) { if (++bent === 5) no.add(id); continue; } q = squares(p, l.size); if (!free(q, 5) || !later(l, d, p.flip)) continue; if (Z) { var p2 = lay(l, d, V, W, H, p.flip); if (!p2 || off(squares(p2, l.size), o.keepOff, 3)) continue; }
+        live.set(id, { l: l, d: d, flip: p.flip, t0: still ? now - 1e4 : now + (made++ % 8) * 40, u: 0, out: 0, from: 1, p: null }); put(l, q, d, p.flip); room--; ok = true; } } } }
+  }
+  function matchStill() { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  return { draw: draw, clear: function () { live.clear(); was = null; tickAt = -1e9; }, shown: function () { return Array.from(live.values()).filter(function (s) { return !s.out; }).map(function (s) { return { line: s.l.i, text: s.l.text, at: s.d, letters: s.p }; }); } };
 };
 if (typeof module === 'object' && module.exports) module.exports = CalmLabels;
