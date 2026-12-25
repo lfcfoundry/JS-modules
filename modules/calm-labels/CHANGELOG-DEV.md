@@ -2,6 +2,19 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.2.0 · API 0 · 2026-12-25
+
+### Quick
+New `CalmLabels.place(labels, o)`: one-time placement with leader lines. `CalmLabels()` and `CalmLabels.map` are unchanged.
+
+### Details
+Labels: `x`, `y`, `w`, `h`, `p`, `fixed`. `o`: `w`, `h`, `pad`, `avoid`, `busy`, `crowded` ('bend', 'move', 'break', 'hide'), `gap`, `reach`, `work` (most pair checks, 4e6). Result has `.crossings`: pairs still in each other's way.
+
+### Deep
+Each name gets up to 420 spots (8 beside the dot, the rest on a grid with straight or bent lines). Cost: line length plus its square over 400, map covered, other dots covered or passed. Pairs: name on name 9000, line through name 3000, lines crossing or touching a dot 1500. Up to 16 fixed orders, each improved name by name and then pair by pair (the neighbor swap of netflow-layers). 'bend' then routes leftover lines over the corners of the names in the way (Mind Mapper's route.js), at most 35% longer, and bridges what still crosses. Spots are identical in the three browsers. Texas counties: 7, 24 and 36 names tried.
+
+Tested in: Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (16 checks in Node; 16 sizes and settings in each browser); not run: phones
+
 ## 0.1.3 · API 0 · 2026-12-25
 
 ### Quick

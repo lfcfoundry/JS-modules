@@ -1,8 +1,8 @@
 # calm-labels
 
-**Version 0.1.3 · API 0**
+**Version 0.2.0 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (9 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (16 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
@@ -12,6 +12,8 @@ Writes names beside dots on a canvas and keeps them calm while a map or chart mo
 - A name writes itself in letter by letter, from left to right. It stays on its dot and never changes size.
 - A showing name stays until something is about to reach it, and folds away just in time.
 - On a map, the 12 most important places in view get their room first. One of them that is in the way glides to a free side of its dot instead of leaving, and a new name never pushes out one that is showing.
+
+For a still picture or a movie whose names sit beside the map, `CalmLabels.place` finds each name a spot once, with a line to its dot. Lines keep off other names, other dots and each other, and a setting says what to do when there is no room.
 
 ## Why it exists
 
@@ -27,7 +29,7 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 ## Try it and test it
 
 **Try it:** `demo.html`, a map of the lower 48 states with 4,000 cities and towns to drag, zoom and travel. After a trip it says how smooth it was on your device.
-**Test it:** `node modules/calm-labels/test/run.js` (9 checks on the rules), and open `test/browser.html` in a browser (6 checks on what is really drawn).
+**Test it:** `node modules/calm-labels/test/run.js` (16 checks on the rules), and open `test/browser.html` in a browser (6 checks on what is really drawn).
 
 ## Use
 
@@ -64,6 +66,33 @@ labels.draw(ctx, [{ id: 1, x: 120, y: 80, r: 4, p: 10, text: 'Oslo' }], { w: w, 
 
 Scale the canvas by `dpr` before you draw (`ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`); all places and sizes are in page pixels.
 
+### Names with lines, for pictures and movies
+
+```js
+var spots = CalmLabels.place(labels, {   // [{ x, y, w, h, p }]: the dot, the room its longest text needs, importance
+  w: 960, h: 720,                        // size of the picture
+  avoid: [[0, 0, 230, 190]],             // boxes to keep clear: x, y, width, height
+  busy: function (x, y) { return overTheMap(x, y) ? 1 : 0; },   // what names should rather not cover
+  crowded: 'bend'                        // what to do when lines get in the way
+});
+spots.forEach(function (s, i) {
+  if (!s.shown) return;
+  s.parts.forEach(function (line) { ctx.beginPath(); line.forEach(function (p, k) { k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.stroke(); });
+  ctx.fillText(text[i], s.x, s.y + s.h * .75);
+});
+```
+
+Call it once, then draw the same spots in every picture of the movie: nothing moves. Size each label for its longest text, so a changing number still fits. If that number comes and goes, give the width of the lasting part as `fixed` (`{ x, y, w: 120, fixed: 62, h, p }` for "Comal" in "Comal +43%"): the line then always meets the name, never the empty room beside it. Draw all lines first and the names last.
+
+| `crowded` | When a line gets in the way |
+| --- | --- |
+| `'bend'` (default) | The line bends around names. If it must still cross another line, it goes over it in a small bridge. |
+| `'move'` | Lines stay straight; names move farther away. |
+| `'break'` | The less important line stops for a short gap where it meets a name or a line. |
+| `'hide'` | The less important name is left out. |
+
+With very many names in a small space, `'bend'` and `'move'` can still leave a few lines in the way; `spots.crossings` counts them. `'hide'` leaves none.
+
 ## API
 
 | Call | What it does |
@@ -73,6 +102,7 @@ Scale the canvas by `dpr` before you draw (`ctx.setTransform(dpr, 0, 0, dpr, 0, 
 | `draw(ctx, view or items, o)` | Draws one frame. Returns true while a name is still changing or the map has just moved. |
 | `clear()` | Takes every name away at once, and lets the clock start again from anywhere. |
 | `shown()` | The ids of the names that are showing (for a map, the row number in `places`). |
+| `CalmLabels.place(labels, o)` | Finds spots with lines for a still picture or a movie, once. Gives, in the same order, `x`, `y`, `w`, `h` (the text's box), `line`, `parts` (the pieces to draw) and `shown`. |
 
 `o` needs `w`, `h`, `dpr`, `now` (milliseconds), `fg` (letters) and `bg` (their outline). It may hold `keepOff` (boxes to keep clear, such as buttons or a headline: `[[x1, y1, x2, y2]]`) and `dots` (more dots that names should not cover). Every other field is explained above `draw` in the file.
 
@@ -93,11 +123,14 @@ So it is calmer, and it shows fewer names. MapLibre is a complete map engine, an
 
 **Work per picture on the first trip, on the real clock** (average; smaller is better): Firefox 158 2.6 ms, ungoogled Chromium 156 1.2 ms, WebKitGTK 2.54.5 1.4 ms. Frame rate, middle: 61, 60 and 59 FPS. In the slowest 5% of pictures WebKitGTK fell to 46 FPS.
 
+**Names with lines** (`place`), checked by a separate counter on 18 made-up sets of names on a 960 x 720 picture: with 7, 15 or 25 names no line runs through a name and no lines cross, under all four settings. The same spots came out in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.54.5. Longest time for one picture in any of the three: 0.27 seconds, once per movie.
+
 ## Prior art and credits
 
 - Names that never blink while a map zooms: Ken Been, Eli Daiches and Chee Yap, ["Dynamic Map Labeling"](https://doi.org/10.1109/TVCG.2006.136) (2006).
 - Choosing names along a path that is known ahead: Andreas Gemsa, Benjamin Niedermann and Martin Noellenburg, ["Trajectory-Based Dynamic Map Labeling"](https://arxiv.org/abs/1309.3963) (2013).
 - Moves in stages: Jeffrey Heer and George Robertson, ["Animated Transitions in Statistical Data Graphics"](https://doi.org/10.1109/TVCG.2007.70539) (2007).
+- Names with lines: the way around a box and the small bridge over a line come from our own [Mind Mapper](https://github.com/lfcfoundry/mind-mapper), moving two clashing names together from our netflow-layers module.
 - All code here is our own. Demo data: US Census Bureau, 2020 Census and 2020 [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) (public domain).
 
 ## Limits

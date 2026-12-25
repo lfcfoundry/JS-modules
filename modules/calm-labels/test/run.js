@@ -36,4 +36,20 @@ ok('names stay out of a box that must be kept clear', function () {
 });
 ok('clear() takes every name away, and the clock may start again from anywhere', function () { var a = fly(places, still, 60); a.labels.clear(); assert.strictEqual(a.labels.shown().length, 0); a.labels.draw(ctx(), still(), { w: 420, h: 760, dpr: 1, now: 20, phone: true, fg: '#000', bg: '#fff' }); a.labels.draw(ctx(), still(), { w: 420, h: 760, dpr: 1, now: 700, phone: true, fg: '#000', bg: '#fff' }); assert(a.labels.shown().length > 5); });
 ok('no names, no places, no trouble', function () { assert.strictEqual(fly([], still, 5).log[4].size, 0); });
+
+/* names with lines: counted by walking along every drawn line in half-pixel steps, without the module's own geometry */
+function count(L, R) {
+  var names = 0, through = 0, cross = 0, walk = R.map(function (q) { var o = []; q.parts.forEach(function (p) { for (var k = 1; k < p.length; k++) { var m = Math.ceil(Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]) * 2), t; for (t = 0; t <= m; t++) o.push([p[k - 1][0] + (p[k][0] - p[k - 1][0]) * t / m, p[k - 1][1] + (p[k][1] - p[k - 1][1]) * t / m]); } }); return o; });
+  R.forEach(function (a, i) { if (a.shown) R.forEach(function (b, j) { if (i === j || !b.shown) return; if (j > i && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) names++; if (walk[i].some(function (p) { return p[0] > b.x && p[0] < b.x + b.w && p[1] > b.y && p[1] < b.y + b.h; })) through++; if (j > i && walk[i].some(function (p) { return walk[j].some(function (q) { return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < .6; }); })) cross++; }); });
+  return names + ' ' + through + ' ' + cross;
+}
+function crowd(m, seed) { var r = rnd(seed), at = [[300, 300], [600, 400], [500, 200]], l = [], i; for (i = 0; i < m; i++) l.push({ w: Math.round(50 + r() * 110), x: at[i % 3][0] + (r() + r() - 1) * 180, y: at[i % 3][1] + (r() + r() - 1) * 140, h: 20, p: m - i }); return l; }
+var PIC = { w: 960, h: 720, avoid: [[0, 0, 220, 190]] };
+['bend', 'move', 'break', 'hide'].forEach(function (how) { ok('lines keep off names and each other: ' + how, function () { [[7, 3], [15, 4], [25, 5]].forEach(function (q) { var L = crowd(q[0], q[1]), R = CalmLabels.place(L, Object.assign({ crowded: how }, PIC)); assert.strictEqual(count(L, R), '0 0 0', q + ''); assert.strictEqual(R.length, L.length); }); }); });
+ok('with a changing number after the name, every line meets the name itself, and a name without a line starts at its dot', function () {
+  ['bend', 'move', 'break', 'hide'].forEach(function (how) { [[7, 3], [15, 4], [25, 5]].forEach(function (q) { var L = crowd(q[0], q[1]); L.forEach(function (l) { l.fixed = Math.round(l.w * .55); }); var R = CalmLabels.place(L, Object.assign({ crowded: how }, PIC)); assert.strictEqual(count(L, R).split(' ')[0], '0');
+    R.forEach(function (s, i) { if (!s.shown) return; var end = s.line.length ? s.line[s.line.length - 1] : [L[i].x, L[i].y], dx = Math.max(s.x - end[0], 0, end[0] - s.x - L[i].fixed), dy = Math.max(s.y - end[1], 0, end[1] - s.y - s.h); assert(Math.hypot(dx, dy) < 18, how + ' ' + i + ': ' + dx + ', ' + dy); }); console.log('     ' + how + ' ' + q[0] + ': ' + count(L, R)); }); });
+});
+ok("far too many names: 'hide' leaves no line in the way and keeps the most important name", function () { var L = crowd(60, 6), R = CalmLabels.place(L, Object.assign({ crowded: 'hide' }, PIC)); assert.strictEqual(R.crossings, 0); assert(R[0].shown); assert(R.some(function (q) { return !q.shown; })); });
+ok('names keep to the picture and out of clear boxes, and the same labels give the same spots', function () { var L = crowd(20, 8), a = CalmLabels.place(L, PIC), b = CalmLabels.place(L, PIC); assert.deepStrictEqual(a, b); a.forEach(function (q) { assert(q.x >= 8 && q.y >= 8 && q.x + q.w <= 952 && q.y + q.h <= 712 && !(q.x < 220 && q.y < 190)); }); assert.deepStrictEqual(Array.from(CalmLabels.place([], PIC)), []); });
 console.log(n + ' checks passed');
