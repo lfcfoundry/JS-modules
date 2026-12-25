@@ -1,0 +1,11 @@
+claude/zstd-kit-64k-sample
+claude/project-thread-xs4cus
+claude/test-data-taxi-parquet
+claude/exact-tables-0266
+claude/tails-0262
+claude/lfc-pack-onblock
+claude/zip-par
+claude/zip-slide2
+claude/project-thread-w43447
+claude/project-thread-rwntdj
+claude/gw-into
