@@ -120,7 +120,7 @@
     },
     {
       "id": "calm-labels",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "api": 0,
       "global": "CalmLabels",
       "summary": "Writes names beside dots on a canvas and keeps them calm while a map or chart moves: names write themselves in, stay put, and leave before they touch another. One file, no dependencies.",

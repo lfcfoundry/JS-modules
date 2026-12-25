@@ -14,7 +14,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gpu-blur](modules/gpu-blur/README.md) | 1.5.1 · API 1 | [changelog](modules/gpu-blur/CHANGELOG.md) |
 | [fly-to-mini](modules/fly-to-mini/README.md) | 1.2.0 · API 1 | [changelog](modules/fly-to-mini/CHANGELOG.md) |
 | [sticker-text](modules/sticker-text/README.md) | 1.2.0 · API 1 | [changelog](modules/sticker-text/CHANGELOG.md) |
-| [calm-labels](modules/calm-labels/README.md) | 0.1.2 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
+| [calm-labels](modules/calm-labels/README.md) | 0.1.3 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
 | [story-glide](modules/story-glide/README.md) | 0.1.0 · API 0 | [changelog](modules/story-glide/CHANGELOG.md) |
 | [idle-core](modules/idle-core/README.md) | 1.3.0 · API 1 | [changelog](modules/idle-core/CHANGELOG.md) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 · API 1 | [changelog](modules/frame-kit/CHANGELOG.md) |
@@ -76,6 +76,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-25 · **calm-labels** 0.1.3 · API 0: Fixed: zooming the demo with two fingers did nothing. It works now. The guide shows how to use the names on an LFC-Gatlas map. The module itself is unchanged.
 - 2026-12-24 · **zstd-kit** 1.2.0 · API 1: Now uses Zstandard 1.6.0. Refuses a packed file that claims to unpack to more than it can hold; new optional maxSize on decompress.
 - 2026-12-24 · **zip-open** 1.25.4 · API 1: A skipped file's note names its compression method (Zstandard, Deflate64 and others) instead of only its number. Excel times and lengths of time now read as 07:19:25 or 204:00:00, not as 1899 or 1900 dates.
 - 2026-12-24 · **zip-open** 1.25.3 · API 1: With the workers option, fixes mixed-up rows when several files are read at the same time.
