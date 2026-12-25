@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.1 · API 1 · 2026-12-24
+- In browsers without CloseWatcher, a back press is no longer swallowed after closing two layers by their buttons.
+
 ## 1.2.0 · API 1 · 2026-10-17
 - New trimming tool writes a smaller copy of the file without the parts your game does not use. The full file works as before.
 

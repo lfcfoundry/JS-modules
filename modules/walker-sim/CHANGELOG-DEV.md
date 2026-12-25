@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.5.2 · API 2 · 2026-12-24
+
+### Quick
+Bug hunt faults 13 to 15.
+
+### Deep
+Bug hunt faults 13 to 15. Time level; Chromium exact odds 3 to 4% slower in two tries. Fixes checked with about 700,000 random maps outside a browser, timed in the browsers.
+
 ## 2.5.1 · API 2 · 2026-12-24
 
 ### Quick

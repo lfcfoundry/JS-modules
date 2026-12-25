@@ -1,8 +1,8 @@
 # walker-sim
 
-**Version 2.5.1 · API 2**
+**Version 2.5.2 · API 2**
 
-**Tested in:** Node checks; coverage study against exact odds
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 

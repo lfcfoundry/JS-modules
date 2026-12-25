@@ -381,6 +381,16 @@ console.log('7b. nextRule edges, checkVisibility, onInput');
 })();
 
 // ---------------------------------------------------------------- 8. loader and house rules
+(function () {   // the default scope is document.body, but in a normal page the page scrolls, not the body
+  var h = make({ getScope: null }, row(1)), top = 0; h.scope.clientHeight = 4000;
+  Object.defineProperty(h.scope, 'scrollTop', { get: function () { return 0; }, set: function () {} });
+  global.document.scrollingElement = { clientHeight: 600, scrollTop: 100 };
+  h.tap('down'); h.tap('down'); check('down with nothing further scrolls the page by half a window when the scope is the body', global.document.scrollingElement.scrollTop === 400, global.document.scrollingElement.scrollTop);
+  h.tap('up'); check('up scrolls the page back', global.document.scrollingElement.scrollTop === 100);
+  h = make({ getScope: null }, row(1)); global.document.scrollingElement = { clientHeight: 600, scrollTop: 0 };
+  h.tap('down'); h.tap('down'); check('a body that scrolls by itself is scrolled as before', h.scope.scrollTop === 150 && global.document.scrollingElement.scrollTop === 0, h.scope.scrollTop);
+})();
+
 console.log('8. UMD wrapper and house rules');
 var src = fs.readFileSync(FILE, 'utf8');
 var box = {}; vm.runInNewContext(src, box);

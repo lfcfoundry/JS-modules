@@ -172,6 +172,18 @@ function oracle(px, w, h, radius) {
   var hv = /Version (\d+\.\d+\.\d+) \(API 1\)/.exec(src.slice(0, 1800)), cv = /var VERSION = '(\d+\.\d+\.\d+)'/.exec(src);
   ok(hv && cv && hv[1] === cv[1] && G.version === cv[1], 'the header and the code say the same version');
 
+  // ---- a picture so large that rounding up the rows of a band made the last bands start past the bottom (it threw a RangeError before 1.5.1)
+  var bigW = 32767, bigH = 100, bigPx = new Uint8ClampedArray(bigW * bigH * 4).fill(200), pastEnd = 0;
+  var ctxBig = { drawImage: function () {}, putImageData: function (d, x, y) { if (y >= bigH) pastEnd++; }, createImageData: function (w, h) { return { data: new Uint8ClampedArray(w * Math.abs(h) * 4) }; },
+    getImageData: function (x, y, w, h) { if (y >= bigH || h <= 0) pastEnd++; return { data: bigPx.slice(0, w * Math.abs(h) * 4) }; } };
+  var docWas = global.document; global.document = { createElement: function () { return { width: 0, height: 0, getContext: function () { return ctxBig; } }; } };
+  for (var rt of ['wasm', 'js']) {
+    var bigOut = null; try { bigOut = await G.blur({ width: bigW, height: bigH }, bigW, bigH, 4, { route: rt }); } catch (e) { bigOut = { route: String(e) }; }
+    ok(bigOut.route === rt && !pastEnd, 'a ' + bigW + ' x ' + bigH + ' picture, drawn in and out, on the ' + rt + ' way: ' + bigOut.route);
+  }
+  if (docWas) global.document = docWas; else delete global.document;
+  G.release();
+
   // ---- the wasm source rebuilds to the shipped bytes (needs clang with the wasm32 target; skipped, and counted as skipped, where it is missing)
   var have = cp.spawnSync('clang', ['--version']);
   if (!process.env.GPU_BLUR_FILE && have.status === 0) {

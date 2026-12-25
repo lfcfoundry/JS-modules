@@ -11,25 +11,25 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [hold-press](modules/hold-press/README.md) | 1.1.0 · API 1 | [changelog](modules/hold-press/CHANGELOG.md) |
 | [env-probes](modules/env-probes/README.md) | 1.1.0 · API 1 | [changelog](modules/env-probes/CHANGELOG.md) |
 | [fx-governor](modules/fx-governor/README.md) | 1.1.1 · API 1 | [changelog](modules/fx-governor/CHANGELOG.md) |
-| [gpu-blur](modules/gpu-blur/README.md) | 1.5.0 · API 1 | [changelog](modules/gpu-blur/CHANGELOG.md) |
+| [gpu-blur](modules/gpu-blur/README.md) | 1.5.1 · API 1 | [changelog](modules/gpu-blur/CHANGELOG.md) |
 | [fly-to-mini](modules/fly-to-mini/README.md) | 1.2.0 · API 1 | [changelog](modules/fly-to-mini/CHANGELOG.md) |
 | [sticker-text](modules/sticker-text/README.md) | 1.2.0 · API 1 | [changelog](modules/sticker-text/CHANGELOG.md) |
 | [idle-core](modules/idle-core/README.md) | 1.3.0 · API 1 | [changelog](modules/idle-core/CHANGELOG.md) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 · API 1 | [changelog](modules/frame-kit/CHANGELOG.md) |
 | [field-report](modules/field-report/README.md) | 1.1.1 · API 1 | [changelog](modules/field-report/CHANGELOG.md) |
 | [sprite-baker](modules/sprite-baker/README.md) | 1.11.1 · API 1 | [changelog](modules/sprite-baker/CHANGELOG.md) |
-| [pad-nav](modules/pad-nav/README.md) | 1.1.1 · API 1 | [changelog](modules/pad-nav/CHANGELOG.md) |
+| [pad-nav](modules/pad-nav/README.md) | 1.1.2 · API 1 | [changelog](modules/pad-nav/CHANGELOG.md) |
 | [image-decode](modules/image-decode/README.md) | 1.3.0 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
 | [tab-guard](modules/tab-guard/README.md) | 2.0.0 · API 2 | [changelog](modules/tab-guard/CHANGELOG.md) |
 | [core-plan](modules/core-plan/README.md) | 1.1.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
-| [back-close](modules/back-close/README.md) | 1.2.0 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
+| [back-close](modules/back-close/README.md) | 1.2.1 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.2 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.6.4 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.4.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.25.4 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.3.0 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.3.1 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.6 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -54,7 +54,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [netflow-layers](modules/netflow-layers/README.md) | 1.13.1 · API 1 | [changelog](modules/netflow-layers/CHANGELOG.md) |
 | [netflow-scene](modules/netflow-scene/README.md) | 1.15.0 · API 1 | [changelog](modules/netflow-scene/CHANGELOG.md) |
 | [netflow-plot](modules/netflow-plot/README.md) | 2.23.1 · API 2 | [changelog](modules/netflow-plot/CHANGELOG.md) |
-| [walker-sim](modules/walker-sim/README.md) | 2.5.1 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
+| [walker-sim](modules/walker-sim/README.md) | 2.5.2 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
 | [slow-note](modules/slow-note/README.md) | 1.0.0 · API 1 | [changelog](modules/slow-note/CHANGELOG.md) |
 | [grown-ups-door](modules/grown-ups-door/README.md) | 1.0.1 · API 1 | [changelog](modules/grown-ups-door/CHANGELOG.md) |
 | [spotlight-tour](modules/spotlight-tour/README.md) | 1.1.1 · API 1 | [changelog](modules/spotlight-tour/CHANGELOG.md) |
@@ -78,6 +78,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **zip-open** 1.25.4 · API 1: A skipped file's note names its compression method (Zstandard, Deflate64 and others) instead of only its number. Excel times and lengths of time now read as 07:19:25 or 204:00:00, not as 1899 or 1900 dates.
 - 2026-12-24 · **zip-open** 1.25.3 · API 1: With the workers option, fixes mixed-up rows when several files are read at the same time.
 - 2026-12-24 · **webkit-driver** 1.5.0 · API 1: Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
+- 2026-12-24 · **walker-sim** 2.5.2 · API 2: A link weight of 0 now stays 0 (it counted as 1); a missing weight still counts as 1. Exact odds no longer freeze on such loops, and items named like toString are accepted.
 - 2026-12-24 · **walker-sim** 2.5.1 · API 2: Runs with uncertain link weights no longer stop too early with ranges that are too narrow.
 - 2026-12-24 · **text-columns** 0.12.0 · API 0: The first CSV file of 4 to 14 MB on a page (to 32 MB in Safari-family browsers) no longer freezes the page; small first files may finish up to 52 ms later.
 - 2026-12-24 · **text-columns** 0.11.4 · API 0: Fixes mixed-up rows or a false damaged-file error when several files are read at the same time.
@@ -95,6 +96,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **pcodec-js** 1.7.1 · API 1: Documentation: keep your own checksum, a damaged file often opens with wrong numbers. No code change.
 - 2026-12-24 · **parquet-open** 0.2.0 · API 0: Now notices damaged files that carry checksums and refuses them; checksums: false reads them anyway. Files with checksums open a little slower (up to 10% packed, up to 43% not packed).
 - 2026-12-24 · **parquet-open** 0.1.3 · API 0: Fixes mixed-up rows when several files, small ones too, are read at the same time.
+- 2026-12-24 · **pad-nav** 1.1.2 · API 1: Up and down now scroll a long page with the normal scope.
 - 2026-12-24 · **netflow-scene** 1.15.0 · API 1: Big scatters colored by a column open about twice as fast as saved pictures on the page.
 - 2026-12-24 · **netflow-scene** 1.14.3 · API 1: Tapping two items stacked at the very same depth now picks the one drawn on top.
 - 2026-12-24 · **netflow-sankey** 2.17.0 · API 2: Long names no longer run into each other
@@ -105,6 +107,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **netflow-engine** 2.7.1 · API 2: Fixed: items named like built-in words (constructor, toString) were left out or drawn wrong.
 - 2026-12-24 · **netflow-circular** 1.5.3 · API 1: A chord of more than 60 items with no groups now shows each item, not one arc that shows nothing.
 - 2026-12-24 · **netflow-chord** 1.0.1 · API 1: A chord of more than 60 items with no groups now shows each item, not one arc that shows nothing.
+- 2026-12-24 · **memory-compression** 4.3.1 · API 4: The read-only small file no longer refuses some good packed lists.
 - 2026-12-24 · **memory-compression** 4.3.0 · API 4: Background packing no longer freezes the page
 - 2026-12-24 · **memory-compression** 4.2.6 · API 4: Fixes a rare case where a packed list with an empty field name would not open again.
 - 2026-12-24 · **memory-compression** 4.2.5 · API 4: Fixes packing of objects: large whole numbers in a column of short decimals are no longer rounded.
@@ -129,7 +132,9 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-24 · **json-open** 0.1.6 · API 0: Fixes refusing a good file that ends near half an emoji.
 - 2026-12-24 · **json-open** 0.1.5 · API 0: Fixes mixed-up rows when several files are read at the same time.
 - 2026-12-24 · **image-decode** 1.3.0 · API 1: JPEG XL pictures are recognized, and supports() and pick() can choose them where the browser reads them (Chromium 156 and Firefox 158).
+- 2026-12-24 · **gpu-blur** 1.5.1 · API 1: Blurring a very large picture no longer fails when it runs without helpers.
 - 2026-12-24 · **clip-writer** 1.4.1 · API 1: MP4 files made with Firefox now open at the right size with pictures in order; 30 FPS clips keep their full length.
+- 2026-12-24 · **back-close** 1.2.1 · API 1: In browsers without CloseWatcher, a back press is no longer swallowed after closing two layers by their buttons.
 - 2026-12-23 · **zip-open** 1.25.2 · API 1: A zip no longer waits forever when its helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.1 · API 0: A file read no longer waits forever when the helpers have stopped.
 - 2026-12-23 · **text-columns** 0.11.0 · API 0: Zipped CSV files (.csv.gz) can be opened directly, most of them sooner than unpacking first.

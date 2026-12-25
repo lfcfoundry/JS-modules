@@ -1,8 +1,8 @@
 # back-close
 
-**Version 1.2.0 · API 1**
+**Version 1.2.1 · API 1**
 
-**Tested in:** ungoogled-chromium 155.0.8059.39-1, Firefox 158.0, WebKitGTK 2.52.6, one at a time (tests/small-lean-browser.js: 0 failures in each of the three; Chromium and Firefox used the real CloseWatcher with the real Escape key; WebKitGTK have no CloseWatcher, so 3 back-close situations say 'not available'). Not run: a phone, Safari itself; node modules/back-close/test/lean.js 12 of 12, 30 older Node checks
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 

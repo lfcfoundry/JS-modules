@@ -2,7 +2,7 @@
  * pad-nav.js: gamepad (Gamepad API) navigation for ordinary on-screen DOM menus and panels.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.1.1 (API 1)
+ * Version 1.1.2 (API 1)
  *
  *   var pn = new PadNav({ getScope: function () { return openPanel; }, hintEl: hintDiv, onBack: closePanel });
  *   pn.start();   // or call pn.step() once per frame from your own loop
@@ -471,8 +471,9 @@
   };
 
   PadNav.prototype.scrollScope = function (scope, dir) {
-    var d = Math.max(60, scope.clientHeight * 0.5) * (dir === 'd' ? 1 : -1);
-    scope.scrollTop += d;
+    var sign = dir === 'd' ? 1 : -1, was = scope.scrollTop, page = typeof document !== 'undefined' && scope === document.body ? document.scrollingElement || document.documentElement : null;
+    scope.scrollTop = was + Math.max(60, scope.clientHeight * 0.5) * sign;
+    if (page && page !== scope && scope.scrollTop === was) page.scrollTop += Math.max(60, page.clientHeight * 0.5) * sign;   // the page itself scrolls, not the body
   };
 
   // ----- A on the focused element: click it, or handle sliders and drop-downs -----
