@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.1 · API 0 · 2026-12-24
+
+### Quick
+New names are held against their neighbors only (a grid), and letter widths are added up instead of measured name by name.
+
+### Deep
+New names are held against their neighbors only (a grid), and letter widths are added up instead of measured name by name. Longest choice of names on the demo's trip at 1536 x 827, sharpness 1.25: 9.9 and 10.2 to 4.5 and 5.7 ms in ungoogled Chromium 156; Firefox 158 5.1 and 4.5 to 7.7 and 3.4 ms, no clear change in the longest, while the next longest fell from about 4.6 to 2.9 ms. Work per picture in the map race, average of two runs: Firefox 158 2.74 to 2.59 ms, Chromium 1.31 to 1.22 ms (old side one run), WebKitGTK 2.54.5 1.38 ms. The grid picks exactly the same names (two flights of 960 pictures); the summed letter widths move names that leave within a second from 4.1 to 4.4 a second on the Philadelphia trip and 3.2 to 3.3 on Chicago. clear() also resets the clock. Demo: land, state lines and dots by WebGL2, with a plain canvas where that is missing or slow; work per picture, whole demo at laptop size in Firefox 158 4.8 to 3.0 ms; loading screen of about 1.5 s warms up the first moves. Not run: phones.
+
 ## 0.1.0 · API 0 · 2026-12-24
 
 ### Quick
