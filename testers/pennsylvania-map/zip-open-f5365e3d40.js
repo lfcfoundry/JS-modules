@@ -1,0 +1,1821 @@
+/*!
+ * zip-open.js: open .zip, .gz and .xlsx files safely in the browser or in Node. No dependencies.
+ * Reads the zip table of contents once and trusts nothing the bytes cannot back up. Every limit is counted on what is really unpacked,
+ * so a zip bomb stops at the limit. Text files come out as strings; every Excel sheet comes out as CSV text; problems are plain-words notes.
+ * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
+ * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
+ * Version 1.25.4 (API 1)
+ *
+ *   var r = await ZipOpen.expand(bytes, "data.zip");     // bytes: Uint8Array. r.files = [{ name, path, text }], r.notes = [plain words]
+ *   var toc = ZipOpen.list(bytes);                         // every entry, without unpacking anything
+ *   var got = await ZipOpen.read(bytes, toc.entries[0]);   // { bytes } or { skip: "why" }, for files that are not text
+ *   Needs async functions and, in a browser, DecompressionStream("deflate-raw"); in Node it uses zlib.
+ */
+
+(function (root, factory) {
+  var api = factory(factory.toString());
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.ZipOpen = api;
+}(typeof self !== 'undefined' ? self : this, function (SELF_SRC) {
+  'use strict';
+  /** Built-in base64 -> bytes: the browser's own decoder where there is one (Uint8Array.fromBase64, about 5-12x faster than the atob loop), else atob, else Node's Buffer. */
+  function unb64(b64) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(b64);
+    if (typeof atob === 'function') { var raw = atob(b64), bin = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i); return bin; }
+    return new Uint8Array(Buffer.from(b64, 'base64'));
+  }
+  var BAD_KEYS = { '__proto__': 1, 'constructor': 1, 'prototype': 1 };
+  var XML_MAX_DEPTH = 2000;
+  function xmlDecode(s) {
+    if (s.indexOf('&') < 0) return s;
+    return s.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|lt|gt|amp|quot|apos);/gi, function (m, e) {
+      var c = e.toLowerCase();
+      if (c === 'lt') return '<'; if (c === 'gt') return '>'; if (c === 'amp') return '&'; if (c === 'quot') return '"'; if (c === 'apos') return "'";
+      var cp = c.charAt(1) === 'x' ? parseInt(c.slice(2), 16) : parseInt(c.slice(1), 10);
+      return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : '\ufffd';
+    });
+  }
+  var ATTR = /([^\s=\/"'<>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')|[^\s=\/"'<>]+/g;   // the last part steps over a whole name with no value, so a long run of letters is not tried again from each of its letters (that took minutes on a crafted file)
+  var TAGEND = /[^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/y;
+  /** Walks XML text. h.open(name, attrs, selfClosing), h.close(name), h.text(string). Names lose their prefix (x:y -> y); attrs keep both forms. */
+  function xmlScan(text, h) {
+    var i = 0, n = text.length, depth = 0, lt, e, dq = -2, sq = -2, wants = h.wants;   // dq, sq: where the next double / single quote is (found once, not once per tag)
+    while (i < n) {
+      lt = text.indexOf('<', i);
+      if (lt < 0) { if (h.text && i < n && (!wants || wants())) h.text(xmlDecode(text.slice(i))); break; }
+      if (lt > i && h.text && (!wants || wants())) h.text(xmlDecode(text.slice(i, lt)));
+      if (text.charCodeAt(lt + 1) === 33) {                       // <!
+        if ((text.charCodeAt(lt + 2) === 45 && text.charCodeAt(lt + 3) === 45)) { e = text.indexOf('-->', lt + 4); if (e < 0) throw new Error('The XML is cut off.'); i = e + 3; continue; }
+        if (text.startsWith('<![CDATA[', lt)) { e = text.indexOf(']]>', lt + 9); if (e < 0) throw new Error('The XML is cut off.'); if (h.text) h.text(text.slice(lt + 9, e)); i = e + 3; continue; }
+        e = text.indexOf('>', lt); var br = text.indexOf('[', lt);   // DOCTYPE, possibly with an inner subset that we skip unread
+        if (br >= 0 && (e < 0 || br < e)) { var close = text.indexOf(']', br); e = close < 0 ? -1 : text.indexOf('>', close); }
+        if (e < 0) throw new Error('The XML is cut off.');
+        i = e + 1; continue;
+      }
+      if (text.charCodeAt(lt + 1) === 63) { e = text.indexOf('?>', lt + 2); if (e < 0) throw new Error('The XML is cut off.'); i = e + 2; continue; }
+      var gt = text.indexOf('>', lt + 1);
+      if (gt < 0) throw new Error('The XML is cut off.');
+      if (dq < lt) { dq = text.indexOf('"', lt); if (dq < 0) dq = n + 1; }
+      if (sq < lt) { sq = text.indexOf("'", lt); if (sq < 0) sq = n + 1; }
+      var body;
+      if (dq > gt && sq > gt) { body = text.slice(lt + 1, gt); i = gt + 1; }   // no quote inside the tag: the first > ends it
+      else {                                                                  // quotes inside: a > in a quoted value does not end the tag
+        TAGEND.lastIndex = lt + 1;
+        var m = TAGEND.exec(text);
+        if (!m) throw new Error('The XML is cut off.');
+        i = lt + 1 + m[0].length;
+        body = m[0].slice(0, -1);
+      }
+      if (body.charCodeAt(0) === 47) {                            // </name>
+        depth--;
+        var cn = body.slice(1).trim(), cc = cn.indexOf(':');
+        if (h.close) h.close(cc >= 0 ? cn.slice(cc + 1) : cn);
+        continue;
+      }
+      var self = body.charCodeAt(body.length - 1) === 47;
+      if (self) body = body.slice(0, -1);
+      var sp = -1, bl = body.length, k0, cch;
+      for (k0 = 0; k0 < bl; k0++) { cch = body.charCodeAt(k0); if (cch <= 32 ? (cch === 32 || (cch >= 9 && cch <= 13)) : (cch === 160 || cch === 0xfeff || cch === 0x2028 || cch === 0x2029 || (cch >= 0x2000 && cch <= 0x200a) || cch === 0x1680 || cch === 0x202f || cch === 0x205f || cch === 0x3000)) { sp = k0; break; } }
+      var nm = sp < 0 ? body : body.slice(0, sp), col = nm.indexOf(':');
+      var attrs = {};
+      if (sp >= 0) {
+        // clean attribute lists (name="value" pairs split by spaces, the normal case) are read by hand; anything odd goes to the regular expression, which gives the answers the hand reader must match
+        var p0 = sp, ok = true, an, ns, ee, qc, raw, v, ac;
+        for (;;) {
+          while (p0 < bl && ((cch = body.charCodeAt(p0)) === 32 || cch === 10 || cch === 13 || cch === 9)) p0++;
+          if (p0 >= bl) break;
+          ns = p0;
+          while (p0 < bl && (cch = body.charCodeAt(p0)) > 32 && cch !== 61 && cch !== 47 && cch !== 34 && cch !== 39 && cch !== 60 && cch !== 62 && cch < 127) p0++;
+          if (p0 === ns) { ok = false; break; }
+          an = body.slice(ns, p0);
+          while (p0 < bl && ((cch = body.charCodeAt(p0)) === 32 || cch === 10 || cch === 13 || cch === 9)) p0++;
+          if (body.charCodeAt(p0) !== 61) { ok = false; break; }
+          p0++;
+          while (p0 < bl && ((cch = body.charCodeAt(p0)) === 32 || cch === 10 || cch === 13 || cch === 9)) p0++;
+          qc = body.charCodeAt(p0);
+          if (qc !== 34 && qc !== 39) { ok = false; break; }
+          ee = body.indexOf(qc === 34 ? '"' : "'", p0 + 1);
+          if (ee < 0) { ok = false; break; }
+          raw = body.slice(p0 + 1, ee); p0 = ee + 1;
+          v = xmlDecode(raw); ac = an.indexOf(':');
+          if (BAD_KEYS[an]) continue;
+          attrs[an] = v;
+          if (ac >= 0 && !(an.slice(ac + 1) in attrs) && !BAD_KEYS[an.slice(ac + 1)]) attrs[an.slice(ac + 1)] = v;
+        }
+        if (!ok) {
+          attrs = {};
+          ATTR.lastIndex = sp;
+          var am;
+          while ((am = ATTR.exec(body))) {
+            if (am[1] === undefined) continue;
+            v = xmlDecode(am[2] !== undefined ? am[2] : am[3]); an = am[1]; ac = an.indexOf(':');
+            if (BAD_KEYS[an]) continue;
+            attrs[an] = v;
+            if (ac >= 0 && !(an.slice(ac + 1) in attrs) && !BAD_KEYS[an.slice(ac + 1)]) attrs[an.slice(ac + 1)] = v;
+          }
+        }
+      }
+      var local = col >= 0 ? nm.slice(col + 1) : nm;
+      if (h.open) h.open(local, attrs, self);
+      if (self) { if (h.close) h.close(local); } else if (++depth > XML_MAX_DEPTH) throw new Error('The XML is nested too deeply to be real data.');
+    }
+  }
+
+  /* ------------------------------------------------------------ Excel: sheets of an .xlsx become tables */
+  var XL_COLS = 16384;
+  function colIndex(ref) {   // 'AB12' -> 27: the letters before the first digit, at most 3 (no regular expression per cell)
+    if (!ref) return -1;
+    var n = 0, k = 0, c;
+    for (; k < 3; k++) { c = ref.charCodeAt(k); if (c >= 97 && c <= 122) c -= 32; if (c < 65 || c > 90) break; n = n * 26 + c - 64; }
+    return k === 0 ? -1 : n - 1;
+  }
+  function colAt(x, k, e) {   // colIndex of the text x[k..e) without cutting it out
+    var n = 0, j = 0, c;
+    for (; j < 3 && k + j < e; j++) { c = x.charCodeAt(k + j); if (c >= 97 && c <= 122) c -= 32; if (c < 65 || c > 90) break; n = n * 26 + c - 64; }
+    return j === 0 ? -1 : n - 1;
+  }
+  function xfAt(x, k, e) {   // Number(x[k..e)) || 0 for a style number, without cutting it out when it is plain digits
+    if (e === k) return 0;
+    var n = 0, j, c;
+    if (e - k > 9) return Number(x.slice(k, e)) || 0;
+    for (j = k; j < e; j++) { c = x.charCodeAt(j); if (c < 48 || c > 57) return Number(x.slice(k, e)) || 0; n = n * 10 + c - 48; }
+    return n;
+  }
+  var XL_BUILTIN_DATES = { 14: 1, 15: 1, 16: 1, 17: 1, 18: 2, 19: 2, 20: 2, 21: 2, 22: 1, 45: 2, 46: 3, 47: 4 };   // 1 a date, 2 a time of day, 3 a length of time ([h]:mm); 4 and 5 are 2 and 3 with parts of a second
+  function fmtPlain(s) {   // a number-format code without its "quoted text", [brackets], \x, _x and *x parts; by hand, since the regular expression for it was quadratic on a crafted code with many unclosed quotes
+    var o = '', i = 0, n = s.length, q = 0, b = 0, c, j;
+    while (i < n) {
+      c = s.charCodeAt(i);
+      if (c === 34 && q === 0) { j = s.indexOf('"', i + 1); if (j >= 0) { i = j + 1; continue; } q = 1; }   // no closing quote after this one: none after any later one either
+      else if (c === 91 && b === 0) { j = s.indexOf(']', i + 1); if (j >= 0) { i = j + 1; continue; } b = 1; }
+      else if ((c === 92 || c === 95 || c === 42) && i + 1 < n && (j = s.charCodeAt(i + 1)) !== 10 && j !== 13 && j !== 0x2028 && j !== 0x2029) { i += 2; continue; }
+      o += s.charAt(i); i++;
+    }
+    return o;
+  }
+  function isDateFormat(code) { var c = fmtPlain(String(code)); return /[ymdhs]/i.test(c) && !/^(general|0|#)/i.test(c) || /[dy]{2}|m{1,2}[\/\-.]|[hH]:|:[sS]/.test(c) && /[ymdhs]/i.test(c); }
+  function dateKind(code) {   // 0 not a date, else 1 to 5 as in XL_BUILTIN_DATES
+    code = String(code); var bare = code.replace(/"[^"]*"|\\./g, ''), c = fmtPlain(code), long = /\[(h+|m+|s+)\]/i.test(bare), part = /s\]?\.0/i.test(bare) ? 2 : 0;
+    return long ? 3 + part : !isDateFormat(code) ? 0 : /[hs]/i.test(c) && !/[dy]/i.test(c) ? 2 + part : 1;
+  }
+  function xlDate(serial, d1904, kind) {
+    if (!isFinite(serial) || serial < 0 || serial > 2958465) return null;
+    if (kind === 3 || kind === 5 || (serial < 1 && (serial > 0 || kind > 1))) {   // a length of time ('204:00:00'), or a time with no day ('07:19:25')
+      var t = Math.round(serial * 86400000), f = t % 1000, h, two = function (x) { return (x < 10 ? '0' : '') + x; }; t = (t - f) / 1000; if (t >= 86400 && serial < 1) { t = 86399; f = 0; } h = Math.floor(t / 3600);
+      return two(h) + ':' + two(Math.floor(t / 60) % 60) + ':' + two(t % 60) + (f && kind > 3 ? ('.' + ('00' + f).slice(-3)).replace(/0+$/, '') : '');
+    }
+    if (!d1904 && serial >= 1 && serial < 61) {   // Excel counts a February 29, 1900 that never was, so its days before March 1900 are one later than plain counting gives
+      if (serial >= 60) { var rest = xlDate(serial - 60, d1904, 2); return '1900-02-29' + (serial > 60 ? ' ' + rest : ''); }
+      serial++;
+    }
+    if (serial % 1 === 0) {   // whole days: the calendar date worked out directly (same answer as Date, without making one)
+      var z = serial - (d1904 ? 24107 : 25569) + 719468, era = Math.floor(z / 146097), doe = z - era * 146097, yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+      var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100)), mp = Math.floor((5 * doy + 2) / 153), dd = doy - Math.floor((153 * mp + 2) / 5) + 1, mm = mp < 10 ? mp + 3 : mp - 9, yy = yoe + era * 400 + (mm <= 2 ? 1 : 0);
+      if (yy <= 9999) return yy + (mm < 10 ? '-0' : '-') + mm + (dd < 10 ? '-0' : '-') + dd;
+    }
+    var ms = Math.round((serial - (d1904 ? 24107 : 25569)) * 86400000), d = new Date(ms);
+    if (isNaN(d.getTime())) return null;
+    var iso = d.toISOString();
+    return serial % 1 === 0 ? iso.slice(0, 10) : iso.slice(0, 19).replace('T', ' ');
+  }
+  function csvCell(v) {   // quotes only when a quote, comma or line break is inside, or a space at either end; checked by char codes, regular expressions only for those
+    var n = v.length, c, i;
+    if (n === 0) return v;
+    c = v.charCodeAt(0); if (c < 33 || c > 126) return csvCellSlow(v);
+    c = v.charCodeAt(n - 1); if (c < 33 || c > 126) return csvCellSlow(v);
+    for (i = 0; i < n; i++) { c = v.charCodeAt(i); if (c === 34 || c === 44 || c === 10 || c === 13) return csvCellSlow(v); }
+    return v;
+  }
+  function csvCellSlow(v) { return /[",\r\n]/.test(v) || /^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  /** parts: { 'xl/workbook.xml': text, ... } (only the ones that exist). Returns [{ sheet, csv, rows }]. */
+  /** True for 1 to 15 digits with no leading zero: String(Number(v)) would give v back unchanged, so it is skipped. */
+  function plainInt(v) {
+    var n = v.length, c = v.charCodeAt(0);
+    if (n > 15 || c < 49 || c > 57) return n === 1 && c === 48;
+    for (var i = 1; i < n; i++) { c = v.charCodeAt(i); if (c < 48 || c > 57) return false; }
+    return true;
+  }
+
+  /* The usual shared-strings shape (<si><t>text</t></si>, or <t xml:space="preserve">) is read straight from the text. Anything else (rich text runs,
+     phonetic parts, comments, odd spacing) returns false and the general reader redoes the whole list. */
+  function fastStrings(x, sst) {
+    var pos = x.indexOf('<si'), lt, e, t;
+    if (pos < 0 || x.lastIndexOf('<!', pos) >= 0) return false;   // a comment or CDATA before the list: general reader
+    for (;;) {
+      lt = x.indexOf('<', pos); if (lt < 0) return false;
+      if (x.startsWith('<si><t>', lt)) pos = lt + 7;
+      else if (x.startsWith('<si><t xml:space="preserve">', lt)) pos = lt + 28;
+      else if (x.startsWith('</sst>', lt)) return x.indexOf('<si', lt) < 0;
+      else return false;
+      e = x.indexOf('<', pos); if (e < 0 || !x.startsWith('</t></si>', e)) return false;
+      t = x.slice(pos, e); if (t.indexOf('&') >= 0) t = xmlDecode(t);
+      sst.push(t);
+      if (sst.length > 5000000) throw new Error('This workbook has too many distinct text values.');
+      pos = e + 9;
+    }
+  }
+  /* WebAssembly Excel reader (wasm/xlsx.c): sheet and shared-strings bytes straight to CSV bytes, the usual shape only (anything else: the JavaScript reader). */
+  var XLSX_B64 = /*WASMXLSX:BEGIN*/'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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAREgAIBwkGCgULBAwDDQIOAQ8AAAAAAAAAAAAAAAAAAwAEAAUABgAHAAgACQAKAAsADQAPABEAEwAXABsAHwAjACsAMwA7AEMAUwBjAHMAgwCjAMMA4wACAQAAAAAAAAAAAAAAAAAAAQEBAQICAgIDAwMDBAQEBAUFBQUAAAAAAQACAAMABAAFAAcACQANABEAGQAhADEAQQBhAIEAwQABAYEBAQIBAwEEAQYBCAEMARABGAEgATABQAFgAAAAAAAAAAABAQICAwMEBAUFBgYHBwgICQkKCgsLDAwNDQ=='/*WASMXLSX:END*/, XMOD;
+  var XLSXS_B64 = /*WASMXLSXS:BEGIN*/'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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAAADAAAAAAAAAAAAAAAAAAAAAAAAAAADAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBESAAgHCQYKBQsEDAMNAg4BDwAAAAAAAAAAAAAAAAADAAQABQAGAAcACAAJAAoACwANAA8AEQATABcAGwAfACMAKwAzADsAQwBTAGMAcwCDAKMAwwDjAAIBAAAAAAAAAAAAAAAAAAABAQEBAgICAgMDAwMEBAQEBQUFBQAAAAABAAIAAwAEAAUABwAJAA0AEQAZACEAMQBBAGEAgQDBAAEBgQEBAgEDAQQBBgEIAQwBEAEYASABMAFAAWAAAAAAAAAAAAEBAgIDAwQEBQUGBgcHCAgJCQoKCwsMDA0N'/*WASMXLSXS:END*/;   // the same reader built with wasm SIMD (wasm/xlsx-simd.wasm): used when the browser has SIMD, else the one above
+  function xlsxModule() {
+    if (XMOD === undefined) {
+      XMOD = null;
+      XSIMD = false; if (!XPLAIN) try { XMOD = new WebAssembly.Module(unb64(XLSXS_B64)); XSIMD = true; } catch (e) { XMOD = null; }   // no SIMD in this browser: the plain build below
+      if (!XMOD) try { XMOD = new WebAssembly.Module(unb64(XLSX_B64)); } catch (e) { XMOD = null; }
+    }
+    return XMOD;
+  }
+  var XPLAIN = false, XSIMD = false;
+  function xlsxPlain(on) { XPLAIN = !!on; XMOD = undefined; XINST = null; }   // tests: the plain (no SIMD) build only
+  var XINST = null, xinstTimer = 0;
+  function xlsxInstance() {   // one instance, reused while workbooks keep coming; let go 5 s after the last one, so its memory (which only grows) is given back
+    if (!XINST) XINST = new WebAssembly.Instance(XMOD, {}).exports;
+    if (xinstTimer) clearTimeout(xinstTimer);
+    if (typeof setTimeout === 'function') { xinstTimer = setTimeout(function () { XINST = null; xinstTimer = 0; }, 5000); if (xinstTimer && xinstTimer.unref) xinstTimer.unref(); }
+    return XINST;
+  }
+  function takeInstance() { var w = xlsxInstance(); XINST = null; return w; }   // across awaits: other opens meanwhile make their own instance
+  function giveBack(w) { if (!XINST) { XINST = w; xlsxInstance(); } }
+  var PLACE_MIN = 1048576, PLACED = 0;   // PLACED: test hook
+  function rawUtf8Like(u8) {   // what decodeText would read as plain UTF-8 (the wasm then checks it strictly)
+    if (u8.length >= 2 && ((u8[0] === 0xff && u8[1] === 0xfe) || (u8[0] === 0xfe && u8[1] === 0xff))) return false;
+    for (var i = 0, n = Math.min(u8.length, 8192); i < n; i++) if (u8[i] === 0) return false;
+    return true;
+  }
+  /* A second thread for big sheets (since 1.17.0): it unpacks the compressed sheet a piece at a time with the same
+     wasm module and hands each piece over, while this thread reads the rows of the pieces already here. Started the
+     first time a big sheet comes, closed 5 s after the last one (which also gives its memory back). */
+  var MORE_ROWS = -9, REDO = -4, PIPED = 0, PIPE_MIN = 4194304, PIPE_CHUNK = 524288, PIPES = [null, null], pipeTimers = [0, 0], pipeSpawn = null, pipeNext = 1, SST_PIPE_MIN = 1048576, SST_PIPED = 0;   // slot 0 unpacks the big sheet, slot 1 its shared strings
+  function pipeBody() {
+    var X = null, mod = null, pool = [];
+    onmessage = function (ev) {
+      var m = ev.data, H, ip, op, need, have, prev = 0, o, c, done, b, base = 0, cap, d;
+      if (m.back) { pool.push(m.back); return; }   // a piece's buffer, handed back for the next piece (no new memory per piece)
+      if (m.mod) { mod = m.mod; postMessage({ ready: 1 }); return; }
+      try {
+        if (!X) X = new WebAssembly.Instance(mod, {}).exports;
+        // a small room that slides: each piece is handed on, so only the last 32 KB (the farthest a match reaches back) is kept; fresh memory is slow to touch the first time, and a thread's memory never shrinks
+        cap = X.inflateSlide ? Math.min(m.cap, 8388608) : m.cap;
+        H = (X.__heap_base.value + 15) & ~15; ip = H; op = (H + m.src.byteLength + 15) & ~15; need = op + cap; have = X.memory.buffer.byteLength;
+        if (need > have) X.memory.grow(Math.ceil((need - have) / 65536));
+        new Uint8Array(X.memory.buffer, ip, m.src.byteLength).set(new Uint8Array(m.src));
+        X.inflateBegin(ip, m.src.byteLength, op, cap);
+        for (;;) {
+          o = X.inflateStep(prev + m.chunk);
+          if (o === -2 && cap < m.cap) {   // one block unpacks to more than the small room: start again in the whole room, handing on only what was not sent yet
+            prev += base; base = 0; cap = m.cap; need = op + cap; have = X.memory.buffer.byteLength;
+            if (need > have) X.memory.grow(Math.ceil((need - have) / 65536));
+            X.inflateBegin(ip, m.src.byteLength, op, cap); continue;
+          }
+          if (o >= 0 && o < prev) o = -1;   // the same bytes unpacked to less the second time
+          if (o < 0) { postMessage({ id: m.id, err: o }); break; }
+          done = X.inflateDone(); b = null; while (pool.length && !b) { b = pool.pop(); if (b.byteLength < o - prev) b = null; }
+          c = new Uint8Array(b || new ArrayBuffer(Math.max(o - prev, m.chunk + 262144)), 0, o - prev); c.set(new Uint8Array(X.memory.buffer, op + prev, o - prev));
+          postMessage({ id: m.id, c: c, o: base + o, done: done, crc: done ? X.crc() >>> 0 : 0, used: done && X.inflateUsed ? X.inflateUsed() : 0 }, [c.buffer]); prev = o;
+          if (done) break;
+          if (cap < m.cap && o > cap - m.chunk * 2 - 1048576 && (d = X.inflateSlide(32768))) { base += d; prev -= d; }
+        }
+      } catch (e) { postMessage({ id: m.id, err: -1 }); }
+    };
+  }
+  function pipeOn() {   // a second thread can be had here (a page, not a helper; a test can hand one in)
+    if (pipeSpawn) return true;
+    return typeof Worker === 'function' && (typeof document === 'object' || typeof importScripts === 'function') && typeof URL === 'function' && !!URL.createObjectURL && typeof Blob === 'function' && !!xlsxModule();
+  }
+  function pipeWorker(k) {
+    k = k || 0;
+    if (!PIPES[k]) {
+      var code = '(' + pipeBody.toString() + ')();', w, P;
+      if (pipeSpawn) w = pipeSpawn(code);
+      else { var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); w = new Worker(url); URL.revokeObjectURL(url); }
+      P = PIPES[k] = { w: w, jobs: {} };
+      w.onmessage = function (ev) { var m = ev.data, j; if (m.ready) { P.ready = true; return; } j = P.jobs[m.id]; if (j) j(m); };
+      w.onerror = function (ev) { var jobs = P.jobs; if (PIPES[k] === P) PIPES[k] = null; P.jobs = {}; Object.keys(jobs).forEach(function (id) { jobs[id]({ err: -3 }); }); if (ev && ev.preventDefault) ev.preventDefault(); try { w.terminate(); } catch (e) { /* gone */ } };
+      w.postMessage({ mod: xlsxModule() });
+    }
+    if (pipeTimers[k]) clearTimeout(pipeTimers[k]);
+    return PIPES[k];
+  }
+  function pipeIdle(k) {
+    k = k || 0;
+    if (pipeTimers[k]) clearTimeout(pipeTimers[k]);
+    pipeTimers[k] = setTimeout(function () { pipeTimers[k] = 0; var P = PIPES[k]; if (P && !Object.keys(P.jobs).length) { try { P.w.terminate(); } catch (e) { /* gone */ } PIPES[k] = null; } }, 5000);
+    if (pipeTimers[k] && pipeTimers[k].unref) pipeTimers[k].unref();
+  }
+  /** Starts unpacking raw deflate bytes on the second thread at once (so it runs while the other parts are read);
+      run(piece) later hands each piece to piece(bytes, total so far, done), the ones already here first, and settles to
+      { n, crc } | { err } (-3: the thread failed before any piece; then this thread unpacks it). */
+  function pipeStart(src, n, k, chunk) {   // k: the slot (0 or 1); chunk: piece size (all at once if n)
+    k = k || 0;
+    var got = [], end = null, want = null, finish = null, id = pipeNext++, P, total = 0;
+    var feed = function (m) { try { want(m.c, m.o, !!m.done); } catch (e) { /* the reader's problem: the usual way afterwards */ } if (m.id && P && PIPES[k] === P) try { P.w.postMessage({ back: m.c.buffer }, [m.c.buffer]); } catch (e) { /* kept */ } };
+    var local = function () { var w = inflateWasm(src, n + 1, null, n); if (!w) return { err: -1 }; if (w.err) return { err: w.err }; got.push({ c: w.bytes, o: w.bytes.length, done: 1 }); return { n: w.bytes.length, crc: w.crc }; };
+    var settle = function (r) { end = r; if (finish) { var f = finish; finish = null; f(r); } };
+    try { P = pipeWorker(k); } catch (e) { P = null; }
+    if (P) {
+      P.jobs[id] = function (m) {
+        if (m.err !== undefined) { delete P.jobs[id]; pipeIdle(k); return settle(m.err === -3 && total === 0 ? local() : { err: m.err }); }
+        total = m.o; if (want) feed(m); else got.push(m);
+        if (m.done) { delete P.jobs[id]; pipeIdle(k); settle({ n: m.o, crc: m.crc }); }
+      };
+      var copy = src.slice();   // the compressed bytes go over (moved, not copied again)
+      try { P.w.postMessage({ id: id, src: copy.buffer, cap: n + 1, chunk: chunk || PIPE_CHUNK }, [copy.buffer]); } catch (e) { delete P.jobs[id]; end = local(); }
+    } else end = local();
+    return { run: function (piece) { want = piece; while (got.length) feed(got.shift()); return end ? Promise.resolve(end) : new Promise(function (ok) { finish = ok; }); } };
+  }
+  function xlsxSheets(parts, opts) {
+    opts = opts || {};
+    var maxRows = opts.maxRows || 2000000, sstCsv = [], sst = [], dateXf = {}, d1904 = false, sheets = [], rels = {};
+    var txt = function (p) { var v = parts[p]; if (v && v.bad !== undefined) return ''; if (v !== undefined && typeof v !== 'string') v = parts[p] = decodeText(v.wasmAt !== undefined ? new Uint8Array(mem.buffer, v.wasmAt, v.len) : v) || ''; return v; };   // a part already unpacked into the wasm memory is { wasmAt, len }
+    var W = null, mem = null, H = 0, sstState = 0, sstDone = false, sstB = parts['xl/sharedStrings.xml'], need = function (bytes) { var have = mem.buffer.byteLength; if (bytes > have) mem.grow(Math.ceil((bytes - have) / 65536)); return new Uint8Array(mem.buffer); };
+    if (opts._w) { W = opts._w; mem = W.memory; H = (opts._from + 7) & ~7; }   // bookJob already unpacked a sheet into this instance's memory, below opts._from
+    else if (!opts._slow && !opts._js && typeof WebAssembly === 'object' && xlsxModule()) {
+      try { W = xlsxInstance(); mem = W.memory; H = W.__heap_base.value; } catch (e) { W = null; }
+    }
+    var sstPos = 0, sstTab = 0, sstEnd = H, sstWait = null, sstP = null, filling = 0;
+    if (sstB && sstB.pipe && !W) { delete parts['xl/sharedStrings.xml']; sstB = undefined; }
+    if (W) {
+      if (sstB === undefined) { W.nosst(); sstState = 1; }
+      else if (sstB.pipe) { sstWait = sstB; sstPos = H; sstTab = (H + sstB.len + 7) & ~7; sstEnd = sstTab + ((sstB.len >> 4) + 1) * 8; need(sstEnd); W.sstBegin(sstPos, sstTab, (sstB.len >> 4) + 1); }   // room kept; the bytes come from the third thread
+      else if (typeof sstB !== 'string' && rawUtf8Like(sstB)) {
+        sstPos = H; sstTab = (H + sstB.length + 7) & ~7; var tcap = (sstB.length >> 4) + 1; sstEnd = sstTab + tcap * 8;
+        need(sstEnd).set(sstB, sstPos);
+        if (W.utf8ok(sstPos, sstB.length) && W.sst(sstPos, sstB.length, sstTab, tcap) >= 0) sstState = 1;
+      }
+    }
+    var jsStrings = function () { if (sstDone) return; sstDone = true; jsStrings0(); };
+    var jsStrings0 = function () {
+    if (txt('xl/sharedStrings.xml') && (opts._slow || !fastStrings(parts['xl/sharedStrings.xml'], sst))) {
+      var cur = null, inT = false; sst.length = 0;
+      xmlScan(parts['xl/sharedStrings.xml'], {
+        open: function (t, a) { if (t === 'si') cur = ''; else if (t === 't' && cur !== null) inT = true; else if ((t === 'rPh' || t === 'phoneticPr') && cur !== null) inT = false; },
+        text: function (s) { if (inT && cur !== null && cur.length < 40000) cur += s; },
+        close: function (t) { if (t === 't') inT = false; else if (t === 'si') { sst.push(cur || ''); cur = null; if (sst.length > 5000000) throw new Error('This workbook has too many distinct text values.'); } }
+      });
+    }
+    };
+    if (!sstState && !sstWait) jsStrings();
+    var sstFinish = function () {   // the shared strings from the third thread: read a piece at a time as they come (while the rows are read), or handed to the usual way
+      if (sstP) return sstP;
+      var sOk = true, sBegan = false, sChk = 0, sR = MORE_ROWS, n = sstWait.len;
+      sstP = sstWait.pipe.run(function (c, o, done) {
+        var u = new Uint8Array(mem.buffer), k; u.set(c, sstPos + o - c.length);
+        if (!sOk) return;
+        if (!sBegan) { if (o < 8192 && !done) return; if (!rawUtf8Like(u.subarray(sstPos, sstPos + Math.min(o, 8192)))) { sOk = false; return; } sBegan = true; }   // sstBegin() ran when the room was kept, so the rows can use the texts read so far
+        var safe = done ? o : u.lastIndexOf(60, sstPos + o - 1) - sstPos;   // '<' is never inside a UTF-8 sequence
+        if (safe > sChk) { if (!W.utf8ok(sstPos + sChk, safe - sChk)) { sOk = false; return; } sChk = safe; }
+        var stop = o;
+        if (!done) { for (k = safe; k >= 0; k = k > 0 ? u.lastIndexOf(60, sstPos + k - 1) - sstPos : -1) if (k + 2 < o && u[sstPos + k + 1] === 115 && u[sstPos + k + 2] === 105) break; stop = k < 0 ? 0 : k; }   // the last "<si": every element before it is whole
+        if (!done && stop <= 0) return;
+        sR = W.sstMore(done ? o : sChk, stop, done ? 1 : 0);
+        if (sR !== MORE_ROWS && (sR < 0 || !done)) sOk = false;
+        if (filling > 0 && sOk && W.fillMore(0) !== MORE_ROWS) filling = -1;   // the rows are done: put in the texts read so far
+      }).then(function (got) {
+        var key = 'xl/sharedStrings.xml';
+        if (got.err || got.n !== n || got.crc !== sstWait.crc) { parts[key] = { bad: got.err === -2 ? 'unpacks to more than it says it does' : 'looks damaged' + (got.err ? '' : got.n !== n ? ' (its size is not what the zip says)' : ' (its checksum does not match)') }; W.nosst(); sstState = 1; sstWait = null; return; }
+        if (sOk && sBegan && sR >= 0) sstState = 1;
+        parts[key] = sstState ? { wasmAt: sstPos, len: n } : new Uint8Array(mem.buffer, sstPos, n).slice();   // kept as a place in the memory; copied out only for the usual way
+        SST_PIPED++;
+        if (!sstState) jsStrings();   // may throw (a broken list): sstWait stays, so whatever waits on it sees the error, as before
+        sstWait = null;
+      });
+      return sstP;
+    };
+    if (sstWait) sstFinish().catch(function () { /* seen again where it is awaited */ });   // started now, so its pieces are read as they come
+    if (txt('xl/styles.xml')) {
+      var fmts = {}, inXfs = false, xi = 0;
+      xmlScan(parts['xl/styles.xml'], {
+        open: function (t, a) {
+          if (t === 'numFmt') fmts[a.numFmtId] = a.formatCode || '';
+          else if (t === 'cellXfs') { inXfs = true; xi = 0; }
+          else if (t === 'xf' && inXfs) { var id = Number(a.numFmtId); var dk = XL_BUILTIN_DATES[id] || (fmts[id] !== undefined ? dateKind(fmts[id]) : 0); if (dk) dateXf[xi] = dk; xi++; }
+        },
+        close: function (t) { if (t === 'cellXfs') inXfs = false; }
+      });
+    }
+    if (txt('xl/workbook.xml')) xmlScan(parts['xl/workbook.xml'], { open: function (t, a) { if (t === 'sheet') sheets.push({ name: a.name || 'Sheet' + (sheets.length + 1), rid: a['r:id'] || a.id }); else if (t === 'workbookPr' && /^(1|true)$/i.test(a.date1904 || '')) d1904 = true; } });
+    if (txt('xl/_rels/workbook.xml.rels')) xmlScan(parts['xl/_rels/workbook.xml.rels'], { open: function (t, a) { if (t === 'Relationship' && a.Id) rels[a.Id] = a.Target || ''; } });
+    var out = [];
+    var sheetOut = function (sh, len, shPos, outPos, fixPos) {   // the wasm reader's CSV (and the numbers it hands back) as one text
+      var nl = W.lines();
+      if (nl) {
+        var m8 = new Uint8Array(mem.buffer), dec = new TextDecoder('utf-8', { ignoreBOM: true }), nf = W.fixups(), csv;
+        if (!nf) csv = dec.decode(m8.subarray(outPos, outPos + len));
+        else {
+          var f32 = new Uint32Array(mem.buffer, fixPos, nf * 4), parts2 = [], at = outPos, fi, v, dt;
+          for (fi = 0; fi < nf; fi++) {
+            parts2.push(dec.decode(m8.subarray(at, outPos + f32[fi * 4])));
+            v = dec.decode(m8.subarray(shPos + f32[fi * 4 + 1], shPos + f32[fi * 4 + 1] + f32[fi * 4 + 2]));
+            if (f32[fi * 4 + 3]) { dt = xlDate(Number(v), d1904, f32[fi * 4 + 3]); parts2.push(dt || csvCell(v)); }
+            else parts2.push(isFinite(Number(v)) ? String(Number(v)) : csvCell(v));
+            at = outPos + f32[fi * 4];
+          }
+          parts2.push(dec.decode(m8.subarray(at, outPos + len))); csv = parts2.join('');
+        }
+        out.push({ sheet: sh.name, csv: csv, rows: nl, truncated: false });
+      }
+    };
+    var doSheet = function (sh, si) {
+      var target = rels[sh.rid] || 'worksheets/sheet' + (si + 1) + '.xml';
+      target = target.replace(/^\/?(xl\/)?/, '').replace(/^\.\//, '');
+      var xb = parts['xl/' + target], placed = xb !== undefined && typeof xb !== 'string' && xb.wasmAt !== undefined;
+      if (xb !== undefined && typeof xb !== 'string' && xb.pipe) return pipeSheet(sh, si, 'xl/' + target, xb);
+      if (sstWait) return sstFinish().then(function () { return doSheet(sh, si); });   // any other sheet waits for the shared strings   // still compressed: unpacked by a second thread while the rows are read
+      if (placed) xb = new Uint8Array(mem.buffer, xb.wasmAt, xb.len);   // a view: read its length now, since growing the memory below cuts it off
+      var xbn = xb === undefined || typeof xb === 'string' ? 0 : xb.length;
+      if (W && sstState && xb !== undefined && typeof xb !== 'string' && rawUtf8Like(xb)) {
+        var xfMax = 0, k; for (k in dateXf) if (+k + 1 > xfMax) xfMax = +k + 1;
+        var xfPos = sstEnd, shPos = placed ? xb.byteOffset : (xfPos + xfMax + 7) & ~7, outPos = ((placed ? xfPos + xfMax : shPos + xbn) + 7) & ~7, outCap = xbn + 65536, fixCap = (xbn >> 7) + 1024, len, m8;
+        m8 = need(outPos); if (!placed) m8.set(xb, shPos); for (k = 0; k < xfMax; k++) m8[xfPos + k] = dateXf[k] || 0;
+        if (W.utf8ok(shPos, xbn)) {
+          for (;;) {
+            var fixPos = (outPos + outCap + 7) & ~7; need(fixPos + fixCap * 16);
+            len = W.sheet(shPos, xbn, xfPos, xfMax, d1904 ? 1 : 0, outPos, outCap, fixPos, fixCap, maxRows);
+            if (len === -2) { outCap *= 2; continue; }
+            if (len === -3) { fixCap *= 4; continue; }
+            break;
+          }
+          if (len >= 0) {
+            sheetOut(sh, len, shPos, outPos, fixPos);
+            if (opts._used) opts._used.wasm = (opts._used.wasm || 0) + 1;   // test hook: how many sheets the wasm reader did
+            return;
+          }
+        }
+      }
+      if (!sstDone) jsStrings();
+      var xml = txt('xl/' + target);
+      if (!xml) return;
+      var lines = [], row = null, rowHas = false, c = null, cell = false, cType = '', cXf = 0, cCol = 0, cV = '', inV = false, inIs = false, rowCount = 0, lastCol = -1, truncated = false;
+      var flushRow = function () {
+        if (!row) return;
+        if (rowHas) {
+          lines.push(row.join(','));   // cells are stored CSV-ready and never empty, so gaps join as empty fields and the last one is filled
+          if (++rowCount >= maxRows) truncated = true;
+        }
+        row = null; rowHas = false;
+      };
+      var startCell = function (r, ty, s, self) {
+        cType = ty || 'n'; cXf = s ? Number(s) || 0 : 0; cV = ''; cell = true;
+        var ci = colIndex(r); if (ci < 0) ci = lastCol + 1;
+        if (ci >= XL_COLS) { cell = false; return; }
+        cCol = ci; lastCol = ci;
+        if (self) cell = false;
+      };
+      var endCell = function () {
+        var v = cV;
+        if (cType === 's') { var ix = Number(v), sv = sstCsv[ix]; if (sv === undefined) { sv = sst[ix]; if (sv !== undefined) sstCsv[ix] = sv = csvCell(sv); else sv = ''; } v = sv; }   // each shared text is made CSV-ready once
+        else if (cType === 'b') v = v === '1' ? 'TRUE' : 'FALSE';
+        else if (cType === 'n' || cType === '') { if (v !== '' && dateXf[cXf]) { var dt = xlDate(Number(v), d1904, dateXf[cXf]); v = dt || csvCell(v); } else if (v !== '' && !plainInt(v)) v = isFinite(Number(v)) ? String(Number(v)) : csvCell(v); }   // numbers and dates never need quotes
+        else v = csvCell(v);
+        if (v !== '' && row) { row[cCol] = v; rowHas = true; }
+        cell = false;
+      };
+      /* The usual sheet shape (<row ..><c r=".." t=".." s=".."><v>text</v></c>..</row>) is read straight from the text, without making a tag object per element. Anything else
+         (inline text, formulas, odd attributes, comments, stray tags, a cut-off file) returns false at once and the general reader below does the whole sheet from the start. */
+      var fastRows = function () {
+        var sd = xml.indexOf('<sheetData'), pos, lt, gt, k, ch, q, nm, val, rs, re, ts, ss, self, ve;
+        if (sd < 0 || xml.indexOf('<row') < sd || xml.indexOf('<c ') < sd) return false;
+        pos = xml.indexOf('>', sd); if (pos < 0 || xml.charCodeAt(pos - 1) === 47) return false;
+        pos++;
+        for (;;) {
+          lt = xml.indexOf('<', pos); if (lt < 0) return false;
+          ch = xml.charCodeAt(lt + 1);
+          if (ch === 114 && xml.startsWith('row', lt + 1) && ((k = xml.charCodeAt(lt + 4)) === 32 || k === 62 || k === 47)) {   // <row
+            gt = xml.indexOf('>', lt + 4); if (gt < 0) return false;
+            for (k = lt + 4, q = 0; k < gt; k++) { ch = xml.charCodeAt(k); if (ch === 34) q++; else if (ch === 39 || ch === 60) return false; }
+            if (q & 1) return false;
+            flushRow(); row = []; lastCol = -1;
+            if (xml.charCodeAt(gt - 1) === 47) flushRow();
+            if (truncated) return false;
+            pos = gt + 1;
+          } else if (ch === 99 && xml.charCodeAt(lt + 2) === 32) {                                                              // <c
+            rs = -1; ts = undefined; ss = undefined; k = lt + 3;
+            for (;;) {
+              while (xml.charCodeAt(k) === 32) k++;
+              ch = xml.charCodeAt(k);
+              if (ch === 62) { self = false; gt = k; break; }
+              if (ch === 47) { if (xml.charCodeAt(k + 1) !== 62) return false; self = true; gt = k + 1; break; }
+              q = k; while ((ch = xml.charCodeAt(k)) >= 97 && ch <= 122 || ch >= 65 && ch <= 90) k++;
+              if (k === q || xml.charCodeAt(k) !== 61 || xml.charCodeAt(k + 1) !== 34) return false;
+              ve = xml.indexOf('"', k + 2); if (ve < 0) return false;
+              for (nm = k + 2; nm < ve; nm++) { ch = xml.charCodeAt(nm); if (ch === 38 || ch === 60 || ch === 62) return false; }
+              ch = k - q === 1 ? xml.charCodeAt(q) : 0;   // r, t and s are read in place (no string per attribute)
+              if (ch === 114) { if (rs >= 0) return false; rs = k + 2; re = ve; }
+              else if (ch === 116) { if (ts !== undefined) return false; ts = ve - k === 3 ? ((ch = xml.charCodeAt(k + 2)) === 115 ? 's' : ch === 98 ? 'b' : ch === 110 ? 'n' : xml.slice(k + 2, ve)) : xml.slice(k + 2, ve); }
+              else if (ch === 115) { if (ss !== undefined) return false; ss = xfAt(xml, k + 2, ve); }
+              else if (k - q === 5 && xml.startsWith('xmlns', q)) return false;
+              k = ve + 1;
+              if (k < xml.length && xml.charCodeAt(k) !== 32 && xml.charCodeAt(k) !== 62 && xml.charCodeAt(k) !== 47) return false;
+            }
+            if (truncated) return false;
+            cType = ts || 'n'; cXf = ss || 0; cV = ''; cell = true;
+            ch = rs < 0 ? -1 : colAt(xml, rs, re); if (ch < 0) ch = lastCol + 1;
+            if (ch >= XL_COLS) cell = false; else { cCol = ch; lastCol = ch; if (self) cell = false; }
+            pos = gt + 1;
+            if (self) continue;
+            if (xml.charCodeAt(pos) === 60 && xml.charCodeAt(pos + 1) === 102 && ((ch = xml.charCodeAt(pos + 2)) === 62 || ch === 32 || ch === 47)) {   // <f>: a formula, never read; skipped
+              gt = xml.indexOf('>', pos + 2); if (gt < 0) return false;
+              for (k = pos + 2, q = 0; k < gt; k++) { ch = xml.charCodeAt(k); if (ch === 34) q++; else if (ch === 39 || ch === 60) return false; }
+              if (q & 1) return false;
+              if (xml.charCodeAt(gt - 1) === 47) pos = gt + 1;
+              else { ve = xml.indexOf('</f>', gt + 1); if (ve < 0) return false; for (k = gt + 1; k < ve; k++) if (xml.charCodeAt(k) === 60) return false; pos = ve + 4; }
+            }
+            if (xml.startsWith('<v>', pos)) {
+              ve = xml.indexOf('<', pos + 3); if (ve < 0 || xml.charCodeAt(ve + 1) !== 47 || xml.charCodeAt(ve + 2) !== 118 || xml.charCodeAt(ve + 3) !== 62) return false;
+              if (cell) { val = xml.slice(pos + 3, ve); if (val.indexOf('&') >= 0) val = xmlDecode(val); if (cV.length < 40000) cV += val; }
+              pos = ve + 4;
+            }
+            if (!xml.startsWith('</c>', pos)) return false;
+            pos += 4;
+            if (cell) endCell();
+          } else if (ch === 47) {                                                                                               // </row> or </sheetData>
+            if (xml.startsWith('</row>', lt)) { flushRow(); pos = lt + 6; }
+            else if (xml.startsWith('</sheetData>', lt)) { if (xml.indexOf('<row', lt) >= 0 || xml.indexOf('<c ', lt) >= 0) return false; flushRow(); return true; }
+            else return false;
+          } else return false;
+        }
+      };
+      if (opts._slow || !fastRows()) {
+        lines = []; row = null; rowHas = false; cell = false; inV = false; inIs = false; rowCount = 0; lastCol = -1; truncated = false; cV = '';
+        xmlScan(xml, {
+          wants: function () { return cell && inV; },
+          open: function (t, a, self) {
+            if (truncated) return;
+            if (t === 'row') { flushRow(); row = []; lastCol = -1; }
+            else if (t === 'c') startCell(a.r, a.t, a.s, self);
+            else if (t === 'v' && cell) inV = true;
+            else if (t === 'is' && cell) inIs = true;
+            else if (t === 't' && cell && inIs) inV = true;
+          },
+          text: function (s) { if (cell && inV && cV.length < 40000) cV += s; },
+          close: function (t) {
+            if (t === 'v' || (t === 't' && inIs)) inV = false;
+            else if (t === 'is') inIs = false;
+            else if (t === 'c' && cell) endCell();
+            else if (t === 'row') flushRow();
+          }
+        });
+      }
+      flushRow();
+      if (lines.length) out.push({ sheet: sh.name, csv: lines.join('\n'), rows: lines.length, truncated: truncated });
+    };
+    var pipeSheet = function (sh, si, key, pp) {   // pp: { pipe: compressed bytes, wasmAt, len, crc }; the sheet's room in the memory is already kept
+      var xfMax = 0, k; for (k in dateXf) if (+k + 1 > xfMax) xfMax = +k + 1;
+      var shPos = pp.wasmAt, xbn = pp.len, xfPos = sstEnd, outPos = (xfPos + xfMax + 7) & ~7, outCap = xbn + 65536, fixCap = (xbn >> 7) + 1024, fixPos = (outPos + outCap + 7) & ~7, m8 = need(fixPos + fixCap * 16);
+      for (k = 0; k < xfMax; k++) m8[xfPos + k] = dateXf[k] || 0;
+      var live = !!(W && (sstState || sstWait)), began = false, chk = 0, r = MORE_ROWS, defer = !!sstWait, drPos = 0, drCap = 0;
+      if (defer) { drCap = Math.floor(xbn / 20) + 1024; drPos = (fixPos + fixCap * 16 + 7) & ~7; need(drPos + drCap * 8); }   // a shared-text cell is at least 20 bytes of XML
+      return pp.pipe.run(function (c, o, done) {
+        var u = new Uint8Array(mem.buffer); u.set(c, shPos + o - c.length);
+        if (!live) return;
+        if (!began) { if (!rawUtf8Like(u.subarray(shPos, shPos + o)) || W.sheetBegin(shPos, o, xfPos, xfMax, d1904 ? 1 : 0, outPos, outCap, fixPos, fixCap, maxRows)) { live = false; return; } began = true; if (defer) W.deferStrings(drPos, drCap); }
+        var safe = done ? o : u.lastIndexOf(60, shPos + o - 1) - shPos;   // '<' is never inside a UTF-8 sequence
+        if (safe > chk) { if (!W.utf8ok(shPos + chk, safe - chk)) { live = false; return; } chk = safe; }
+        r = W.sheetMore(o, done ? 1 : 0);
+        if (r !== MORE_ROWS && (r < 0 || !done)) live = false;   // the outcome before the end, or a sheet the reader hands back: the usual way below
+      }).then(function (got) {
+        if (got.err || got.n !== xbn || got.crc !== pp.crc) { parts[key] = { bad: '' }; parts[key].bad = got.err === -2 ? 'unpacks to more than it says it does' : 'looks damaged' + (got.err ? '' : got.n !== xbn ? ' (its size is not what the zip says)' : ' (its checksum does not match)'); return; }
+        PLACED++;
+        if (live && began && r >= 0 && !defer) { PIPED++; sheetOut(sh, r, shPos, outPos, fixPos); return; }
+        if (live && began && r >= 0 && sstWait && W.deferred()) { new Uint8Array(mem.buffer).copyWithin(outPos + outCap - r, outPos, outPos + r); W.fillBegin(outPos + outCap - r, r, outPos, outCap); filling = 1; }   // the list still comes: texts go in as it is read
+        if (live && began && r >= 0) return sstFinish().then(function () {   // rows read before the shared strings: put them in now
+          var n = REDO;
+          if (filling) { if (filling > 0 && sstState) n = W.fillMore(1); filling = 0; }
+          else if (sstState && !W.deferred()) n = r;   // every text was here in time
+          else if (sstState) { new Uint8Array(mem.buffer).copyWithin(outPos + outCap - r, outPos, outPos + r); n = W.fillStrings(outPos + outCap - r, r, outPos, outCap); }   // moved to the end of its room, then filled in from the start (the writing never passes the reading)
+          if (n >= 0) { PIPED++; sheetOut(sh, n, shPos, outPos, fixPos); return; }
+          parts[key] = { wasmAt: shPos, len: xbn }; return doSheet(sh, si);
+        });
+        parts[key] = { wasmAt: shPos, len: xbn }; return doSheet(sh, si);
+      });
+    };
+    var next = function (i) { for (; i < sheets.length; i++) { var p = doSheet(sheets[i], i); if (p && typeof p.then === 'function') return p.then(function () { return next(i + 1); }); } return sstWait ? sstFinish().then(function () { return out; }) : out; };
+    return next(0);
+  }
+
+  var LIMITS = {
+    maxEntries: 20000,          // files listed inside one zip
+    maxFiles: 5000,             // text files handed to the importers
+    maxEntryBytes: 60000000,    // one text file
+    maxPartBytes: 150000000,    // one spreadsheet sheet (XML is wordy)
+    maxTotalBytes: 400000000,   // everything unpacked from one drop, all zips together
+    maxDepth: 3                 // zips inside zips
+  };
+  var TEXT_EXT = /\.(md|markdown|txt|text|csv|tsv|tab|psv|dsv|prn|json|jsonl|ndjson|canvas|dot|gv|gml|graphml|gexf|xml)$/i;
+  var JUNK = /(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db|desktop\.ini|\.git|\.obsidian|node_modules)(\/|$)|(^|\/)\._/i;
+
+  function u16(d, o) { return d.getUint16(o, true); }
+  function u32(d, o) { return d.getUint32(o, true); }
+  function u64(d, o) { var lo = d.getUint32(o, true), hi = d.getUint32(o + 4, true); return hi > 0x1fffff ? Infinity : lo + hi * 4294967296; }
+
+  var CRC_T = null, LE = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  /** CRC-32 (the zip checksum). "Slicing by 8": eight table lookups handle eight bytes at once, and where the bytes sit on a 4-byte boundary they are read as whole words. */
+  function crc32js(u8) { return (crcJsRun(u8, -1) ^ -1) >>> 0; }
+  function crcJsRun(u8, crc) {   // from the running state `crc` (start with -1), returns the new running state; the final answer is state ^ -1
+    var t = CRC_T, n, c, k, i;
+    if (!t) {   // table 0 is the classic one; table j holds the effect of a byte followed by j zero bytes
+      t = CRC_T = new Int32Array(2048);
+      for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; t[n] = c; }
+      for (n = 0; n < 256; n++) { c = t[n]; for (k = 1; k < 8; k++) { c = t[c & 255] ^ (c >>> 8); t[k * 256 + n] = c; } }
+    }
+    var L = u8.length, hi;
+    i = 0;
+    if (LE && L >= 8 && typeof u8.byteOffset === 'number' && (u8.byteOffset & 3) === 0) {
+      var w = new Int32Array(u8.buffer, u8.byteOffset, L >> 2), j = 0, e = (L >> 3) << 1;
+      for (; j < e; j += 2) {
+        crc ^= w[j]; hi = w[j + 1];
+        crc = t[1792 + (crc & 255)] ^ t[1536 + ((crc >>> 8) & 255)] ^ t[1280 + ((crc >>> 16) & 255)] ^ t[1024 + (crc >>> 24)] ^ t[768 + (hi & 255)] ^ t[512 + ((hi >>> 8) & 255)] ^ t[256 + ((hi >>> 16) & 255)] ^ t[hi >>> 24];
+      }
+      i = j << 2;
+    } else {
+      for (var e2 = L - 7; i < e2; i += 8) {
+        crc ^= u8[i] | u8[i + 1] << 8 | u8[i + 2] << 16 | u8[i + 3] << 24;
+        crc = t[1792 + (crc & 255)] ^ t[1536 + ((crc >>> 8) & 255)] ^ t[1280 + ((crc >>> 16) & 255)] ^ t[1024 + (crc >>> 24)] ^ t[768 + u8[i + 4]] ^ t[512 + u8[i + 5]] ^ t[256 + u8[i + 6]] ^ t[u8[i + 7]];
+      }
+    }
+    for (; i < L; i++) crc = (crc >>> 8) ^ t[(crc ^ u8[i]) & 255];
+    return crc;
+  }
+  /* The same checksum in WebAssembly ("slicing by 16", 1.2.0): 1.3 to 1.8 times as fast on big buffers in the four test browsers. It is used from 1,024 bytes up; shorter pieces use the plain loop above,
+     which is as fast there. If the browser refuses WebAssembly (a page policy without 'wasm-unsafe-eval'), or anything goes wrong, crc32js gives the same answer. Source: wasm/crc32.c. */
+  var WASM_B64 = /*WASM:BEGIN*/'AGFzbQEAAAABCwJgAABgA39/fwF/AwMCAAEFAwEAAQYPAn8BQYCoAQt/AEGAqAELByUEBm1lbW9yeQIABGluaXQAAANjcmMAAQtfX2hlYXBfYmFzZQMBCuoKAsAGAQR/QQAhAEGAiICAACEBA0AgASAAQQF2IgJBoIbi7X5zIAIgAEEBcRsiAkEBdiIDQaCG4u1+cyADIAJBAXEbIgJBAXYiA0GghuLtfnMgAyACQQFxGyICQQF2IgNBoIbi7X5zIAMgAkEBcRsiAkEBdiIDQaCG4u1+cyADIAJBAXEbIgJBAXYiA0GghuLtfnMgAyACQQFxGyICQQF2IgNBoIbi7X5zIAMgAkEBcRsiAkEBdiIDQaCG4u1+cyADIAJBAXEbNgIAIAFBBGohASAAQQFqIgBBgAJHDQALQYB4IQADQCAAQYCYgIAAaiAAQYCQgIAAaigCACIBQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYCggIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYCogIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYCwgIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYC4gIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYDAgIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYDIgIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYDQgIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYDYgIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYDggIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYDogIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYDwgIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYD4gIAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYCAgYAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnMiATYCACAAQYCIgYAAaiABQf8BcUECdEGAiICAAGooAgAgAUEIdnM2AgAgAEEEaiIADQALC6UEAQF/AkAgAUEQSQ0AA0AgACgCACACcyICQQZ2QfwHcUGA+ICAAGooAgAgAkH/AXFBAnRBgICBgABqKAIAcyACQQ52QfwHcUGA8ICAAGooAgBzIAJBFnZB/AdxQYDogIAAaigCAHMgACgCBCICQf8BcUECdEGA4ICAAGooAgBzIAJBBnZB/AdxQYDYgIAAaigCAHMgAkEOdkH8B3FBgNCAgABqKAIAcyACQRZ2QfwHcUGAyICAAGooAgBzIAAoAggiAkH/AXFBAnRBgMCAgABqKAIAcyACQQZ2QfwHcUGAuICAAGooAgBzIAJBDnZB/AdxQYCwgIAAaigCAHMgAkEWdkH8B3FBgKiAgABqKAIAcyAAKAIMIgJB/wFxQQJ0QYCggIAAaigCAHMgAkEGdkH8B3FBgJiAgABqKAIAcyACQQ52QfwHcUGAkICAAGooAgBzIAJBFnZB/AdxQYCIgIAAaigCAHMhAiAAQRBqIQAgAUFwaiIBQQ9LDQALCwJAIAFFDQACQAJAIAFBAXENACABIQMMAQsgAC0AACACc0H/AXFBAnRBgIiAgABqKAIAIAJBCHZzIQIgAEEBaiEAIAFBf2ohAwsgAUEBRg0AA0AgAEEBai0AACAALQAAIAJzQf8BcUECdEGAiICAAGooAgAgAkEIdnMiAnNB/wFxQQJ0QYCIgIAAaigCACACQQh2cyECIABBAmohACADQX5qIgMNAAsLIAIL'/*WASM:END*/, WASM_MIN = 1024, WASM_CHUNK = 1 << 20, K;
+  /* compile early (since 1.3.0): the engine compiles the program on another thread as soon as this file loads, so the page keeps running; the first big checksum then only starts it. A checksum asked
+     for before the compile is done compiles on the spot as it always did, so nothing waits and the answers do not change. */
+  var ZM, zbin = null, earlyP = null;
+  function zipBytes() {
+    if (zbin) return zbin;
+    return (zbin = unb64(WASM_B64));
+  }
+  function zipModule() {     // undefined until decided; null when the browser has none or refuses it
+    if (ZM !== undefined) return ZM;
+    ZM = null;
+    try {
+      if (typeof WebAssembly === 'object' && typeof WebAssembly.Module === 'function') ZM = new WebAssembly.Module(zipBytes());
+    } catch (e) { ZM = null; }
+    zbin = null;
+    return ZM;
+  }
+  function compileEarly() {
+    if (earlyP) return earlyP;
+    try {
+      if (typeof WebAssembly !== 'object' || !WebAssembly || typeof WebAssembly.compile !== 'function' || typeof WebAssembly.Module !== 'function') { ZM = null; return (earlyP = Promise.resolve(false)); }
+      earlyP = WebAssembly.compile(zipBytes()).then(function (m) { if (ZM === undefined) ZM = m; zbin = null; return ZM !== null; }, function () { if (ZM === undefined) ZM = null; zbin = null; return false; });
+    } catch (e) { earlyP = Promise.resolve(false); }
+    return earlyP;
+  }
+  function kernel() {
+    if (K !== undefined) return K;
+    K = null;
+    try {
+      var mod = zipModule();
+      if (!mod) return K;
+      var ex = new WebAssembly.Instance(mod, {}).exports;
+      ex.init();
+      var base = (ex.__heap_base.value + 15) & ~15, need = Math.ceil((base + WASM_CHUNK) / 65536), have = ex.memory.buffer.byteLength / 65536;
+      if (need > have) ex.memory.grow(need - have);
+      K = { ex: ex, base: base };
+    } catch (e) { K = null; }
+    return K;
+  }
+  var INFLATE_DEF = 1073741824, INFLATE_MAX = INFLATE_DEF;   // compressed bytes up to which the WebAssembly inflate is used (since 1.15.0 every in-memory entry: the fast decoder beats the browser's own stream); _inflateMax(-1) turns it off (tests)
+  var IK;   // undefined until tried; null when there is no WebAssembly
+  var IKMOD = null, ikTimer = 0;
+  function ikIdle() {   // a big entry grows the decoder's memory, and wasm memory never shrinks: after 5 s with no use, drop the instance (the compiled module stays) so that memory is given back, like SCRATCH
+    if (ikTimer) clearTimeout(ikTimer);
+    if (typeof setTimeout === 'function') { ikTimer = setTimeout(function () { IK = undefined; ikTimer = 0; }, 5000); if (ikTimer && ikTimer.unref) ikTimer.unref(); }
+  }
+  function inflateKernel() {
+    if (IK !== undefined) return IK;
+    IK = null;
+    try {
+      if (typeof WebAssembly !== 'object' || typeof WebAssembly.Module !== 'function') return IK;
+      if (!IKMOD) IKMOD = xlsxModule();   // the unzipper lives in the Excel reader's module (since 1.16.0)
+      if (!IKMOD) return IK;
+      var ex = new WebAssembly.Instance(IKMOD, {}).exports;
+      IK = { ex: ex, base: (ex.__heap_base.value + 15) & ~15 };
+    } catch (e) { IK = null; }
+    return IK;
+  }
+  /** Raw deflate -> { bytes } or { err: -1 damaged | -2 more than cap }, in WebAssembly (every in-memory entry since 1.15.0); null when there is no WebAssembly. */
+  function inflateWasm(src, cap, sink, expect) {   // sink(n): where the bytes should go (bookJob's wasm reader), used when the size is the one expected
+    if (sink && sink.wx && sink.wx.inflate && expect <= cap) {   // the Excel reader has the unzipper too: unpack right where the sheet is read (no copy, no extra memory)
+      try {
+        var X = sink.wx, at = sink.at, ip = (at + cap + 15) & ~15, have = X.memory.buffer.byteLength;
+        if (ip + src.length > have) X.memory.grow(Math.ceil((ip + src.length - have) / 65536));
+        new Uint8Array(X.memory.buffer, ip, src.length).set(src);
+        var r = X.inflate(ip, src.length, at, cap);
+        if (r < 0) return { err: r };
+        var v = new Uint8Array(X.memory.buffer, at, r);
+        return { bytes: r === expect ? v : v.slice(), crc: X.crc() >>> 0 };
+      } catch (e) { }
+    }
+    var k = inflateKernel();
+    if (!k) return null;
+    try {
+      var need = k.base + src.length + cap + 64, mem = k.ex.memory;
+      if (need > mem.buffer.byteLength) mem.grow(Math.ceil((need - mem.buffer.byteLength) / 65536));
+      new Uint8Array(mem.buffer, k.base, src.length).set(src);
+      var po = (k.base + src.length + 15) & ~15, n = k.ex.inflate(k.base, src.length, po, cap);
+      if (n < 0) return { err: n };
+      var out = sink && n === expect ? sink(n) : new Uint8Array(n); out.set(new Uint8Array(k.ex.memory.buffer, po, n));
+      var c = k.ex.crc() >>> 0;   // worked out by the decoder on each 32 KB while it was in the cache (since 1.16.0)
+      if (k.ex.memory.buffer.byteLength > 4194304) ikIdle();
+      return { bytes: out, crc: c };
+    } catch (e) { return null; }
+  }
+  /** CRC-32 of a Uint8Array as an unsigned number. WebAssembly from 1,024 bytes up when the browser allows it; crc32(bytes, true) forces the plain JavaScript loop. */
+  function crc32(u8, plain) { return (crcRun(u8, -1, plain === true) ^ -1) >>> 0; }
+  /** Running CRC-32: continues from `s` (start with -1) over `u8`; the final answer is the state ^ -1. Streams use it so the checksum is done while the bytes arrive. */
+  function crcRun(u8, s, plain) {
+    var k = plain === true || u8.length < WASM_MIN || typeof u8.subarray !== 'function' ? null : kernel();
+    if (!k) return crcJsRun(u8, s);
+    try {
+      var L = u8.length, o = 0, n, s0 = s;
+      while (o < L) {
+        n = L - o < WASM_CHUNK ? L - o : WASM_CHUNK;
+        new Uint8Array(k.ex.memory.buffer, k.base, n).set(o === 0 && n === L ? u8 : u8.subarray(o, o + n));
+        s = k.ex.crc(k.base, n, s); o += n;
+      }
+      return s;
+    } catch (e) { K = null; return crcJsRun(u8, s0); }
+  }
+  function isZip(u8) { return u8 && u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && (u8[2] === 3 || u8[2] === 5) && (u8[3] === 4 || u8[3] === 6); }
+
+  function cleanPath(p) {
+    var out = [];
+    String(p).replace(/\\/g, '/').split('/').forEach(function (s) { s = s.replace(/[\u0000-\u001f]/g, '').trim(); if (s && s !== '.' && s !== '..') out.push(s); });
+    return out.join('/').slice(0, 300);
+  }
+  function decodeName(u8, utf8) {
+    if (utf8) { try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch (e) { /* fall through */ } }
+    var ok = true; for (var i = 0; i < u8.length; i++) if (u8[i] > 127) { ok = false; break; }
+    if (ok) return String.fromCharCode.apply(null, u8);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch (e) { return new TextDecoder('windows-1252').decode(u8); }
+  }
+
+  /** Reads the table of contents. Returns { entries: [{ path, method, flags, crc, csize, usize, start, dir }], notes: [] }. Throws a plain-words Error when it isn't a zip. */
+  function list(u8, lim) {
+    lim = lim || LIMITS;
+    var bad = function () { return new Error('This is not a zip file I can read (it may be cut off or damaged).'); };
+    if (!u8 || u8.length < 22) throw bad();
+    var d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), eocd = -1, lo = Math.max(0, u8.length - 22 - 65535);
+    // first the end record whose comment reaches exactly the end of the file (an end-record signature inside a zip comment is not the directory), then the last signature, so zips with bytes after the record still open
+    for (var p = u8.length - 22; p >= lo; p--) if (u8[p] === 0x50 && u8[p + 1] === 0x4b && u8[p + 2] === 5 && u8[p + 3] === 6 && p + 22 + u16(d, p + 20) === u8.length) { eocd = p; break; }
+    if (eocd < 0) for (p = u8.length - 22; p >= lo; p--) if (u8[p] === 0x50 && u8[p + 1] === 0x4b && u8[p + 2] === 5 && u8[p + 3] === 6) { eocd = p; break; }
+    if (eocd < 0) throw bad();
+    var count = u16(d, eocd + 10), cdSize = u32(d, eocd + 12), cdOff = u32(d, eocd + 16);
+    if ((count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) && eocd >= 20 && u32(d, eocd - 20) === 0x07064b50) {
+      var z = u64(d, eocd - 20 + 8);
+      if (z + 56 <= u8.length && u32(d, z) === 0x06064b50) { count = u64(d, z + 32); cdSize = u64(d, z + 40); cdOff = u64(d, z + 48); }
+    }
+    if (!isFinite(count) || !isFinite(cdSize) || !isFinite(cdOff)) throw bad();
+    var shift = 0;                                              // zips with something in front (self-extracting, email) keep offsets relative to the zip's own start
+    if (cdOff + cdSize > eocd || u32(d, cdOff) !== 0x02014b50) { shift = eocd - cdSize - cdOff; if (shift < 0 || u32(d, cdOff + shift) !== 0x02014b50) { if (count) throw bad(); } }
+    return parseCd(u8.subarray(cdOff + shift), count, shift, lim);
+  }
+
+  /** The entries of a central directory. `cd` starts at the first directory record; `shift` is the number of bytes in front of the zip. */
+  function parseCd(cd, count, shift, lim) {
+    var d = new DataView(cd.buffer, cd.byteOffset, cd.byteLength), u8 = cd, entries = [], notes = [], q = 0, seen = 0, truncated = false;
+    while (seen < count && q + 46 <= u8.length && u32(d, q) === 0x02014b50) {
+      if (entries.length >= lim.maxEntries) { truncated = true; break; }
+      var flags = u16(d, q + 8), method = u16(d, q + 10), crc = u32(d, q + 16), csize = u32(d, q + 20), usize = u32(d, q + 24);
+      var nl = u16(d, q + 28), el = u16(d, q + 30), cl = u16(d, q + 32), off = u32(d, q + 42);
+      if (q + 46 + nl + el + cl > u8.length) break;
+      var name = decodeName(u8.subarray(q + 46, q + 46 + nl), (flags & 0x800) !== 0);
+      if (csize === 0xffffffff || usize === 0xffffffff || off === 0xffffffff) {   // zip64 extra field: only the fields that were maxed out appear, in this order
+        var ep = q + 46 + nl, end = ep + el;
+        while (ep + 4 <= end) {
+          var id = u16(d, ep), sz = u16(d, ep + 2), fp = ep + 4;
+          if (id === 1) {
+            if (usize === 0xffffffff && fp + 8 <= end) { usize = u64(d, fp); fp += 8; }
+            if (csize === 0xffffffff && fp + 8 <= end) { csize = u64(d, fp); fp += 8; }
+            if (off === 0xffffffff && fp + 8 <= end) { off = u64(d, fp); fp += 8; }
+            break;
+          }
+          ep += 4 + sz;
+        }
+      }
+      var path = cleanPath(name), isDir = /\/$/.test(name.replace(/\\/g, '/'));
+      entries.push({ path: path, rawName: name, method: method, flags: flags, crc: crc, csize: csize, usize: usize, start: off + shift, dir: isDir });
+      q += 46 + nl + el + cl; seen++;
+    }
+    if (truncated) notes.push('This zip lists more than ' + lim.maxEntries + ' files; only the first ' + lim.maxEntries + ' were looked at.');
+    else if (seen < count) notes.push('The zip\'s table of contents is shorter than it says; ' + seen + ' of ' + count + ' files could be found.');
+    return { entries: entries, notes: notes };
+  }
+
+  function noop() {}
+  /** Raw deflate -> bytes, never more than `limit` bytes. */
+  /* One reusable output buffer for text entries (since 1.6.0): a text entry's bytes are turned into a string at once and dropped, so each one is unpacked into the same buffer instead of a fresh one
+     (a fresh big buffer costs a zero-fill and a first touch of every page, and the pieces then get copied again). It is let go 5 seconds after the last use. */
+  /* ---- gzip files (.gz), since 1.22.0, read the way memory-compression 4.2.3 reads them: every member of a file made of several gzip
+     members joined end to end (RFC 1952 2.2), the header checksum (FHCRC) checked, reserved flags refused, each member's CRC-32 and size
+     checked, and the size limit counted on what really unpacks, so a gzip bomb stops at the limit. Trailing bytes after the last member
+     are ignored, as the gzip tool does. The unpacking is the same WebAssembly decoder as for zip entries. ---- */
+  var GZ_CUT = 'This gzip file is cut off.', GZ_NOT = 'This is not a gzip file I can read (it may be damaged).';
+  var GZ_NATIVE = false;   // the browser's own gzip reader first? Off: measured 2026-12-17 it was 1.9x slower in WebKitGTK 2.54.5 and 10-27% slower on joined members in Chromium and Firefox; _gzNative(true) for timing
+  function isGz(u8) { return !!u8 && u8.length >= 3 && u8[0] === 0x1f && u8[1] === 0x8b && u8[2] === 8; }
+  function le32(d, p) { return (d[p] | d[p + 1] << 8 | d[p + 2] << 16 | d[p + 3] << 24) >>> 0; }
+  function gzHeader(d, p) {   // one member's header from p: { at: where its deflate data starts, name: the stored file name or '' }
+    var start = p, f, q, name = '';
+    if (p + 10 > d.length) throw new Error(GZ_CUT);
+    if (d[p] !== 0x1f || d[p + 1] !== 0x8b) throw new Error(GZ_NOT);
+    if (d[p + 2] !== 8) throw new Error('This gzip file uses a compression method I can\'t open.');
+    f = d[p + 3]; if (f & 0xe0) throw new Error(GZ_NOT);
+    p += 10;
+    if (f & 4) { if (p + 2 > d.length) throw new Error(GZ_CUT); p += 2 + (d[p] | d[p + 1] << 8); if (p > d.length) throw new Error(GZ_CUT); }
+    if (f & 8) { q = p; while (p < d.length && d[p] !== 0) p++; if (p >= d.length) throw new Error(GZ_CUT); for (; q < p && name.length < 255; q++) name += String.fromCharCode(d[q]); p++; }   // the name is ISO 8859-1
+    if (f & 16) { while (p < d.length && d[p] !== 0) p++; if (p >= d.length) throw new Error(GZ_CUT); p++; }
+    if (f & 2) { if (p + 2 > d.length) throw new Error(GZ_CUT); if ((crc32(d.subarray(start, p)) & 0xffff) !== (d[p] | d[p + 1] << 8)) throw new Error('This gzip file is damaged (its header checksum does not match).'); p += 2; }
+    return { at: p, name: name };
+  }
+  function gzWasm(d) {   // the whole gzip file is copied into the decoder's memory once; the members unpack one after another into one output area, taken out with a single copy at the end
+    var k = inflateKernel(); if (!k || !k.ex.inflateUsed) return null;
+    var po = (k.base + d.length + 15) & ~15, o = 0;
+    var room = function (cap) { var mem = k.ex.memory, need = po + o + cap + 64; if (need > mem.buffer.byteLength) mem.grow(Math.ceil((need - mem.buffer.byteLength) / 65536)); };
+    room(0); new Uint8Array(k.ex.memory.buffer, k.base, d.length).set(d);
+    var one = function (at, left, hint) {
+      var cap = Math.min(left + 1, Math.max(hint || 0, (d.length - at) * 4, 65536));
+      for (;;) {
+        room(cap);
+        var n = k.ex.inflate(k.base + at, d.length - at, po + o, cap);
+        if (n === -2) { if (cap > left) throw new Error('TOOBIG'); cap = Math.min(left + 1, cap * 2); continue; }
+        if (n < 0) throw new Error('This gzip file is damaged.');
+        if (n > left) throw new Error('TOOBIG');
+        o += n;
+        return { n: n, used: k.ex.inflateUsed(), crc: k.ex.crc() >>> 0 };
+      }
+    };
+    one.take = function () { var r = new Uint8Array(k.ex.memory.buffer, po, o).slice(); if (k.ex.memory.buffer.byteLength > 4194304) ikIdle(); return r; };
+    return one;
+  }
+  function gzNode(d) {   // Node without WebAssembly: zlib, which also says how much input each member took
+    if (typeof require !== 'function') return null;
+    var parts = [];
+    var z; try { z = require('zlib'); } catch (e) { return null; }
+    var f = function (at, left) {
+      var o; try { o = z.inflateRawSync(d.subarray(at), { info: true, maxOutputLength: left + 1 }); } catch (e) { throw new Error(e && /larger than|maxOutputLength/i.test(e.message) ? 'TOOBIG' : 'This gzip file is damaged.'); }
+      if (o.buffer.length > left) throw new Error('TOOBIG');
+      var b = new Uint8Array(o.buffer.buffer, o.buffer.byteOffset, o.buffer.length);
+      parts.push(b); return { n: b.length, used: o.engine.bytesWritten, crc: crc32(b) };
+    };
+    f.take = function () { if (parts.length === 1) return parts[0]; var t = 0, i, out; for (i = 0; i < parts.length; i++) t += parts[i].length; out = new Uint8Array(t); for (i = 0, t = 0; i < parts.length; t += parts[i].length, i++) out.set(parts[i], t); return out; };
+    return f;
+  }
+  /** A gzip file's contents: { bytes, name } (name: the file name stored in the file, or ''). opts.maxSize caps what it may unpack to
+      (default LIMITS.maxTotalBytes). Throws a plain-words Error when the file is damaged or too big. Since 1.22.0.
+      Read member by member with the WebAssembly decoder; without WebAssembly, zlib in Node or the browser's own gzip reader (one member). */
+  async function gunzip(bytes, opts) {
+    if (typeof Blob === 'function' && bytes instanceof Blob) bytes = await bytes.arrayBuffer();   // a File or Blob too (since 1.23.0)
+    var d = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), max = opts && opts.maxSize !== undefined ? opts.maxSize : LIMITS.maxTotalBytes;
+    var p = 0, total = 0, count = 0, name = '', h, m, one;
+    try {
+      h = gzHeader(d, 0); name = h.name;
+      if (typeof DecompressionStream === 'function' && GZ_NATIVE) { try { return { bytes: await gunzipNative(d, max), name: name }; } catch (e) { if (e && e.message === 'TOOBIG') throw e; } }
+      one = gzWasm(d) || (typeof DecompressionStream !== 'function' ? gzNode(d) : null);
+      if (!one) return { bytes: await gunzipNative(d, max), name: name };   // a browser without WebAssembly (a page policy without 'wasm-unsafe-eval'): its own gzip reader, one member
+      while (p < d.length) {
+        if (count && (p + 1 >= d.length || d[p] !== 0x1f || d[p + 1] !== 0x8b)) break;   // bytes after the last member: ignored, as gzip does
+        h = gzHeader(d, p);
+        m = one(h.at, max - total, count === 0 && d.length >= 4 ? le32(d, d.length - 4) : 0);
+        p = h.at + m.used;
+        if (p + 8 > d.length) throw new Error(GZ_CUT);
+        if (le32(d, p) !== m.crc || le32(d, p + 4) !== (m.n >>> 0)) throw new Error('This gzip file is damaged (its checksum does not match).');
+        p += 8; total += m.n; count++;
+      }
+    } catch (e) { if (e && e.message === 'TOOBIG') throw new Error('This gzip file unpacks to more than ' + Math.round(max / 1e6) + ' MB (a safety limit).'); throw e; }
+    return { bytes: one.take(), name: name };
+  }
+  async function gunzipNative(d, max) {   // the browser's own gzip reader (one member): it checks the checksum and size itself; the size in the trailer sizes the output once
+    if (typeof DecompressionStream !== 'function') throw new Error(GZ_NOT);
+    var rd = new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip')).getReader(), chunks = [], total = 0, r, hint = d.length >= 4 ? le32(d, d.length - 4) : 0;
+    var pre = hint > 0 && hint <= max && hint <= 1073741824 ? new Uint8Array(hint) : null;
+    try {
+      for (;;) {
+        r = await rd.read(); if (r.done) break;
+        total += r.value.length; if (total > max) throw new Error('TOOBIG');
+        if (pre && total <= pre.length) pre.set(r.value, total - r.value.length); else { if (pre) { chunks.push(pre.slice(0, total - r.value.length)); pre = null; } chunks.push(r.value); }
+      }
+    } catch (e) { try { rd.cancel().catch(noop); } catch (e2) { /* closed */ } if (e && e.message === 'TOOBIG') throw e; throw new Error('This gzip file is damaged.'); }
+    if (pre) return total === pre.length ? pre : pre.slice(0, total);
+    var out = new Uint8Array(total); for (var i = 0, at = 0; i < chunks.length; at += chunks[i].length, i++) out.set(chunks[i], at);
+    return out;
+  }
+
+  /* ---- streams that hand out bytes while they unpack (since 1.23.0). A reader that unpacks the whole file first makes the next step
+     wait; these let a parser start on the first rows at once, as the LFCP Workbench's own reader does. ---- */
+  var GZ_ENGINE = '';   // '' picks per browser; 'native' or 'wasm' for timing (_gzEngine)
+  function wkOnly() {   // WebKit (Safari, WebKitGTK): our WebAssembly decoder beats the browser's own there (taxi .gz 470 vs 574 ms, zip 407 vs 424 in the Workbench, WebKitGTK 2.54.5); Chromium and Firefox unpack faster natively
+    var ua = typeof navigator === 'object' && navigator && navigator.userAgent || '';
+    return /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox/.test(ua);
+  }
+  /* The WebAssembly decoder as a stream, on its own instance (so other reads meanwhile do not share its state): the compressed bytes are copied
+     in once, then each pull unpacks about STEP bytes into a room that slides (only the last 32 KB stays, the farthest a match reaches back).
+     gz: read every gzip member (header checked, each member's CRC-32 and size); else one raw deflate entry checked against want {crc, usize}.
+     skip: bytes already handed out by another reader (not sent again). */
+  function wasmStream(srcP, gz, want, limit, skip, fail) {
+    var STEP = 2097152, X = null, src, ip, op, cap = 8388608, at = 0, count = 0, h = null, prev = 0, base = 0, sent = 0, before = 0, total = 0, mod;
+    function room(c) { var need = op + c + 64, have = X.memory.buffer.byteLength; if (need > have) X.memory.grow(Math.ceil((need - have) / 65536)); }
+    function begin() { var s = gz ? h.at : 0; X.inflateBegin(ip + s, src.length - s, op, cap); prev = 0; base = 0; }
+    return new ReadableStream({
+      pull: async function (ctl) {
+        try {
+          if (!X) {
+            src = await srcP; mod = xlsxModule(); if (!mod) throw new Error(fail);
+            X = new WebAssembly.Instance(mod, {}).exports; ip = (X.__heap_base.value + 15) & ~15; op = (ip + src.length + 15) & ~15;
+            room(cap); new Uint8Array(X.memory.buffer, ip, src.length).set(src);
+          }
+          for (;;) {
+            if (!h) {
+              if (gz) {
+                if (at >= src.length || (count && (at + 1 >= src.length || src[at] !== 0x1f || src[at + 1] !== 0x8b))) { if (!count) throw new Error(GZ_CUT); X = null; ctl.close(); return; }   // bytes after the last member: ignored, as gzip does
+                h = gzHeader(src, at);
+              } else h = { at: 0 };
+              sent = 0; begin();
+            }
+            var o = X.inflateStep(prev + STEP);
+            if (o === -2) { if (cap >= 1073741824) throw new Error(fail); cap *= 2; room(cap); begin(); continue; }   // one block unpacks to more than the room: again in a bigger one, sending only what was not sent yet
+            if (o < 0) throw new Error(fail);
+            var lo = Math.max(base + prev, sent), hi = base + o, a = Math.max(lo, skip - before), n = hi - a;   // member-relative; before: what earlier members unpacked to
+            if (hi > sent) sent = hi;
+            if (n > 0) { if (total + n > limit) throw new Error('TOOBIG'); total += n; ctl.enqueue(new Uint8Array(X.memory.buffer, op + (a - base), n).slice()); }
+            prev = o;
+            if (X.inflateDone()) {
+              var len = base + o, c = X.crc() >>> 0;
+              if (gz) { var p = h.at + X.inflateUsed(); if (p + 8 > src.length) throw new Error(GZ_CUT); if (le32(src, p) !== c || le32(src, p + 4) !== (len >>> 0)) throw new Error('This gzip file is damaged (its checksum does not match).'); at = p + 8; count++; before += len; h = null; }
+              else { if (c !== want.crc >>> 0) throw new Error('This zip entry looks damaged (its checksum or size does not match).'); if (len !== want.usize) throw new Error('This zip entry looks damaged (its size is not what the zip says).'); X = null; ctl.close(); return; }
+            } else if (o > cap - STEP * 2 - 1048576) { var d = X.inflateSlide(32768); if (d) { base += d; prev -= d; } }
+            if (n > 0) return;
+          }
+        } catch (e) { X = null; ctl.error(e && e.message === 'TOOBIG' ? new Error(gz ? 'This gzip file unpacks to more than ' + Math.round(limit / 1e6) + ' MB (a safety limit).' : 'This zip entry unpacks to more than it says it does.') : e && /^This /.test(e.message) ? e : new Error(fail)); }
+      },
+      cancel: function () { X = null; }
+    });
+  }
+  /* WebKit: our decoder in the second thread (since 1.23.0), so the caller's parser runs while the next bytes unpack. One raw deflate
+     stream per job (a zip entry, or one gzip member); each piece arrives as its own buffer the caller keeps. */
+  function pipeInflate(src, cap) {   // { next(): Promise of { c } | { done, n, crc, used } | { err } }, or null when there is no second thread
+    if (!pipeOn()) return null;
+    var P; try { P = pipeWorker(0); } catch (e) { return null; }
+    var id = pipeNext++, q = [], wake = null, copy = new Uint8Array(src);   // a copy (a Node Buffer's slice() would share memory)
+    P.jobs[id] = function (m) {
+      if (m.err !== undefined) { delete P.jobs[id]; pipeIdle(0); q.push({ err: m.err }); }
+      else { if (m.c.length) q.push({ c: m.c }); if (m.done) { delete P.jobs[id]; pipeIdle(0); q.push({ done: 1, n: m.o, crc: m.crc, used: m.used }); } }
+      if (wake) { var f = wake; wake = null; f(); }
+    };
+    try { P.w.postMessage({ id: id, src: copy.buffer, cap: cap, chunk: 1048576 }, [copy.buffer]); } catch (e) { delete P.jobs[id]; return null; }
+    return { next: async function () { while (!q.length) await new Promise(function (f) { wake = f; }); return q.shift(); }, stop: function () { delete P.jobs[id]; pipeIdle(0); } };
+  }
+  function pipeStream(srcP, gz, want, limit, fail) {   // same answers as wasmStream; falls back to it when the second thread cannot be had
+    var src = null, at = 0, count = 0, total = 0, job = null, h = null, alt = null, sentAll = 0;
+    return new ReadableStream({
+      pull: async function (ctl) {
+        try {
+          if (alt) { var q = await alt.read(); if (q.done) ctl.close(); else ctl.enqueue(q.value); return; }
+          if (!src) src = await srcP;
+          for (;;) {
+            if (!job) {
+              if (gz) {
+                if (at >= src.length || (count && (at + 1 >= src.length || src[at] !== 0x1f || src[at + 1] !== 0x8b))) { if (!count) throw new Error(GZ_CUT); ctl.close(); return; }
+                h = gzHeader(src, at);
+              } else h = { at: 0 };
+              job = pipeInflate(h.at ? src.subarray(h.at) : src, Math.min(gz ? limit - total + 1 : want.usize + 1, 2147483647));
+              if (!job) { alt = wasmStream(Promise.resolve(src), gz, want, limit, total, fail).getReader(); var q0 = await alt.read(); if (q0.done) ctl.close(); else ctl.enqueue(q0.value); return; }
+            }
+            var m = await job.next();
+            if (m.err !== undefined) { job = null; if (m.err === -2) throw new Error('TOOBIG'); if (m.err === -3 && sentAll === total) { alt = wasmStream(Promise.resolve(src), gz, want, limit, total, fail).getReader(); var q1 = await alt.read(); if (q1.done) ctl.close(); else ctl.enqueue(q1.value); return; } throw new Error(fail); }
+            if (m.c) { if (total + m.c.length > limit) { job.stop(); throw new Error('TOOBIG'); } total += m.c.length; sentAll = total; ctl.enqueue(m.c); return; }
+            job = null;
+            if (gz) { var p = h.at + m.used; if (p + 8 > src.length) throw new Error(GZ_CUT); if (le32(src, p) !== (m.crc >>> 0) || le32(src, p + 4) !== (m.n >>> 0)) throw new Error('This gzip file is damaged (its checksum does not match).'); at = p + 8; count++; }
+            else { if ((m.crc >>> 0) !== (want.crc >>> 0)) throw new Error('This zip entry looks damaged (its checksum or size does not match).'); if (m.n !== want.usize) throw new Error('This zip entry looks damaged (its size is not what the zip says).'); ctl.close(); return; }
+          }
+        } catch (e) { if (job) { job.stop(); job = null; } ctl.error(e && e.message === 'TOOBIG' ? new Error(gz ? 'This gzip file unpacks to more than ' + Math.round(limit / 1e6) + ' MB (a safety limit).' : 'This zip entry unpacks to more than it says it does.') : e && /^This /.test(e.message) ? e : new Error(fail)); }
+      },
+      cancel: function () { if (job) { job.stop(); job = null; } if (alt) return alt.cancel(); }
+    });
+  }
+  /* ---- Pieces (since 1.25.0): one big deflate stream unpacked by several helper threads at once, the method of pugz and rapidgzip, taken
+     from the LFCP Workbench rebuild (rb/pinf.c, now wasm/pinf.c here). Helper i finds a block start near i/K of the compressed bytes and
+     unpacks from there, writing a 16-bit mark where it does not yet know a byte (it lies in the previous piece's last 32 KB); once the
+     previous piece's end is known the marks are filled in. The pieces must join exactly (each ends where the next found its start) and the
+     whole CRC-32 must match, else the usual single reader runs instead. Off unless asked (opts.pieces) until it is measured on 8+ thread
+     devices: on a 4-core machine the helpers and the caller's parser share the cores. ---- */
+  var PINF_B64 = /*WASMPINF:BEGIN*/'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'/*WASMPINF:END*/, PINFM, pcsWorkers = [], pcsTimer = 0, pcsSpawn = null, PIECED = 0, PCS_BUSY = false;
+  function pinfModule() { if (PINFM !== undefined) return PINFM; PINFM = null; try { if (typeof WebAssembly === 'object' && PINF_B64) PINFM = new WebAssembly.Module(unb64(PINF_B64)); } catch (e) { PINFM = null; } return PINFM; }
+  function pcsBody() {
+    var mod = null, X = null, Z = null;
+    onmessage = async function (ev) {
+      var m = ev.data;
+      if (m.mod) { mod = m.mod; return; }
+      try {
+        if (m.t === 'dec') {
+          if (X) X.reset(); else X = new WebAssembly.Instance(mod, {}).exports;   // one instance per helper, its memory reused piece after piece
+          Z = null;
+          var fb = Math.floor(m.from / 8), lb = Math.min(m.csz, Math.ceil(Math.min(m.stop, m.csz * 8) / 8) + 4194304);
+          var comp = new Uint8Array(await m.blob.slice(fb, lb).arrayBuffer()), ip = X.alloc(comp.length + 16); if (!ip) throw 0;
+          new Uint8Array(X.memory.buffer, ip, comp.length).set(comp);
+          var start = 0; if (m.i) { var sc = X.alloc(4194304); if (!sc) throw 0; start = X.find(ip, comp.length, m.from - fb * 8, m.from - fb * 8 + 8 * 4194304, sc, 2097152); }
+          postMessage({ t: 'found', i: m.i, start: start === 0xffffffff ? -1 : start + fb * 8 });   // where this piece starts, so the piece before it can be checked and handed out early
+          var n16 = m.i ? m.est : 4194304, o16 = X.alloc(2 * n16 + 64), cap8 = m.i ? 65536 : m.est, o8 = X.alloc(cap8 + 64); if (!o16 || !o8) throw 0;
+          var r = start === 0xffffffff ? [0, 0, 0, 0, 99] : new Uint32Array(X.memory.buffer, X.piece(ip, comp.length, start, m.stop >= 0xffffffff ? 0xffffffff : m.stop - fb * 8, o16, n16, o8, cap8), 8).slice();
+          var a = r[1] ? r[1] - 32768 : 0, b = r[2] ? r[2] - 32768 : 0;
+          Z = { i: m.i, o16: o16, o8: o8, a: a, b: b, n: a + b };
+          postMessage({ t: 'dec', i: m.i, start: start + fb * 8, end: r[0] + fb * 8, fin: r[3], err: r[4], n: a + b });
+        } else if (m.t === 'win') {   // the previous piece's last 32 KB: this piece's own last 32 KB first (the next piece waits on it), then the rest
+          var n = Z.n, out = X.alloc(n + 16), win = X.alloc(32768); if (!out || !win) throw 0;
+          if (m.prev) new Uint8Array(X.memory.buffer, win, 32768).set(m.prev);
+          if (Z.i === 0) { X.resolve(Z.o16 + 65536, Z.a, win, out); new Uint8Array(X.memory.buffer, out + Z.a, Z.b).set(new Uint8Array(X.memory.buffer, Z.o8 + 32768, Z.b)); }
+          else { var t = Math.min(32768, n); X.resolve(Z.o16 + 65536 + 2 * (n - t), t, win, out + n - t); }
+          var tail = new Uint8Array(X.memory.buffer, out + Math.max(0, n - 32768), Math.min(32768, n)).slice(), pad = tail;
+          if (tail.length < 32768) { pad = new Uint8Array(32768); pad.set(tail, 32768 - tail.length); if (m.prev) pad.set(m.prev.subarray(tail.length), 0); }   // a piece shorter than 32 KB: the window runs on into the one before
+          postMessage({ t: 'tail', i: Z.i, tail: pad });
+          if (Z.i) X.resolve(Z.o16 + 65536, n - Math.min(32768, n), win, out);
+          var crc = X.crc32(out, n, 0) >>> 0, bytes = new Uint8Array(X.memory.buffer, out, n).slice();
+          Z = null;
+          postMessage({ t: 'out', i: m.i, bytes: bytes, crc: crc }, [bytes.buffer]);
+        }
+      } catch (e) { X = null; Z = null; postMessage({ t: 'err', i: m.i }); }
+    };
+  }
+  function pcsPool(k) {
+    if (pcsTimer) { clearTimeout(pcsTimer); pcsTimer = 0; }
+    var mod = pinfModule(); if (!mod) return null;
+    while (pcsWorkers.length < k) {
+      var code = '(' + pcsBody.toString() + ')();', w;
+      if (pcsSpawn) w = pcsSpawn(code); else { var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); w = new Worker(url); URL.revokeObjectURL(url); }
+      w.postMessage({ mod: mod }); pcsWorkers.push(w);
+    }
+    return pcsWorkers.slice(0, k);
+  }
+  function pcsIdle() {
+    if (typeof setTimeout !== 'function') return;
+    pcsTimer = setTimeout(function () { pcsTimer = 0; pcsWorkers.forEach(function (w) { try { w.terminate(); } catch (e) { /* gone */ } }); pcsWorkers = []; }, 5000);
+    if (pcsTimer && pcsTimer.unref) pcsTimer.unref();
+  }
+  var X2N = null;
+  function mulp(a, b) { var m = 0x80000000, p = 0; a >>>= 0; b >>>= 0; for (;;) { if (a & m) { p ^= b; if ((a & (m - 1)) === 0) break; } m >>>= 1; b = b & 1 ? (b >>> 1) ^ 0xEDB88320 : b >>> 1; } return p >>> 0; }
+  function crcCombine(a, b, lenB) {   // the CRC-32 of A then B from both CRC-32s (zlib crc32_combine)
+    if (!X2N) { X2N = [0x40000000]; for (var k = 1; k < 32; k++) X2N[k] = mulp(X2N[k - 1], X2N[k - 1]); }
+    var p = 0x80000000, n = lenB, j = 3; while (n) { if (n % 2) p = mulp(X2N[j & 31], p); n = Math.floor(n / 2); j++; }
+    return (mulp(p, a) ^ b) >>> 0;
+  }
+  function pcsOn(k, size) { return k >= 2 && size >= 4194304 && size <= 1073741824 && (!!pcsSpawn || typeof Worker === 'function' && typeof URL === 'function' && !!URL.createObjectURL && typeof Blob === 'function') && !!pinfModule(); }
+  /* One deflate stream in pieces. blob: the deflate bytes; size: what it unpacks to; done(n, crc, endByte): checks at the end (throws a plain-words Error);
+     fallback(): the single reader, used when the pieces do not join (nothing has been handed out then). */
+  var PCS_STEP = 1048576, PCS_CHUNK = Infinity;
+  /* Pieces (1.25.0): one piece per helper; each goes out in order, 1 MB at a time, as soon as it is decoded and joins the next, so the caller's
+     reader starts before the last piece is done (Firefox 158, 4 helpers, .gz read by a parser: 914 vs 1,189 ms when all waited for the last).
+     Cutting into many 2 MB pieces taken in turn was tried and was slower (1,059 ms; 477 vs 390 ms with a do-nothing reader), so it is off
+     (PCS_CHUNK; the code path stays tested). Each later join is checked before its piece goes out; if one fails, or a helper
+     fails, the usual reader takes over and the bytes already handed out are skipped, so the caller still gets the right bytes once. */
+  function piecesStream(blob, size, k, limit, done, fallback) {
+    var ws = null, q = {}, waits = {}, next = 0, alt = null, total = 0, crc = 0, ready = false, endByte = 0, failed = false, bad = false, cur = null, at = 0, skip = 0, M = k, cut = null, est = 0;
+    function want(key) { return q[key] ? Promise.resolve(q[key]) : failed ? Promise.resolve({ t: 'err' }) : bad ? Promise.resolve({ t: 'bad' }) : new Promise(function (f) { waits[key] = f; }); }
+    function flush(m) { Object.keys(waits).forEach(function (w) { var f = waits[w]; delete waits[w]; f(m); }); }
+    function got(m) {
+      if (m.t === 'err') { failed = true; flush({ t: 'err' }); return; } if (m.t === 'bad') { bad = true; flush(m); return; }
+      var key = m.t + m.i; q[key] = m; if (waits[key]) { var f = waits[key]; delete waits[key]; f(m); }
+      if (m.t === 'out' && m.i + k < M && ws && !bad) send(m.i + k);   // that helper takes its next piece
+    }
+    function send(j) { ws[j % k].postMessage({ t: 'dec', i: j, blob: blob, csz: blob.size, from: cut[j] * 8, stop: j + 1 < M ? cut[j + 1] * 8 : 0xffffffff, est: est }); }
+    function stop() { if (ws && next < M) { ws.forEach(function (w) { try { w.terminate(); } catch (x) { /* gone */ } }); pcsWorkers = []; } ws = null; PCS_BUSY = false; pcsIdle(); }
+    async function joins(j) {   // piece j decoded cleanly and ends exactly where piece j + 1 starts (the last one ends the deflate data)
+      var x = await want('dec' + j); if (x.t !== 'dec' || x.err) return false;
+      if (j + 1 < M) { var f = await want('found' + (j + 1)); return f.t === 'found' && x.end === f.start; }
+      return !!x.fin;
+    }
+    async function start() {
+      if (PCS_BUSY) return false; ws = pcsPool(k); if (!ws) return false; PCS_BUSY = true;
+      ws.forEach(function (w) { w.onmessage = function (ev) { got(ev.data); }; w.onerror = function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); got({ t: 'err' }); }; });
+      var csz = blob.size, i; M = Math.max(k, Math.min(256, Math.ceil(csz / PCS_CHUNK))); cut = []; est = Math.ceil(size / M * 1.6) + 4194304;
+      for (i = 0; i <= M; i++) cut.push(Math.floor(csz * i / M));
+      for (i = 0; i < k; i++) send(i);
+      if (!(await joins(0))) return false;
+      PIECED++;
+      (async function () {
+        var prev = null, n = 0;
+        for (var j = 0; j < M; j++) {
+          if (j && !(await joins(j))) { got({ t: 'bad' }); return; }
+          n += q['dec' + j].n; if (n > size) { got({ t: 'bad' }); return; }
+          if (j === M - 1) { if (n !== size) { got({ t: 'bad' }); return; } endByte = Math.ceil(q['dec' + j].end / 8); }
+          ws[j % k].postMessage({ t: 'win', i: j, prev: prev }); var tl = await want('tail' + j); if (tl.t !== 'tail') return; prev = tl.tail;
+        }
+      })();
+      return true;
+    }
+    async function fromAlt(ctl) {
+      for (;;) {
+        var a = await alt.read(); if (a.done) { ctl.close(); return; }
+        var v = a.value; if (skip) { if (v.length <= skip) { skip -= v.length; continue; } v = v.subarray(skip); skip = 0; }
+        ctl.enqueue(v); return;
+      }
+    }
+    return new ReadableStream({
+      pull: async function (ctl) {
+        try {
+          if (alt) return await fromAlt(ctl);
+          if (cur) { var e1 = Math.min(cur.length, at + PCS_STEP); ctl.enqueue(cur.subarray(at, e1)); at = e1; if (at >= cur.length) cur = null; return; }   // a piece goes out 1 MB at a time, so the caller's reader works in cache-sized bites
+          if (!ready) { ready = true; if (!(await start())) { stop(); alt = fallback().getReader(); return await fromAlt(ctl); } }
+          if (next >= M) { stop(); var more = await done(total, crc, endByte); if (more) { alt = more.getReader(); return await fromAlt(ctl); } ctl.close(); return; }
+          var o = await want('out' + next);
+          if (o.t !== 'out') { stop(); skip = total; alt = fallback().getReader(); return await fromAlt(ctl); }   // a later join or a helper failed: the usual reader, past what was handed out
+          delete q['out' + next]; delete q['dec' + next]; delete q['found' + next]; delete q['tail' + next]; crc = next ? crcCombine(crc, o.crc, o.bytes.length) : o.crc; total += o.bytes.length; next++;
+          if (total > limit) throw new Error('TOOBIG');
+          if (o.bytes.length <= PCS_STEP) ctl.enqueue(o.bytes); else { cur = o.bytes; at = PCS_STEP; ctl.enqueue(cur.subarray(0, PCS_STEP)); }
+        } catch (e) { stop(); ctl.error(e); }
+      },
+      cancel: function (why) { if (ready) stop(); if (alt) return alt.cancel(why); }
+    });
+  }
+  function later(p) {   // a stream from a promise of a stream
+    var rd = null;
+    return new ReadableStream({ pull: async function (ctl) { try { if (!rd) rd = (await p).getReader(); var r = await rd.read(); if (r.done) ctl.close(); else ctl.enqueue(r.value); } catch (e) { ctl.error(e); } }, cancel: function (why) { if (rd) return rd.cancel(why); } });
+  }
+  function pcsCount(v) { if (!v) return 0; if (v === true) { var h = typeof navigator === 'object' && navigator && navigator.hardwareConcurrency || 4; return Math.max(2, Math.min(8, h - 1)); } return Math.max(0, Math.min(16, v | 0)); }
+  function bytesP(src) { return src instanceof Uint8Array ? Promise.resolve(src) : typeof ArrayBuffer === 'function' && src instanceof ArrayBuffer ? Promise.resolve(new Uint8Array(src)) : src.arrayBuffer().then(function (b) { return new Uint8Array(b); }); }
+  /* A second thread for big streams (since 1.23.0): the browser's own reader unpacks in a helper thread, fed 1 MB of the file at a time, and hands
+     pieces of 64 KB or more back, so the caller's parser runs while the next bytes unpack (Chromium 156 taxi .gz read with a parser: 280 vs 397 ms on
+     one thread; Firefox 158: 282 vs 400). It runs ahead at most 32 MB of what the caller has taken. Closed 5 s after the last stream. */
+  var OFF_MIN = 1048576, OFF_PIECE = 65536, OFF_ACK = 1048576, offW = null, offTimer = 0, offSeq = 0, offJobs = {}, offSpawn = null;
+  function offBody() {
+    var jobs = {};
+    onmessage = function (ev) {
+      var m = ev.data, j = jobs[m.id];
+      if (m.more !== undefined || m.stop) { if (j) { if (m.stop) j.stop = true; else j.acked = m.more; if (j.wake) { var f = j.wake; j.wake = null; f(); } } return; }
+      j = jobs[m.id] = { acked: 0, stop: false, wake: null };
+      run(m, j).then(null, function () { /* reported */ });
+    };
+    async function run(m, j) {
+      var b = m.b, STEP = 1048576, ds = new DecompressionStream('gzip'), w = ds.writable.getWriter(), rd = ds.readable.getReader(), sent = 0, parts = [], n = 0, r, out, i, a;
+      (async function () {   // piping File.stream() in instead was tried for 1.25.1: slower (Firefox 158 .gz, parser 916 vs 607 ms)
+        if (m.wrap) await w.write(new Uint8Array([31, 139, 8, 0, 0, 0, 0, 0, 0, 255]));   // a zip entry's deflate data, wrapped as a gzip member so the reader checks its CRC-32 and size
+        for (var o = 0; o < b.size && !j.stop; o += STEP) await w.write(new Uint8Array(await b.slice(o, o + STEP).arrayBuffer()));   // reading the next 1 MB ahead was tried for 1.24.0: no clear gain (zip read by a parser 4-9% slower in one run)
+        if (m.wrap) { var t = new Uint8Array(8), dv = new DataView(t.buffer); dv.setUint32(0, m.wrap.crc >>> 0, true); dv.setUint32(4, m.wrap.usize >>> 0, true); await w.write(t); }
+        await w.close();
+      })().catch(function () { /* the read side reports it */ });
+      try {
+        for (;;) {
+          r = await rd.read();
+          if (!r.done) { parts.push(r.value); n += r.value.length; }
+          if (n >= (m.min || 65536) || (r.done && n)) {   // pieces of 64 KB or more (Firefox 158 hands out 16 KB ones: sending them unjoined was 17% slower for a parser, measured 1.24.0)
+            if (parts.length === 1) out = parts[0]; else { out = new Uint8Array(n); for (i = 0, a = 0; i < parts.length; a += parts[i].length, i++) out.set(parts[i], a); }
+            sent += n; parts = []; n = 0; postMessage({ id: m.id, cs: [out] }, [out.buffer]);
+            while (!j.stop && sent - j.acked > 33554432) await new Promise(function (f) { j.wake = f; });
+          }
+          if (j.stop) { rd.cancel().catch(function () { /* closed */ }); break; }
+          if (r.done) { postMessage({ id: m.id, done: 1 }); break; }
+        }
+      } catch (e) { postMessage({ id: m.id, err: 1 }); }
+      delete jobs[m.id];
+    }
+  }
+  function offOn() { return !!offSpawn || typeof Worker === 'function' && typeof DecompressionStream === 'function' && typeof URL === 'function' && !!URL.createObjectURL && typeof Blob === 'function' && (typeof document === 'object' || typeof importScripts === 'function'); }
+  function offWorker() {
+    if (offTimer) { clearTimeout(offTimer); offTimer = 0; }
+    if (!offW) {
+      var code = '(' + offBody.toString() + ')();', w;
+      if (offSpawn) w = offSpawn(code); else { var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); w = new Worker(url); URL.revokeObjectURL(url); }
+      offW = w;
+      w.onmessage = function (ev) { var m = ev.data, j = offJobs[m.id]; if (j) j(m); };
+      w.onerror = function (ev) { var jobs = offJobs; offJobs = {}; if (offW === w) offW = null; Object.keys(jobs).forEach(function (id) { jobs[id]({ err: 1 }); }); if (ev && ev.preventDefault) ev.preventDefault(); try { w.terminate(); } catch (e) { /* gone */ } };
+    }
+    return offW;
+  }
+  function offIdle() {
+    if (Object.keys(offJobs).length || typeof setTimeout !== 'function') return;
+    offTimer = setTimeout(function () { offTimer = 0; if (!Object.keys(offJobs).length && offW) { try { offW.terminate(); } catch (e) { /* gone */ } offW = null; } }, 5000);
+    if (offTimer && offTimer.unref) offTimer.unref();
+  }
+  function offStream(blob, wrap, o) {   // unpacked pieces from the helper thread, with no second stream layer on top (1.25.0: that layer cost Firefox 158 about 8% with a reader that does little).
+    // o: { pre: async check before starting, limit, big: Error when over limit, bad(got): a reader to carry on with, or an Error }; without o, fails with Error('OFFBAD')
+    o = o || {};
+    var w = null, id = ++offSeq, q = [], wake = null, got = 0, acked = 0, end = false, alt = null, started = false, limit = o.limit === undefined ? Infinity : o.limit;
+    function stop() { if (!end && offJobs[id]) { delete offJobs[id]; if (offW) offW.postMessage({ id: id, stop: 1 }); offIdle(); } end = true; }
+    return new ReadableStream({
+      pull: async function (ctl) {
+        try {
+          if (alt) { var a = await alt.read(); if (a.done) ctl.close(); else ctl.enqueue(a.value); return; }
+          if (!started) {
+            started = true; if (o.pre) await o.pre();
+            w = offWorker(); offJobs[id] = function (m) { q.push(m); if (m.done || m.err) { delete offJobs[id]; offIdle(); } if (wake) { var f = wake; wake = null; f(); } };
+            w.postMessage({ id: id, b: blob, wrap: wrap, min: OFF_PIECE });
+          }
+          while (!q.length) await new Promise(function (f) { wake = f; });
+          var m = q.shift();
+          if (m.err) {
+            end = true; var r = o.bad ? o.bad(got) : new Error('OFFBAD');
+            if (r instanceof Error) { ctl.error(r); return; }
+            alt = r.getReader(); var b2 = await alt.read(); if (b2.done) ctl.close(); else ctl.enqueue(b2.value); return;
+          }
+          if (m.done) { end = true; if (o.size !== undefined && got !== o.size) ctl.error(o.sizeBad || new Error('OFFBAD')); else ctl.close(); return; }
+          for (var i = 0; i < m.cs.length; i++) { got += m.cs[i].length; if (got > limit) { stop(); ctl.error(o.big || new Error('TOOBIG')); return; } ctl.enqueue(m.cs[i]); }
+          if (offW && !end && got - acked >= OFF_ACK) { acked = got; offW.postMessage({ id: id, more: got }); }   // 1.25.1: tell the helper once per 1 MB taken, not after every piece (Firefox 158 .gz, do-nothing reader 396 -> 382 ms; Chromium 156 532 -> 425)
+        } catch (e) { stop(); ctl.error(e); }
+      },
+      cancel: function (why) { stop(); if (alt) return alt.cancel(why); }
+    });
+  }
+  function fedNative(blob, wrap) {   // the browser's reader on this thread, fed 1 MB of the file at a time (WebKit hands a File's stream over in one piece, so nothing could start early)
+    var ds = new DecompressionStream('gzip'), w = ds.writable.getWriter();
+    (async function () {
+      if (wrap) await w.write(new Uint8Array(GZ_HDR));
+      for (var o = 0; o < blob.size; o += 1048576) await w.write(new Uint8Array(await blob.slice(o, o + 1048576).arrayBuffer()));
+      if (wrap) { var t = new Uint8Array(8), dv = new DataView(t.buffer); dv.setUint32(0, wrap.crc >>> 0, true); dv.setUint32(4, wrap.usize >>> 0, true); await w.write(t); }
+      await w.close();
+    })().catch(function (e) { try { w.abort(e).catch(noop); } catch (x) { /* closed */ } });
+    return ds.readable;
+  }
+  function gzEngine(size) {   // 'wasm' (our decoder), 'off' (the browser's reader in a helper thread) or 'native' (the browser's reader here)
+    if (GZ_ENGINE) return GZ_ENGINE;
+    if (typeof DecompressionStream !== 'function') return 'wasm';
+    if (wkOnly()) return WK_ENGINE === 'wasm' && size >= OFF_MIN && pipeOn() ? 'pipe' : WK_ENGINE;   // 1.24.0: our decoder in the second thread (WebKitGTK 2.54.5, 123 MB taxi read by a parser: .gz 389 vs 514 ms on this thread, zip 389 vs 512)
+    return size >= OFF_MIN && offOn() ? 'off' : 'native';
+  }
+  var WK_ENGINE = 'wasm';
+  /** A gzip file (a File, Blob or bytes) as a ReadableStream of its unpacked bytes, handed out while it unpacks, so a parser can start at once.
+      Same rules as gunzip(): every member, checksums checked, opts.maxSize caps the output (default LIMITS.maxTotalBytes); a damaged file
+      makes the stream fail with a plain-words Error. Chromium and Firefox: the browser's own gzip reader in a helper thread (1 MB and up);
+      WebKit: whichever measured fastest there. When the browser's reader stops at a second member or at stray bytes, the WebAssembly
+      reader carries on from where it stopped. Since 1.23.0. */
+  function gunzipStream(src, opts) {
+    var max = opts && opts.maxSize !== undefined ? opts.maxSize : LIMITS.maxTotalBytes, fail = 'This gzip file is damaged.';
+    var blob = typeof Blob === 'function' && src instanceof Blob ? src : null, size = blob ? blob.size : src.byteLength, eng = gzEngine(size);
+    var pk = pcsCount(opts && opts.pieces);
+    if (pk && pcsOn(pk, 4194304)) {   // since 1.25.0, when asked: one member unpacked in pieces by several helpers; other members, stray bytes and anything odd go the usual way
+      var gb = blob || new Blob([src]), no = Object.assign({}, opts, { pieces: 0 });
+      return later((async function () {
+        var head = new Uint8Array(await gb.slice(0, 65536).arrayBuffer()), h = gzHeader(head, 0), tl = new Uint8Array(await gb.slice(gb.size - 4).arrayBuffer()), isz = le32(tl, 0);
+        if (isz < 4194304 || isz > max) return gunzipStream(gb, no);
+        return piecesStream(gb.slice(h.at), isz, pk, max, async function (n, c, endByte) {
+          var at = h.at + endByte, t = new Uint8Array(await gb.slice(at, at + 10).arrayBuffer());
+          if (t.length < 8) throw new Error(GZ_CUT);
+          if (le32(t, 0) !== c || le32(t, 4) !== (n >>> 0)) throw new Error('This gzip file is damaged (its checksum does not match).');
+          if (t.length >= 10 && t[8] === 0x1f && t[9] === 0x8b) return gunzipStream(gb.slice(at + 8), Object.assign({}, no, { maxSize: max - n }));   // another member follows
+          return null;
+        }, function () { return gunzipStream(gb, no); });
+      })());
+    }
+    if (eng === 'pipe' && xlsxModule()) return pipeStream(bytesP(src), true, null, max, fail);
+    if (eng === 'wasm' && xlsxModule() || typeof DecompressionStream !== 'function') return wasmStream(bytesP(src), true, null, max, 0, fail);
+    if (eng === 'off') {
+      if (!blob) blob = new Blob([src]);
+      return offStream(blob, null, { limit: max, big: new Error('This gzip file unpacks to more than ' + Math.round(max / 1e6) + ' MB (a safety limit).'),
+        pre: async function () { gzHeader(new Uint8Array(await blob.slice(0, 65536).arrayBuffer()), 0); },   // reserved flags and a wrong header checksum refused here, the same as the WebAssembly reader
+        bad: function (got) { return xlsxModule() ? wasmStream(bytesP(blob), true, null, max, got, fail) : new Error(fail); } });   // a second member, stray bytes after the data, or real damage: the WebAssembly reader decides
+    }
+    var rd = null, alt = null, total = 0;
+    return new ReadableStream({
+      pull: async function (ctl) {
+        if (alt) { var q = await alt.read(); if (q.done) ctl.close(); else ctl.enqueue(q.value); return; }
+        try {
+          if (!rd) {
+            if (!blob) blob = new Blob([src]);
+            gzHeader(new Uint8Array(await blob.slice(0, 65536).arrayBuffer()), 0);   // reserved flags and a wrong header checksum refused here, the same as the WebAssembly reader
+            rd = fedNative(blob, null).getReader();
+          }
+          var r = await rd.read();
+          if (r.done) { ctl.close(); return; }
+          if (total + r.value.length > max) { try { rd.cancel().catch(noop); } catch (x) { /* closed */ } ctl.error(new Error('This gzip file unpacks to more than ' + Math.round(max / 1e6) + ' MB (a safety limit).')); return; }
+          total += r.value.length; ctl.enqueue(r.value);
+        } catch (e) {
+          if (e && /^This gzip/.test(e.message)) { ctl.error(e); return; }
+          if (!xlsxModule()) { ctl.error(new Error(fail)); return; }
+          alt = wasmStream(bytesP(blob || src), true, null, max, total, fail).getReader();   // a second member, stray bytes after the data, or real damage: the WebAssembly reader decides
+          try { var q2 = await alt.read(); if (q2.done) ctl.close(); else ctl.enqueue(q2.value); } catch (e2) { ctl.error(e2); }
+        }
+      },
+      cancel: function (why) { if (alt) return alt.cancel(why); if (rd) return rd.cancel(why); }
+    });
+  }
+  var SCRATCH = null, scratchTimer = 0, scratchBusy = false;
+  function scratchFor(n) {
+    if (!SCRATCH || SCRATCH.length < n) SCRATCH = new Uint8Array(Math.max(n, SCRATCH ? Math.min(SCRATCH.length * 2, n * 2) : n));
+    if (scratchTimer) clearTimeout(scratchTimer);
+    if (typeof setTimeout === 'function') { scratchTimer = setTimeout(function () { SCRATCH = null; scratchTimer = 0; }, 5000); if (scratchTimer && scratchTimer.unref) scratchTimer.unref(); }
+    return SCRATCH.subarray(0, n);
+  }
+  async function inflateRaw(src, limit, expect, sink, box) {   // box: { crc } gets the running checksum, worked out on each piece while it is still in the cache
+    if (typeof DecompressionStream === 'function') {
+      var ds = new DecompressionStream('deflate-raw'), w = ds.writable.getWriter(), rd = ds.readable.getReader(), chunks = [], total = 0, pre = expect > 0 && expect <= limit && expect <= 268435456 ? (sink ? sink(expect) : scratchFor(expect)) : null;
+      var feeding = w.write(src).then(function () { return w.close(); }).catch(function () { /* the read side reports it */ });
+      try {
+        for (;;) {
+          var r = await rd.read();
+          if (r.done) break;
+          total += r.value.length;
+          if (total > limit) { var tooBig = new Error('TOOBIG'); throw tooBig; }
+          if (box) box.crc = crcRun(r.value, box.crc);
+          if (pre && total <= expect) pre.set(r.value, total - r.value.length); else { if (pre) { chunks.push(pre.slice(0, total - r.value.length)); pre = null; } chunks.push(r.value); }
+        }
+      } catch (e) {
+        try { rd.cancel().catch(noop); } catch (e2) { /* already closed */ }
+        try { w.abort().catch(noop); } catch (e3) { /* already closed */ }
+        throw e;
+      }
+      await feeding;
+      if (pre) return pre.subarray(0, total);
+      var out = new Uint8Array(total), at = 0;
+      for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], at); at += chunks[i].length; }
+      return out;
+    }
+    var zlib = require('zlib');
+    try { var b = zlib.inflateRawSync(src, { maxOutputLength: limit }); return new Uint8Array(b.buffer, b.byteOffset, b.length); }
+    catch (e) { if (e && (e.code === 'ERR_BUFFER_TOO_LARGE' || /larger than|maxOutputLength/i.test(e.message))) throw new Error('TOOBIG'); throw e; }
+  }
+
+  /** Bytes of one entry, or { skip: 'plain-words reason' }. Verifies size and checksum against what the file promised. */
+  async function readEntry(u8, e, limit, sc) {
+    if (e.flags & 1) return { skip: 'is password-protected' };
+    if (e.method !== 0 && e.method !== 8) return { skip: 'uses a compression method I can\'t open' };
+    if (e.usize > limit) return { skip: 'is too large to open (over ' + Math.round(limit / 1e6) + ' MB)' };
+    var d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    if (e.start + 30 > u8.length || u32(d, e.start) !== 0x04034b50) return { skip: 'looks damaged' };
+    var data = e.start + 30 + u16(d, e.start + 26) + u16(d, e.start + 28);
+    if (data + e.csize > u8.length) return { skip: 'looks damaged (cut off)' };
+    var body = u8.subarray(data, data + e.csize), out, box = null, wcrc;
+    if (e.method === 0) { if (e.csize > limit) return { skip: 'is too large to open (over ' + Math.round(limit / 1e6) + ' MB)' }; out = body; }
+    else {
+      var cap = Math.min(limit, e.usize + 1), w = e.csize <= INFLATE_MAX && cap <= 1073741824 ? inflateWasm(body, cap, typeof sc === 'function' ? sc : null, e.usize) : null;
+      if (w) { if (w.err) return { skip: w.err === -2 ? 'unpacks to more than it says it does' : 'looks damaged' }; out = w.bytes; wcrc = w.crc; }
+      else {
+        try { out = await inflateRaw(body, cap, sc ? e.usize : 0, typeof sc === 'function' ? sc : null, box = typeof DecompressionStream === 'function' ? { crc: -1 } : null); }
+        catch (err) { return { skip: err && err.message === 'TOOBIG' ? 'unpacks to more than it says it does' : 'looks damaged' }; }
+      }
+    }
+    if (out.length !== e.usize) return { skip: 'looks damaged (its size is not what the zip says)' };
+    if ((wcrc !== undefined ? wcrc : box ? (box.crc ^ -1) >>> 0 : crc32(out)) !== e.crc) return { skip: 'looks damaged (its checksum does not match)' };
+    return { bytes: out };
+  }
+
+  /* ---- streaming from a File or Blob (since 1.4.0): only the end of the file, the table of contents and the entry asked for are read; nothing else is loaded ---- */
+  var SMALL_ENTRY = 4194304, WINDOW = 4194304, PAR_ENTRY = 2097152, BAD_ZIP = 'This is not a zip file I can read (it may be cut off or damaged).';
+  async function bytesOf(blob, a, b) { return new Uint8Array(await blob.slice(a, b).arrayBuffer()); }
+  /** The table of contents of a File or Blob. Same answers as list() on the same bytes; reads the last 64 KB and the directory, not the entries. */
+  async function listBlob(blob, lim) {
+    lim = lim || LIMITS;
+    var bad = function () { return new Error(BAD_ZIP); }, size = blob.size;
+    if (size < 22) throw bad();
+    var tailStart = Math.max(0, size - 22 - 65535 - 20), tail = await bytesOf(blob, tailStart, size), d = new DataView(tail.buffer, tail.byteOffset, tail.byteLength), eocd = -1, lo = Math.max(0, tail.length - 22 - 65535), p;
+    for (p = tail.length - 22; p >= lo; p--) if (tail[p] === 0x50 && tail[p + 1] === 0x4b && tail[p + 2] === 5 && tail[p + 3] === 6 && p + 22 + u16(d, p + 20) === tail.length) { eocd = p; break; }
+    if (eocd < 0) for (p = tail.length - 22; p >= lo; p--) if (tail[p] === 0x50 && tail[p + 1] === 0x4b && tail[p + 2] === 5 && tail[p + 3] === 6) { eocd = p; break; }
+    if (eocd < 0) throw bad();
+    var eocdAt = tailStart + eocd, count = u16(d, eocd + 10), cdSize = u32(d, eocd + 12), cdOff = u32(d, eocd + 16);
+    if ((count === 0xffff || cdSize === 0xffffffff || cdOff === 0xffffffff) && eocd >= 20 && u32(d, eocd - 20) === 0x07064b50) {
+      var z = u64(d, eocd - 20 + 8);
+      if (z + 56 <= size) { var zr = await bytesOf(blob, z, z + 56), zd = new DataView(zr.buffer, zr.byteOffset, zr.byteLength); if (u32(zd, 0) === 0x06064b50) { count = u64(zd, 32); cdSize = u64(zd, 40); cdOff = u64(zd, 48); } }
+    }
+    if (!isFinite(count) || !isFinite(cdSize) || !isFinite(cdOff)) throw bad();
+    var shift = 0, sig = cdOff + 4 <= size ? await bytesOf(blob, cdOff, cdOff + 4) : null;
+    if (cdOff + cdSize > eocdAt || !sig || u32(new DataView(sig.buffer, sig.byteOffset, 4), 0) !== 0x02014b50) {
+      shift = eocdAt - cdSize - cdOff;
+      if (shift < 0) { if (count) throw bad(); }
+      else { var s2 = await bytesOf(blob, cdOff + shift, cdOff + shift + 4); if (s2.length < 4 || u32(new DataView(s2.buffer, s2.byteOffset, 4), 0) !== 0x02014b50) { if (count) throw bad(); } }
+    }
+    if (cdSize > 67108864) throw bad();
+    var cdStart = cdOff + shift;   // read the directory and the end record (the whole rest of a normal file, which is all the in-memory path looks at); a directory claiming to be tiny still gets 1 MB of slack
+    return parseCd(await bytesOf(blob, cdStart, Math.min(size, cdStart + Math.max(cdSize, 1048576) + size - eocdAt)), count, shift, lim);
+  }
+
+  /** Raw deflate (or stored) bytes of a Blob -> bytes, never more than `limit`; the checksum is worked out while the bytes arrive. Returns { bytes, crc }. */
+  var GZ_WRAP = true, GZ_HDR = [31, 139, 8, 0, 0, 0, 0, 0, 0, 255];
+  /* since 1.22.0, from the LFCP Workbench's zip reader: a deflated entry streamed from a File is wrapped as a gzip member (10-byte header, the entry's
+     own deflate data, then its CRC-32 and size as the trailer), so the browser's own gzip decoder checks the checksum in native code while it unpacks;
+     no second pass over the bytes here. A mismatch fails the stream, which reads as damaged, as before. */
+  function gzWrapped(rs, crc, usize) {
+    var rd = rs.getReader(), st = 0;
+    return new ReadableStream({
+      pull: async function (ctl) {
+        if (st === 0) { ctl.enqueue(new Uint8Array(GZ_HDR)); st = 1; return; }
+        if (st === 1) { var r = await rd.read(); if (!r.done) { ctl.enqueue(r.value); return; } st = 2; }
+        var t = new Uint8Array(8), dv = new DataView(t.buffer); dv.setUint32(0, crc >>> 0, true); dv.setUint32(4, usize >>> 0, true); ctl.enqueue(t); ctl.close();
+      },
+      cancel: function (why) { return rd.cancel(why); }
+    });
+  }
+  async function inflateBlob(part, method, limit, expect, sink, want) {
+    if (typeof DecompressionStream !== 'function' || typeof part.stream !== 'function') {
+      var src = new Uint8Array(await part.arrayBuffer()), o = method === 0 ? src : await inflateRaw(src, limit);
+      if (o.length > limit) throw new Error('TOOBIG');
+      return { bytes: o, crc: crc32(o) };
+    }
+    var rs = part.stream(), crc = -1, total = 0, chunks = [], rd, pre = expect > 0 && expect <= limit && expect <= 268435456 ? (sink ? sink(expect) : scratchFor(expect)) : null;
+    var gz = method === 8 && want && GZ_WRAP;
+    if (gz) rs = gzWrapped(rs, want.crc, want.usize).pipeThrough(new DecompressionStream('gzip'));
+    else if (method === 8) rs = rs.pipeThrough(new DecompressionStream('deflate-raw'));
+    rd = rs.getReader();
+    try {
+      for (;;) {
+        var r = await rd.read();
+        if (r.done) break;
+        total += r.value.length;
+        if (total > limit) throw new Error('TOOBIG');
+        if (!gz) crc = crcRun(r.value, crc);
+        if (pre && total <= expect) pre.set(r.value, total - r.value.length); else { if (pre) { chunks.push(pre.slice(0, total - r.value.length)); pre = null; } chunks.push(r.value); }
+      }
+    } catch (e) { try { rd.cancel().catch(noop); } catch (e2) { /* already closed */ } if (gz && !(e && e.message === 'TOOBIG')) { var g = new Error('GZBAD'); g.total = total; throw g; } throw e; }
+    var out;
+    if (pre) out = pre.subarray(0, total);
+    else if (chunks.length === 1) out = chunks[0];
+    else { out = new Uint8Array(total); for (var i = 0, at = 0; i < chunks.length; at += chunks[i].length, i++) out.set(chunks[i], at); }
+    return { bytes: out, crc: gz ? want.crc : (crc ^ -1) >>> 0 };
+  }
+  /** Same answers as read() for the same entry, but the entry is taken from a File or Blob a piece at a time. */
+  async function rawBlob(blob, e) {   // an entry's compressed bytes from a File, or null when anything looks off (then the usual read says why)
+    if (e.start + 30 > blob.size) return null;
+    var h = await bytesOf(blob, e.start, e.start + 30), hd = new DataView(h.buffer, h.byteOffset, 30);
+    if (u32(hd, 0) !== 0x04034b50) return null;
+    var data = e.start + 30 + u16(hd, 26) + u16(hd, 28);
+    return data + e.csize > blob.size ? null : await bytesOf(blob, data, data + e.csize);
+  }
+  /** One entry of a File or Blob as a ReadableStream of its unpacked bytes, for entries too big to hold in memory (pipe it to a Blob, a file or a
+      parser). The browser's own decoder checks the entry's checksum and size as the bytes go by (a stored entry is wrapped in stored deflate
+      blocks so the same check applies); a damaged entry, or one that unpacks to more than opts.limit (default the entry's own size), makes the
+      stream fail with a plain-words Error. Since 1.22.0, from the LFCP Workbench's zip reader. Needs DecompressionStream. */
+  async function entryStream(blob, e, opts) {
+    if (e.flags & 1) throw new Error('This zip entry is password-protected.');
+    if (e.method !== 0 && e.method !== 8) throw new Error('This zip entry uses a compression method I can\'t open.');
+    if (typeof DecompressionStream !== 'function') throw new Error('This browser cannot unpack a zip entry as a stream.');
+    var h = await bytesOf(blob, e.start, e.start + 30), hd = new DataView(h.buffer, h.byteOffset, h.byteLength);
+    if (h.length < 30 || u32(hd, 0) !== 0x04034b50) throw new Error('This zip entry looks damaged.');
+    var data = e.start + 30 + u16(hd, 26) + u16(hd, 28), limit = opts && opts.limit !== undefined ? opts.limit : e.usize;
+    if (data + e.csize > blob.size) throw new Error('This zip entry looks damaged (cut off).');
+    if (e.usize > limit) throw new Error('This zip entry is too large to open (over ' + Math.round(limit / 1e6) + ' MB).');
+    var pk = e.method === 8 ? pcsCount(opts && opts.pieces) : 0;
+    if (pk && pcsOn(pk, e.usize)) return piecesStream(blob.slice(data, data + e.csize), e.usize, pk, limit, async function (n, c) {   // since 1.25.0, when asked
+      if (c !== (e.crc >>> 0)) throw new Error('This zip entry looks damaged (its checksum or size does not match).');
+      if (n !== e.usize) throw new Error('This zip entry looks damaged (its size is not what the zip says).');
+      return null;
+    }, function () { return later(entryStream(blob, e, Object.assign({}, opts, { pieces: 0 }))); });
+    var eng = e.method === 8 ? gzEngine(e.csize) : 'native';
+    if (eng === 'pipe' && xlsxModule()) return pipeStream(bytesP(blob.slice(data, data + e.csize)), false, { crc: e.crc, usize: e.usize }, limit, 'This zip entry looks damaged.');
+    if (eng === 'wasm' && xlsxModule()) return wasmStream(bytesP(blob.slice(data, data + e.csize)), false, { crc: e.crc, usize: e.usize }, limit, 0, 'This zip entry looks damaged.');   // since 1.23.0: in WebKit our decoder, as the LFCP Workbench rebuild does there
+    var raw = e.method === 0 ? blob.slice(data, data + e.csize).stream() : null;
+    if (e.method === 0) {   // stored: cut into stored deflate blocks (at most 65,535 bytes each), then a last empty block
+      var sr = raw.getReader(), ended = false;
+      raw = new ReadableStream({
+        pull: async function (ctl) {
+          if (ended) { ctl.close(); return; }
+          var r = await sr.read();
+          if (r.done) { ctl.enqueue(new Uint8Array([1, 0, 0, 255, 255])); ended = true; return; }
+          for (var o = 0; o < r.value.length; o += 65535) { var len = Math.min(65535, r.value.length - o), b = new Uint8Array(5 + len); b[1] = len & 255; b[2] = len >> 8; b[3] = ~len & 255; b[4] = (~len >> 8) & 255; b.set(r.value.subarray(o, o + len), 5); ctl.enqueue(b); }
+        },
+        cancel: function (why) { return sr.cancel(why); }
+      });
+    }
+    if (e.method === 8 && eng === 'off') return offStream(blob.slice(data, data + e.csize), { crc: e.crc, usize: e.usize }, { limit: limit, size: e.usize, big: new Error('This zip entry unpacks to more than it says it does.'),
+      sizeBad: new Error('This zip entry looks damaged (its size is not what the zip says).'), bad: function () { return new Error('This zip entry looks damaged (its checksum or size does not match).'); } });   // 1.25.0: no second stream layer
+    var part = blob.slice(data, data + e.csize), rd = (e.method === 8 && eng === 'off' ? offStream(part, { crc: e.crc, usize: e.usize }) : e.method === 8 ? fedNative(part, { crc: e.crc, usize: e.usize }) : gzWrapped(raw, e.crc, e.usize).pipeThrough(new DecompressionStream('gzip'))).getReader(), total = 0;   // since 1.23.0: deflate entries unpack in a helper thread (Chromium, Firefox) or fed 1 MB at a time
+    return new ReadableStream({
+      pull: async function (ctl) {
+        var r;
+        try { r = await rd.read(); } catch (err) { ctl.error(new Error('This zip entry looks damaged (its checksum or size does not match).')); return; }
+        if (r.done) { if (total !== e.usize) ctl.error(new Error('This zip entry looks damaged (its size is not what the zip says).')); else ctl.close(); return; }
+        total += r.value.length;
+        if (total > limit) { try { rd.cancel().catch(noop); } catch (x) { /* closed */ } ctl.error(new Error('This zip entry unpacks to more than it says it does.')); return; }
+        ctl.enqueue(r.value);
+      },
+      cancel: function (why) { return rd.cancel(why); }
+    });
+  }
+  async function readBlobEntry(blob, e, limit, cache, sc) {
+    if (e.flags & 1) return { skip: 'is password-protected' };
+    if (e.method !== 0 && e.method !== 8) return { skip: 'uses a compression method I can\'t open' };
+    if (e.usize > limit) return { skip: 'is too large to open (over ' + Math.round(limit / 1e6) + ' MB)' };
+    if (e.start + 30 > blob.size) return { skip: 'looks damaged' };
+    if (e.csize <= SMALL_ENTRY) {   // a small entry comes in one read (header and data together); the read-and-check code is the in-memory one
+      var need = 30 + 1024 + e.csize, buf = cache && e.csize <= WINDOW / 16 ? cache.w : null, at = cache && cache.at;   // small entries sit close together: one read of a few MB serves the entries that follow (each read of a Blob costs about a millisecond in Chromium)
+      if (!buf || e.start < at || (e.start - at + need > buf.length && at + buf.length < blob.size)) { at = e.start; buf = await bytesOf(blob, at, Math.min(blob.size, at + (cache && e.csize <= WINDOW / 16 ? WINDOW : need))); if (cache && e.csize <= WINDOW / 16) { cache.w = buf; cache.at = at; } }
+      var win = buf.subarray(e.start - at, Math.min(buf.length, e.start - at + need)), wd = new DataView(win.buffer, win.byteOffset, win.byteLength);
+      if (!(win.length >= 30 && u32(wd, 0) === 0x04034b50 && 30 + u16(wd, 26) + u16(wd, 28) + e.csize > win.length && e.start + win.length < blob.size)) return readEntry(win, Object.assign({}, e, { start: 0 }), limit, sc);   // else the header has a long extra field: read it the long way
+    }
+    var h = await bytesOf(blob, e.start, e.start + 30), hd = new DataView(h.buffer, h.byteOffset, 30);
+    if (u32(hd, 0) !== 0x04034b50) return { skip: 'looks damaged' };
+    var data = e.start + 30 + u16(hd, 26) + u16(hd, 28);
+    if (data + e.csize > blob.size) return { skip: 'looks damaged (cut off)' };
+    var got;
+    if (e.method === 0 && e.csize > limit) return { skip: 'is too large to open (over ' + Math.round(limit / 1e6) + ' MB)' };
+    try { got = await inflateBlob(blob.slice(data, data + e.csize), e.method, e.method === 0 ? limit : Math.min(limit, e.usize + 1), sc ? e.usize : 0, typeof sc === 'function' ? sc : null, { crc: e.crc, usize: e.usize }); }
+    catch (err) {
+      if (err && err.message === 'GZBAD') {   // the browser's gzip check failed: read it again the plain way, which says exactly why (or opens an entry with stray bytes after its data, as before)
+        var was = GZ_WRAP; GZ_WRAP = false; try { return await readBlobEntry(blob, e, limit, cache, sc); } finally { GZ_WRAP = was; }
+      }
+      return { skip: err && err.message === 'TOOBIG' ? 'unpacks to more than it says it does' : 'looks damaged' };
+    }
+    if (got.bytes.length !== e.usize) return { skip: 'looks damaged (its size is not what the zip says)' };
+    if (got.crc !== e.crc) return { skip: 'looks damaged (its checksum does not match)' };
+    return { bytes: got.bytes };
+  }
+  /** Where an archive's entries come from: bytes already in memory, or a File/Blob read in pieces. Everything above this line works with either. */
+  function rawEntry(u8, e) {   // an entry's compressed bytes, or null when anything looks off (then the usual read says why)
+    var d = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    if (e.start + 30 > u8.length || u32(d, e.start) !== 0x04034b50) return null;
+    var data = e.start + 30 + u16(d, e.start + 26) + u16(d, e.start + 28);
+    return data + e.csize > u8.length ? null : u8.subarray(data, data + e.csize);
+  }
+  function memSource(u8) { return { bytes: u8, place: true, list: function (lim) { return list(u8, lim); }, read: function (e, limit, sc) { return readEntry(u8, e, limit, sc); }, raw: function (e) { return rawEntry(u8, e); } }; }   // place: bookJob may unpack a big sheet straight into the wasm reader (measured faster for bytes in memory, inside a helper, and for a File read in pieces on the page)
+  function blobSource(blob, helpers) {
+    var src = { place: true, list: function (lim) { return listBlob(blob, lim); }, read: function (e, limit, sc) { return readBlobEntry(blob, e, limit, cache, sc); }, raw: function (e) { return rawBlob(blob, e); } }, cache = {};
+    if (helpers && helpers.length) {
+      var next = 0;
+      src.width = helpers.length;
+      src.prefetch = function (e, limit) {
+        var h = helpers[next++ % helpers.length];
+        if (h.blob !== blob) { h.blob = blob; try { h.w.postMessage({ op: 'open', blob: blob }); } catch (err) { /* the job below reports it */ } }
+        return ask(h, { op: 'job', entry: e, limit: limit }).then(function (r) { return r && r.lost ? textJob(blob, e, limit, cache).then(null, function () { return { skip: 'looks damaged' }; }) : r; });   // a helper that failed says nothing about the file: this thread reads the entry
+      };
+      src.book = function (entries, label, lim, total) {
+        var h = helpers[0];   // always the same helper, so its reader stays warmed up
+        if (h.blob !== blob) { h.blob = blob; try { h.w.postMessage({ op: 'open', blob: blob }); } catch (err) { return Promise.resolve({ lost: true }); } }
+        return ask(h, { op: 'book', entries: entries, label: label, lim: lim, total: total }, { lost: true });
+      };
+    }
+    return src;
+  }
+  /** One entry as text, worked out in one go (used by helpers): { text, size } | { text: null, size } for a binary file | { skip }. */
+  async function textJob(blob, e, limit, cache) {
+    var got = await readBlobEntry(blob, e, limit, cache);
+    return got.skip ? got : { text: decodeText(got.bytes), size: got.bytes.length };
+  }
+  function workerBody() {   // runs inside a helper; `ZipOpen` is this file's code loaded there
+    var cur = null, cache = {};
+    onmessage = function (ev) {
+      var m = ev.data;
+      if (m.op === 'open') { cur = m.blob; cache = {}; return; }
+      if (m.op === 'book') { var c = {}, file = cur;   /* not cur itself: another file can be opened here before this one is done */ ZipOpen._bookJob({ place: true, read: function (e, limit, sc) { return ZipOpen.readBlob(file, e, limit, c, sc); }, raw: function (e) { return ZipOpen._rawBlob(file, e); } }, m.entries, m.label, m.lim, m.total).then(function (r) { postMessage({ id: m.id, r: r }); }, function () { postMessage({ id: m.id, r: { lost: true } }); }); return; }
+      ZipOpen._textJob(cur, m.entry, m.limit, cache).then(function (r) { postMessage({ id: m.id, r: r }); }, function (err) { postMessage({ id: m.id, r: { lost: true } }); });
+    };
+  }
+  var POOL = [], nextId = 1;
+  function makeHelper(spawn) {
+    var code = 'var ZipOpen=(' + SELF_SRC + ')();(' + workerBody.toString() + ')();', w, h;
+    if (typeof spawn === 'function') w = spawn(code);
+    else { var url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })); w = new Worker(url); URL.revokeObjectURL(url); }
+    h = { w: w, wait: {} };
+    w.onmessage = function (ev) { var m = ev.data, r = h.wait[m.id]; if (r) { delete h.wait[m.id]; r(m.r); } };
+    w.onerror = function (ev) { Object.keys(h.wait).forEach(function (id) { var r = h.wait[id]; delete h.wait[id]; r({ lost: true }); }); if (ev && ev.preventDefault) ev.preventDefault(); h.dead = true; };
+    return h;
+  }
+  function ask(h, msg, fail) { return new Promise(function (ok) { if (h.dead) return ok({ lost: true }); var id = nextId++; msg.id = id; h.wait[id] = fail ? function (r) { ok(r && r.skip && !r.notes ? fail : r); } : ok; try { h.w.postMessage(msg); } catch (e) { delete h.wait[id]; ok({ lost: true }); } }); }
+  /** Starts n helpers ahead of time (Web Workers; each compiles the checksum program), so the first big zip does not pay for it. Returns how many are ready. */
+  function warm(n, spawn) { POOL = POOL.filter(function (h) { return !h.dead; }); while (POOL.length < n) POOL.push(makeHelper(spawn)); return POOL.length; }
+  function closeHelpers() { POOL.forEach(function (h) { try { h.w.terminate(); } catch (e) { /* gone */ } }); POOL = []; }
+  function helpersFor(opts) {
+    var n = opts && opts.workers > 0 ? Math.min(Math.floor(opts.workers), 32) : 0;
+    if (n < 2 || (!opts.spawn && (typeof Worker !== 'function' || typeof URL !== 'function' || !URL.createObjectURL))) return null;
+    try { warm(n, opts.spawn); } catch (e) { return null; }
+    return POOL.slice(0, n);
+  }
+
+  function decodeText(u8) {
+    if (u8.length >= 2 && u8[0] === 0xff && u8[1] === 0xfe) return new TextDecoder('utf-16le').decode(u8.subarray(2));
+    if (u8.length >= 2 && u8[0] === 0xfe && u8[1] === 0xff) return new TextDecoder('utf-16be').decode(u8.subarray(2));
+    var n = Math.min(u8.length, 8192);
+    for (var i = 0; i < n; i++) if (u8[i] === 0) return null;      // binary
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch (e) { return new TextDecoder('windows-1252').decode(u8); }
+  }
+
+  function extOf(p) { var m = /\.([a-z0-9]+)$/i.exec(p); return m ? m[1].toLowerCase() : ''; }
+  function baseOf(p) { return p.split('/').pop(); }
+  function dirOf(p) { var i = p.lastIndexOf('/'); return i < 0 ? '' : p.slice(0, i + 1); }
+
+  /**
+   * bytes: Uint8Array of a .zip or .xlsx. Returns { files: [{ name, path, text }], notes: [plain words] }.
+   * Never throws for a bad inner file (it is skipped with a note); throws for a bad outer file or when nothing readable is inside.
+   */
+  async function expand(bytes, fileName, opts) { OPENS++; return expandFrom(memSource(bytes), fileName, opts); }
+  /** Same as expand() for a File or Blob (a dropped file, a fetch result): a big zip is read in pieces, so it never has to sit whole in memory. Same answers, same notes. A zip of up to 16 MB without helpers is read in one go (0.80 to 0.93x the time of reading it in pieces). */
+  async function expandBlob(blob, fileName, opts) {
+    OPENS++;
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = 0; }
+    blobOpens++;
+    var h = helpersFor(opts);
+    try {
+      if (typeof blob.arrayBuffer === 'function' && blob.size >= 3 && isGz(await bytesOf(blob, 0, 3))) return await expandFrom(memSource(new Uint8Array(await blob.arrayBuffer())), fileName || blob.name, opts);   // a .gz file has no table of contents: read it whole (since 1.22.0)
+      if (!h && blob.size <= (opts && opts._wholeMax !== undefined ? opts._wholeMax : WHOLE_MAX) && typeof blob.arrayBuffer === 'function') return await expandFrom(memSource(new Uint8Array(await blob.arrayBuffer())), fileName || blob.name, opts);
+      return await expandFrom(blobSource(blob, h), fileName || blob.name, opts);
+    } finally {   // helpers keep their memory while they live: close them after a quiet spell, and never while another open is still using them
+      blobOpens--;
+      if (idleTimer) { clearTimeout(idleTimer); idleTimer = 0; }
+      if (!blobOpens && POOL.length && typeof setTimeout === 'function') { idleTimer = setTimeout(function () { idleTimer = 0; if (!blobOpens) closeHelpers(); }, (opts && opts.idleMs) || 5000); if (idleTimer && idleTimer.unref) idleTimer.unref(); }
+    }
+  }
+  var WHOLE_MAX = 16777216;   // opts._wholeMax (tests only) changes it
+  var idleTimer = 0, blobOpens = 0;
+  async function expandFrom(src, fileName, opts) {
+    var lim = Object.assign({}, LIMITS, opts || {}), ctx = { lim: lim, files: [], notes: [], total: 0, other: {}, stopped: false, onFile: null };
+    if (opts && opts.onFile !== undefined) { if (typeof opts.onFile !== 'function') throw new Error('ZipOpen: onFile must be a function'); ctx.onFile = opts.onFile; }   // since 1.21.0: onFile(file, index) as each file is unpacked
+    var label = baseOf(fileName || 'archive');
+    if (src.bytes && isGz(src.bytes)) await openGz(src.bytes, label, '', ctx, 0);   // since 1.22.0: a .gz file
+    else await openArchive(src, label, '', ctx, 0, /\.(xlsx|xlsm)$/i.test(label));
+    var otherN = 0, otherExt = [];
+    Object.keys(ctx.other).forEach(function (k) { otherN += ctx.other[k]; otherExt.push(k ? '.' + k : 'no extension'); });
+    if (otherN) ctx.notes.push(otherN + ' file' + (otherN === 1 ? '' : 's') + ' of other kinds (' + otherExt.slice(0, 6).join(', ') + (otherExt.length > 6 ? ', \u2026' : '') + ') ' + (otherN === 1 ? 'was' : 'were') + ' left alone.');
+    if (!ctx.files.length) throw new Error('There were no files I can read inside ' + label + '. I read zips of text files (such as CSV, TSV, JSON, Markdown and XML) and Excel (.xlsx).' + (ctx.notes.length ? ' ' + ctx.notes.slice(0, 3).join(' ') : ''));
+    return { files: ctx.files, notes: ctx.notes };
+  }
+
+  function addFile(ctx, f) { ctx.files.push(f); if (ctx.onFile) ctx.onFile(f, ctx.files.length - 1); }
+  async function openArchive(src, label, prefix, ctx, depth, asBook) {
+    var lim = ctx.lim, toc;
+    try { toc = await src.list(lim); } catch (e) { if (depth === 0) throw e; ctx.notes.push('"' + label + '" is not a zip I can open; skipped.'); return; }
+    toc.notes.forEach(function (n) { ctx.notes.push(n); });
+    var entries = toc.entries.filter(function (e) { return !e.dir && e.path && !JUNK.test(e.path); });
+    // a workbook is a zip too: gather its parts, then turn each sheet into a table
+    var isBook = asBook || entries.some(function (e) { return e.path === 'xl/workbook.xml'; }) && entries.some(function (e) { return e.path === '[Content_Types].xml'; });
+    if (isBook) return openBook(src, entries, label, prefix, ctx);
+    entries.sort(function (a, b) { return a.path < b.path ? -1 : a.path > b.path ? 1 : 0; });
+    var pre = {}, pending = 0;
+    function fill(from) {   // with helpers: start the next few text entries now, so they unpack side by side; the loop below still takes them in order and applies the same limits
+      for (var j = from, started = 0; j < entries.length && started < src.width; j++) {
+        var ej = entries[j], ex = extOf(ej.path);
+        if (pre[j] !== undefined || ej.usize < (lim.helperMinBytes === undefined ? PAR_ENTRY : lim.helperMinBytes) || ex === 'zip' || ex === 'xlsx' || ex === 'xlsm' || ex === 'xls' || ex === 'ods' || ex === 'numbers' || !(lim.textExt || TEXT_EXT).test(ej.path)) continue;
+        if (ej.usize > lim.maxEntryBytes || ej.usize > lim.maxTotalBytes - ctx.total - pending || pending > 268435456) continue;
+        pre[j] = src.prefetch(ej, Math.min(lim.maxEntryBytes, lim.maxTotalBytes - ctx.total)); pending += ej.usize; started++;
+      }
+    }
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i], ext = extOf(e.path), shown = prefix + e.path;
+      if (ctx.stopped) break;
+      if (ext === 'xls' || ext === 'ods' || ext === 'numbers') { ctx.notes.push('"' + shown + '" is a spreadsheet kind I can\'t open' + (ext === 'xls' ? ' (the old Excel format). In Excel, choose Save As and pick .xlsx or CSV.' : '. Export it as .xlsx or CSV.')); continue; }
+      var kind = ext === 'zip' ? 'zip' : ext === 'gz' || ext === 'gzip' ? 'gz' : ext === 'xlsx' || ext === 'xlsm' ? 'book' : (lim.textExt || TEXT_EXT).test(e.path) ? 'text' : null;
+      if (!kind) { ctx.other[ext] = (ctx.other[ext] || 0) + 1; continue; }
+      if (kind === 'text' && ctx.files.length >= lim.maxFiles) { if (!ctx.capNoted) { ctx.capNoted = true; ctx.notes.push('Only the first ' + lim.maxFiles + ' files were read.'); } continue; }
+      if ((kind === 'zip' || kind === 'gz') && depth + 1 >= lim.maxDepth) { ctx.notes.push('"' + shown + '" is a zip inside zips inside zips; skipped.'); continue; }
+      var left = lim.maxTotalBytes - ctx.total, room = Math.min(kind === 'text' ? lim.maxEntryBytes : lim.maxTotalBytes, left);
+      if (room <= 0 || (e.usize > left && e.usize <= (kind === 'text' ? lim.maxEntryBytes : Infinity))) { ctx.stopped = true; ctx.notes.push('Stopped opening files after ' + Math.round(lim.maxTotalBytes / 1e6) + ' MB of unpacked data (a safety limit).'); break; }
+      if (kind === 'text' && src.prefetch) {
+        fill(i);
+        if (pre[i] !== undefined) {
+          var pf = await pre[i]; pending -= e.usize;
+          if (pf.skip) { ctx.notes.push('"' + shown + '" ' + pf.skip + '; skipped.'); continue; }
+          ctx.total += pf.size;
+          if (pf.text === null) { ctx.notes.push('"' + shown + '" looks like a binary file, not text; skipped.'); continue; }
+          addFile(ctx, { name: baseOf(e.path), path: shown, text: pf.text }); continue;
+        }
+      }
+      var held = kind === 'text' && !scratchBusy, got, text;   // a text entry's bytes live in the shared buffer only until they are turned into a string just below; two opens at once never share it
+      if (held) scratchBusy = true;
+      try {
+        got = await src.read(e, kind === 'text' ? Math.min(lim.maxEntryBytes, room) : room, held);
+        if (!got.skip) { ctx.total += got.bytes.length; if (kind === 'text') text = decodeText(got.bytes); }
+      } finally { if (held) scratchBusy = false; }
+      if (got.skip) { ctx.notes.push('"' + shown + '" ' + got.skip + '; skipped.'); continue; }
+      if (kind === 'text') {
+        if (text === null) { ctx.notes.push('"' + shown + '" looks like a binary file, not text; skipped.'); continue; }
+        addFile(ctx, { name: baseOf(e.path), path: shown, text: text });
+      } else if (kind === 'gz') await openGz(got.bytes, e.path, prefix, ctx, depth + 1);
+      else await openArchive(memSource(got.bytes), baseOf(e.path), shown + '!/', ctx, depth + 1, kind === 'book');
+    }
+  }
+  /* a .gz file (top level, or a .gz inside a zip): unpack it, then treat the one file inside like a zip entry of that name (since 1.22.0) */
+  async function openGz(u8, label, prefix, ctx, depth) {
+    var lim = ctx.lim, left = lim.maxTotalBytes - ctx.total, g;
+    try { g = await gunzip(u8, { maxSize: left }); }
+    catch (e) { if (depth === 0) throw e; ctx.notes.push('"' + prefix + label + '": ' + e.message.charAt(0).toLowerCase() + e.message.slice(1) + ' Skipped.'); return; }
+    var inner = label.replace(/\.(gz|gzip)$/i, '').replace(/\.tgz$/i, '.tar');
+    if (inner === label || !/\./.test(inner)) inner = g.name ? baseOf(g.name.replace(/\\/g, '/')) : inner;   // no telling name: use the one stored in the file
+    var ext = extOf(inner), shown = prefix + inner;
+    ctx.total += g.bytes.length;
+    if (ext === 'tar') { ctx.notes.push('"' + shown + '" is a tar archive, which I can\'t open yet; skipped.'); return; }
+    if (isZip(g.bytes) || ext === 'zip' || ext === 'xlsx' || ext === 'xlsm') {
+      if (depth + 1 >= lim.maxDepth) { ctx.notes.push('"' + shown + '" is a zip inside zips inside zips; skipped.'); return; }
+      return openArchive(memSource(g.bytes), inner, shown + '!/', ctx, depth + 1, ext === 'xlsx' || ext === 'xlsm');
+    }
+    if (!(lim.textExt || TEXT_EXT).test(inner)) { ctx.other[ext] = (ctx.other[ext] || 0) + 1; return; }
+    if (g.bytes.length > lim.maxEntryBytes) { ctx.notes.push('"' + shown + '" is too large to open (over ' + Math.round(lim.maxEntryBytes / 1e6) + ' MB); skipped.'); return; }
+    var text = decodeText(g.bytes);
+    if (text === null) { ctx.notes.push('"' + shown + '" looks like a binary file, not text; skipped.'); return; }
+    addFile(ctx, { name: baseOf(inner), path: shown, text: text });
+  }
+
+  /** The workbook part of an open, worked out in one go (also run inside a helper): { notes, total, stopped, sheets | null }. */
+  async function bookJob(src, entries, label, lim, total) {
+    var wanted = /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^\/]+\.xml)$/i, parts = {}, notes = [], stopped = false;
+    // the biggest sheet is unpacked straight into the wasm reader's memory (no second copy of it); this open has that instance to itself until the sheets are read
+    var big = null, W = null, from = 0, j;
+    if (src.place && xlsxModule()) for (j = 0; j < entries.length; j++) if (/^xl\/worksheets\/[^\/]+\.xml$/i.test(entries[j].path) && entries[j].usize >= PLACE_MIN && (!big || entries[j].usize > big.usize)) big = entries[j];
+    if (big) { try { W = takeInstance(); from = W.__heap_base.value; } catch (err) { W = big = null; } }
+    var piped = null;   // a big sheet: unpacked on a second thread, started now so it runs while the other parts are read, and its rows are read as the pieces come (xlsxSheets)
+    var warmNow = big && big.usize >= PIPE_MIN && pipeOn() && !(PIPES[0] && PIPES[0].ready), warmSst = false;
+    var pipeIt = big && !warmNow && src.raw && big.method === 8 && !(big.flags & 1) && big.usize >= PIPE_MIN && big.usize <= Math.min(lim.maxPartBytes, lim.maxTotalBytes - total) && pipeOn();
+    var sstE = null;   // with the big sheet piped, big shared strings unpack on a third thread, so the rows are read meanwhile (their texts are put in as the list is read)
+    if (pipeIt || warmNow) for (j = 0; j < entries.length; j++) if (/^xl\/sharedStrings\.xml$/i.test(entries[j].path)) { sstE = entries[j]; break; }
+    if (sstE && !(sstE.method === 8 && !(sstE.flags & 1) && sstE.usize >= SST_PIPE_MIN && sstE.usize <= Math.min(lim.maxPartBytes, lim.maxTotalBytes - total - (pipeIt ? big.usize : 0)))) sstE = null;
+    if (sstE && (!pipeIt || !(PIPES[1] && PIPES[1].ready))) { warmSst = true; sstE = null; }
+    if (sstE) {   // started first: it is the longer wait
+      var rawS = await src.raw(sstE);
+      if (rawS) { parts['xl/sharedStrings.xml'] = { pipe: pipeStart(rawS, sstE.usize, 1), len: sstE.usize, crc: sstE.crc, sst: 1 }; total += sstE.usize; } else sstE = null;
+    }
+    if (pipeIt) {
+      var raw = await src.raw(big);
+      if (raw) { parts[big.path.replace(/^xl\/worksheets\//i, 'xl/worksheets/')] = { pipe: pipeStart(raw, big.usize), wasmAt: from, len: big.usize, crc: big.crc }; from += big.usize; total += big.usize; piped = big; }
+    }
+    try {
+      for (var i = 0; i < entries.length; i++) {
+        var e = entries[i];
+        if (!wanted.test(e.path)) continue;
+        var room = Math.min(lim.maxPartBytes, lim.maxTotalBytes - total);
+        if (room <= 0) { stopped = true; notes.push('Stopped opening the workbook after ' + Math.round(lim.maxTotalBytes / 1e6) + ' MB of unpacked data (a safety limit).'); break; }
+        var at = from, sink = e === big ? function (n) { var have = W.memory.buffer.byteLength; if (at + n > have) W.memory.grow(Math.ceil((at + n - have) / 65536)); return new Uint8Array(W.memory.buffer, at, n); } : undefined;
+        if (sink) { sink.wx = W; sink.at = at; }
+        if (e === piped || e === sstE) continue;
+        var got = await src.read(e, room, sink);
+        if (got.skip) { notes.push('Part "' + e.path + '" of "' + label + '" ' + got.skip + '; skipped.'); continue; }
+        total += got.bytes.length;
+        var key = e.path.replace(/^xl\/worksheets\//i, 'xl/worksheets/');
+        if (sink && got.bytes.buffer === W.memory.buffer && got.bytes.byteOffset === at) { parts[key] = { wasmAt: at, len: got.bytes.length }; from = at + got.bytes.length; PLACED++; }
+        else parts[key] = /^xl\/(sharedStrings\.xml|worksheets\/)/i.test(e.path) && xlsxModule() ? got.bytes : decodeText(got.bytes) || '';   // the wasm reader takes these as bytes (decoded only if it hands them back)
+      }
+    } catch (err) { if (W) giveBack(W); throw err; }
+    var out = { notes: notes, total: total, stopped: stopped, sheets: null };
+    if (!parts['xl/workbook.xml']) { notes.push('"' + label + '" does not look like an Excel workbook; skipped.'); return out; }
+    try { out.sheets = await xlsxSheets(parts, W && from > W.__heap_base.value ? { _w: W, _from: from } : {}); } catch (err) { if (W) giveBack(W); notes.push('"' + label + '" could not be read as a workbook (' + String(err && err.message || err).replace(/\.$/, '') + '); skipped.'); return out; }
+    if ((warmNow || warmSst) && typeof setTimeout === 'function') setTimeout(function () { try { if (warmNow && !PIPES[0]) { pipeWorker(0); pipeIdle(0); } if (warmSst && !PIPES[1]) { pipeWorker(1); pipeIdle(1); } } catch (err) { /* none */ } }, 0);   // started once this open is done, so starting it costs this one nothing
+    Object.keys(parts).forEach(function (k) { var v = parts[k]; if (v && v.bad) notes.push('Part "' + k + '" of "' + label + '" ' + v.bad + '; skipped.'); });
+    if (W) giveBack(W);
+    if (!out.sheets.length) { notes.push('"' + label + '" has no cells with data.'); out.sheets = null; }
+    return out;
+  }
+  async function openBook(src, entries, label, prefix, ctx) {
+    var lim = ctx.lim, r;
+    if (src.book) r = await src.book(entries, label, { maxPartBytes: lim.maxPartBytes, maxTotalBytes: lim.maxTotalBytes }, ctx.total);   // with helpers: the whole workbook is read inside one, so the page never stalls on a big sheet
+    if (!r || r.lost) r = await bookJob(src, entries, label, lim, ctx.total);
+    r.notes.forEach(function (n) { ctx.notes.push(n); });
+    ctx.total = r.total; if (r.stopped) ctx.stopped = true;
+    var sheets = r.sheets;
+    if (!sheets) return;
+    var stem = label.replace(/\.(xlsx|xlsm)$/i, '');
+    sheets.forEach(function (sh) {
+      if (ctx.files.length >= lim.maxFiles) return;
+      var nm = (sheets.length > 1 ? stem + ' - ' + sh.sheet : stem).replace(/[\/\\:*?"<>|\u0000-\u001f]/g, '_').slice(0, 120) + '.csv';
+      addFile(ctx, { name: nm, path: prefix + nm, text: sh.csv });
+      if (sh.truncated) ctx.notes.push('Sheet "' + sh.sheet + '" is very long; only its first rows were read.');
+    });
+    if (sheets.length > 1) ctx.notes.push('"' + label + '" has ' + sheets.length + ' sheets; each was read as its own table and they were merged by name.');
+  }
+
+  /** Quick check on the first bytes of a dropped file. */
+  function looksLikeArchive(u8, fileName) { return isZip(u8) || isGz(u8) || /\.(zip|xlsx|xlsm|gz|gzip|tgz)$/i.test(fileName || ''); }
+
+  /** Bytes of one listed entry, checked against the size and checksum the zip promised: { bytes } or { skip: 'plain-words reason' }. */
+  function read(bytes, entry, limit) { return readEntry(bytes, entry, limit === undefined ? LIMITS.maxEntryBytes : limit); }
+
+  /* Warm-up: browsers first run WebAssembly on quick-to-compile code and switch to fast code only after a function has done some work, so the first file in a page ran partly on the slow code. Shortly after this file loads (on a page, not in a worker), the unzipper and the Excel reader run on a small made-up sheet in short steps, then three tiny made-up workbooks go through a whole open; any open of a real file stops it. No file, no network; about 20 to 30 ms of work in all. */
+  var OPENS = 0, WARMED = 0, WARM_STEPS = 24, WARM_DONE = 0;   // WARM_DONE: test hook (steps run, + 100 per tiny open)
+  function warmReader() {
+    if (WARMED) return; WARMED = 1;
+    try {
+      if (typeof CompressionStream !== 'function' || typeof Response !== 'function' || typeof Blob !== 'function' || typeof setTimeout !== 'function') return;
+      var mod = xlsxModule(); if (!mod) return;
+      var opens = OPENS, rows = [], ss = [], i;
+      for (i = 0; i < 400; i++) ss.push('<si><t>Item ' + i + ' ' + (i * 7919 % 1000) + '</t></si>');
+      for (i = 1; i <= 3000; i++) rows.push('<row r="' + i + '"><c r="A' + i + '"><v>' + i + '</v></c><c r="B' + i + '" t="s"><v>' + (i * 31 % 400) + '</v></c><c r="C' + i + '" s="1"><v>' + (40000 + i % 3000) + '</v></c><c r="D' + i + '"><v>' + (i * 13 % 997) + '.' + (i % 89 + 10) + '</v></c><c r="E' + i + '" t="b"><v>' + (i & 1) + '</v></c></row>');
+      var enc = new TextEncoder(), sstX = enc.encode('<sst>' + ss.join('') + '</sst>'), shX = enc.encode('<worksheet><sheetData>' + rows.join('') + '</sheetData></worksheet>');
+      var defl = function (u) { return new Response(new Blob([u]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer().then(function (b) { return new Uint8Array(b); }); };
+      Promise.all([defl(sstX), defl(shX)]).then(function (z) {
+        if (OPENS !== opens) return;
+        var X = new WebAssembly.Instance(mod, {}).exports, H = X.__heap_base.value, xf = (H + 15) & ~15, sp = xf + 16, tab = (sp + sstX.length + 8) & ~7, tcap = (sstX.length >> 4) + 1, sh = (tab + tcap * 8 + 15) & ~15, op = (sh + shX.length + 16) & ~15, ocap = shX.length, fx = (op + ocap + 7) & ~7, fcap = 4096, ip = (fx + fcap * 16 + 15) & ~15, end = ip + z[0].length + z[1].length + 64;
+        if (end > X.memory.buffer.byteLength) X.memory.grow(Math.ceil((end - X.memory.buffer.byteLength) / 65536));
+        var m = new Uint8Array(X.memory.buffer), left = WARM_STEPS; m[xf + 1] = 1; m.set(z[0], ip); m.set(z[1], ip + z[0].length);
+        (function step() {
+          if (OPENS !== opens || left-- <= 0) return;
+          X.inflate(ip, z[0].length, sp, sstX.length + 1); X.utf8ok(sp, sstX.length); X.sst(sp, sstX.length, tab, tcap);
+          X.inflate(ip + z[0].length, z[1].length, sh, shX.length + 1); X.utf8ok(sh, shX.length);
+          X.sheet(sh, shX.length, xf, 2, 0, op, ocap, fx, fcap, 1e9); WARM_DONE++;
+          setTimeout(step, 0);
+          if (left <= 0) setTimeout(warmBook, 0);
+        })();
+      }, function () { });
+    } catch (e) { }
+  }
+  function storedZip(files) {   // [[name, bytes]] -> a zip with stored (not packed) entries, for the warm-up
+    var parts = [], cd = [], off = 0, cdn = 0, enc = new TextEncoder();
+    function le(n, k) { var a = []; for (var i = 0; i < k; i++) a.push((n >>> (8 * i)) & 255); return a; }
+    files.forEach(function (f) {
+      var nm = enc.encode(f[0]), d = f[1], c = crc32(d), h = [].concat(le(0x04034b50, 4), le(20, 2), le(0, 2), le(0, 2), le(0, 2), le(0x21, 2), le(c, 4), le(d.length, 4), le(d.length, 4), le(nm.length, 2), le(0, 2));
+      var ch = [].concat(le(0x02014b50, 4), le(20, 2), le(20, 2), le(0, 2), le(0, 2), le(0, 2), le(0x21, 2), le(c, 4), le(d.length, 4), le(d.length, 4), le(nm.length, 2), le(0, 2), le(0, 2), le(0, 2), le(0, 2), le(0, 4), le(off, 4));
+      parts.push(new Uint8Array(h), nm, d); cd.push(new Uint8Array(ch), nm); off += h.length + nm.length + d.length; cdn += ch.length + nm.length;
+    });
+    parts = parts.concat(cd, [new Uint8Array([].concat(le(0x06054b50, 4), le(0, 4), le(files.length, 2), le(files.length, 2), le(cdn, 4), le(off, 4), le(0, 2)))]);
+    var n = 0, i; for (i = 0; i < parts.length; i++) n += parts[i].length;
+    var z = new Uint8Array(n); n = 0; for (i = 0; i < parts.length; i++) { z.set(parts[i], n); n += parts[i].length; }
+    return z;
+  }
+  function warmThread() {   // then the second thread, so the first big sheet already unpacks on it; it stays until a first open has used it, then closes after 5 s idle as usual
+    try { if (pipeOn()) { if (!PIPES[0]) pipeWorker(0); if (!PIPES[1]) pipeWorker(1); } } catch (e) { }
+  }
+  function warmBook() {   // the JavaScript side of an Excel open, three times on a tiny made-up workbook
+    try {
+      var enc = new TextEncoder(), ss = [], rows = [], i, opens = OPENS;
+      for (i = 0; i < 60; i++) ss.push('<si><t>Item ' + i + '</t></si>');
+      for (i = 1; i <= 60; i++) rows.push('<row r="' + i + '"><c r="A' + i + '"><v>' + i + '</v></c><c r="B' + i + '" t="s"><v>' + (i % 60) + '</v></c><c r="C' + i + '" s="1"><v>' + (40000 + i) + '</v></c><c r="D' + i + '"><v>' + i + '.5</v></c><c r="E' + i + '" t="b"><v>1</v></c><c r="F' + i + '" t="str"><f>A1</f><v>x</v></c></row>');
+      var z = storedZip([['xl/workbook.xml', enc.encode('<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>')], ['xl/_rels/workbook.xml.rels', enc.encode('<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>')], ['xl/styles.xml', enc.encode('<styleSheet><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>')], ['xl/sharedStrings.xml', enc.encode('<sst>' + ss.join('') + '</sst>')], ['xl/worksheets/sheet1.xml', enc.encode('<worksheet><sheetData>' + rows.join('') + '</sheetData></worksheet>')]]);
+      var left = 3;
+      (function one() { if (OPENS !== opens) return; if (left-- <= 0) { warmThread(); return; } expandFrom(memSource(z), 'warm.xlsx', {}).then(function () { WARM_DONE += 100; setTimeout(one, 0); }, function () { }); })();
+    } catch (e) { }
+  }
+  if (typeof document === 'object' && typeof setTimeout === 'function') setTimeout(warmReader, 0);
+  compileEarly();
+  return { expand: expand, expandBlob: expandBlob, warm: warm, closeHelpers: closeHelpers, _textJob: textJob, _bookJob: bookJob, _xlsxPlain: xlsxPlain, _placed: function () { return PLACED; }, _xlsxSimd: function () { xlsxModule(); return XSIMD; }, list: list, listBlob: listBlob, read: read, readBlob: readBlobEntry, isZip: isZip, looksLikeArchive: looksLikeArchive, decodeText: decodeText, crc32: crc32, wasmAvailable: function () { return !!kernel(); }, wasmReady: function () { return compileEarly(); }, wasmModule: zipModule, _xmlScan: xmlScan, _xlsxSheets: xlsxSheets, _inflateMax: function (n) { INFLATE_MAX = n === undefined ? INFLATE_DEF : n; }, _piped: function () { return PIPED; }, _warm: function (steps) { WARMED = 0; WARM_DONE = 0; if (steps !== undefined) WARM_STEPS = steps; warmReader(); }, _warmed: function () { return WARM_DONE; }, _warmZip: function () { return storedZip([['a.csv', new TextEncoder().encode('a,b\n1,2')]]); }, gunzip: gunzip, gunzipStream: gunzipStream, _gzEngine: function (v) { GZ_ENGINE = v || ''; }, _wkEngine: function (v) { WK_ENGINE = v || 'wasm'; }, _offSpawn: function (f) { offSpawn = f || null; }, _offPiece: function (v) { OFF_PIECE = v || 65536; }, _offAck: function (v) { OFF_ACK = v === undefined ? 1048576 : v; }, _pcsChunk: function (v) { PCS_CHUNK = v || Infinity; }, _pcsSpawn: function (f) { pcsSpawn = f || null; }, _pieced: function () { return PIECED; }, isGz: isGz, entryStream: entryStream, _rawBlob: rawBlob, _gzWrap: function (on) { GZ_WRAP = on !== false; }, _gzNative: function (on) { GZ_NATIVE = on !== false; }, _pipe: function (spawn, min, smin) { pipeSpawn = spawn || null; PIPE_MIN = min === undefined ? 4194304 : min; SST_PIPE_MIN = smin === undefined ? 1048576 : smin; PIPES.forEach(function (P, k) { if (P) { try { P.w.terminate(); } catch (e) { /* gone */ } PIPES[k] = null; } }); }, _sstPiped: function () { return SST_PIPED; }, LIMITS: LIMITS };
+}));
