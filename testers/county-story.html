@@ -19,16 +19,17 @@ button:focus-visible{outline:3px solid var(--warm)}
 #tip{position:absolute;left:14px;right:14px;bottom:70px;background:var(--btn);border-radius:14px;padding:12px 14px;display:none;font-size:14px}
 #tip b{font-size:18px}#tip span{color:var(--dim);display:block;margin-top:2px}#tip svg{display:block;width:100%;height:150px;margin-top:8px;overflow:visible}
 #about,#hello{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:16px;max-width:min(440px,calc(100vw - 28px));max-height:80vh;overflow:auto;padding:18px;font-size:15px;line-height:1.45}#about::backdrop,#hello::backdrop{background:#000a}#about h2,#hello h2{font-size:19px;margin:0 0 8px}#about p,#hello p{margin:0 0 10px}#about a{color:var(--cold)}
-#info{min-width:46px;padding:0}#tip svg{height:clamp(56px,calc(100vh - 555px),150px)}@media(max-height:480px){#tip{left:auto;width:43%}#hello{max-width:680px;padding:14px 18px;font-size:14px;line-height:1.35}#hello[open]{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}#hello h2,#hello>p{grid-column:1/-1;margin:0}#hello .eg{margin:0}#hello button{margin:0}#hello .n{display:none}h1{min-height:0;font-size:20px}#sub{min-height:0;font-size:13px;margin-top:3px}#tip svg{height:70px}}
+#info{min-width:46px;padding:0}#tip svg{height:clamp(56px,calc(100vh - 555px),150px)}@media(max-height:480px){#hello{max-width:680px;padding:14px 18px;font-size:14px;line-height:1.35}#hello[open]{display:grid;grid-template-columns:1fr 1fr;gap:8px 16px}#hello h2,#hello>p{grid-column:1/-1;margin:0}#hello .eg{margin:0}#hello button{margin:0}#hello .n{display:none}h1{min-height:0;font-size:20px}#sub{min-height:0;font-size:13px;margin-top:3px}#tip svg{height:70px}}
 #hello{max-height:92vh;box-sizing:border-box}.eg{display:flex;gap:12px;align-items:center;margin:0 0 12px}.eg div{flex:0 0 84px;height:48px}.eg svg{width:100%;height:100%;overflow:visible}#hello .eg p{margin:0}.w{color:var(--warm)}.c{color:var(--cold)}#hello button{display:block;width:100%;margin-top:8px}#begin{background:var(--warm);color:var(--bg);font-size:17px;min-height:52px}#hello .n{font-size:13px;color:var(--dim);margin:8px 0 0;text-align:center}
-</style></head><body><div id="app">
+#plan{position:absolute;margin:0;padding:0;list-style:none;counter-reset:q;visibility:hidden;pointer-events:none}#plan li{counter-increment:q;display:flex;gap:12px;align-items:center;font-size:15px;line-height:1.3;margin:0 0 10px}#plan li::before{content:counter(q);flex:0 0 28px;height:28px;border-radius:14px;background:var(--btn);display:grid;place-items:center;font-weight:700}
+#dots{gap:3px}#next.big{background:var(--warm);color:var(--bg)}
+.side #tip{left:auto;width:43%}#app{max-width:1200px}</style></head><body><div id="app">
 <canvas id="back" aria-hidden="true"></canvas><canvas id="gl" role="img" aria-label="Every US county as a dot"></canvas><canvas id="text" aria-hidden="true"></canvas>
-<div id="head"><h1 aria-live="polite"></h1><p id="sub"></p></div><div id="tip"></div>
+<div id="head"><h1 aria-live="polite"></h1><p id="sub"></p></div><ol id="plan"><li>How many counties are like each one?</li><li>When was each county at its biggest?</li><li>Which states have the most like Jewell?</li><li>What do places like Maricopa share?</li></ol><div id="tip"></div>
 <dialog id="hello"><h2>Is your county growing or emptying out?</h2>
-<p>Every 10 years the US counts everyone who lives here. This tour follows those counts from 1890 to 2020. Each dot is one county. &#8220;Bigger&#8221; here means more people, not more land.</p>
-<div class="eg"><div id="eg2"></div><p><b class="w"><span id="gw">Gold</span>: at its biggest now.</b> Maricopa County, Arizona, home of Phoenix, has more people than ever.</p></div>
-<div class="eg"><div id="eg1"></div><p><b class="c">Blue: it used to have more people.</b> Jewell County, Kansas, went from 19,420 people in 1900 to 2,932 in 2020.</p></div>
-<button id="begin">Start the tour</button><button id="skip">Just let me look up counties</button><p class="n">Takes about a minute. No sound.</p></dialog><dialog id="about"><h2>About the data</h2>
+<p>The US is divided into about 3,100 counties. Every 10 years, the government counts how many people live in each one.</p>
+<p>First you&#8217;ll meet two very different counties, at your own pace. Then we&#8217;ll see how all the others compare.</p>
+<button id="begin">Meet the two counties</button><button id="skip">Skip the tour and look up counties</button><p class="n">Takes about two minutes. No sound.</p></dialog><dialog id="about"><h2>About the data</h2>
 <p>Counts come from the US Census Bureau: <a href="https://www2.census.gov/library/publications/decennial/1990/population-of-states-and-counties-us-1790-1990/population-of-states-and-counties-of-the-united-states-1790-1990.pdf" rel="noreferrer">the 1790 to 1990 county book</a>, its later population files, and its 2016 to 2020 commuting survey.</p>
 <p>The older counts were read from a scan. About 30 of them are estimates filled in from the decades on either side.</p>
 <p>Missing: parts of Oklahoma in 1900 and 1910, a few single counties, about 11 Alaska areas, and every territory except Puerto Rico, which starts in 2000.</p>
@@ -101,18 +102,20 @@ for(let i=0;i<N;i++){let b=0,p=D.pop[i];first[i]=99;for(let k=0;k<14;k++){if(p[k
 const states=[...new Set(D.st)],sid=new Int16Array(N);D.st.forEach((s,i)=>sid[i]=states.indexOf(s));
 const past=i=>pk[i]<13;let nPast=0;for(let i=0;i<N;i++)nPast+=past(i);
 let W=0,H=0,dpr=1,top_=0,bot=0,V={};
+const PAIR=[['Jewell','KS'],['Maricopa','AZ']].map(([n,t])=>D.name.findIndex((x,i)=>x===n&&D.st[i]===t));
 const mk=()=>({x:new Float32Array(N),y:new Float32Array(N),r:new Float32Array(N),labels:[]});
 const pct=v=>Math.round(v*100)+'%';
 function layout(){
-  const L=14,w=W-2*L,h=bot-top_,SH=H<480&&W>H;V={SH};
+  const L=14,w=W-2*L,h=bot-top_,SH=W>H*1.15&&W>560;V={SH};$('#app').classList.toggle('side',SH);
   // map
-  const sc=SH?Math.min(w*.52/872,h/505):Math.min(w/872,(h*.62)/505),ox=SH?L+9*sc:L+(w-872*sc)/2+9*sc,oy=top_+4-46*sc;V.sc=sc;V.ox=ox;V.oy=oy;V.mapB=oy+552*sc;
+  const sc=SH?Math.min(w*.54/872,h/505):Math.min(w/872,(h*.62)/505),ox=SH?L+9*sc:L+(w-872*sc)/2+9*sc,oy=top_+4-46*sc;V.sc=sc;V.ox=ox;V.oy=oy;V.mapB=oy+552*sc;
   const base=mk();for(let i=0;i<N;i++){base.x[i]=ox+D.xy[i][0]*sc;base.y[i]=oy+D.xy[i][1]*sc;base.r[i]=1}V.map=base;V.unit=Math.max(1.15,sc*2.35);V.big=sc*9.5;V.rx=SH?L+872*sc+22:L;V.rw=W-L-V.rx;
   // decades: one dot per county, stacked where it peaked
   const T=mk(),cw=w/14,axis=bot-26,cnt=new Int32Array(14);for(let i=0;i<N;i++)cnt[pk[i]]++;const most=Math.max(...cnt);
   let per=1,p=cw;for(per=2;per<60;per++){p=(cw-3)/per;if(Math.ceil(most/per)*p<axis-top_-26)break}
   const ord=[...Array(N).keys()].sort((a,b)=>D.xy[a][0]-D.xy[b][0]),seen=new Int32Array(14);
   for(const i of ord){const k=pk[i],s=seen[k]++;T.x[i]=L+k*cw+1.5+(s%per+.5)*p;T.y[i]=axis-((s/per|0)+.5)*p;T.r[i]=p*.43}
+  PAIR.forEach((i,k)=>{const c=pk[i],row=Math.floor(cnt[c]/per*(k?.8:.32)),q=row*per+(per>>1);let j=-1,X=L+c*cw+1.5+(q%per+.5)*p,Y=axis-(row+.5)*p;for(let z=0;z<N;z++)if(pk[z]===c&&Math.abs(T.x[z]-X)<.01&&Math.abs(T.y[z]-Y)<.01)j=z;if(j>=0){T.x[j]=T.x[i];T.y[j]=T.y[i];T.x[i]=X;T.y[i]=Y}});
   for(let k=0;k<14;k++){if(cw>=26||k%2===0&&k<12||k===13)T.labels.push({t:k===13&&cw<26?'\u201920':k===0?'1890':k%2===0||w>700?String(YR[k]):'\u2019'+String(YR[k]).slice(2),x:L+(k+.5)*cw,y:axis+16,s:12,c:'dim',al:'center',keep:1});
     T.labels.push({t:cnt[k].toLocaleString('en-US'),x:L+(k+.5)*cw,y:axis-Math.ceil(cnt[k]/per)*p-6,s:cw<34?12:14,c:k===13?'warm':'cold',al:'center',b:1})}
   V.colH=[...cnt].map(c=>Math.ceil(c/per)*p);let e50=0;for(let k=0;k<7;k++)e50+=cnt[k];T.labels.push({t:e50.toLocaleString('en-US')+' counties,',x:L+3.5*cw,y:axis-Math.max(...V.colH.slice(0,7))-62,s:20,c:'cold',al:'center',b:1},{t:'biggest in 1950 or earlier',x:L+3.5*cw,y:axis-Math.max(...V.colH.slice(0,7))-40,s:14,c:'cold',al:'center'});V.time=T;V.cnt=cnt;V.axis=axis;V.cw=cw;V.L=L;
@@ -125,10 +128,10 @@ function layout(){
   for(const i of o2){const s=sid[i],a=slot[s],k=sn[s]++,nc=Math.min(16,Math.max(1,Math.ceil(Math.sqrt(tot[s])))),bx=L+(a%cols)*bw+(bw-nc*pit)/2,by=top_+(a/cols|0)*bh+17+(side-Math.ceil(tot[s]/nc)*pit)/2;
     G.x[i]=bx+(k%nc+.5)*pit;G.y[i]=by+((k/nc|0)+.5)*pit;G.r[i]=pit*.44}
   so.forEach((s,a)=>G.labels.push({t:states[s]+' '+pct(pp[s]/tot[s]),x:L+(a%cols+.5)*bw,y:top_+(a/cols|0)*bh+11,s:w<400?11:12,c:pp[s]/tot[s]>=.5?'cold':'warm',al:'center',b:1}));
-  V.grid=G;
+  V.cell=PAIR.map(i=>{const a=slot[sid[i]];return [L+(a%cols)*bw+1,top_+(a/cols|0)*bh-2,bw-2,Math.min(bh-2,side+22)]});V.grid=G;
   // commutes: counties tied to a big city stay on the map, the rest drop into a tray
   const C=mk(),tray=[],tied=[];for(let i=0;i<N;i++)(D.hub[i]>=0?tied:tray).push(i);
-  const ty=SH?top_+42:V.mapB+44,th=bot-ty-4,ly=SH?top_+12:V.mapB+10;let pt=6,pr=1;for(pt=7;pt>1.5;pt-=.1){pr=Math.floor(V.rw/pt);if(Math.ceil(tray.length/pr)*pt<=th)break}
+  const ty=SH?top_+42:V.mapB+44,th=bot-ty-4,ly=SH?top_+12:V.mapB+10;let pt=6,pr=1;for(pt=SH?12:7;pt>1.5;pt-=.1){pr=Math.floor(V.rw/pt);if(Math.ceil(tray.length/pr)*pt<=th)break}
   tray.sort((a,b)=>D.xy[a][0]-D.xy[b][0]);const nr=Math.ceil(tray.length/pr);for(let k=0;k<tray.length;k+=nr){const c=tray.slice(k,k+nr).sort((a,b)=>past(a)-past(b)||D.xy[a][1]-D.xy[b][1]);c.forEach((i,j)=>tray[k+j]=i)}
   for(let i=0;i<N;i++){C.x[i]=base.x[i];C.y[i]=base.y[i];C.r[i]=1}
   tray.forEach((i,k)=>{C.x[i]=V.rx+((k/nr|0)+.5)*pt;C.y[i]=ty+(k%nr+.5)*pt;C.r[i]=pt*.4});
@@ -136,16 +139,20 @@ function layout(){
   const g1=tied.filter(i=>!past(i)).length/tied.length,g2=tray.filter(i=>!past(i)).length/tray.length;V.g=[g1,g2,tied.length,tray.length];
   C.labels.push({t:'Near a big city: '+pct(g1)+' are at their biggest now',x:V.rx,y:ly,s:14,c:'warm',b:1},{t:'Everywhere else: '+pct(g2)+' are at their biggest now',x:V.rx,y:ty-9,s:14,c:'cold',b:1});
   V.net=C;
-  base.labels=[]}
+  base.labels=[];
+  // the opening: our two counties side by side, everyone else hidden
+  const U=mk();U.x.set(base.x);U.y.set(base.y);U.r.set(base.r);const uw=SH?w*.5:w,uh=SH?h:h*.58,yr=SH?0:34;V.duoR=Math.min(uw*.25,(uh-104-yr)/2);V.dx=[L+uw*.22,L+uw*.72];V.dt=top_+16+yr;V.dy=V.dt+36+V.duoR;V.db=V.dy+V.duoR+34;
+  V.box=SH?[L+w*.55,top_+24,w*.45,h-60]:[L,V.db+34,w,bot-V.db-56];
+  PAIR.forEach((i,k)=>{U.x[i]=V.dx[k];U.y[i]=V.dy});V.duo=U;const pl=$('#plan').style;pl.left=(SH?L+w*.54:L)+'px';pl.width=(SH?w*.46:w)+'px';pl.top=(SH?top_+6:V.db+20)+'px'}
 // ---------- drawing
-const gl=$('#gl').getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false}),tx=$('#text').getContext('2d'),bk=$('#back').getContext('2d');let c2=null,P1,P2,B1,B2;
+const gl=$('#gl').getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false}),tx=$('#text').getContext('2d'),bk=$('#back').getContext('2d');let c2=null,P1,P2,P3,B1,B2,B3;const ring=new Float32Array(6),INK=PAPER?[.114,.122,.141]:[.953,.937,.894];
 const col=new Float32Array(N),buf=new Float32Array(N*5);
 if(gl){
   const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,'#version 300 es\nprecision highp float;'+s);gl.compileShader(o);return o},pg=(a,b)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,a));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,b));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));return p};
   P1=pg('layout(location=0)in vec3 p;layout(location=1)in vec2 c;uniform vec2 R;uniform float d,h;out vec2 v;out float s;void main(){gl_Position=vec4(p.x/R.x*2.-1.,1.-p.y/R.y*2.,0,1);float g=h*c.x;s=p.z*d;float e=s*(1.+2.2*g)+1.;gl_PointSize=2.*e;v=c;}',
    'in vec2 v;in float s;uniform vec3 w,k;uniform float h;out vec4 o;void main(){float g=h*v.x,e=s*(1.+2.2*g)+1.,r=length(gl_PointCoord-.5)*2.*e;float a=clamp(s-r+.5,0.,1.);float q=clamp(r/e,0.,1.);float z=.15*g*(1.-q)*(1.-q);vec3 c=mix(k,w,v.x);a=max(a*mix(.86,1.,v.x),z)*v.y;o=vec4(c*a,a);}');
   P2=pg('layout(location=0)in vec2 p;layout(location=1)in float e;uniform vec2 R;out float s;void main(){s=e;gl_Position=vec4(p.x/R.x*2.-1.,1.-p.y/R.y*2.,0,1);}','in float s;uniform vec4 c;uniform float d;out vec4 o;void main(){float a=c.a*clamp(max(.5*d,.5)+.5-abs(s)*d,0.,1.);o=vec4(c.rgb*a,a);}');
-  B1=gl.createBuffer();B2=gl.createBuffer();gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+  P3=pg('layout(location=0)in vec3 p;uniform vec2 R;uniform float d;out float s;void main(){gl_Position=vec4(p.x/R.x*2.-1.,1.-p.y/R.y*2.,0,1);s=p.z*d;gl_PointSize=2.*(s+d+1.);}','in float s;uniform vec3 k;uniform float d;out vec4 o;void main(){float r=length(gl_PointCoord-.5)*2.*(s+d+1.);float a=clamp(d+.5-abs(r-s),0.,1.);o=vec4(k*a,a);}');B3=gl.createBuffer();B1=gl.createBuffer();B2=gl.createBuffer();gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
 else c2=$('#gl').getContext('2d');
 const u=(p,n)=>gl.getUniformLocation(p,n);
 function draw(){
@@ -155,7 +162,8 @@ function draw(){
     if(S.lines>.01){const seg=[];for(const i of V.tied){const g=D.hub[i];if(g!==i){const f=S.grow,x=mv.x[g],y=mv.y[g];const X=x+(mv.x[i]-x)*f,Y=y+(mv.y[i]-y)*f,l=Math.hypot(X-x,Y-y);if(l<.01)continue;const e=.5+1/dpr,a=(y-Y)/l*e,b=(X-x)/l*e;seg.push(x+a,y+b,e,x-a,y-b,-e,X+a,Y+b,e,X+a,Y+b,e,x-a,y-b,-e,X-a,Y-b,-e)}}
       gl.useProgram(P2);gl.uniform2f(u(P2,'R'),W,H);gl.uniform4f(u(P2,'c'),...(PAPER?[.78,.36,.12]:WARM),(PAPER?.5:.42)*S.lines);gl.bindBuffer(gl.ARRAY_BUFFER,B2);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(seg),gl.DYNAMIC_DRAW);gl.uniform1f(u(P2,'d'),dpr);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,2,gl.FLOAT,false,12,0);gl.vertexAttribPointer(1,1,gl.FLOAT,false,12,8);gl.drawArrays(gl.TRIANGLES,0,seg.length/3)}
     gl.useProgram(P1);gl.uniform2f(u(P1,'R'),W,H);gl.uniform1f(u(P1,'d'),dpr);gl.uniform1f(u(P1,'h'),PAPER?0:1);gl.uniform3f(u(P1,'w'),...WARM);gl.uniform3f(u(P1,'k'),...COLD);
-    gl.bindBuffer(gl.ARRAY_BUFFER,B1);gl.bufferData(gl.ARRAY_BUFFER,buf,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);gl.drawArrays(gl.POINTS,0,N)}
+    gl.bindBuffer(gl.ARRAY_BUFFER,B1);gl.bufferData(gl.ARRAY_BUFFER,buf,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(0,3,gl.FLOAT,false,20,0);gl.vertexAttribPointer(1,2,gl.FLOAT,false,20,12);gl.drawArrays(gl.POINTS,0,N);
+    if(S.duo<=0){PAIR.forEach((i,z)=>{ring[z*3]=mv.x[i];ring[z*3+1]=mv.y[i];ring[z*3+2]=Math.max(rad[i]+3,6)});gl.useProgram(P3);gl.uniform2f(u(P3,'R'),W,H);gl.uniform1f(u(P3,'d'),dpr);gl.uniform3f(u(P3,'k'),...INK);gl.bindBuffer(gl.ARRAY_BUFFER,B3);gl.bufferData(gl.ARRAY_BUFFER,ring,gl.DYNAMIC_DRAW);gl.disableVertexAttribArray(1);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);gl.drawArrays(gl.POINTS,0,2)}}
   else{c2.setTransform(dpr,0,0,dpr,0,0);c2.clearRect(0,0,W,H);for(let j=0;j<N;j++){const o=j*5,a=buf[o+3];if(buf[o+4]<.01)continue;c2.globalAlpha=buf[o+4];c2.fillStyle='rgb('+COLD.map((v,z)=>Math.round(255*(v+(WARM[z]-v)*a))).join()+')';c2.beginPath();c2.arc(buf[o],buf[o+1],buf[o+2],0,7);c2.fill()}}}
 function outline(){bk.setTransform(dpr,0,0,dpr,0,0);bk.clearRect(0,0,W,H);bk.strokeStyle=css('--line');bk.lineWidth=1;bk.lineJoin='round';bk.beginPath();
   for(const [,rg] of D.shp)for(const R of rg)for(let i=0;i<R.length;i+=2)bk[i?'lineTo':'moveTo'](V.ox+R[i]*V.sc,V.oy+R[i+1]*V.sc);bk.stroke()}
@@ -169,6 +177,24 @@ function drawWords(){tx.setTransform(dpr,0,0,dpr,0,0);tx.clearRect(0,0,W,H);word
     if(f>=1.35&&g>=1){tx.globalAlpha=1;tx.fillText(w.t,x,w.y);continue}S.textBusy=true;
     let k=0;for(const ch of w.t){const q=k/w.t.length,a=Math.max(0,Math.min(1,(f-q)/.35))*Math.max(0,Math.min(1,(g*1.4-q)/.4));tx.globalAlpha=a;tx.fillText(ch,x+tx.measureText(w.t.slice(0,k)).width,w.y);k++}}tx.globalAlpha=1;if(picked>=0){tx.strokeStyle=css2.ink;tx.lineWidth=2.5;tx.beginPath();tx.arc(mv.x[picked],mv.y[picked],rad[picked]+6,0,7);tx.stroke()}}
 let css2={};
+// our two counties: big circles in the opening, then a ring and a name in every scene
+let landed=0;const WHO=[['Jewell','Kansas'],['Maricopa','Arizona']];
+function mixc(i){const a=col[i];return 'rgb('+COLD.map((v,z)=>Math.round(255*(v+(WARM[z]-v)*a))).join()+')'}
+function drawPair(){const F='px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';if(mv.busy||S.duo>0)landed=now;
+  PAIR.forEach((i,k)=>{const x=mv.x[i],y=mv.y[i];
+    if(S.duo>0){tx.globalAlpha=1;tx.fillStyle=S.tint>.5?mixc(i):css2.ink;tx.beginPath();tx.arc(x,y,Math.max(rad[i],1.5),0,7);tx.fill();
+      const A=Math.max(0,S.duo*2-1);if(A>0){tx.globalAlpha=A;tx.textAlign='center';const X=V.dx[k];tx.fillStyle=css2.ink;tx.font='700 17'+F;tx.fillText(WHO[k][0]+' County',X,V.dt);tx.fillStyle=css2.dim;tx.font='500 14'+F;tx.fillText(WHO[k][1],X,V.dt+18);
+        tx.fillStyle=S.tint>.5?css2[past(i)&&col[i]<.5?'cold':'warm']:css2.ink;tx.font='800 25'+F;tx.fillText(D.pop[i][Math.max(1,Math.min(13,Math.floor((S.T-1890)/10+.02)))].toLocaleString('en-US'),X,V.db-6);tx.fillStyle=css2.dim;tx.font='500 13'+F;tx.fillText('people',X,V.db+11);tx.textAlign='left'}}
+    else{tx.globalAlpha=1;tx.strokeStyle=css2.ink;tx.lineWidth=2;if(!gl){tx.beginPath();tx.arc(x,y,Math.max(rad[i]+3,6),0,7);tx.stroke()}
+      if(cur==='grid'){if(!mv.busy){const c=V.cell[k];tx.lineWidth=2;tx.beginPath();tx.roundRect(...c,6);tx.stroke()}}else if(!mv.busy){const t=WHO[k][0],f=PLAIN||STILL?1:(now-landed)/420;if(f<1)S.textBusy=true;tx.font='700 14'+F;tx.lineJoin='round';const W1=tx.measureText(t).width,sd=cur==='time'&&k===1,up=sd?y+5:y-Math.max(rad[i]+3,6)-6,X=sd?V.L+13*V.cw-W1-6:Math.max(6,Math.min(W-6-W1,x-W1/2)),n=Math.ceil(Math.min(1,f)*t.length),c=t.slice(0,n);tx.strokeStyle=css2.bg;tx.lineWidth=5;tx.strokeText(c,X,up);tx.fillStyle=css2.ink;tx.fillText(c,X,up)}}});
+  if(S.duo>.5){const ti=(S.T-1890)/10,yr=String(1890+10*Math.min(13,Math.floor(ti+.02)));tx.globalAlpha=S.duo*2-1;tx.fillStyle=css2.ink;tx.textAlign='center';tx.font='800 '+(V.SH?24:30)+F;tx.fillText(yr,V.SH?V.dx[0]*.55+V.dx[1]*.45:W/2,V.SH?V.db-6:V.dt-26);tx.textAlign='left'}
+  if(S.spark>.01){const [bx,by,bw,bh]=V.box,ti=(S.T-1890)/10,gw=(bw-24)/2,gh=bh-46;PAIR.forEach((i,k)=>{const p=D.pop[i],m=Math.max(...p),x0=bx+k*(gw+24),y0=by+gh+14;tx.globalAlpha=S.spark;tx.strokeStyle=css2.line;tx.lineWidth=1;tx.beginPath();tx.moveTo(x0,y0);tx.lineTo(x0+gw,y0);tx.stroke();
+      tx.strokeStyle=css2[k?'warm':'cold'];tx.lineWidth=3;tx.lineJoin=tx.lineCap='round';tx.beginPath();for(let q=1;q<=13;q++){if(q>ti+1)break;const u=Math.min(1,ti-q+1),v=p[q-1]+(p[q]-p[q-1])*u,X=x0+(q-1+u-1)/12*gw;if(q===1)continue;if(q===2)tx.moveTo(x0,y0-p[1]/m*gh);tx.lineTo(X,y0-v/m*gh)}tx.stroke();
+      tx.fillStyle=css2.dim;tx.font='500 12'+F;tx.fillText('1900',x0,y0+16);tx.textAlign='right';tx.fillText('2020',x0+gw,y0+16);tx.textAlign='left'});tx.fillStyle=css2.dim;tx.font='500 12'+F;tx.fillText('People over time. Each line has its own scale.',bx,by+gh+46)}
+  if(S.where>.01){const [bx,by,bw,bh]=V.box,z=Math.min(bw/872,bh/505),ox=bx+(bw-872*z)/2+9*z,oy=by-46*z+(V.SH?0:6);if(!V.mini){const c=V.mini=document.createElement('canvas');c.width=Math.ceil(bw*dpr);c.height=Math.ceil((bh+12)*dpr);const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,-bx*dpr,-by*dpr);g.strokeStyle=css2.dim;g.lineWidth=.7;g.lineJoin='round';g.beginPath();for(const [,rg] of D.shp)for(const R of rg)for(let i=0;i<R.length;i+=2)g[i?'lineTo':'moveTo'](ox+R[i]*z,oy+R[i+1]*z);g.stroke()}
+    tx.lineJoin='round';tx.globalAlpha=S.where;tx.drawImage(V.mini,bx,by,V.mini.width/dpr,V.mini.height/dpr);
+    PAIR.forEach((i,k)=>{const X=ox+D.xy[i][0]*z,Y=oy+D.xy[i][1]*z;tx.fillStyle=css2.ink;tx.beginPath();tx.arc(X,Y,5,0,7);tx.fill();tx.textAlign='center';tx.font='700 14'+F;tx.strokeStyle=css2.bg;tx.lineWidth=5;tx.strokeText(WHO[k][0],X,Y-11);tx.fillText(WHO[k][0],X,Y-11);tx.textAlign='left'})}
+  tx.globalAlpha=1}
 // big live numbers under the map
 function drawLive(){if(S.live<.01)return;const z=Math.min(1,V.rw/400),y=V.SH?top_+34:V.mapB+30,ti=(S.T-1890)/10;tx.globalAlpha=S.live;tx.fillStyle=css2.ink;tx.font='800 '+46*z+'px system-ui,sans-serif';const yr=String(1890+10*Math.min(13,Math.floor(ti+.02)));tx.fillText(yr,V.rx,y+22);
   const n=S.count;tx.font='800 '+28*z+'px system-ui,sans-serif';tx.fillStyle=css2.cold;const s=pct(n/N);{const yw=(tx.font='800 '+46*z+'px system-ui,sans-serif',tx.measureText('2010').width),fs=28*z;tx.font='800 '+fs+'px system-ui,sans-serif';const need=tx.measureText('62% used to be bigger').width,room=V.rw-yw-14;if(need>room)tx.font='800 '+fs*room/need+'px system-ui,sans-serif'}tx.textAlign='right';tx.fillText(s+' used to be bigger',W-V.L,y+18);tx.textAlign='left';
@@ -176,51 +202,58 @@ function drawLive(){if(S.live<.01)return;const z=Math.min(1,V.rw/400),y=V.SH?top
   const most=435,hh=V.SH?V.axis-y-52:V.colH[12],cw=V.SH?V.rw/14:V.cw;for(let k=0;k<13;k++){const f=Math.max(0,Math.min(1,ti-k)),b=V.cnt[k]/most*hh*f;tx.fillStyle=css2.cold;tx.globalAlpha=S.live*.85;tx.fillRect(V.rx+k*cw+(V.SH?1:2),V.axis-b,cw-(V.SH?2:4),b);tx.globalAlpha=S.live}
   tx.fillStyle=css2.dim;tx.font='500 12px system-ui,sans-serif';tx.textAlign='center';for(let k=0;k<13;k+=2)tx.fillText(YR[k],V.rx+(k+.5)*cw,V.axis+16);tx.textAlign='left';tx.font='500 13px system-ui,sans-serif';tx.fillText('The year those counties had the most people',V.rx,V.axis-hh-9);tx.globalAlpha=1}
 // ---------- state that eases
-const S={T:1890,live:0,outl:1,lines:0,grow:0,small:0,mapK:1,trayK:0,count:0};const tw=[];
+const S={T:1890,live:0,outl:0,lines:0,grow:0,small:0,mapK:1,trayK:0,count:0,duo:1,only:1,spark:0,plan:0,where:1,tint:0};const tw=[];
 function ease(key,to,ms,delay=0,lin){for(let i=tw.length;i--;)if(tw[i].key===key)tw.splice(i,1);if(STILL||PLAIN&&key!=='T'){S[key]=to;return}tw.push({key,to,ms,s:now+delay,from:null,lin})}
-let now=0,mv=createMover(N),rad=new Float32Array(N),vis=new Float32Array(N),order=[...Array(N).keys()],pops=new Float32Array(N);
+const duoN=[0,0];let now=0,mv=createMover(N),rad=new Float32Array(N),vis=new Float32Array(N),order=[...Array(N).keys()],pops=new Float32Array(N);
 function values(){const ti=Math.max(0,Math.min(13,(S.T-1890)/10)),a=Math.floor(ti),b=Math.min(13,a+1),f=ti-a;let c=0;
   for(let i=0;i<N;i++){const p=D.pop[i],A=p[a]||0,Bv=p[b]||0,v=A&&Bv?A+(Bv-A)*f:A?A*(1-f):Bv*f;
     vis[i]=(v>0?A?1:Math.min(1,f*1.5):0);if(S.mapK<1)vis[i]=Math.max(vis[i],1-S.mapK);
     const k=past(i)?Math.max(0,Math.min(1,(ti-pk[i])/.8)):0;col[i]=1-k*k*(3-2*k);if(ti>pk[i]+.02&&past(i))c++;
-    const m=(V.unit+Math.sqrt(v/1e6)*V.big)*(1-S.small)+V.unit*1.15*S.small,on=V.isTray[i]?S.mapK*(1-S.trayK):S.mapK;rad[i]=mv.r[i]+(m-mv.r[i])*on}S.count=c}
+    const m=(V.unit+Math.sqrt(v/1e6)*V.big)*(1-S.small)+V.unit*1.15*S.small,on=V.isTray[i]?S.mapK*(1-S.trayK):S.mapK;rad[i]=mv.r[i]+(m-mv.r[i])*on;vis[i]*=1-S.only}
+  PAIR.forEach((i,k)=>{const p=D.pop[i],v=p[a]+(p[b]-p[a])*f;duoN[k]=v;if(S.duo>0){rad[i]+=(Math.sqrt(v/D.pop[PAIR[1]][13])*V.duoR-rad[i])*S.duo;vis[i]=0}else vis[i]=1});S.count=c}
 // ---------- the story
 const HUE=PAPER?'Orange':'Gold';
+const BLUE='<b class="c">Blue</b>',GOLD=`<b class="w">${HUE}</b>`;
+const open_=(sp,pl)=>{ease('where',sp||pl?0:1,500);ease('tint',sp||pl?1:0,300);ease('live',0,200);ease('lines',0,200);ease('small',0,400);ease('trayK',0,400);ease('mapK',1,400);ease('outl',0,500);ease('only',1,500);ease('duo',1,900);ease('spark',sp,500);ease('plan',pl,600,pl?500:0);if(cur!=='duo')view('duo',{dur:1200})};
 const SC=[
- {h:'Most US counties used to have more people',s:`Each dot is a county. <b class="w">${HUE}: biggest now or later.</b> <b class="c">Blue: used to be bigger.</b>`,len:14600,go(){view('map',{dur:1300});ease('mapK',1,900);ease('outl',1,700);ease('lines',0,300);ease('small',0,600);ease('live',1,600,200);S.T=1890;ease('T',2020,10600,1100,1)}},
- {h:'One in three was at its biggest by 1950',s:'Each dot drops into its county\u2019s biggest year. The tall column is <b class="w">biggest now.</b>',len:10500,go(){settleT();ease('live',0,500);ease('lines',0,300);ease('small',0,600);ease('outl',0,600,200);ease('mapK',0,900,200);view('time',{dur:1250,group:pk,gap:130,at:350})}},
- {h:'In West Virginia, about 9 in 10 counties used to be bigger',s:'Each box is a state, with the share of its counties that <b class="c">used to be bigger.</b>',len:11000,go(){settleT();ease('live',0,300);ease('lines',0,300);ease('small',0,600);home(()=>{ease('mapK',0,900);ease('outl',0,700);view('grid',{dur:2300,group:sid,carry:1})})}},
- {h:'Near big cities, most counties are at their biggest',s:'Lines join a county to the big city area where at least 1 in 10 of its workers go to work.',len:12500,go(){settleT();ease('live',0,300);home(()=>{ease('lines',1,500);S.grow=0;ease('small',1,1000);ease('grow',1,1300);later(1700,()=>{ease('outl',.35,900);ease('trayK',1,1300);view('net',{dur:1900})})})}},
- {h:'Now look up any county',s:`Tap a dot. <b class="w">${HUE}: at its biggest now.</b> <b class="c">Blue: it used to have more people.</b>`,len:9000,go(){settleT();ease('live',0,300);ease('trayK',0,1300);ease('lines',0,900);ease('small',0,1200);later(2300,()=>tip(STAR));ease('outl',1,900);ease('mapK',1,1200);view('map',{dur:1800})}}];
+ {man:1,h:'In 1900, these two counties were nearly the same size',s:'Size means how many people live there. The bigger the circle, the more people.',len:2500,go(){for(let i=tw.length;i--;)if(tw[i].key==='T')tw.splice(i,1);S.T=1900;open_(0,0)}},
+ {man:1,h:'Then one emptied out and the other boomed',s:`${BLUE} means it used to have more people. ${GOLD} means it has the most now.`,len:9500,go(){for(let i=tw.length;i--;)if(tw[i].key==='T')tw.splice(i,1);S.T=1900;open_(1,0);ease('T',2020,7600,1500,1)}},
+ {man:1,h:'Is your county more like Jewell or Maricopa?',s:'Next, every US county joins in. We\u2019ll follow our two through four questions.',len:2500,go(){settleT();open_(0,1)}},
+ {h:'Most counties are like Jewell: they used to have more people',s:`Each dot is a county. <b class="w">${HUE}: biggest now or later.</b> <b class="c">Blue: used to be bigger.</b>`,len:16000,go(){ease('duo',0,1200);ease('spark',0,300);ease('plan',0,300);view('map',{dur:1300});ease('mapK',1,900);ease('outl',1,700);ease('lines',0,300);ease('small',0,600);ease('live',1,600,900);const z=S.only>.5;if(z)ease('T',1890,900);else S.T=1890;later(z?950:0,()=>{join();S.T=1890;ease('T',2020,10600,1500,1)})}},
+ {h:'One in three was at its biggest by 1950',s:'Each dot drops into its county\u2019s biggest year. Jewell\u2019s was 1900. Maricopa\u2019s is <b class="w">now.</b>',len:10500,go(){settleT();ease('live',0,500);ease('lines',0,300);ease('small',0,600);ease('outl',0,600,200);ease('mapK',0,900,200);view('time',{dur:1250,group:pk,gap:130,at:350})}},
+ {h:'In Jewell\u2019s state, Kansas, 87% of counties used to be bigger',s:'Each box is a state. In Maricopa\u2019s state, Arizona, only 40% <b class="c">used to be bigger.</b>',len:11000,go(){settleT();ease('live',0,300);ease('lines',0,300);ease('small',0,600);home(()=>{ease('mapK',0,900);ease('outl',0,700);view('grid',{dur:2300,group:sid,carry:1})})}},
+ {h:'Near big cities, most counties are at their biggest',s:'Maricopa has Phoenix. Jewell has no big city in reach. Lines show where people commute.',len:12500,go(){settleT();ease('live',0,300);home(()=>{ease('lines',1,500);S.grow=0;ease('small',1,1000);ease('grow',1,1300);later(1700,()=>{ease('outl',.35,900);ease('trayK',1,1300);view('net',{dur:1900})})})}},
+ {h:'Jewell emptied out. Maricopa boomed. What about yours?',s:`Tap any dot. <b class="w">${HUE}: at its biggest now.</b> <b class="c">Blue: it used to have more people.</b>`,len:9000,go(){settleT();ease('live',0,300);ease('trayK',0,1300);ease('lines',0,900);ease('small',0,1200);later(2300,()=>tip(STAR));ease('outl',1,900);ease('mapK',1,1200);view('map',{dur:1800})}}];
 const NAMES={PR:'Puerto Rico',WV:'West Virginia',IL:'Illinois',KS:'Kansas',NE:'Nebraska',ND:'North Dakota',IA:'Iowa',LA:'Louisiana',MS:'Mississippi',OK:'Oklahoma',SD:'South Dakota',PA:'Pennsylvania'};
 let cue=[];const later=(ms,f)=>cue.push({t:now+ms,f});
 function settleT(){ease('T',2020,Math.max(1,(2020-S.T)*8))}
-let cur='map';
+let cur='duo';
 /* The calm route: a direct move is used only when neighbors travel together. Otherwise the dots go home to the map first. */
-function home(f){const back=cur!=='map'&&cur!=='net'&&!PLAIN;if(!back){if(cur==='net')ease('trayK',0,800);f();return}ease('mapK',1,1000);ease('outl',1,800);view('map',{dur:1500});later(1750,f)}
+function home(f){const back=cur!=='map'&&cur!=='net'&&cur!=='duo'&&!PLAIN;if(!back){if(cur==='net')ease('trayK',0,800);f();return}ease('mapK',1,1000);ease('outl',1,800);view('map',{dur:1500});later(1750,f)}
 function view(name,o={}){const run=()=>{const v=V[name];cur=name;const op=PLAIN?{dur:1200,plain:1}:o;mv.interrupt();const d=mv.go(v,now,op);log.push({view:name,calm:+mv.calm.toFixed(2),ms:Math.round(d)});if(STILL)mv.finish();setWords(v.labels,PLAIN||STILL?now:now+d-150)};
   for(const w of words)if(!w.out)w.out=now;if(o.at&&!PLAIN&&!STILL)later(o.at,run);else run()}
 const STAR=D.name.findIndex((n,i)=>n==='Jewell'&&D.st[i]==='KS');const log=[];let scene=-1,sceneAt=0,playing=true,hl=null;
 function head(h,s){const e=$('h1');e.textContent='';const t=typeof h==='function'?h():h;e.setAttribute('aria-label',t);hl=[];for(const word of t.split(' ')){const sp=document.createElement('span');sp.style.whiteSpace='nowrap';sp.ariaHidden='true';for(const c of word){const l=document.createElement('span');l.textContent=c;sp.append(l);hl.push(l)}e.append(sp,' ')}hl.at=now;$('#sub').innerHTML=s;tickHead()}
 function tickHead(){if(!hl)return;const f=STILL||PLAIN?99:(now-hl.at)/650;hl.forEach((l,i)=>l.style.opacity=Math.max(0,Math.min(1,(f-i/hl.length)/.3)));$('#sub').style.opacity=Math.max(0,Math.min(1,f*1.2-.5));if(f>1.5)hl=null}
-function goScene(k){rest=0;cue=[];tip(-1);scene=Math.max(0,Math.min(SC.length-1,k));sceneAt=now;head(SC[scene].h,SC[scene].s);SC[scene].go();$('#prev').style.visibility=scene?'visible':'hidden';$('#next').style.visibility=scene<SC.length-1?'visible':'hidden';[...$('#dots').children].forEach((e,i)=>e.firstChild.style.width=i<scene?'100%':'0')}
+const join=()=>{for(const k of['duo','only','spark','plan','where'])if(S[k]>0)ease(k,0,k==='only'?700:300)};
+function goScene(k){rest=0;cue=[];tip(-1);scene=Math.max(0,Math.min(SC.length-1,k));sceneAt=now;head(SC[scene].h,SC[scene].s);SC[scene].go();if(scene>3)join();const M=SC[scene].man;$('#play').style.display=M?'none':'';$('#next').className=M?'big':'';$('#next').textContent=scene===2?'Show them all':'Next';$('#prev').style.visibility=scene?'visible':'hidden';$('#next').style.visibility=scene<SC.length-1?'visible':'hidden';[...$('#dots').children].forEach((e,i)=>e.firstChild.style.width=i<scene?'100%':'0')}
 let rest=0,drawn=0;
 function step(t){if(!playing)sceneAt+=t-now;now=t;
   for(let i=0;i<cue.length;i++)if(cue[i]&&now>=cue[i].t){const c=cue.splice(i--,1)[0];c.f()}
   for(let i=tw.length;i--;){const w=tw[i];if(now<w.s)continue;if(w.from===null)w.from=S[w.key];const u=Math.min(1,(now-w.s)/w.ms),e=w.lin?u:u*u*(3-2*u);S[w.key]=w.from+(w.to-w.from)*e;if(u>=1)tw.splice(i,1)}
-  const live=tw.length||mv.busy||cue.length||S.textBusy||hl;if(live)rest=0;if(rest<3){rest++;drawn++;mv.tick(now);values();$('#back').style.opacity=S.outl;draw();drawWords();drawLive();tickHead()}
+  const live=tw.length||mv.busy||cue.length||S.textBusy||hl;if(live)rest=0;if(rest<3){rest++;drawn++;mv.tick(now);values();$('#back').style.opacity=S.outl;draw();drawWords();drawLive();drawPair();tickHead();$('#plan').style.opacity=S.plan;$('#plan').style.visibility=S.plan>.01?'visible':'hidden'}
   const L=SC[scene].len;$('#dots').children[scene].firstChild.style.width=Math.min(100,(now-sceneAt)/L*100)+'%';
-  if(playing&&now-sceneAt>L){if(scene<SC.length-1)goScene(scene+1);else setPlay(false)}}
+  if(playing&&!SC[scene].man&&now-sceneAt>L){if(scene<SC.length-1)goScene(scene+1);else setPlay(false)}}
 function setPlay(p){playing=p;$('#play').textContent=p?'Pause':scene===SC.length-1?'Replay':'Play'}
 function size(){rest=0;const a=$('#app').getBoundingClientRect();W=a.width;H=a.height;dpr=Math.min(3,devicePixelRatio||1);for(const c of document.querySelectorAll('canvas')){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr)}
-  top_=tallest()+8;bot=H-68;layout();outline();for(const k in COLR)css2[k]=css(COLR[k]);
+  top_=tallest()+8;bot=H-68;layout();outline();for(const k in COLR)css2[k]=css(COLR[k]);css2.bg=css('--bg');css2.line=css('--line');
   order.sort((a,b)=>mx[b]-mx[a]);mv.set({...V[cur]});if(scene>=0){words=[];setWords(V[cur].labels,now-9999)}}
 function tallest(){const e=$('h1'),p=$('#sub'),a=e.innerHTML,b=p.innerHTML;let m=0;for(const c of SC){e.textContent=typeof c.h==='function'?c.h():c.h;p.innerHTML=c.s;m=Math.max(m,$('#head').getBoundingClientRect().bottom)}e.innerHTML=a;p.innerHTML=b;hl=null;return m}
 let picked=-1;
 function tip(i){rest=0;picked=i;const t=$('#tip');if(i<0){t.style.display='none';return}const p=D.pop[i],m=mx[i],pts=p.map((v,k)=>v?[k/13*100,70-v/m*60]:null).filter(Boolean),nn=D.st[i]==='PR'?'Puerto Rico':D.st[i];
   t.innerHTML=`<b></b> <span></span><svg viewBox="0 0 100 74" preserveAspectRatio="none"><polyline fill="none" stroke="var(--${past(i)?'cold':'warm'})" stroke-width="2.5" vector-effect="non-scaling-stroke" points="${pts.map(a=>a.join()).join(' ')}"/></svg><span style="display:flex;justify-content:space-between;font-size:12px"><i style="font-style:normal">1890</i><i style="font-style:normal">1950</i><i style="font-style:normal">2020</i></span>`;
   t.children[0].textContent=D.name[i]+', '+nn;t.children[1].textContent=past(i)?`Most people ever: ${m.toLocaleString('en-US')} in ${YR[pk[i]]}. In 2020: ${p[13].toLocaleString('en-US')}.`:`At its biggest now: ${m.toLocaleString('en-US')} people in 2020.`;t.style.display='block'}
-$('#text').addEventListener('click',e=>{const b=$('#text').getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;let best=-1,d=22*22;for(let i=0;i<N;i++){const z=(mv.x[i]-x)**2+(mv.y[i]-y)**2;if(z<d){d=z;best=i}}setPlay(false);tip(best)});
+$('#text').addEventListener('click',e=>{const b=$('#text').getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;if(S.only>.5)return;let best=-1,d=22*22;for(let i=0;i<N;i++){const z=(mv.x[i]-x)**2+(mv.y[i]-y)**2;if(z<d){d=z;best=i}}setPlay(false);tip(best)});
 $('#next').onclick=()=>{setPlay(scene+1<SC.length-1||playing);goScene(scene+1)};$('#prev').onclick=()=>goScene(scene-1);
 $('#play').onclick=()=>{if(!playing&&scene===SC.length-1){setPlay(true);goScene(0)}else setPlay(!playing)};
 SC.forEach(()=>{const i=document.createElement('i');i.append(document.createElement('b'));$('#dots').append(i)});
@@ -228,8 +261,7 @@ addEventListener('resize',size);{const a=$('#about');let was=true;$('#info').onc
 const start=t=>{now=t;$('h1').textContent=SC[0].h;$('#sub').innerHTML=SC[0].s;size();goScene(0)};
 window.__t={drawn:()=>drawn,start,step,S,mv,log,rad,vis,col,V:()=>V,scene:()=>scene,goScene,words:()=>words,SC,setPlay,W:()=>[W,H]};
 if(q.get('hand')!=='1'){let base=0,off=0,hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=performance.now();else off+=performance.now()-hid});const f=t=>{if(!base){base=t;off=0}step(t-base-off);requestAnimationFrame(f)},w=$('#hello');start(0);setPlay(false);step(0);
-  for(const [id,n,st,c] of [['#eg1','Jewell','KS','cold'],['#eg2','Maricopa','AZ','warm']]){const a=D.pop[D.name.findIndex((x,i)=>x===n&&D.st[i]===st)],m=Math.max(...a);$(id).innerHTML=`<svg viewBox="0 0 100 40" preserveAspectRatio="none"><polyline fill="none" stroke="var(--${c})" stroke-width="3" vector-effect="non-scaling-stroke" points="${a.map((v,k)=>[k/13*100,38-v/m*36]).join(' ')}"/></svg>`}
-  $('#gw').textContent=HUE;let begun=0;w.showModal();const go=k=>{if(begun)return;begun=1;w.close();setPlay(true);if(k)goScene(k);requestAnimationFrame(f)};$('#begin').onclick=()=>go(0);$('#skip').onclick=()=>go(SC.length-1);w.addEventListener('close',()=>{if(!begun)$('#app').addEventListener('click',e=>{e.stopPropagation();go(0)},{capture:true,once:true})})}
+  let begun=0;w.showModal();const go=k=>{if(begun)return;begun=1;w.close();setPlay(true);if(k)goScene(k);requestAnimationFrame(f)};$('#begin').onclick=()=>go(0);$('#skip').onclick=()=>go(SC.length-1);w.addEventListener('close',()=>{if(!begun)$('#app').addEventListener('click',e=>{e.stopPropagation();go(0)},{capture:true,once:true})})}
 })();
 
 </script></body></html>
