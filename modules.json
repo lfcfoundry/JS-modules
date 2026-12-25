@@ -120,10 +120,10 @@
     },
     {
       "id": "calm-labels",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "api": 0,
       "global": "CalmLabels",
-      "summary": "Writes names beside dots on a canvas and keeps them calm while a map or chart moves: names write themselves in, stay put, and leave before they touch another. Also places names with lines beside a map for pictures and movies. One file, no dependencies.",
+      "summary": "Writes names beside dots on a canvas and keeps them calm while a map or chart moves: names write themselves in, stay put, and leave before they touch another. Also places names with lines for pictures and films, and names that bend along roads. One file, no dependencies.",
       "short": "Names beside dots on a map or chart that stay calm while everything moves.",
       "file": "modules/calm-labels/calm-labels.js",
       "readme": "modules/calm-labels/README.md",

@@ -2,6 +2,19 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.4.0 · API 0 · 2026-12-25
+
+### Quick
+New `CalmLabels.film`, `CalmLabels.along` and `boxes()`. Names slide on and off whole screen dots instead of jumping. Old code runs unchanged; `draw` returns true for about 0.4 s longer after a move.
+
+### Details
+`film(labels, { w, h, from, to, at(i, t), avoid, pad, gap, step, slide, write })` gives `at(t)`, `draw(ctx, t, look)`, `left`, `runs(i)`. `along(lines, { size, join, every, apart, bend, cap, write, weight })` gives `draw(ctx, view, o)`, `clear`, `shown`; `o.keepOff` takes `labels.boxes()`.
+
+### Deep
+Film: 56 spots per dot plus hidden, sampled every 0.1 s, cheapest way through time by dynamic programming, 3 rounds by importance; a less important name counts 0.12 in the price, a dot whose name is hidden 120 (without it a neighbor's dot could stay covered for good: 18.9 to 20.6 names shown, names over a strange dot 3.0 to 0.5 per picture). Steps become glides by a cosine mean over 1 s. Along: spots at the middle, quarters and so on, choice for 0.38 and 2 s ahead, at most 160 layouts per tick. Road names under a second in the test zoom: 205 of 450 in the first build, 35 of 204 now. Pictures of turned letters took 10 to 30 times as long as writing them in all three browsers (34 ms a picture in Firefox); a finished name is now one picture, made again when its bend changed by 0.34 px, at most five at a time. Shake: names rounded to whole dots the moment they rested; now eased over 0.22 and 0.26 s (repair first made for LFC-Gatlas); sudden steps in the new check 17 to 0. Ordinary map names, 4,000 places on 1000 x 700, 0.3.1 to 0.4.0, versions taking turns: Firefox 158 5.17 to 5.09 ms, ungoogled Chromium 156 5.92 to 5.72 (middle of 7), WebKitGTK 2.54.5 19.8 to 18.0 (middle of 3).
+
+Tested in: Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (36 checks in Node, 8 in each browser); not run: phones
+
 ## 0.3.1 · API 0 · 2026-12-25
 
 ### Quick
