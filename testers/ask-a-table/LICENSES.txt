@@ -1,4 +1,4 @@
 wllama.wasm: wllama 4.1.0 (npm @wllama/wllama, esm/wasm/wllama.wasm, unchanged), MIT License, Copyright (c) 2024 Xuan Son Nguyen; built on llama.cpp, MIT License.
 Misspelling list inside ../ask-a-table.html: from codespell, CC BY-SA 3.0, shortened. That list stays under CC BY-SA 3.0.
 Nationality names: i18n-nationality, MIT. Unit names: convert-units, MIT. Sample tables: vega-datasets, BSD-3-Clause package.
-AI model (not stored here, downloaded by the visitor from Hugging Face): Qwen2.5-Coder-0.5B-Instruct-GGUF, Apache 2.0.
+AI models (not stored here, downloaded by the visitor from Hugging Face): Qwen2.5-Coder-0.5B-Instruct-GGUF and Qwen2.5-Coder-1.5B-Instruct-GGUF, both Apache 2.0.
