@@ -1,8 +1,8 @@
 # calm-labels
 
-**Version 0.1.2 · API 0**
+**Version 0.1.3 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (9 checks in Node, 6 in each browser); not run: phones
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (9 checks in Node, 6 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
@@ -43,6 +43,17 @@ function frame(now) {   // the time the browser hands you: move the map by it, o
 ```
 
 `x, y` are flat map units (project longitude and latitude first), the view's `x, y` is the place at the middle of the screen, and `k` is how many pixels one unit takes. `p` is importance, below 500; for cities `40 * Math.log10(people)` works well.
+
+On a map drawn by [LFC-Gatlas](https://github.com/lfcfoundry/LFC-Gatlas), the city names are calm already: pass `calm: true` and your `places` to `openZoomMap`. To write your own names, add a layer, so they move in the same picture as the map:
+
+```js
+map.add({ smooth: true, draw(now) {   // now is the time of the frame
+  // call labels.draw with map.tools.view and now, then put that picture on the map
+  return moving;   // true while names are still being written
+} });
+```
+
+`demo.html` is a full working example of this.
 
 On a chart or network with up to a few hundred dots:
 

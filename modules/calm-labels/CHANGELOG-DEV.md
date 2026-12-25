@@ -2,6 +2,16 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.3 · API 0 · 2026-12-25
+
+### Quick
+Pinch zoom works in the demo; new README section for LFC-Gatlas maps. The module itself is unchanged.
+
+### Deep
+The map engine in the demo had a semicolon in place of a comma in its two-finger handler, so every pinch threw "zz is not defined" and the map did not zoom. Checked with a real two-finger touch in phone mode: errors before, none after.
+
+Tested in: ungoogled Chromium 156 (pinch in phone mode; 9 checks in Node); not run: phones
+
 ## 0.1.2 · API 0 · 2026-12-24
 
 ### Quick

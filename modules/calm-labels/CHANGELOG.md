@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.1.3 · API 0 · 2026-12-25
+- Fixed: zooming the demo with two fingers did nothing. It works now.
+- The guide shows how to use the names on an LFC-Gatlas map. The module itself is unchanged.
+
 ## 0.1.2 · API 0 · 2026-12-24
 - The demo moves evenly now: its map is drawn by [LFC-Gatlas](https://github.com/lfcfoundry/LFC-Gatlas), and the names sit in the same picture.
 - The module works as before; its example now moves the map by the browser's own frame time.
