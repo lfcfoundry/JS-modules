@@ -87,8 +87,9 @@ class Links{
   /* a taste first, waited for: some thousand links, then a quarter million. A slow chip stops here and has cost little */
   const px=new Float32Array(4),t=k=>{const e=performance.now();this.gdraw(this.vw(),1,0,k,1);g.bindFramebuffer(g.FRAMEBUFFER,G.A.f);g.readPixels(0,0,1,1,g.RGBA,g.FLOAT,px);g.bindFramebuffer(g.FRAMEBUFFER,null);return performance.now()-e}
   const k1=Math.min(n,32768),k2=Math.min(n,262144);G.T=[put(0,k1)];t(k1);t(k1);G.base=Math.min(t(0),t(0),t(0));let x=Math.max(.05,Math.min(t(k1),t(k1),t(k1))-G.base);G.taste=x;if(x>5&&!force)return wipe();
-  if(n>k1){wipe();G.T=[put(0,k2)];t(k2);x=Math.max(.05,Math.min(t(k2),t(k2),t(k2))-G.base)*n/k2}G.full=x;if(x/12>13&&!force)return wipe();this.level(x);
-  if(n>k2){wipe();const k=n-n%4096;G.T=[put(0,k)];if(k<n)G.T.push(put(k,n))}G.on=1}
+  x*=n/k1;/* up to two million links the first taste settles it when it is clearly quick; otherwise the larger one, and a slow reading is not believed until several say the same: a chip that was resting needs a moment to reach its speed */
+  const sure=n<=2e6&&x<60;if(n>k1&&!sure){wipe();G.T=[put(0,k2)];t(k2);const e=performance.now(),far=()=>x/16>10;let m=Math.min(t(k2),t(k2),t(k2));G.tries=3;x=Math.max(.05,m-G.base)*n/k2;while(far()&&performance.now()-e<90){m=Math.min(m,t(k2));G.tries++;x=Math.max(.05,m-G.base)*n/k2}}G.full=x;if(x/16>13&&!force)return wipe();this.level(x);
+  if(G.T[0].n<n){wipe();const k=n-n%4096;G.T=[put(0,k)];if(k<n)G.T.push(put(k,n))}G.on=1}
  level(b){const G=this.G;G.full=b;let l=0;while(l<7&&b/GV[l][0]+1.5>12.5)l++;G.lvl=l}
  /* everything timed once for real, when nothing moves */
  async exact(){const g=this.gl,G=this.G,nap=t=>new Promise(r=>setTimeout(r,t)),quiet=()=>performance.now()-(this.lt||-1e9)>300&&!G.rest&&!this.gone,px=new Float32Array(4),t=k=>{const e=performance.now();this.gdraw(this.vw(),1,0,k,1);g.bindFramebuffer(g.FRAMEBUFFER,G.A.f);g.readPixels(0,0,1,1,g.RGBA,g.FLOAT,px);g.bindFramebuffer(g.FRAMEBUFFER,null);return performance.now()-e};
