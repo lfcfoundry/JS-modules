@@ -53,7 +53,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [netflow-chord](modules/netflow-chord/README.md) | 1.0.1 · API 1 | [changelog](modules/netflow-chord/CHANGELOG.md) |
 | [netflow-circular](modules/netflow-circular/README.md) | 1.5.3 · API 1 | [changelog](modules/netflow-circular/CHANGELOG.md) |
 | [netflow-hierarchy](modules/netflow-hierarchy/README.md) | 1.12.1 · API 1 | [changelog](modules/netflow-hierarchy/CHANGELOG.md) |
-| [netflow-layers](modules/netflow-layers/README.md) | 1.13.1 · API 1 | [changelog](modules/netflow-layers/CHANGELOG.md) |
+| [netflow-layers](modules/netflow-layers/README.md) | 1.13.2 · API 1 | [changelog](modules/netflow-layers/CHANGELOG.md) |
 | [netflow-scene](modules/netflow-scene/README.md) | 1.15.0 · API 1 | [changelog](modules/netflow-scene/CHANGELOG.md) |
 | [netflow-plot](modules/netflow-plot/README.md) | 2.23.1 · API 2 | [changelog](modules/netflow-plot/CHANGELOG.md) |
 | [walker-sim](modules/walker-sim/README.md) | 2.5.2 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
@@ -76,6 +76,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-25 · **netflow-layers** 1.13.2 · API 1: Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
 - 2026-12-25 · **lfcp-readers** 0.3.1 · API 0: Damaged files are refused more strictly, the same way in every reader.
 - 2026-12-25 · **gif-writer** 1.7.1 · API 1: Fixed: "1,500 KB" now means 1.5 MB, and a file size needs a unit such as KB or MB.
 - 2026-12-25 · **gif-writer** 1.7.0 · API 1: New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.

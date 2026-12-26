@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.13.2 · API 1 · 2026-12-25
+- Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
+
 ## 1.13.1 · API 1 · 2026-12-24
 - Fixed: items named like built-in words or the number 0, and characters that made the SVG unreadable.
 

@@ -273,4 +273,26 @@ t('items named constructor, toString and __proto__ are drawn like any others, an
   const z = [{ from: 0, to: 2, value: 3 }, { from: 2, to: 1, value: 4 }, { from: 0, to: 0, value: 1 }]; ok(NL.toSvg(z, {}) === NL.toSvg(z.map((e) => ({ from: '' + e.from, to: '' + e.to, value: e.value })), {}), 'number names are not the same as text names');
   ok(!/[\u0000\ud800-\udfff]/.test(NL.toSvg([{ from: 'a\u0000', to: 'b\ud83d', value: 1 }], {})), 'a character an SVG cannot hold');
 });
+t('names, titles and notes full of markup and odd characters still give a well-formed picture that shows them as written', () => {
+  const at = ['a', 'b', '<', '>', '&', "'", '"', ']]>', '<!--', '</text>', '&amp;', ' ', '\t', '\u0000', '\u001f', '\u0085', '\ud800', '\udfff', '\ud83d\ude00', '\uffff', 'constructor', '\u2028'];
+  let s = 7; const r = (n) => (s = (s * 48271) % 2147483647) % n, word = () => { let w = ''; for (let i = 0, n = 1 + r(4); i < n; i++) w += at[r(at.length)]; return w; };
+  const wellFormed = (x) => {
+    ok(!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|\p{Surrogate}/u.test(x), 'a character XML cannot hold');
+    ok(!/&(?!(amp|lt|gt|quot);)/.test(x), 'a bare &');
+    const open = [], rest = x.replace(/<(\/?)([A-Za-z]+)(?:\s+[\w:-]+="[^"<]*")*\s*(\/?)>/g, (m, end, tag, self) => { if (end) ok(open.pop() === tag, 'tags cross'); else if (!self) open.push(tag); return ''; });
+    ok(!open.length && !rest.includes('<'), 'broken markup');
+  };
+  for (let k = 0; k < 300; k++) {
+    const names = Array.from({ length: 2 + r(6) }, word), L = Array.from({ length: 1 + r(9) }, () => ({ from: names[r(names.length)], to: names[r(names.length)], value: 1 + r(20) }));
+    wellFormed(NL.toSvg(L, { title: word(), subtitle: word(), source: word() }));
+  }
+  const odd = 'a<b & "c" </text>';
+  ok(NL.toSvg([{ from: odd, to: 'z', value: 1 }], {}).includes('a&lt;b &amp; &quot;c&quot; &lt;/text&gt;'), 'a name is not shown as written');
+});
+t('top to bottom: a link between two items in one row dips under the row instead of running through the boxes', () => {
+  const R = NL.layout({ root: 'a', nodes: ['a', 'b', 'c', 'd'].map((id) => ({ id, w: 140, h: 44 })), edges: [['a', 'b'], ['a', 'c'], ['a', 'd'], ['b', 'c']].map(([from, to]) => ({ from, to })) }, { dir: 'TB' });
+  const e = R.edges.find((x) => x.from === 'b' && x.to === 'c'); ok(e.kind === 'flat', 'not a same-row link: ' + e.kind);
+  const b = R.pos.b, low = b.y + b.h, d = NL.toSvg(R).match(/<path d="([^"]+)"[^>]*stroke-dasharray/)[1], n = d.match(/-?[\d.]+/g).map(Number);
+  ok(n.length === 8 && n[1] >= low - 0.1 && n[7] >= low - 0.1 && n[3] > low + 20 && n[5] > low + 20, 'the link is not under the row: ' + d);
+});
 console.log(bad ? bad + ' FAILED' : 'all netflow-layers checks passed'); process.exit(bad ? 1 : 0);

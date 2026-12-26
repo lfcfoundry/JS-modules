@@ -1,8 +1,8 @@
 # netflow-layers
 
-**Version 1.13.1 · API 1**
+**Version 1.13.2 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
+**Tested in:** 38 module checks; demo page and a top-to-bottom drawing with no errors in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry.
 
@@ -51,7 +51,7 @@ var R = NetflowLayers.layout({
 svgElement.innerHTML = NetflowLayers.toSvg(R);        // or draw R.nodes and R.edges yourself
 ```
 
-Your input is never changed: the result holds copies of your nodes and links with the places added. **Try it:** `demo.html` (type links, the picture redraws). **Test it:** `node modules/netflow-layers/test/run.js` (19 checks, about 0.4 s).
+Your input is never changed: the result holds copies of your nodes and links with the places added. **Try it:** `demo.html` (type links, the picture redraws). **Test it:** `node modules/netflow-layers/test/run.js` (38 checks, about 3 s).
 
 ## Options
 
@@ -88,7 +88,7 @@ The row-order search (crossing counts, sweeps, neighbor swaps) and the row place
 
 ## How it compares
 
-A small layered-graph drawer. It does less than ELK, and adds switches aimed at long story maps; ELK also wraps tall maps and bundles edges. With its default options (since 1.7.0) it draws fewer crossings than dagre and ELK on generated random maps of 400 and 1,000 items (on a real retail product path graph, thinned to 2 links per item, with default options: 774 against dagre's 1,269 at 300 items and 9,896 against 12,593 at 1,000 counting every link as a straight line between box centers, and 577 against 1,140 and 7,216 against 10,941 counting the lines as drawn, through the stand-in stops and dagre's bend points; ELK not counted; `node tools/real-corpus/layers-crossings.js`. An earlier check on 2026.11.22 had `tagLen: 8` on and counted each tag link, which is drawn as two short stubs, as a full straight line, which gave 17,099 at 1,000 items; with those tags left out as drawn it is 924); on a real retail product path graph it lays out 300 items 35 to 52 times and 1,000 items 138 to 243 times faster than dagre in the three test browsers (table below). ELK's speed and d3-dag: not measured.
+A small layered-graph drawer. It does less than ELK, and adds switches aimed at long story maps; ELK also wraps tall maps and bundles edges. With its default options (since 1.7.0) it draws fewer crossings than dagre and ELK on generated random maps of 400 and 1,000 items (crossings counted between rows; links between two items in the same row are not counted) (on a real retail product path graph, thinned to 2 links per item, with default options: 774 against dagre's 1,269 at 300 items and 9,896 against 12,593 at 1,000 counting every link as a straight line between box centers, and 577 against 1,140 and 7,216 against 10,941 counting the lines as drawn, through the stand-in stops and dagre's bend points; ELK not counted; `node tools/real-corpus/layers-crossings.js`. An earlier check on 2026.11.22 had `tagLen: 8` on and counted each tag link, which is drawn as two short stubs, as a full straight line, which gave 17,099 at 1,000 items; with those tags left out as drawn it is 924); on a real retail product path graph it lays out 300 items 35 to 52 times and 1,000 items 138 to 243 times faster than dagre in the three test browsers (table below). ELK's speed and d3-dag: not measured.
 
 | Alternative | Size (smaller is better) | Where it wins / loses |
 |---|---|---|
