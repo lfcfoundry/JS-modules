@@ -25,7 +25,7 @@
     -->
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>parquet-open demo</title>
-<style>body{font:16px/1.45 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}.row{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0;align-items:center}.out{margin:1rem 0}.wrap{overflow:auto;max-height:26rem;border:1px solid var(--lfc-line);border-radius:6px}table{border-collapse:collapse;font-size:.9rem}th,td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--lfc-line);white-space:nowrap;max-width:22rem;overflow:hidden;text-overflow:ellipsis}th{position:sticky;top:0;background:var(--lfc-soft)}td.n{text-align:right;font-variant-numeric:tabular-nums}td.e{color:var(--lfc-muted)}.bad{color:#b3261e;font-weight:600}@media (prefers-color-scheme:dark){.bad{color:#ffb4ab}}.drag{outline:3px dashed var(--lfc-accent);outline-offset:-6px}</style>
+<style>body{font:16px/1.45 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem}.row{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0;align-items:center}.out{margin:1rem 0}.pager{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.6rem 0}.pager button,.pager input{min-height:2.75rem}.pager input{width:8.5rem}.pager [aria-disabled=true]{opacity:.45;cursor:default}.wrap{overflow:auto;max-height:70vh;max-height:70dvh;border:1px solid var(--lfc-line);border-radius:6px}table{border-collapse:collapse;font-size:.9rem}th,td{padding:.35rem .6rem;text-align:left;border-bottom:1px solid var(--lfc-line);white-space:nowrap;max-width:22rem;overflow:hidden;text-overflow:ellipsis}th{position:sticky;top:0;z-index:2;background:var(--lfc-soft)}tbody th{position:static;font-weight:400;color:var(--lfc-muted);background:none}tr.hit>*{background:var(--lfc-soft);font-weight:700}td.n{text-align:right;font-variant-numeric:tabular-nums}td.e{color:var(--lfc-muted)}.bad{color:#b3261e;font-weight:600}@media (prefers-color-scheme:dark){.bad{color:#ffb4ab}}.drag{outline:3px dashed var(--lfc-accent);outline-offset:-6px}</style>
 <!-- lfc-theme:start --><style>/* Copyright (c) 2026 LFC Foundry. MIT License. The shared look of the JS-modules pages (the landing's design), inlined into every demo page by tools/theme/apply-theme.py. */
 :root{--lfc-bg:#fff;--lfc-fg:#1b2433;--lfc-muted:#566277;--lfc-soft:#f1f4f9;--lfc-line:#dde3ee;--lfc-hero:#0f2a47;--lfc-hero-fg:#f3f7fc;--lfc-hero-muted:#a9bdd6;--lfc-accent:#1f7ae0;--lfc-accent-fg:#fff;--lfc-font:'Segoe UI',system-ui,sans-serif;--lfc-mono:ui-monospace,Consolas,monospace}
 @media (prefers-color-scheme:dark){:root{--lfc-bg:#0b1522;--lfc-fg:#e4ebf5;--lfc-muted:#9db0c8;--lfc-soft:#13233a;--lfc-line:#25364f;--lfc-hero:#08111d;--lfc-accent:#4c9bf5}}
@@ -50,28 +50,68 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
 .lfc-band a.lfc-brand{color:var(--lfc-hero-fg)}</style><!-- lfc-theme:end -->
 <!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">parquet-open</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
 <h1>parquet-open demo</h1>
-<p>Pick or drop a Parquet file. It never leaves your device. The columns are listed with their kinds, and the first 100 rows are shown.</p>
+<p>Pick or drop a Parquet file. It never leaves your device. Rows are shown 200 at a time, under the column names and their kinds. Only the part of the file that a page needs is read.</p>
 <div class="row"><input id="f" type="file" aria-label="Parquet file"><button id="s">Sample file</button></div>
-<div class="out" id="out" aria-live="polite">Nothing opened yet.</div>
+<div class="out"><p id="info" role="status">Nothing opened yet.</p>
+<div id="view" hidden>
+<nav class="pager" aria-label="Pages"><button id="first">First</button><button id="prev">Previous</button><button id="next">Next</button><button id="last">Last</button>
+<form id="gp" class="pager"><label for="page">Page</label><input id="page" type="number" min="1" step="1" inputmode="numeric"><span id="pages"></span><button>Go</button></form>
+<form id="gr" class="pager"><label for="row">Row</label><input id="row" type="number" min="1" step="1" inputmode="numeric"><button>Go</button></form></nav>
+<p id="range" aria-live="polite"></p>
+<div class="wrap" id="wrap" tabindex="0" role="region" aria-label="Rows"></div>
+</div></div>
 <script src="parquet-open.js"></script>
 <script>
 var $ = function (id) { return document.getElementById(id); }, turn = 0, SAMPLE = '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';
 function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-function fail(e) { $('out').innerHTML = '<span class="bad">' + esc(e && e.message || e) + '</span>'; }
+var SIZE = 200, cur = null, turn = 0;   // cur: the open file and the page shown, wanted, and being read
+function fail(e) { $('view').hidden = true; $('info').innerHTML = '<span class="bad">' + esc(e && e.message || e) + '</span>'; }
 function plain(k, v) { return v instanceof Uint8Array ? v.length + ' bytes' : v; }
 function cell(c, i) {
   var v = c.get(i); if (v === null || v === undefined) return '<td class="e">empty</td>';
   if (c.type === 'date') return '<td>' + (isFinite(new Date(v)) ? new Date(v).toISOString().slice(0, 10) : v) + '</td>'; if (c.type === 'timestamp') return '<td>' + (isFinite(new Date(v)) ? new Date(v).toISOString().slice(0, 19).replace('T', ' ') : v) + '</td>'; if (c.type === 'time') return '<td>' + new Date(v).toISOString().slice(11, 19) + '</td>';
   if (v instanceof Uint8Array) return '<td class="e">' + v.length + ' bytes</td>'; if (typeof v === 'number') return '<td class="n">' + (c.inexact ? c.exact[i] : v) + '</td>'; return '<td>' + esc((typeof v === 'object' ? JSON.stringify(v, plain) : String(v)).slice(0, 200)) + '</td>';
 }
-async function openFile(x) {
-  var me = ++turn, t0 = performance.now(), pf, r, h, i; $('out').textContent = 'Reading\u2026';
-  try { pf = await ParquetOpen.open(x); r = await pf.read(); r.columns.forEach(function (c) { if (c.type !== 'nested') return c.values; }); } catch (e) { if (me === turn) fail(e); return; } if (me !== turn) return;
-  h = '<p>' + r.count.toLocaleString('en-US') + ' rows, ' + r.names.length + ' columns in ' + (performance.now() - t0).toFixed(0) + ' ms' + (r.workers ? ' with ' + r.workers + ' helpers' : '') + '. Packed with ' + esc(pf.codecs.join(', ').toLowerCase()) + '.' + (r.count > 100 ? ' First 100 rows:' : '') + '</p>';
-  h += '<div class="wrap" tabindex="0" role="region" aria-label="First rows"><table><thead><tr>' + r.columns.map(function (c) { return '<th scope="col">' + esc(c.name) + '<br><small>' + esc(c.type) + '</small></th>'; }).join('') + '</tr></thead><tbody>';
-  for (i = 0; i < Math.min(100, r.count); i++) h += '<tr>' + r.columns.map(function (c) { return cell(c, i); }).join('') + '</tr>';
-  $('out').innerHTML = h + '</tbody></table></div>';
+function num(n) { return n.toLocaleString('en-US'); }
+function table(c, from, count, hit) {
+  var h = '<table><thead><tr><th scope="col">Row</th>' + c.map(function (c) { return '<th scope="col">' + esc(c.name) + '<br><small>' + esc(c.type) + '</small></th>'; }).join('') + '</tr></thead><tbody>', i, j, r;
+  for (i = 0; i < count; i++) { r = from + i; h += '<tr' + (r === hit ? ' class="hit"' : '') + '><th scope="row">' + num(r + 1) + '</th>'; for (j = 0; j < c.length; j++) h += cell(c[j], i); h += '</tr>'; }
+  return h + '</tbody></table>';
 }
+async function openFile(x) {
+  var me = ++turn, pf; cur = null; $('view').hidden = true; $('wrap').textContent = ''; $('info').textContent = 'Reading\u2026';
+  try { pf = await ParquetOpen.open(x); } catch (e) { if (me === turn) fail(e); return; } if (me !== turn) return;
+  cur = { pf: pf, pages: Math.max(1, Math.ceil(pf.rows / SIZE)), page: -1, want: 0, hit: -1, busy: false };
+  $('info').textContent = num(pf.rows) + ' rows, ' + pf.columns.length + ' columns.' + (pf.codecs.length ? ' Packed with ' + pf.codecs.join(', ').toLowerCase() + '.' : '');
+  $('pages').textContent = 'of ' + num(cur.pages); $('page').max = cur.pages; $('row').max = pf.rows; $('row').value = '';
+  go(0);
+}
+// One read at a time: presses made while a page is being read only change which page comes next, so memory stays level.
+async function go(page, hit) {
+  var c = cur, p, h, r, t0, from, el; if (!c) return;
+  c.want = Math.max(0, Math.min(c.pages - 1, page)); c.hit = hit === undefined ? -1 : hit; marks(c); if (c.busy) return; c.busy = true;
+  try {
+    do {
+      p = c.want; h = c.hit; from = p * SIZE; t0 = performance.now(); $('range').textContent = 'Reading\u2026';
+      r = await c.pf.read({ from: from, limit: SIZE }); if (c !== cur) return; if (p !== c.want) continue;
+      $('view').hidden = false; el = $('wrap'); el.innerHTML = table(r.columns, from, r.count, h); el.scrollTop = 0; c.page = p;
+      if (h >= 0 && (el = el.querySelector('tr.hit'))) $('wrap').scrollTop = el.offsetTop - $('wrap').querySelector('thead').offsetHeight;
+      $('range').textContent = (r.count ? 'Rows ' + num(from + 1) + ' to ' + num(from + r.count) + ' of ' + num(c.pf.rows) : 'This file has no rows') + ' \u00b7 ' + (performance.now() - t0).toFixed(0) + ' ms';
+    } while (p !== c.want || h !== c.hit);
+  } catch (e) { if (c === cur) fail(e); } finally { c.busy = false; }
+}
+function marks(c) {
+  [['first', c.want === 0], ['prev', c.want === 0], ['next', c.want === c.pages - 1], ['last', c.want === c.pages - 1]].forEach(function (b) { $(b[0]).setAttribute('aria-disabled', b[1]); });
+  if (document.activeElement !== $('page')) $('page').value = c.want + 1;
+}
+function turnTo(n) { if (cur && n !== cur.want && n >= 0 && n < cur.pages) go(n); }
+$('first').onclick = function () { turnTo(0); };
+$('prev').onclick = function () { if (cur) turnTo(cur.want - 1); };
+$('next').onclick = function () { if (cur) turnTo(cur.want + 1); };
+$('last').onclick = function () { if (cur) turnTo(cur.pages - 1); };
+$('gp').onsubmit = function (e) { e.preventDefault(); var n = Math.floor(+$('page').value); if (cur && n >= 1) { go(n - 1); $('page').value = cur.want + 1; } };
+$('gr').onsubmit = function (e) { e.preventDefault(); var n = Math.floor(+$('row').value); if (cur && n >= 1 && cur.pf.rows) { n = Math.min(cur.pf.rows, n); $('row').value = n; go(Math.floor((n - 1) / SIZE), n - 1); } };
+$('gp').noValidate = $('gr').noValidate = true;
 $('f').onchange = function () { if (this.files[0]) openFile(this.files[0]); };
 $('s').onclick = function () { var b = atob(SAMPLE), u = new Uint8Array(b.length), i; for (i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); openFile(u); };
 document.addEventListener('dragover', function (e) { e.preventDefault(); document.body.classList.add('drag'); });

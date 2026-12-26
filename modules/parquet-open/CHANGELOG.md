@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## Demo · 2026-12-25
+- The demo now pages through a whole file, 200 rows at a time.
+
 ## 0.2.0 · API 0 · 2026-12-24
 - Now notices damaged files that carry checksums and refuses them; checksums: false reads them anyway.
 - Files with checksums open a little slower (up to 10% packed, up to 43% not packed).
