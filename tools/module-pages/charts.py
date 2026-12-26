@@ -42,7 +42,7 @@ def values(cell):
 def middle(vs, low):
     v = sorted(n for n, _ in vs)
     mid = v[len(v) // 2] if len(v) % 2 else (v[0] + v[-1]) / 2 if len(v) == 2 else (v[1] + v[2]) / 2
-    return mid, (v[-1] if low else v[0])
+    return mid, v[-1]
 
 
 def fmt(n, unit):
@@ -109,8 +109,17 @@ def chart(hs, rows, spec, headline, inline, info=None):
             vs = [(n, 'ms' if u == 'over' else u) for n, u in vs]
             unit = (vs[0][1] if vs else '') or spec.get('unit', hu)
             ours = clean(lib).lower().startswith(us) if us else not data
+            parts = clean(cell).split(' / ')
+            done = [(i, values(x)) for i, x in enumerate(parts)]
+            done = [(i, x[0][0]) for i, x in done if x and x[0][1] != 'over']
+            tail = ''
+            if limit and done and len(parts) == 3:
+                i, n = done[0]
+                vs = [(n, 'ms')]
+                tail = '%s only; over %g s in the other browsers' % (('Chromium', 'Firefox', 'WebKitGTK')[i], limit / 1000)
+                limit = 0
             v = middle(vs, low) if vs else None
-            data.append((lib, ours, v, unit, cell, bool(limit and v and v[0] >= limit)))
+            data.append((lib, ours, v, unit, cell, bool(limit and v and v[0] >= limit), tail))
         have = [d for d in data if d[2]]
         if not have:
             raise ValueError('chart: no numbers in case %r' % case)
@@ -131,7 +140,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
     three = any(' / ' in clean(d[4]) for p in panels for d in p[2])
     note = ('Shorter is better.' if low else 'Longer is better.')
     if three:
-        note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % ('slowest' if low else 'worst')
+        note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % ('slowest' if low else 'best')
     parts = []
     for _, case, data, unit in panels:
         h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'] if 'suffix' in spec else '') if case else ''
@@ -141,7 +150,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
         if not over and tops[unit] / top < 4:
             top = tops[unit]
         gone = {}
-        for lib, ours, v, _u, cell, stopped in data:
+        for lib, ours, v, _u, cell, stopped, tail in data:
             lib = spec['rename'].split(':')[1] + lib[len(spec['rename'].split(':')[0]):] if 'rename' in spec and lib.startswith(spec['rename'].split(':')[0]) else lib
             label = inline(re.sub(r' \d+\.\d+\.\d+(-\d+)?$', '', re.sub(r' \(Chromium[^)]*\)$', '', lib)))
             if not v:
@@ -158,6 +167,8 @@ def chart(hs, rows, spec, headline, inline, info=None):
             pale = '<i class="w%s" style="width:%.1f%%"></i>' % (hi, b)
             solid = '<i class="%s" style="width:%.1f%%"></i>' % (hi.strip(), a)
             h += '<div class="cr"><span class="cl">%s</span><span class="ctk">%s%s<b style="left:%.1f%%">%s</b></span></div>' % (label, pale, solid, end, fmt(m, unit))
+            if tail:
+                h += '<div class="cs">%s: that time is from %s.</div>' % (label, tail)
         if gone:
             h += '<div class="cs">Not in this chart: %s.</div>' % '; '.join('%s (%s)' % (', '.join(v), html.escape(k, quote=False)) for k, v in gone.items())
         parts.append(h)
