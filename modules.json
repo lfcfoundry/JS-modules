@@ -532,7 +532,7 @@
       "api": 0,
       "global": "ParquetOpen",
       "summary": "Reads a Parquet file into typed columns, in the page, without a database engine: numbers and dates as Float64Array, text as strings, lists and records as plain objects. Big files are read by background helpers. Reading only, no SQL.",
-      "short": "Reads Parquet files into columns, 1.3 to 4.7 times faster than the fastest other reader.",
+      "short": "Reads Parquet files into columns, 1.3 to 3.8 times faster than the fastest other reader.",
       "file": "modules/parquet-open/parquet-open.js",
       "readme": "modules/parquet-open/README.md",
       "demo": "modules/parquet-open/demo.html",

@@ -2,7 +2,7 @@
 
 Compared: parquet-open against hyparquet 1.35.3, parquet-wasm 0.9.0 and DuckDB-Wasm 1.33.1-dev136.0 (DuckDB 2.0.1), plain and threads builds (ms; Chromium / Firefox / WebKitGTK).
 
-<!-- title: parquet-open reads whole Parquet files 1.3 to 4.7 times faster than the fastest other reader -->
+<!-- title: parquet-open reads whole Parquet files 1.3 to 3.8 times faster than the fastest other reader -->
 | every value taken out | parquet-open 0.1.0 | hyparquet 1.35.3 | parquet-wasm 0.9.0 | DuckDB-Wasm 2.0.1 | DuckDB-Wasm, threads |
 |---|---:|---:|---:|---:|---:|
 | Wine reviews (130,000 rows, 14 columns), Snappy | 288 / 203 / 297 | 398 / 338 / 378 | 1,139 / 1,055 / 1,048 | 1,176 / 998 / 1,192 | 1,267 / 1,193 / not run |
