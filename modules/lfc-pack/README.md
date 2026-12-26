@@ -332,6 +332,8 @@ First call after warm(), compared with no warm-up (fresh browser per run, median
 ## How it compares
 **Format 3 (2.0.0), the pinned version later formats are compared against** (race t-ship10, measured 2026-12-22 11:26 to 11:47 PM Eastern on a 4-core cloud test machine, one browser at a time: Chromium 156, Firefox 158, WebKitGTK 2.54.5; 3 page loads x 3 rounds per cell; two tables the code was never tuned on: SEC financial statement numbers, 200,000 rows, and a grants table, 60,000 rows x 116 columns). Milliseconds, Chromium / Firefox / WebKitGTK, smaller is faster. Arrow is Arrow JS 21.2.0; Parquet is DuckDB-Wasm 1.33.1 (reading uses hyparquet 1.35.1). The release build writes the same bytes as the raced build (150 of 150 files checked).
 
+<!-- title: lfc-pack opens and saves 1.6 to 4.8 times faster than Arrow or Parquet -->
+<!-- chart: libs=cols use=1,4,5 us=Format rename=Format:lfc-pack unit=ms -->
 | | Format 3 | Format 3, quick open Save | 1.8.9 (last format 2) | Arrow | Parquet |
 |---|---|---|---|---|---|
 | SEC Save | 155 / 129 / 152 | 99 / 77 / 83 | 186 / 124 / 153 | 260 / 249 / 179 | 679 / 608 / 937 |
@@ -357,6 +359,8 @@ Older results below are labeled with the version and date they were measured on;
 
 File size, 100,000 rows each, MB (lower is better):
 
+<!-- title: lfc-pack files are 1.5 to 2 times smaller than Parquet -->
+<!-- chart: libs=cols use=1,2 us=lfc-pack unit=MB -->
 | Data | Parquet zstd 3 | lfc-pack |
 |---|---|---|
 | Taxi trips, 7 numeric columns | 1.11 | **0.64** |
@@ -396,6 +400,8 @@ lfc-pack files are 0.60 to 0.71 of the Parquet size and 0.57 to 0.77 of DuckDB's
 
 **Format 2 (1.0.0) on held-out tables** (measured 2026-11-30; the same SEC numbers, online retail and SBA awards slices as above, plus 200,000 rows of SEC filings text; Parquet by pyarrow at zstd level 3; exact byte counts in `bench/v2/`):
 
+<!-- title: On tables it was never tuned on, files are 1.5 to 1.6 times smaller than Parquet -->
+<!-- chart: libs=cols use=1,3 us=1.0.0 rename=1.0.0:lfc-pack unit=x note=File_size_compared_with_Parquet. -->
 | Data | Parquet zstd 3 | 0.27 (format 1) | 1.0.0 (format 2) |
 |---|---|---|---|
 | SEC numbers, 200,000 x 10 | 1.00 | 0.93 | **0.66** |
@@ -425,6 +431,8 @@ Per-browser figures for every cell are in the same run's files. Streams (format 
 
 Rows as plain JavaScript objects, median of 7 warm reads, ms (lower is better; lfc-pack takes 0.24 to 0.62 of the time of the faster reader, hyparquet, and 0.10 to 0.45 of parquet-wasm's):
 
+<!-- title: lfc-pack hands rows to JavaScript 2.7 to 4.2 times faster than the next best -->
+<!-- chart: libs=cols use=2,3,4 merge=1 us=lfc-pack unit=ms -->
 | Data | Browser | lfc-pack | parquet-wasm + Arrow JS | hyparquet |
 |---|---|---|---|---|
 | Logs | Chromium 156 | **53.1** | 348 | 186 |

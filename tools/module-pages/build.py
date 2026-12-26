@@ -5,6 +5,7 @@
 #   python3 tools/module-pages/build.py --all                 every module in modules.json
 #   python3 tools/module-pages/build.py --all --check         list pages older than their README or numbers file (exit 1 if any)
 import sys as _sys, os as _os
+import charts
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '..', 'single-file-tools'))
 import latin1  # noqa: E402
 import html, json, os, re, sys
@@ -151,11 +152,13 @@ def chart1(hs, rows, base, headline=''):
     out += '</div>'
     return ('<div class="et">%s</div>' % esc(headline) + out) if headline else out
 def md(text, base):
-    out, lines, i, pend = [], text.split('\n'), 0, ''
+    out, lines, i, pend, want = [], text.split('\n'), 0, '', None
     while i < len(lines):
         l = lines[i]
         mt = re.match(r'^<!-- title: (.*) -->$', l)
         if mt: pend = mt.group(1); i += 1; continue
+        sp = charts.spec_of(l)
+        if sp is not None: want = (want or []) + [sp]; i += 1; continue
         if l.startswith('```'):
             j = i + 1; code = []
             while j < len(lines) and not lines[j].startswith('```'): code.append(lines[j]); j += 1
@@ -167,7 +170,8 @@ def md(text, base):
             cells = lambda r: [c.strip().replace('\\|', '|') for c in re.split(r'(?<!\\)\|', r.strip().strip('|'))]
             hs = cells(rows[0])
             body_rows = [cells(r) for r in rows[2:]]
-            ch = chart(hs, body_rows, base, pend); pend = ''
+            ch = ''.join(charts.chart(hs, body_rows, w, '' if n else pend, lambda c: inline(c, base)) for n, w in enumerate(want)) if want else chart(hs, body_rows, base, pend)
+            pend, want = '', None
             if ch: out.append(ch); i = j; continue
             if any(len(c) > 200 for r in body_rows for c in r) and len(hs) == 2:
                 o = '<div class="opts">'

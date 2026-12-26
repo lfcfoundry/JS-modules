@@ -80,6 +80,8 @@ GraphWalk.landmarkPath(ix, src, target);        // ... then answer many question
 
 Against graphology 0.26 (with graphology-components 1.5, graphology-shortest-path 2.1 and graphology-dag 0.4), the same generated random network of 100,000 items and 400,000 links, milliseconds per job, median of 7 rounds taking turns, **graphology / graph-walk, lower is better**. Container, one browser at a time, not noise-guarded. Every answer was checked against graphology's before timing (same groups, same path costs).
 
+<!-- title: graph-walk is 26 to 294 times faster than graphology -->
+<!-- chart: cell=graphology,graph-walk use=1,2,3 us=graph-walk unit=ms -->
 | Job | Firefox 158 | Chromium 155 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | build the graph | 2207 / 7.5 | 2206 / 7.5 | 2073 / 6.7 |

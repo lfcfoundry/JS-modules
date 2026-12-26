@@ -110,6 +110,8 @@ Sprite sheets of 1024 and 2048 pixels square, the same artwork saved as PNG, Web
 
 **Longest freeze, ms, lower is better: plain / ImageDecode.load**
 
+<!-- title: image-decode makes the longest freeze 8 to 28 times shorter -->
+<!-- chart: cell=plain,image-decode use=1,2,3 us=image-decode unit=ms -->
 | Picture | Chromium 155.0.8059.39-1 | Firefox 158.0 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | 1024 PNG | 14.6 / 1.4 | 16.0 / 2.0 | 32 / 4 |

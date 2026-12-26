@@ -88,6 +88,8 @@ The browser race of Netflow Map against D3 measured the app's own flow engine, n
 
 Four real charts (2026.11.22): retail revenue flows, country to month to product, the top 72, 200, 500 and 1,500 links by value. One yardstick for both: for every pair of bands between the same two columns that cross, add their two flows multiplied together. Lower is better. Counts are exact and do not depend on the browser; the harness is `tools/real-corpus`.
 
+<!-- title: netflow-sankey leaves 12% to 77% of d3-sankey's weighted line crossings -->
+<!-- chart: libs=cols use=1,2 us=netflow share=1 note=Line_crossings,_thicker_lines_counting_for_more;_d3-sankey_is_100%. suffix=links -->
 | Links | netflow-sankey | d3-sankey | netflow-sankey as a share of d3-sankey |
 |---|---|---|---|
 | 72 | 2.10e12 | 2.95e12 | 71% |

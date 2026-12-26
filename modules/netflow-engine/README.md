@@ -109,6 +109,9 @@ Run on 2026-10-18 against d3-force 7.9.0, Cytoscape cose 3.34.4, dagre 0.8.5 and
 
 First layout in a fresh page, lower is better, median of 3. Quality (stress, lower is better) is ungoogled-chromium's value.
 
+<!-- title: Spring layout: 3.5 to 3.9 times faster than the next best -->
+<!-- chart: libs=rows case=0 name=1 use=2,3,4 us=Netflow suffix=items -->
+<!-- chart: libs=rows case=0 name=1 use=5 us=Netflow suffix=items title=Spring_layout_distortion:_Cytoscape_is_slightly_better_at_300_and_1,000_items note=The_number_is_distortion_(stress):_how_far_distances_on_screen_stray_from_distances_in_the_network. -->
 | Items | Library | ungoogled-chromium | Firefox | WebKitGTK | Quality |
 |---|---|---|---|---|---|
 | 300 | Netflow engine | 113 ms | 93 ms | 104 ms | 0.178 |
@@ -125,6 +128,9 @@ First layout in a fresh page, lower is better, median of 3. Quality (stress, low
 
 First layout in a fresh page, lower is better, median of 3. Quality (stress, lower is better) is ungoogled-chromium's value.
 
+<!-- title: Distance layout: 530 times faster than ELK at 300 items -->
+<!-- chart: libs=rows case=0 name=1 use=2,3,4 us=Netflow suffix=items -->
+<!-- chart: libs=rows case=0 name=1 use=5 us=Netflow suffix=items title=Distance_layout_distortion:_Netflow_is_lower_than_ELK_at_300_items note=The_number_is_distortion_(stress):_how_far_distances_on_screen_stray_from_distances_in_the_network. -->
 | Items | Library | ungoogled-chromium | Firefox | WebKitGTK | Quality |
 |---|---|---|---|---|---|
 | 300 | Netflow engine | 55 ms | 43 ms | 34 ms | 0.161 |
@@ -138,6 +144,9 @@ First layout in a fresh page, lower is better, median of 3. Quality (stress, low
 
 First layout in a fresh page, lower is better, median of 3. Quality (crossing link pairs, lower is better) is ungoogled-chromium's value.
 
+<!-- title: Top-to-bottom layout: 13 to 92 times faster than the next best -->
+<!-- chart: libs=rows case=0 name=1 use=2,3,4 us=Netflow suffix=items -->
+<!-- chart: libs=rows case=0 name=1 use=5 us=Netflow suffix=items title=Crossing_lines:_Netflow_has_fewest_at_300_items;_ELK_has_slightly_fewer_at_1,000_and_3,000 note=The_number_is_pairs_of_links_that_cross. -->
 | Items | Library | ungoogled-chromium | Firefox | WebKitGTK | Quality |
 |---|---|---|---|---|---|
 | 300 | Netflow engine | 38 ms | 28 ms | 17 ms | 559 |
