@@ -73,6 +73,7 @@ Sizes in bytes for the same data (4,194,304 bytes in): fast frame 955,395; level
   - Compression at levels 9 to 12 takes 110 to 290 ms for 4 MB, slower than gzip here.
 - **Against other LZ4 libraries and gzip** (page `bench/laptop-tester.html`, which anyone can open from the web and run; 4 MiB of the same generated logs, raw blocks for lz4-kit, gorhill and lz4-wasm, frames for lz4js, wasm-lz4 reading lz4-kit frames; median of 3 pages per browser, each timed over a batch of at least 60 ms so a 1 to 2 ms clock cannot blur it; ms for the whole 4 MiB, lower is faster). Every row was measured again on 2026-11-21 in one session for 1.1.1; the shared cloud machine was slower that day than for 1.1.0, so compare rows inside these tables, not with older ones. Versions: lz4-kit 1.1.1, lz4js 0.2.0, lz4-wasm 0.9.2, wasm-lz4 2.0.0, gorhill/lz4-wasm master (no release exists and no commit hash could be read from here; the page prints a SHA-256 of each file it loads). "view" rows return a window into the library's memory without a copy (valid until the next call), the way gorhill/lz4-wasm does; "copy" rows return a private copy, the way lz4-kit does by default.
 
+<!-- chart: libs=rows browsers=1 use=1,2,3 us=lz4-kit unit=ms -->
 | Compress, 4 MiB | Chromium 156 | Firefox 158 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | browser gzip | 51.1 | 46.8 | 52.0 |
@@ -82,6 +83,7 @@ Sizes in bytes for the same data (4,194,304 bytes in): fast frame 955,395; level
 | **lz4-kit (copy)** | 7.1 | 7.1 | 6.7 |
 | **lz4-kit (view)** | 6.6 | 6.4 | 6.6 |
 
+<!-- chart: libs=rows browsers=1 use=1,2,3 us=lz4-kit unit=ms -->
 | Decompress, 4 MiB | Chromium 156 | Firefox 158 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | browser gzip | 10.1 | 10.9 | 14.0 |

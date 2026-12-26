@@ -1,0 +1,126 @@
+# Comparison charts for module pages. A README asks for one with a comment just above the table:
+#   <!-- title: the result in one line -->
+#   <!-- chart: libs=cols use=1,2,3 -->
+# libs=cols: each row is a case, each used column is a library.
+# libs=rows: each row is a library, each used column is a case (add browsers=1 when the columns are browsers).
+# us=TEXT: start of our own name (default: the first library). better=low|high (default low).
+# name=N: column holding the library name in libs=rows (default 0). case=N: column naming the case in libs=rows.
+# A cell with "a / b / c" is three browsers: the solid bar is the middle one, the pale end the slowest.
+import re, html
+
+NUM = re.compile(r'^\s*(?:about |~)?(\d[\d,]*(?:\.\d+)?)\s*(ms|s|B|KB|MB|GB|x|%)?')
+CSS = """<style>.tri{margin:22px 0;max-width:640px}.tri .gt{margin:16px 0 4px}.tri .cr{grid-template-columns:minmax(120px,30%) 1fr;margin:3px 0}
+.tri .ctk{height:20px}.tri .ctk i{position:absolute;left:0;top:0}.tri .ctk i.w{opacity:.35}.tri .ctk b{font-size:14px}
+@media(max-width:700px){.tri .cr{grid-template-columns:1fr}.tri .ctk{height:14px}}</style>"""
+
+
+def clean(c):
+    c = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', c)
+    return c.replace('`', '').replace('**', '').strip()
+
+
+def values(cell):
+    """[(number, unit)] for each part of a cell; [] when the cell has no leading number."""
+    out = []
+    for part in clean(cell).split(' / '):
+        m = NUM.match(part)
+        if m:
+            n, u = float(m.group(1).replace(',', '')), m.group(2) or ''
+            out.append((n * 1000, 'ms') if u == 's' else (n, u))
+    return out
+
+
+def middle(vs, low):
+    v = sorted(n for n, _ in vs)
+    mid = v[len(v) // 2] if len(v) % 2 else (v[0] + v[-1]) / 2 if len(v) == 2 else (v[1] + v[2]) / 2
+    return mid, (v[-1] if low else v[0])
+
+
+def fmt(n, unit):
+    s = '{:,.0f}'.format(n) if n >= 100 else '{:g}'.format(round(n, 2))
+    return s + ('' if unit in ('x', '%') else ' ') + unit if unit else s
+
+
+def cases(hs, rows, spec):
+    """[(case name, [(library, cell, header unit)])]"""
+    use = [int(k) for k in spec['use'].split(',')] if spec.get('use') else list(range(1, len(hs)))
+    hunit = lambda h: (re.search(r'\((ms|bytes|B|KB|MB)\)', h) or [None, ''])[1]
+    if spec.get('libs') == 'cols':
+        return [(r[0], [(hs[k], r[k], hunit(hs[k])) for k in use]) for r in rows]
+    name = int(spec.get('name', 0))
+    if spec.get('case') is not None:
+        c, out, cur = int(spec['case']), [], None
+        for r in rows:
+            if clean(r[c]):
+                cur = r[c]
+            if not out or out[-1][0] != cur:
+                out.append((cur, []))
+            out[-1][1].append((r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])))
+        return out
+    if spec.get('browsers'):
+        return [(spec.get('label', ''), [(r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])) for r in rows])]
+    return [(hs[k], [(r[name], r[k], hunit(hs[k])) for r in rows]) for k in use]
+
+
+def chart(hs, rows, spec, headline, inline, info=None):
+    low = spec.get('better', 'low') == 'low'
+    us = clean(spec.get('us', '')).lower()
+    panels, tops = [], {}
+    for case, bars in cases(hs, rows, spec):
+        data = []
+        for lib, cell, hu in bars:
+            vs = values(cell)
+            unit = (vs[0][1] if vs else '') or spec.get('unit', hu)
+            ours = clean(lib).lower().startswith(us) if us else not data
+            data.append((lib, ours, middle(vs, low) if vs else None, unit, cell))
+        have = [d for d in data if d[2]]
+        if not have:
+            raise ValueError('chart: no numbers in case %r' % case)
+        units = {d[3] for d in have}
+        if len(units) > 1:
+            raise ValueError('chart: mixed units %s in case %r' % (units, case))
+        unit = units.pop()
+        tops[unit] = max([tops.get(unit, 0)] + [max(d[2]) for d in have])
+        mine = [d[2][0] for d in have if d[1]]
+        other = [d[2][0] for d in have if not d[1]]
+        lead = 0
+        if mine and other and min(mine + other) > 0:
+            lead = min(other) / mine[0] if low else mine[0] / max(other)
+        panels.append((lead, case, data, unit))
+    panels.sort(key=lambda p: -p[0])
+    if info is not None:
+        info.extend((round(p[0], 2), clean(p[1])) for p in panels)
+    three = any(' / ' in clean(d[4]) for p in panels for d in p[2])
+    note = ('Shorter is better.' if low else 'Longer is better.')
+    if three:
+        note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % ('slowest' if low else 'worst')
+    parts = []
+    for _, case, data, unit in panels:
+        h = '<div class="gt">%s</div>' % inline(case) if case else ''
+        # one scale for each case; cases share it when their sizes are alike (rule: same scale where it can be read)
+        top = max(max(d[2]) for d in data if d[2])
+        if tops[unit] / top < 4:
+            top = tops[unit]
+        for lib, ours, v, _u, cell in data:
+            label = inline(re.sub(r' \d+\.\d+\.\d+(-\d+)?$', '', lib))
+            if not v:
+                h += '<div class="cr"><span class="cl">%s</span><span class="ctk"><b style="left:0">%s</b></span></div>' % (label, html.escape(clean(cell) or 'not run', quote=False))
+                continue
+            m, w = v
+            a, b = sorted([max(m / top * 78, 0.6), max(w / top * 78, 0.6)])
+            hi = ' hi' if ours else ''
+            end = max(a, b)
+            pale = '<i class="w%s" style="width:%.1f%%"></i>' % (hi, b)
+            solid = '<i class="%s" style="width:%.1f%%"></i>' % (hi.strip(), a)
+            h += '<div class="cr"><span class="cl">%s</span><span class="ctk">%s%s<b style="left:%.1f%%">%s</b></span></div>' % (label, pale, solid, end, fmt(m, unit))
+        parts.append(h)
+    out = CSS + '<div class="tri">' + ('<div class="et">%s</div>' % html.escape(headline, quote=False) if headline else '')
+    out += '<div class="cs">%s</div>' % note + ''.join(parts[:2])
+    if len(parts) > 2:
+        out += '<details class="more"><summary>Show the other %d</summary>%s</details>' % (len(parts) - 2, ''.join(parts[2:]))
+    return out + '</div>'
+
+
+def spec_of(line):
+    m = re.match(r'^<!-- chart: (.*) -->$', line)
+    return dict(kv.split('=', 1) for kv in m.group(1).split()) if m else None

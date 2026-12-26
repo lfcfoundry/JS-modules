@@ -181,6 +181,7 @@ Rows to an SVG on the page, each library drawing the same rows (cloud test machi
 
 **2,000 rows** (ms, lower is better; Chromium / Firefox / WebKitGTK)
 
+<!-- chart: libs=cols use=1,2,3,4 unit=ms -->
 | Chart | netflow-plot | Observable Plot | ECharts | Vega-Lite |
 |---|---|---|---|---|
 | bar | 1.2 / 1 / 1 | 2.2 / 2 / 4 | 4.6 / 6 / 7 | 11.1 / 12 / 12 |

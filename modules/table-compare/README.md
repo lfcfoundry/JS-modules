@@ -70,6 +70,8 @@ c.close();                                             // lets both files go
 
 Time from the call to the answer, in ms (Chromium 156 / Firefox 158 / WebKitGTK 2.54.5; lower is better). "First" is the first compare after the page loads, with the helpers started inside the measured time and without `warm()`; "next" is a second compare on the same page. Middle of 3 page loads, one browser at a time on a 4-core cloud machine, 2026.12.23. DuckDB-Wasm is 1.33.1-dev136.0 (DuckDB 2.0.1) with the fastest query we found: hash every line, or every row when columns moved, and count. Its engine was already loaded and started. DuckDB only says which rows differ; table-compare also pairs the changed rows and marks the changed cells.
 
+<!-- chart: libs=cols use=1,3 us=table-compare -->
+<!-- chart: libs=cols use=2,4 us=table-compare -->
 | two files | table-compare, first | table-compare, next | DuckDB-Wasm, first | DuckDB-Wasm, next |
 |---|---:|---:|---:|---:|
 | Airports, 86,585 rows (2 x 13 MB) | 215 / 154 / 334 | 104 / 104 / 142 | 302 / 148 / 364 | 117 / 118 / 183 |

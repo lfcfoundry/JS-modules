@@ -109,6 +109,7 @@ Run on 2026-10-18 against d3-force 7.9.0, Cytoscape cose 3.34.4, dagre 0.8.5 and
 
 First layout in a fresh page, lower is better, median of 3. Quality (stress, lower is better) is ungoogled-chromium's value.
 
+<!-- chart: libs=rows case=0 name=1 use=2,3,4 us=Netflow -->
 | Items | Library | ungoogled-chromium | Firefox | WebKitGTK | Quality |
 |---|---|---|---|---|---|
 | 300 | Netflow engine | 113 ms | 93 ms | 104 ms | 0.178 |
@@ -125,6 +126,7 @@ First layout in a fresh page, lower is better, median of 3. Quality (stress, low
 
 First layout in a fresh page, lower is better, median of 3. Quality (stress, lower is better) is ungoogled-chromium's value.
 
+<!-- chart: libs=rows case=0 name=1 use=2,3,4 us=Netflow -->
 | Items | Library | ungoogled-chromium | Firefox | WebKitGTK | Quality |
 |---|---|---|---|---|---|
 | 300 | Netflow engine | 55 ms | 43 ms | 34 ms | 0.161 |
@@ -138,6 +140,7 @@ First layout in a fresh page, lower is better, median of 3. Quality (stress, low
 
 First layout in a fresh page, lower is better, median of 3. Quality (crossing link pairs, lower is better) is ungoogled-chromium's value.
 
+<!-- chart: libs=rows case=0 name=1 use=2,3,4 us=Netflow -->
 | Items | Library | ungoogled-chromium | Firefox | WebKitGTK | Quality |
 |---|---|---|---|---|---|
 | 300 | Netflow engine | 38 ms | 28 ms | 17 ms | 559 |
