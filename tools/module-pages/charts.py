@@ -148,7 +148,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
     three = any(' / ' in clean(d[4]) for p in panels for d in p[2])
     note = ('Shorter is better.' if low else 'Longer is better.')
     if three:
-        note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % (('largest' if all(p[3] in ('B', 'KB', 'MB') for p in panels) else 'slowest') if low else 'best')
+        note += ' Solid bar: middle of three browsers. Pale end: %s.' % (('the largest of the three' if all(p[3] in ('B', 'KB', 'MB') for p in panels) else 'slowest browser') if low else 'best browser')
     parts = []
     for _, case, data, unit in panels:
         h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'].replace('_', ' ') if 'suffix' in spec else '') if case else ''
