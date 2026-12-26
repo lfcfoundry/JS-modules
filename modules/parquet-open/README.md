@@ -35,6 +35,10 @@ pf.rows; pf.columns;                               // 129971, [{ name, type, dec
 var t = await pf.read({ columns: ['country', 'price'] });
 t.columns[1].values;                               // a Float64Array, or an array of strings
 t.columns[0].get(5);                               // one cell; null when it is empty
+
+// A file too big to hold at once: read one row group at a time.
+var from = 0;
+for (const rows of pf.groups) { handle(await pf.read({ from, limit: rows })); from += rows; }
 ```
 
 ## API
