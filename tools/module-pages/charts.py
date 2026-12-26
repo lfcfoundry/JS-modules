@@ -11,6 +11,7 @@ import re, html
 NUM = re.compile(r'^\s*(?:about |~)?(\d[\d,]*(?:\.\d+)?)(?:e\d+)?\s*(ms|s|B|KB|MB|GB|x|%)?')
 CSS = """<style>.tri{margin:22px 0;max-width:640px}.tri .gt{margin:16px 0 4px}.tri .cr{grid-template-columns:minmax(120px,30%) 1fr;margin:3px 0}
 .tri .ctk{height:20px}.tri .ctk i{position:absolute;left:0;top:0}.tri .ctk i.w{opacity:.35}.tri .ctk b{font-size:14px}
+.tri .gt,.tri .cs,.tri .cl{overflow-wrap:anywhere;min-width:0}.tri .gt code,.tri .cs code,.tri .cl code{white-space:normal}
 .tri .ctk i.ov{width:100%;background:repeating-linear-gradient(135deg,var(--cb) 0 6px,transparent 6px 11px)}
 .tri .ctk b.ovt{left:auto;right:0;margin:0;padding:0 5px;background:var(--lfc-bg)}
 @media(max-width:700px){.tri .cr{grid-template-columns:1fr}.tri .ctk{height:14px}}</style>"""
@@ -73,6 +74,8 @@ def cases(hs, rows, spec):
                 out.append((r[0], cur))
             cur.append(r)
         return [(c, [(hs[k], ' / '.join(r[k] for r in g), hunit(hs[k])) for k in use]) for c, g in out]
+    if 'join' in spec:
+        rows = [['%s, %s' % (r[0], r[int(spec['join'])])] + r[1:] for r in rows]
     if spec.get('libs') == 'cols':
         return [(r[0], [(hs[k], r[k], hunit(hs[k])) for k in use]) for r in rows]
     name = int(spec.get('name', 0))
@@ -112,7 +115,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
             vs = values(cell)
             limit = max([n for n, u in vs if u == 'over'] or [0])
             vs = [(n, 'ms' if u == 'over' else u) for n, u in vs]
-            unit = (vs[0][1] if vs else '') or spec.get('unit', hu)
+            unit = (vs[0][1] if vs else '') or spec.get('unit', hu) or ('ms' if clean(case).endswith('(ms)') else '')
             ours = clean(lib).lower().startswith(us) if us else not data
             parts = clean(cell).split(' / ')
             done = [(i, values(x)) for i, x in enumerate(parts)]
@@ -148,7 +151,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
         note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % (('largest' if all(p[3] in ('B', 'KB', 'MB') for p in panels) else 'slowest') if low else 'best')
     parts = []
     for _, case, data, unit in panels:
-        h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'] if 'suffix' in spec else '') if case else ''
+        h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'].replace('_', ' ') if 'suffix' in spec else '') if case else ''
         # one scale for each case; cases share it when their sizes are alike (rule: same scale where it can be read)
         top = max(max(d[2]) for d in data if d[2])
         over = any(d[5] for d in data)

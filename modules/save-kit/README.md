@@ -155,6 +155,7 @@ Larger than a hand-written `JSON.stringify` save, but the one built for game sav
 
 What a game does once per visit: run the library's script, then `create()` and the first `load()` of a 20 KB save (localForage: `config`, `setDriver` to its localStorage driver and the first `getItem`). Each library sits inline in a fresh page, like a single-file game, and the clock runs from before its script to the save in hand. Mean of 40 fresh pages per library in one cloud browser session, order rotated, ms, smaller is better (Firefox and WebKitGTK count in whole milliseconds, so their means carry about 0.1 ms of noise).
 
+<!-- chart: libs=cols use=1,3 us=save-kit unit=ms title=save-kit's_first_open_is_1.2_to_1.5_times_faster_than_localForage -->
 | Browser | save-kit.min.js 2.4.1 | save-kit.js 2.4.1 (readable) | localForage 1.10.0 (localforage.min.js) |
 |---|---|---|---|
 | ungoogled Chromium 155 | 5.47 (0.66x) | 6.10 (0.73x) | 8.31 |

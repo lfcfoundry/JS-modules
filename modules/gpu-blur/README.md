@@ -135,6 +135,7 @@ Same 1920 x 1080 picture, a blur that looks like a Gaussian of sigma 6, time unt
 
 A 2048 x 2048 picture, radius 24, milliseconds, lower is better. The browser's own blur is the canvas filter `blur(24px)`. Each time runs until the picture is really finished (the browser's filter is lazy, so it is timed with a read-back). One run per device with `tester/gpu-blur-device-test.html`, device class only: a first look, not a lab number. The Chrome laptop and phone runs are on builds just before 1.4.2's kept-in-memory canvas, which is off on the Chrome laptop and neutral on the phone.
 
+<!-- chart: libs=cols use=2,3 join=1 us=gpu-blur unit=ms title=gpu-blur_is_1.2_to_3.3_times_faster_than_the_browser's_own_blur -->
 | Result | Device | gpu-blur | Browser's own blur | Faster by |
 |---|---|---:|---:|---:|
 | Bytes out (all pixels read back) | Firefox 160 laptop | 11 | 24 | 2.2x |

@@ -120,6 +120,7 @@ Speed: Node about 109 ms for the 431 KB page (3.8 MB/s of output; `lzma-decode` 
 
 **When to prefer it over `lzma-decode`:** PPMd's decoder is about 5.2 KB bigger (7,058 against 1,896 bytes) and about 4 times slower, so it pays off only once the data is big enough. Slices of the same page (order 16, 16 MB; sizes in bytes, smaller is better; "net" is the saving after paying for the bigger decoder):
 
+<!-- chart: libs=cols use=1,2 us=PPMd unit=B notes=4 suffix=byte_page title=PPMd_packs_pages_about_10_percent_smaller_than_LZMA;_small_pages_do_not_repay_its_decoder -->
 | Page (bytes before packing) | LZMA | PPMd | Saved by PPMd | Net after the decoder |
 |---|---|---|---|---|
 | 10,000 | 3,256 | 2,941 | 315 | about 4.8 KB worse |

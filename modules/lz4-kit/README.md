@@ -102,6 +102,9 @@ Sizes in bytes for the same data (4,194,304 bytes in): fast frame 955,395; level
   - **What changed in 1.1.2:** default-speed frames (`compress` at level 0) of 64 KiB and more use the same compressor, written as independent blocks of up to 4 MiB with the content size and checksum as before. 1.1.1 and 1.1.2 taking turns on one page (24 rounds on each of 2 pages, 1 page in WebKitGTK; 4 MiB of logs, view option, whole call; ms): Chromium 156 **6.4** against 8.5, Firefox 158 **6.4** against about 8.3, WebKitGTK 2.52.6 **6.3** against 8.5, and the frame is 12% smaller. Number CSV, machine code and random bytes are 5 to 35% faster too; nothing is slower. Frames under 64 KiB and levels 1 to 12 give the same bytes as before.
   - **Wider scan, 2026-11-21:** a fresh search of npm and JSR found ten more LZ4 libraries that load in a browser. All of them, gorhill/lz4-wasm and lz4-kit 1.1.2 took turns on one page (order swapped every round, 12 rounds on each of 2 pages, 1 page in WebKitGTK; 4 MiB of the same logs; whole call, each library compressing and then reading back its own output; lz4-kit with the view option; ms, lower is faster). These rows come from a different session than the tables above, so compare them only with each other.
 
+<!-- chart: libs=rows us=lz4-kit unit=ms use=1 label=Compress title=lz4-kit_compresses_1.35_times_faster_than_the_quickest_other_LZ4_library -->
+<!-- chart: libs=rows us=lz4-kit unit=ms use=2 label=Decompress title=lz4-kit_decompresses_3_times_faster_than_the_quickest_other_LZ4_library -->
+<!-- chart: libs=rows us=lz4-kit unit=B use=3 label=Packed_size title=lz4-kit_makes_the_smallest_files,_11_percent_under_the_next -->
 | Wider scan, 4 MiB | Compress: Chromium 156 / Firefox 158 / WebKitGTK 2.52.6 | Decompress: same order | Output bytes |
 |---|---|---|---:|
 | **lz4-kit 1.1.2 block** | 5.4 / 5.5 / 5.2 | 1.2 / 1.4 / 1.1 | 721,973 |
