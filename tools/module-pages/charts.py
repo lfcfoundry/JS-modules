@@ -157,8 +157,17 @@ def chart(hs, rows, spec, headline, inline, info=None):
         over = any(d[5] for d in data)
         if not over and tops[unit] / top < 4:
             top = tops[unit]
+        more = []
+        if len(data) > 7:
+            rivals = sorted((d for d in data if d[2] and not d[1]), key=lambda d: d[2][0], reverse=not low)[:3]
+            more = [d for d in data if d[2] and not d[1] and d not in rivals]
+            data = [d for d in data if d not in more]
         gone = {}
-        for lib, ours, v, _u, cell, stopped, tail in data:
+        for row in data + ([None] + more if more else []):
+            if row is None:
+                h += '<details class="more"><summary>Show %d more</summary>' % len(more)
+                continue
+            lib, ours, v, _u, cell, stopped, tail = row
             lib = spec['rename'].split(':')[1] + lib[len(spec['rename'].split(':')[0]):] if 'rename' in spec and lib.startswith(spec['rename'].split(':')[0]) else lib
             label = inline(re.sub(r' \d+\.\d+\.\d+(-\d+)?$', '', re.sub(r' \(Chromium[^)]*\)$', '', lib)))
             if not v:
@@ -177,6 +186,8 @@ def chart(hs, rows, spec, headline, inline, info=None):
             h += '<div class="cr"><span class="cl">%s</span><span class="ctk">%s%s<b style="left:%.1f%%">%s</b></span></div>' % (label, pale, solid, end, fmt(m, unit))
             if tail:
                 h += '<div class="cs">%s: that time is from %s.</div>' % (label, tail)
+        if more:
+            h += '</details>'
         if gone:
             h += '<div class="cs">Not in this chart: %s.</div>' % '; '.join('%s (%s)' % (', '.join(v), html.escape(k, quote=False)) for k, v in gone.items())
         parts.append(h)
