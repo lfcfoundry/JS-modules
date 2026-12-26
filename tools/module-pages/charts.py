@@ -53,12 +53,17 @@ def fmt(n, unit):
 def cases(hs, rows, spec):
     """[(case name, [(library, cell, header unit)])]"""
     use = [int(k) for k in spec['use'].split(',')] if spec.get('use') else list(range(1, len(hs)))
+    if 'rows' in spec:
+        rows = [rows[int(k)] for k in spec['rows'].split(',')]
+    if 'part' in spec:
+        i = int(spec['part'])
+        rows = [[c if k not in use else re.split(r' / | and ', clean(c))[i] for k, c in enumerate(r)] for r in rows]
     hunit = lambda h: (re.search(r'\((ms|bytes|B|KB|MB)\)', h) or [None, ''])[1]
     if spec.get('cell'):
         # each cell holds one number per library, "a / b"; the columns are browsers
-        libs = spec['cell'].split(',')
+        libs = spec['cell'].replace('_', ' ').split(',')
         part = lambda c, i: (clean(c).split(' / ') + [''] * len(libs))[i]
-        return [(r[0], [(lib, ' / '.join(part(r[k], i) for k in use), '') for i, lib in enumerate(libs)]) for r in rows]
+        return [(spec.get('label', r[0]).replace('_', ' '), [(lib, ' / '.join(part(r[k], i) for k in use), '') for i, lib in enumerate(libs)]) for r in rows]
     if spec.get('libs') == 'cols' and spec.get('merge'):
         # one row per browser; a blank first cell continues the case above
         out, cur = [], []
@@ -81,8 +86,8 @@ def cases(hs, rows, spec):
             out[-1][1].append((r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])))
         return out
     if spec.get('browsers'):
-        return [(spec.get('label', ''), [(r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])) for r in rows])]
-    return [(hs[k], [(r[name], r[k], hunit(hs[k])) for r in rows]) for k in use]
+        return [(spec.get('label', '').replace('_', ' '), [(r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])) for r in rows])]
+    return [(spec.get('label', hs[k]).replace('_', ' '), [(r[name], r[k], hunit(hs[k])) for r in rows]) for k in use]
 
 
 def chart(hs, rows, spec, headline, inline, info=None):
@@ -140,7 +145,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
     three = any(' / ' in clean(d[4]) for p in panels for d in p[2])
     note = ('Shorter is better.' if low else 'Longer is better.')
     if three:
-        note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % ('slowest' if low else 'best')
+        note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % (('largest' if all(p[3] in ('B', 'KB', 'MB') for p in panels) else 'slowest') if low else 'best')
     parts = []
     for _, case, data, unit in panels:
         h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'] if 'suffix' in spec else '') if case else ''

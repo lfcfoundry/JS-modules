@@ -158,6 +158,9 @@ Size is smaller-is-better and times are lower-is-better in every table. Every re
 
 **Lists of objects** (300,000 network links for the size; 60,000 links for the time, pack and unpack in ms, memory-compression 2.17.0, best of 12 runs, median of 3 rounds, measured 2026-11-14, one browser at a time; WebKitGTK rounds to whole milliseconds; avsc was not re-run, its row is from 2.0.1 and 2026-10):
 
+<!-- chart: libs=rows use=1 us=memory label=Size_of_300,000_links title=Packed_lists_are_2.4_to_2.9_times_smaller_than_any_other_library_here -->
+<!-- chart: libs=rows browsers=1 use=2,3,4 us=memory unit=ms part=1 label=Unpack_60,000_links title=Fast_mode_unpacks_1.5_times_faster_than_the_next_library -->
+<!-- chart: libs=rows browsers=1 use=2,3,4 us=memory unit=ms part=0 label=Pack_60,000_links title=Fast_mode_packs_1.5_times_faster_than_the_next_library;_small_mode_is_slower -->
 | Library | Size of 300,000 links | Chromium 156 | Firefox 158.0 | WebKitGTK 2.52.6 |
 |---|---|---|---|---|
 | memory-compression, fast | 7.854 MB | 12.3 and 5.0 | 13 and 4 | 10 and 6 |
@@ -187,6 +190,9 @@ The pager keeps 4.9 times fewer bytes than msgpackr with records and opens a pag
 
 **A 120 MB scene of records, coordinates and text** (version 1.0.0 of the core, which fast mode still matches; Firefox 158, pack and restore in ms):
 
+<!-- chart: libs=rows use=1 us=memory label=Size_of_a_120_MB_scene,_as_a_share_of_the_original title=On_a_120_MB_scene,_small_mode_packs_tightest -->
+<!-- chart: libs=rows use=2 us=memory part=1 unit=ms label=Restore_time,_Firefox title=Fast_mode_restores_the_scene_1.3_to_6.5_times_faster_than_the_others -->
+<!-- chart: libs=rows use=2 us=memory part=0 unit=ms label=Pack_time,_Firefox title=Fast_mode_packs_the_scene_2.3_to_35_times_faster_than_the_others -->
 | Method | Size | Firefox 158.0 |
 |---|---|---|
 | memory-compression, fast | 52.1% | 375 and 239 |

@@ -103,6 +103,8 @@ Measured on real files (the first 3 MB of the retail, SEC and SBA tables, 2026.1
 
 **The test.** The same 3 MB of text (JS, Markdown and HTML files from this repository), packed with Python's `lzma` (lc 3, pb 2, 8 MB dictionary, preset 6) into 891,974 bytes, unpacked with each decoder in a fresh page, 15 pages per decoder taking turns, median in ms (lower is better). First column: the first 400 KB file after the page loads; second: the 3 MB file right after. Every output was checked byte for byte against the original. LZMA-JS is called the way its README shows (`LZMA.decompress(bytes, callback)`), so it hands back a string and the time runs until its callback. It does its work in timed slices, which costs it some time; the times below are what a page sees.
 
+<!-- chart: libs=rows browsers=1 use=1,2,3 us=lzma-decode unit=ms part=1 label=A_3_MB_file title=lzma-decode_unpacks_a_3_MB_file_19_times_faster_than_LZMA-JS -->
+<!-- chart: libs=rows browsers=1 use=1,2,3 us=lzma-decode unit=ms part=0 label=First_400_KB_file_after_the_page_loads title=The_first_small_file_unpacks_20_times_faster -->
 | Decoder | Chromium 155 | Firefox 158 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | lzma-decode, default file (WebAssembly) | 6.3 / 49.6 | 8.0 / 49.0 | 11.0 / 53.0 |
