@@ -37,7 +37,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.6 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.6.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
-| [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.0 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
+| [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.1 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.2.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.2.0 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
 | [text-columns](modules/text-columns/README.md) | 0.12.0 · API 0 | [changelog](modules/text-columns/CHANGELOG.md) |
@@ -76,6 +76,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-25 · **lfcp-readers** 0.3.1 · API 0: Damaged files are refused more strictly, the same way in every reader.
 - 2026-12-25 · **gif-writer** 1.7.1 · API 1: Fixed: "1,500 KB" now means 1.5 MB, and a file size needs a unit such as KB or MB.
 - 2026-12-25 · **gif-writer** 1.7.0 · API 1: New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.
 - 2026-12-25 · **clip-writer** 1.5.1 · API 1: Fixed: sizes read correctly, a refused try keeps the earlier good video, and big targets finish sooner.

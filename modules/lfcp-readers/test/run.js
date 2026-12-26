@@ -95,6 +95,12 @@ function compare(who, name, csv, w) {
         for (const [who, m, out] of three(make(h => { h.cols[c].list = [body.length, z.length, raw.length, Z.crc32(z)]; }, z))) check('date list with an ' + what + ', ' + who, v !== v ? !m && out === right.toString('latin1') : /not a whole second/.test(m), m);
       }
     }
+    { // a piece must be exactly one whole frame, also when its checksum is right
+      const g = JSON.parse(head).groups[0], z = body.subarray(g[0], g[0] + g[1]), none = Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0x20, 0, 1, 0, 0]), skip = Buffer.from([0x50, 0x2a, 0x4d, 0x18, 1, 0, 0, 0, 7]);
+      for (const [what, p, raw] of [['the piece itself', z, g[2]], ['a byte after a piece', Buffer.concat([z, Buffer.alloc(1)]), g[2]], ['a second frame after a piece', Buffer.concat([z, none]), g[2]], ['a frame to skip after a piece', Buffer.concat([z, skip]), g[2]], ['a frame to skip before a piece', Buffer.concat([skip, z]), g[2]], ['a piece cut short', z.subarray(0, -1), g[2]], ['a piece of another size', z, g[2] + 1]])
+        for (const [who, m, out] of three(make(h => { h.groups[0] = [body.length, p.length, raw, Z.crc32(p)]; }, p))) check(what + ', ' + who, p === z && raw === g[2] ? !m && out === right.toString('latin1') : /damaged/.test(m), m || 'was read');
+      for (const [who, m] of three(make(h => { h.cols[h.cols.findIndex(c => c.t === 'packed')].nz = [body.length, 6, 0, Z.crc32(none.subarray(0, 6))]; }, none.subarray(0, 6)))) check('an empty piece cut short, ' + who, /damaged/.test(m), m || 'was read');
+    }
     for (const [what, edit, re] of [['need', h => { h.need = (h.need || []).concat('zz'); h.cols[0].f = 'other'; }, /newer reader \(zz\)/], ['version', h => { h.f4 = 2; h.cols[0].f = {}; }, /newer reader \(f4 = 2\)/], ['column kind', h => { h.cols[1] = { n: 'x', t: 'odd', f: 5 }; }, /newer reader \(column kind .odd.\)/]])
       for (const [who, m] of three(make(edit))) check('unknown ' + what + ' refused by name, ' + who, re.test(m) && !/damaged/.test(m), m);
   }
