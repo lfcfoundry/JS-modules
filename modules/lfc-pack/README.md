@@ -401,7 +401,7 @@ lfc-pack files are 0.60 to 0.71 of the Parquet size and 0.57 to 0.77 of DuckDB's
 **Format 2 (1.0.0) on held-out tables** (measured 2026-11-30; the same SEC numbers, online retail and SBA awards slices as above, plus 200,000 rows of SEC filings text; Parquet by pyarrow at zstd level 3; exact byte counts in `bench/v2/`):
 
 <!-- title: On tables it was never tuned on, files are 1.5 to 1.6 times smaller than Parquet -->
-<!-- chart: libs=cols use=1,3 us=1.0.0 rename=1.0.0:lfc-pack unit=x -->
+<!-- chart: libs=cols use=1,3 us=1.0.0 rename=1.0.0:lfc-pack unit=x note=File_size_compared_with_Parquet. -->
 | Data | Parquet zstd 3 | 0.27 (format 1) | 1.0.0 (format 2) |
 |---|---|---|---|
 | SEC numbers, 200,000 x 10 | 1.00 | 0.93 | **0.66** |

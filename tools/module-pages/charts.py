@@ -11,6 +11,8 @@ import re, html
 NUM = re.compile(r'^\s*(?:about |~)?(\d[\d,]*(?:\.\d+)?)(?:e\d+)?\s*(ms|s|B|KB|MB|GB|x|%)?')
 CSS = """<style>.tri{margin:22px 0;max-width:640px}.tri .gt{margin:16px 0 4px}.tri .cr{grid-template-columns:minmax(120px,30%) 1fr;margin:3px 0}
 .tri .ctk{height:20px}.tri .ctk i{position:absolute;left:0;top:0}.tri .ctk i.w{opacity:.35}.tri .ctk b{font-size:14px}
+.tri .ctk i.ov{width:100%;background:repeating-linear-gradient(135deg,var(--cb) 0 6px,transparent 6px 11px)}
+.tri .ctk b.ovt{left:auto;right:0;margin:0;padding:0 5px;background:var(--lfc-bg)}
 @media(max-width:700px){.tri .cr{grid-template-columns:1fr}.tri .ctk{height:14px}}</style>"""
 
 
@@ -19,10 +21,17 @@ def clean(c):
     return c.replace('`', '').replace('**', '').strip()
 
 
+WHY = {'n/a': 'no such chart or feature', '-': 'no result'}
+
+
 def values(cell):
     """[(number, unit)] for each part of a cell; [] when the cell has no leading number."""
     out = []
     for part in clean(cell).split(' / '):
+        o = re.match(r'^\s*over (\d+) s\b', part)
+        if o:
+            out.append((float(o.group(1)) * 1000, 'over'))
+            continue
         m = NUM.match(part)
         if m:
             n, u = float(m.group(1).replace(',', '')), m.group(2) or ''
@@ -81,13 +90,27 @@ def chart(hs, rows, spec, headline, inline, info=None):
     headline = headline or spec.get('title', '').replace('_', ' ')
     us = tuple(u for u in clean(spec.get('us', '')).lower().split(',') if u)
     panels, tops = [], {}
+    prev = ''
     for case, bars in cases(hs, rows, spec):
         data = []
+        # 4. every group has its own plain name, starting with a capital
+        if clean(case).startswith('Same'):
+            rest = clean(case)[4:].lstrip(', ')
+            case = prev.replace(', sparse', ', dense') if rest.startswith('dense') else '%s, %s' % (prev, rest)
+        else:
+            prev = clean(case)
+        case = case[:1].upper() + case[1:]
+        if 'share' in spec:
+            base = values(bars[int(spec['share'])][1])[0][0]
+            bars = [(lib, '%.0f%%' % (values(cell)[0][0] / base * 100), hu) for lib, cell, hu in bars]
         for lib, cell, hu in bars:
             vs = values(cell)
+            limit = max([n for n, u in vs if u == 'over'] or [0])
+            vs = [(n, 'ms' if u == 'over' else u) for n, u in vs]
             unit = (vs[0][1] if vs else '') or spec.get('unit', hu)
             ours = clean(lib).lower().startswith(us) if us else not data
-            data.append((lib, ours, middle(vs, low) if vs else None, unit, cell))
+            v = middle(vs, low) if vs else None
+            data.append((lib, ours, v, unit, cell, bool(limit and v and v[0] >= limit)))
         have = [d for d in data if d[2]]
         if not have:
             raise ValueError('chart: no numbers in case %r' % case)
@@ -95,7 +118,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
         if len(units) > 1:
             raise ValueError('chart: mixed units %s in case %r' % (units, case))
         unit = units.pop()
-        tops[unit] = max([tops.get(unit, 0)] + [max(d[2]) for d in have])
+        tops[unit] = max([tops.get(unit, 0)] + [max(d[2]) for d in have if not d[5]])
         mine = [d[2][0] for d in have if d[1]]
         other = [d[2][0] for d in have if not d[1]]
         lead = 0
@@ -114,13 +137,19 @@ def chart(hs, rows, spec, headline, inline, info=None):
         h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'] if 'suffix' in spec else '') if case else ''
         # one scale for each case; cases share it when their sizes are alike (rule: same scale where it can be read)
         top = max(max(d[2]) for d in data if d[2])
-        if tops[unit] / top < 4:
+        over = any(d[5] for d in data)
+        if not over and tops[unit] / top < 4:
             top = tops[unit]
-        for lib, ours, v, _u, cell in data:
+        gone = {}
+        for lib, ours, v, _u, cell, stopped in data:
             lib = spec['rename'].split(':')[1] + lib[len(spec['rename'].split(':')[0]):] if 'rename' in spec and lib.startswith(spec['rename'].split(':')[0]) else lib
             label = inline(re.sub(r' \d+\.\d+\.\d+(-\d+)?$', '', re.sub(r' \(Chromium[^)]*\)$', '', lib)))
             if not v:
-                h += '<div class="cr"><span class="cl">%s</span><span class="ctk"><b style="left:0">%s</b></span></div>' % (label, html.escape(' / '.join(dict.fromkeys(clean(cell).split(' / '))) or 'not run', quote=False))
+                word = ' / '.join(dict.fromkeys(clean(cell).split(' / '))) or 'not run'
+                gone.setdefault(WHY.get(word, word), []).append(label)
+                continue
+            if stopped:
+                h += '<div class="cr"><span class="cl">%s</span><span class="ctk"><i class="ov"></i><b class="ovt">over %g s, stopped</b></span></div>' % (label, v[0] / 1000)
                 continue
             m, w = v
             a, b = sorted([max(m / top * 70, 0.6), max(w / top * 70, 0.6)])
@@ -129,7 +158,11 @@ def chart(hs, rows, spec, headline, inline, info=None):
             pale = '<i class="w%s" style="width:%.1f%%"></i>' % (hi, b)
             solid = '<i class="%s" style="width:%.1f%%"></i>' % (hi.strip(), a)
             h += '<div class="cr"><span class="cl">%s</span><span class="ctk">%s%s<b style="left:%.1f%%">%s</b></span></div>' % (label, pale, solid, end, fmt(m, unit))
+        if gone:
+            h += '<div class="cs">Not in this chart: %s.</div>' % '; '.join('%s (%s)' % (', '.join(v), html.escape(k, quote=False)) for k, v in gone.items())
         parts.append(h)
+    if 'note' in spec:
+        note = spec['note'].replace('_', ' ') + ' ' + note
     out = CSS + '<div class="tri">' + ('<div class="et">%s</div>' % html.escape(headline, quote=False) if headline else '')
     out += '<div class="cs">%s</div>' % note + ''.join(parts[:2])
     if len(parts) > 2:

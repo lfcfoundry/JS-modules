@@ -94,7 +94,7 @@ Test browsers only, one at a time, 4-processor cloud machine, 2026-12-24. Times 
 <!-- title: LFC-regex puts the right name first in 99% of typo searches -->
 <!-- chart: libs=rows use=1 us=LFC-regex better=high -->
 <!-- chart: libs=rows use=2 us=LFC-regex unit=ms title=Typo_search_takes_2.2_ms;_only_fuzzysort_is_quicker -->
-| 81,947 airport names, 200 searches with 1 or 2 typos | right name first | middle time |
+| 81,947 airport names, 200 searches with 1 or 2 typos | right name first | Typical time per search |
 |---|---:|---:|
 | LFC-regex | 99% | 2.2 / 2.2 / 2.2 |
 | [uFuzzy](https://github.com/leeoniya/uFuzzy) 1.0.19, typo mode | 60% | 6.6 / 6.4 / 8.4 |
@@ -108,7 +108,7 @@ How often is a wrong name accepted? 200 searches with typos for names taken out 
 
 <!-- title: LFC-regex accepts fewer wrong names -->
 <!-- chart: libs=rows use=1,2 us=LFC-regex notes=3 -->
-| | 60,000 grant recipients | 81,947 airports | right name accepted when it is there |
+| | 60,000 grant recipients | 81,947 airports | Right name accepted when it is there |
 |---|---:|---:|---:|
 | LFC-regex, `cost` up to 2.4 | 1% | 12% | 98% / 94% |
 | Fuse.js, `score` up to 0.38 / 0.35 | 5% | 29% | 93% / 94% |
