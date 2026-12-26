@@ -11,6 +11,7 @@ import re, html
 NUM = re.compile(r'^\s*(?:about |~)?(\d[\d,]*(?:\.\d+)?)(?:e\d+)?\s*(ms|s|B|KB|MB|GB|x|%)?')
 CSS = """<style>.tri{margin:22px 0;max-width:640px}.tri .gt{margin:16px 0 4px}.tri .cr{grid-template-columns:minmax(120px,30%) 1fr;margin:3px 0}
 .tri .ctk{height:20px}.tri .ctk i{position:absolute;left:0;top:0}.tri .ctk i.w{opacity:.35}.tri .ctk b{font-size:14px}
+.tri .gt,.tri .cs,.tri .cl{overflow-wrap:anywhere;min-width:0}.tri .gt code,.tri .cs code,.tri .cl code{white-space:normal}
 .tri .ctk i.ov{width:100%;background:repeating-linear-gradient(135deg,var(--cb) 0 6px,transparent 6px 11px)}
 .tri .ctk b.ovt{left:auto;right:0;margin:0;padding:0 5px;background:var(--lfc-bg)}
 @media(max-width:700px){.tri .cr{grid-template-columns:1fr}.tri .ctk{height:14px}}</style>"""
@@ -53,12 +54,17 @@ def fmt(n, unit):
 def cases(hs, rows, spec):
     """[(case name, [(library, cell, header unit)])]"""
     use = [int(k) for k in spec['use'].split(',')] if spec.get('use') else list(range(1, len(hs)))
+    if 'rows' in spec:
+        rows = [rows[int(k)] for k in spec['rows'].split(',')]
+    if 'part' in spec:
+        i = int(spec['part'])
+        rows = [[c if k not in use else re.split(r' / | and ', clean(c))[i] for k, c in enumerate(r)] for r in rows]
     hunit = lambda h: (re.search(r'\((ms|bytes|B|KB|MB)\)', h) or [None, ''])[1]
     if spec.get('cell'):
         # each cell holds one number per library, "a / b"; the columns are browsers
-        libs = spec['cell'].split(',')
+        libs = spec['cell'].replace('_', ' ').split(',')
         part = lambda c, i: (clean(c).split(' / ') + [''] * len(libs))[i]
-        return [(r[0], [(lib, ' / '.join(part(r[k], i) for k in use), '') for i, lib in enumerate(libs)]) for r in rows]
+        return [(spec.get('label', r[0]).replace('_', ' '), [(lib, ' / '.join(part(r[k], i) for k in use), '') for i, lib in enumerate(libs)]) for r in rows]
     if spec.get('libs') == 'cols' and spec.get('merge'):
         # one row per browser; a blank first cell continues the case above
         out, cur = [], []
@@ -68,6 +74,8 @@ def cases(hs, rows, spec):
                 out.append((r[0], cur))
             cur.append(r)
         return [(c, [(hs[k], ' / '.join(r[k] for r in g), hunit(hs[k])) for k in use]) for c, g in out]
+    if 'join' in spec:
+        rows = [['%s, %s' % (r[0], r[int(spec['join'])])] + r[1:] for r in rows]
     if spec.get('libs') == 'cols':
         return [(r[0], [(hs[k], r[k], hunit(hs[k])) for k in use]) for r in rows]
     name = int(spec.get('name', 0))
@@ -81,8 +89,8 @@ def cases(hs, rows, spec):
             out[-1][1].append((r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])))
         return out
     if spec.get('browsers'):
-        return [(spec.get('label', ''), [(r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])) for r in rows])]
-    return [(hs[k], [(r[name], r[k], hunit(hs[k])) for r in rows]) for k in use]
+        return [(spec.get('label', '').replace('_', ' '), [(r[name], ' / '.join(r[k] for k in use), hunit(hs[use[0]])) for r in rows])]
+    return [(spec.get('label', hs[k]).replace('_', ' '), [(r[name], r[k], hunit(hs[k])) for r in rows]) for k in use]
 
 
 def chart(hs, rows, spec, headline, inline, info=None):
@@ -107,7 +115,7 @@ def chart(hs, rows, spec, headline, inline, info=None):
             vs = values(cell)
             limit = max([n for n, u in vs if u == 'over'] or [0])
             vs = [(n, 'ms' if u == 'over' else u) for n, u in vs]
-            unit = (vs[0][1] if vs else '') or spec.get('unit', hu)
+            unit = (vs[0][1] if vs else '') or spec.get('unit', hu) or ('ms' if clean(case).endswith('(ms)') else '')
             ours = clean(lib).lower().startswith(us) if us else not data
             parts = clean(cell).split(' / ')
             done = [(i, values(x)) for i, x in enumerate(parts)]
@@ -140,17 +148,26 @@ def chart(hs, rows, spec, headline, inline, info=None):
     three = any(' / ' in clean(d[4]) for p in panels for d in p[2])
     note = ('Shorter is better.' if low else 'Longer is better.')
     if three:
-        note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % ('slowest' if low else 'best')
+        note += ' Solid bar: middle of three browsers. Pale end: %s.' % (('the largest of the three' if all(p[3] in ('B', 'KB', 'MB') for p in panels) else 'slowest browser') if low else 'best browser')
     parts = []
     for _, case, data, unit in panels:
-        h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'] if 'suffix' in spec else '') if case else ''
+        h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'].replace('_', ' ') if 'suffix' in spec else '') if case else ''
         # one scale for each case; cases share it when their sizes are alike (rule: same scale where it can be read)
         top = max(max(d[2]) for d in data if d[2])
         over = any(d[5] for d in data)
         if not over and tops[unit] / top < 4:
             top = tops[unit]
+        more = []
+        if len(data) > 7:
+            rivals = sorted((d for d in data if d[2] and not d[1]), key=lambda d: d[2][0], reverse=not low)[:3]
+            more = [d for d in data if d[2] and not d[1] and d not in rivals]
+            data = [d for d in data if d not in more]
         gone = {}
-        for lib, ours, v, _u, cell, stopped, tail in data:
+        for row in data + ([None] + more if more else []):
+            if row is None:
+                h += '<details class="more"><summary>Show %d more</summary>' % len(more)
+                continue
+            lib, ours, v, _u, cell, stopped, tail = row
             lib = spec['rename'].split(':')[1] + lib[len(spec['rename'].split(':')[0]):] if 'rename' in spec and lib.startswith(spec['rename'].split(':')[0]) else lib
             label = inline(re.sub(r' \d+\.\d+\.\d+(-\d+)?$', '', re.sub(r' \(Chromium[^)]*\)$', '', lib)))
             if not v:
@@ -169,6 +186,8 @@ def chart(hs, rows, spec, headline, inline, info=None):
             h += '<div class="cr"><span class="cl">%s</span><span class="ctk">%s%s<b style="left:%.1f%%">%s</b></span></div>' % (label, pale, solid, end, fmt(m, unit))
             if tail:
                 h += '<div class="cs">%s: that time is from %s.</div>' % (label, tail)
+        if more:
+            h += '</details>'
         if gone:
             h += '<div class="cs">Not in this chart: %s.</div>' % '; '.join('%s (%s)' % (', '.join(v), html.escape(k, quote=False)) for k, v in gone.items())
         parts.append(h)

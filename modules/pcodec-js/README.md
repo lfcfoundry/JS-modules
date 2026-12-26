@@ -76,6 +76,7 @@ The same Pcodec bytes as any Pcodec, so the question is only how well each build
 
 Better direction is stated in each header. Order in each cell: Chromium / Firefox / WebKitGTK.
 
+<!-- chart: libs=cols use=1,2 us=pcodec-js title=pcodec-js_is_a_2_to_5_times_smaller_download_and_is_ready_9_times_sooner -->
 | Measure | numcodecs-wasm-pco (the only other JS Pcodec I found) | pcodec-js | Better |
 |---|---:|---:|---|
 | Download, unpack only (gzipped) | 324,006 B | 61,314 B (1.5.1: 75,081 B) | smaller |

@@ -46,6 +46,10 @@ const check = ZstdKit.xxh64(frame);                                     // 'ef46
 
 These numbers come from 4 MB of web-server log lines (JSON), on a fresh page each time, as the median of 3 pages. Each call ran 5 times on the page; warm is the middle of the last 4. Times are in ms; lower is better.
 
+<!-- chart: libs=rows browsers=1 use=1,2,3 us=**zstd,zstd unit=ms rows=0,1,2 label=Unpack,_after_the_first_time title=zstd-kit_unpacks_2.5_to_3_times_faster_than_the_others_once_warm -->
+<!-- chart: libs=rows browsers=1 use=1,2,3 us=**zstd,zstd unit=ms rows=3,4,5 label=Unpack,_first_time title=On_the_first_call_zstd-kit_is_still_quickest,_by_a_smaller_margin -->
+<!-- chart: libs=rows browsers=1 use=1,2,3 us=**zstd,zstd unit=ms rows=6,7 label=Pack title=zstd-kit_packs_about_3_times_faster_than_the_browser's_gzip -->
+<!-- chart: cell=browser_gzip,zstd-kit_level_3 rows=8 use=1,2,3 us=zstd unit=B label=Packed_size title=The_browser's_gzip_makes_files_4_to_10_percent_smaller -->
 | | ungoogled Chromium 156 | Firefox 158 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | fzstd 0.1.1, decompress warm | 24.5 | 24 | 26 |
