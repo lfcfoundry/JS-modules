@@ -58,8 +58,36 @@ def numval(c):
     try: return float(m.group(1).replace(',', ''))
     except ValueError: return None
 HI = ''
+TRI = re.compile(r'^([\d,.]+) / ([\d,.]+) / ([\d,.]+|not run)$')
+TRI_CSS = """<style>.tri{margin:22px 0;max-width:640px}.tri .gt{margin:16px 0 4px}.tri .cr{grid-template-columns:minmax(120px,30%) 1fr;margin:3px 0}
+.tri .ctk{height:20px}.tri .ctk i{position:absolute;left:0;top:0}.tri .ctk i.w{opacity:.35}.tri .ctk b{font-size:14px}
+@media(max-width:700px){.tri .cr{grid-template-columns:1fr}.tri .ctk{height:14px}}</style>"""
+def chart3(hs, rows, base, headline=''):
+    # parquet-open: cells are "Chromium / Firefox / WebKitGTK" times. One panel per file, one scale; solid = middle browser, pale = slowest browser.
+    if HI != 'parquetopen' or not rows or len(hs) < 3 or any(len(r) != len(hs) or not all(TRI.match(c) for c in r[1:]) for r in rows): return ''
+    def mid(c):
+        v = sorted(float(x.replace(',', '')) for x in c.split(' / ') if x != 'not run')
+        return (v[1] if len(v) == 3 else sum(v) / len(v)), v[-1]
+    data = [[mid(c) for c in r[1:]] for r in rows]
+    top = max(m[1] for d in data for m in d)
+    out = TRI_CSS + '<div class="tri">' + ('<div class="et">%s</div>' % esc(headline) if headline else '')
+    out += '<div class="cs">Shorter is faster. Solid bar: middle of three browsers. Pale end: slowest browser.</div>'
+    panels = []
+    for r, d in zip(rows, data):
+        h = '<div class="gt">%s</div>' % inline(r[0], base)
+        for k, (m, w) in enumerate(d):
+            name = re.sub(r' \d+\.\d+\.\d+$', '', hs[k + 1])
+            a, b, hi = max(m / top * 80, 0.6), max(w / top * 80, 0.6), ' hi' if k == 0 else ''
+            h += '<div class="cr"><span class="cl">%s</span><span class="ctk"><i class="w%s" style="width:%.1f%%"></i><i class="%s" style="width:%.1f%%"></i><b style="left:%.1f%%">%s ms</b></span></div>' % (inline(name, base), hi, b, hi.strip(), a, b, '{:,.0f}'.format(m))
+        panels.append((min(m for m, w in d[1:]) / d[0][0], h))
+    # the two biggest leads over the next best show first; the rest open on a tap
+    panels.sort(key=lambda x: -x[0])
+    out += ''.join(h for _, h in panels[:2])
+    if len(panels) > 2:
+        out += '<details class="more"><summary>Show the other %d files</summary>%s</details>' % (len(panels) - 2, ''.join(h for _, h in panels[2:]))
+    return out + '</div>'
 def chart(hs, rows, base, headline=''):
-    ch = chart1(hs, rows, base, headline)
+    ch = chart3(hs, rows, base, headline) or chart1(hs, rows, base, headline)
     return ch or chart2(hs, rows, base, headline)
 def chart2(hs, rows, base, headline=''):
     # Tables with a group column and a name column before the numbers (format, writer, ms, bytes): one small chart per group.
