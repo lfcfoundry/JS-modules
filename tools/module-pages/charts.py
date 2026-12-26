@@ -8,7 +8,7 @@
 # A cell with "a / b / c" is three browsers: the solid bar is the middle one, the pale end the slowest.
 import re, html
 
-NUM = re.compile(r'^\s*(?:about |~)?(\d[\d,]*(?:\.\d+)?)\s*(ms|s|B|KB|MB|GB|x|%)?')
+NUM = re.compile(r'^\s*(?:about |~)?(\d[\d,]*(?:\.\d+)?)(?:e\d+)?\s*(ms|s|B|KB|MB|GB|x|%)?')
 CSS = """<style>.tri{margin:22px 0;max-width:640px}.tri .gt{margin:16px 0 4px}.tri .cr{grid-template-columns:minmax(120px,30%) 1fr;margin:3px 0}
 .tri .ctk{height:20px}.tri .ctk i{position:absolute;left:0;top:0}.tri .ctk i.w{opacity:.35}.tri .ctk b{font-size:14px}
 @media(max-width:700px){.tri .cr{grid-template-columns:1fr}.tri .ctk{height:14px}}</style>"""
@@ -45,6 +45,20 @@ def cases(hs, rows, spec):
     """[(case name, [(library, cell, header unit)])]"""
     use = [int(k) for k in spec['use'].split(',')] if spec.get('use') else list(range(1, len(hs)))
     hunit = lambda h: (re.search(r'\((ms|bytes|B|KB|MB)\)', h) or [None, ''])[1]
+    if spec.get('cell'):
+        # each cell holds one number per library, "a / b"; the columns are browsers
+        libs = spec['cell'].split(',')
+        part = lambda c, i: (clean(c).split(' / ') + [''] * len(libs))[i]
+        return [(r[0], [(lib, ' / '.join(part(r[k], i) for k in use), '') for i, lib in enumerate(libs)]) for r in rows]
+    if spec.get('libs') == 'cols' and spec.get('merge'):
+        # one row per browser; a blank first cell continues the case above
+        out, cur = [], []
+        for r in rows:
+            if clean(r[0]):
+                cur = []
+                out.append((r[0], cur))
+            cur.append(r)
+        return [(c, [(hs[k], ' / '.join(r[k] for r in g), hunit(hs[k])) for k in use]) for c, g in out]
     if spec.get('libs') == 'cols':
         return [(r[0], [(hs[k], r[k], hunit(hs[k])) for k in use]) for r in rows]
     name = int(spec.get('name', 0))
@@ -64,7 +78,8 @@ def cases(hs, rows, spec):
 
 def chart(hs, rows, spec, headline, inline, info=None):
     low = spec.get('better', 'low') == 'low'
-    us = clean(spec.get('us', '')).lower()
+    headline = headline or spec.get('title', '').replace('_', ' ')
+    us = tuple(u for u in clean(spec.get('us', '')).lower().split(',') if u)
     panels, tops = [], {}
     for case, bars in cases(hs, rows, spec):
         data = []
@@ -96,18 +111,19 @@ def chart(hs, rows, spec, headline, inline, info=None):
         note += ' Solid bar: middle of three browsers. Pale end: %s browser.' % ('slowest' if low else 'worst')
     parts = []
     for _, case, data, unit in panels:
-        h = '<div class="gt">%s</div>' % inline(case) if case else ''
+        h = '<div class="gt">%s%s</div>' % (inline(case), ' ' + spec['suffix'] if 'suffix' in spec else '') if case else ''
         # one scale for each case; cases share it when their sizes are alike (rule: same scale where it can be read)
         top = max(max(d[2]) for d in data if d[2])
         if tops[unit] / top < 4:
             top = tops[unit]
         for lib, ours, v, _u, cell in data:
-            label = inline(re.sub(r' \d+\.\d+\.\d+(-\d+)?$', '', lib))
+            lib = spec['rename'].split(':')[1] + lib[len(spec['rename'].split(':')[0]):] if 'rename' in spec and lib.startswith(spec['rename'].split(':')[0]) else lib
+            label = inline(re.sub(r' \d+\.\d+\.\d+(-\d+)?$', '', re.sub(r' \(Chromium[^)]*\)$', '', lib)))
             if not v:
-                h += '<div class="cr"><span class="cl">%s</span><span class="ctk"><b style="left:0">%s</b></span></div>' % (label, html.escape(clean(cell) or 'not run', quote=False))
+                h += '<div class="cr"><span class="cl">%s</span><span class="ctk"><b style="left:0">%s</b></span></div>' % (label, html.escape(' / '.join(dict.fromkeys(clean(cell).split(' / '))) or 'not run', quote=False))
                 continue
             m, w = v
-            a, b = sorted([max(m / top * 78, 0.6), max(w / top * 78, 0.6)])
+            a, b = sorted([max(m / top * 70, 0.6), max(w / top * 70, 0.6)])
             hi = ' hi' if ours else ''
             end = max(a, b)
             pale = '<i class="w%s" style="width:%.1f%%"></i>' % (hi, b)
@@ -118,6 +134,9 @@ def chart(hs, rows, spec, headline, inline, info=None):
     out += '<div class="cs">%s</div>' % note + ''.join(parts[:2])
     if len(parts) > 2:
         out += '<details class="more"><summary>Show the other %d</summary>%s</details>' % (len(parts) - 2, ''.join(parts[2:]))
+    if 'notes' in spec:
+        k, n = int(spec['notes']), int(spec.get('name', 0))
+        out += '<details class="more"><summary>%s</summary><ul>%s</ul></details>' % (inline(hs[k]), ''.join('<li>%s: %s</li>' % (inline(r[n]), inline(r[k])) for r in rows))
     return out + '</div>'
 
 

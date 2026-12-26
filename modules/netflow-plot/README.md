@@ -181,6 +181,7 @@ Rows to an SVG on the page, each library drawing the same rows (cloud test machi
 
 **2,000 rows** (ms, lower is better; Chromium / Firefox / WebKitGTK)
 
+<!-- title: At 2,000 rows netflow-plot is fastest on 5 of 7 chart kinds, up to 5.3 times faster -->
 <!-- chart: libs=cols use=1,2,3,4 unit=ms -->
 | Chart | netflow-plot | Observable Plot | ECharts | Vega-Lite |
 |---|---|---|---|---|
@@ -194,6 +195,8 @@ Rows to an SVG on the page, each library drawing the same rows (cloud test machi
 
 **20,000 rows** (ms, lower is better; Chromium / Firefox / WebKitGTK)
 
+<!-- title: At 20,000 rows netflow-plot is fastest on 5 of 7 kinds; scatter takes 2.5 times as long -->
+<!-- chart: libs=cols use=1,2,3,4 unit=ms -->
 | Chart | netflow-plot | Observable Plot | ECharts | Vega-Lite |
 |---|---|---|---|---|
 | bar | 3.7 / 5 / 5 | 3.7 / 6 / 8 | 4.4 / 8 / 13 | 9.9 / 21 / 22 |

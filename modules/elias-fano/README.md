@@ -95,7 +95,8 @@ It is for lists you search or scan, not for hammering single reads: keep a decod
 ### Against other libraries
 roaring-wasm 1.1.0 (CRoaring in WebAssembly) and FastIntegerCompression 0.1.0 (varint; given the gaps between values, its best case), 1,000,000 sorted values, one page per browser, median of 11 rounds, ms (Chromium 155 / Firefox 158 / WebKitGTK 2.52.6). Lower is better in every column. Sparse: gaps 1 to 500; dense: gaps 1 to 3; intersect is with a 200,000-value list of the same kind. Block lists are new in 2.1.0 (see below). Libraries are only measured, never copied in.
 
-<!-- chart: libs=cols use=1,4,5 -->
+<!-- title: elias-fano finds values up to 42 times faster; decoding and intersecting whole lists are slower -->
+<!-- chart: libs=cols use=1,2,3,4,5 us=elias-fano,block unit=ms -->
 | Job | elias-fano (flat) | block lists | block lists, `arrays: true` | roaring-wasm | FastIntegerCompression |
 |---|---|---|---|---|---|
 | Size, sparse | 1,336,608 B | 1,398,768 B | 2,072,584 B | 2,030,536 B | 1,746,299 B |

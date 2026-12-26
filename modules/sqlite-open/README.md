@@ -60,7 +60,8 @@ A column's `type` is `'number'` (empty cells are `NaN` in `values` and `null` fr
 
 Time to read whole tables into columns with every value taken out, in ms (Chromium 156 / Firefox 158 / WebKitGTK 2.54.5; lower is better). Middle of 5 runs (3 for all four SEC tables), one browser at a time on a 4-core cloud machine, 2026.12.23. All three gave the same values. sqlite-open starts its helpers inside the measured time; the other two were already loaded, which itself takes 13 to 108 ms once per page.
 
-<!-- chart: libs=cols use=1,2,3 -->
+<!-- title: sqlite-open reads tables 2.4 to 32 times faster than the next best SQLite reader -->
+<!-- chart: libs=cols use=1,2,3 unit=ms -->
 | job | sqlite-open 0.1.0 | sql.js 1.17.0 | Official SQLite 3.55.0 |
 |---|---:|---:|---:|
 | Chinook sample (11 tables, 15,607 rows) | 4 / 5 / 9 | 12 / 12 / 14 | 46 / 56 / 73 |

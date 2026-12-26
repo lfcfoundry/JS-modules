@@ -91,6 +91,9 @@ r.engine;   // 'table', 'groups' or 'browser'; r.why says why it went to the bro
 ## How it compares
 Test browsers only, one at a time, 4-processor cloud machine, 2026-12-24. Times in ms, Firefox 158 / Chromium 156 / WebKitGTK 2.54.5, lower is better.
 
+<!-- title: LFC-regex puts the right name first in 99% of typo searches -->
+<!-- chart: libs=rows use=1 us=LFC-regex better=high -->
+<!-- chart: libs=rows use=2 us=LFC-regex unit=ms title=Typo_search_takes_2.2_ms;_only_fuzzysort_is_quicker -->
 | 81,947 airport names, 200 searches with 1 or 2 typos | right name first | middle time |
 |---|---:|---:|
 | LFC-regex | 99% | 2.2 / 2.2 / 2.2 |
@@ -103,6 +106,8 @@ fzi and fuzzysort are made for shortened typing, not typos. The ranking was tune
 
 How often is a wrong name accepted? 200 searches with typos for names taken out of the list, so every answer is wrong:
 
+<!-- title: LFC-regex accepts fewer wrong names -->
+<!-- chart: libs=rows use=1,2 us=LFC-regex notes=3 -->
 | | 60,000 grant recipients | 81,947 airports | right name accepted when it is there |
 |---|---:|---:|---:|
 | LFC-regex, `cost` up to 2.4 | 1% | 12% | 98% / 94% |
@@ -131,6 +136,8 @@ Nearly every miss is the browser's own and stays the same with LFC-regex. The on
 
 On 28 searches in two texts it was never tuned on, many of them with look-around, back references or long lines, all together took 90 / 128 / 110 ms (Firefox / Chromium / WebKitGTK) against 160 / 150 / 143 for the browser's own engine. On the 24 that Rust's regex can also do: 59 / 96 / 88 ms against 120 / 280 / 324.
 
+<!-- title: LFC-regex picks the right word first more often than the other spelling tools -->
+<!-- chart: libs=cols use=1,2,3,4,5 us=LFC-regex better=high -->
 | Real misspellings, right word first out of 82,833 words | LFC-regex, with `common` | LFC-regex | SymSpell, given word counts | Fuse.js | uFuzzy |
 |---|---:|---:|---:|---:|---:|
 | school and student spelling, 3,000, never used while building | 47% | 42% | 38% | 32% | 16% |

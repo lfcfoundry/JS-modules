@@ -189,6 +189,8 @@ So on devices the minified file is a little faster than localForage in Chrome an
 
 A game-like save (a list of small tile objects plus 2,000 named counts), the whole call from start to the data being stored (save) or in hand (load), milliseconds, smaller is better, median of 14 rounds over two passes, one library at a time. idb-keyval 6.3.0 and localForage 1.10.0 store the object as it is (no checks, no backup); `createLarge` also checks, writes the backup slot on the first save and every 60 s, and rebuilds the state on load. Tool: `tests/save-kit-large-browser.js` (`LIBS=<folder with the two libraries>`). Measured in a cloud container, no noise guard, not a laptop or phone.
 
+<!-- title: save-kit saves large games 2.5 to 4.3 times faster and loads them 1.3 to 1.8 times faster -->
+<!-- chart: cell=save-kit,idb-keyval,localForage use=1,2,3 us=save-kit unit=ms -->
 | Save size, call | Chromium 155 ours / idb-keyval / localForage | Firefox 158 ours / idb-keyval / localForage | WebKitGTK 2.52.6 ours / idb-keyval / localForage |
 |---|---|---|---|
 | 0.8 MB save | 7.7 / 9.6 / 8.6 | 6 / 21 / 19 | 5 / 15 / 15 |

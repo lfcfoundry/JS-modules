@@ -103,6 +103,9 @@ Give the page `html{overscroll-behavior:none}`, or a swipe to the right can leav
 
 Smaller and smoother than the general tools for this one job, and the only one here with the timed tour built in; they do far more than dots. FPS while every dot moves to a new place over 1.6 seconds, 1200 x 650, middle of 3 moves (Firefox 158 / Chromium 156 / WebKitGTK 2.54.5; higher is better):
 
+<!-- title: With thousands of dots, story-glide keeps 1.7 to 2.1 times the FPS of the next best -->
+<!-- chart: libs=rows use=2,3 us=story-glide better=high unit=FPS -->
+<!-- chart: libs=rows use=1 us=story-glide unit=KB notes=4 title=story-glide_is_2_to_40_times_smaller_to_download -->
 | Alternative | Gzipped | 3,143 dots | 20,000 dots | Where it wins / loses |
 | --- | ---: | ---: | ---: | --- |
 | **story-glide 0.1.0** (this module, MIT) | 14.1 KB as shipped | 59 / 60 / 58 | 59 / 40 / 39 | Timed tour, start screen, groups that travel together, resting when paused. Loses: dots only |
