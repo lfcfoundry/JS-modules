@@ -10,7 +10,7 @@ A page of rules that does not depend on our browser code, so that any language c
 
 ## 1. Ground rules
 - All numbers are little-endian. u8, u32, i64 = whole numbers of that many bits; f64 = IEEE 754 double.
-- "Squeezed" means one complete zstd frame that states its content size. Frames use no dictionary.
+- "Squeezed" means exactly one complete zstd frame that states its content size, with nothing before or after it. A reader MUST refuse anything else, and MUST check the claimed size (at most 32,768 times the squeezed size) before it reserves memory. Frames use no dictionary.
 - A reader must refuse the whole file, with a plain message, whenever a rule marked MUST does not hold. It must never return a guess.
 - A **ref** is `[offset, squeezed length, raw length, checksum]`. All four numbers MUST be there. The checksum is the CRC-32 of the squeezed bytes (the common one, as in zlib and Go's `hash/crc32` IEEE) and MUST match. Offset 0 is the first byte after the header (the "body"). A frame MUST lie inside the file, MUST unsqueeze to exactly raw length, and that length MUST equal the frame's own stated content size (check it before reserving memory).
 - A **shared ref** is `["g", group number, start, length]`: a slice of the unsqueezed bytes of `groups[group number]`. It MUST lie inside them. Only `f`, `words` and `list` can be shared refs; every other ref is a frame of its own.

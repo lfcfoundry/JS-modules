@@ -1,5 +1,5 @@
 // Package lfcp4 reads LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.3.0 (API 0)
+// Copyright (c) 2026 LFC Foundry. MIT License. Version 0.3.1 (API 0)
 //
 // Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
 //
@@ -776,6 +776,46 @@ func readAt(r io.ReaderAt, b []byte, at int64) error {
 	return err
 }
 
+// oneFrame tells whether z is exactly one whole zstd frame that says it holds raw bytes: nothing cut off, nothing after it.
+func oneFrame(z []byte, raw int64) bool {
+	n := len(z)
+	if n < 9 || binary.LittleEndian.Uint32(z) != 0xFD2FB528 {
+		return false
+	}
+	d := z[4]
+	single, wide := d>>5&1, d>>6
+	if single == 0 && wide == 0 {
+		return false
+	}
+	at, size := 6-int(single)+[]int{0, 1, 2, 4}[d&3], 1<<wide
+	if at+size > n {
+		return false
+	}
+	var told [8]byte
+	copy(told[:], z[at:at+size])
+	v := binary.LittleEndian.Uint64(told[:])
+	if size == 2 {
+		v += 256
+	}
+	if v != uint64(raw) {
+		return false
+	}
+	for at += size; at+3 <= n; {
+		b := int(z[at]) | int(z[at+1])<<8 | int(z[at+2])<<16
+		at += 3 + b>>3
+		if b>>1&3 == 1 {
+			at += 1 - b>>3
+		}
+		if b>>1&3 == 3 {
+			return false
+		}
+		if b&1 == 1 {
+			return at+int(d>>2&1)*4 == n
+		}
+	}
+	return false
+}
+
 // frame reads and unsqueezes one zstd frame, checking its sizes before reserving room.
 func (f *File) frame(r ref) ([]byte, error) {
 	if r[1] > f.size || r[0] > f.size-r[1] {
@@ -791,9 +831,8 @@ func (f *File) frame(r ref) ([]byte, error) {
 	if r[3] >= 0 && int64(crc32.ChecksumIEEE(z)) != r[3] {
 		return nil, bad("a piece does not match its checksum")
 	}
-	var h zstd.Header
-	if err := h.Decode(z); err != nil || !h.HasFCS || h.Skippable || h.FrameContentSize != uint64(r[2]) {
-		return nil, bad("a squeezed piece does not start as it should")
+	if !oneFrame(z, r[2]) {
+		return nil, bad("a squeezed piece is not one whole zstd frame of the size the header says")
 	}
 	out, err := f.dec.DecodeAll(z, make([]byte, 0, r[2]))
 	if err != nil {

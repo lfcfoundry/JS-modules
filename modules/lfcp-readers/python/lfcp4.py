@@ -1,7 +1,7 @@
 """Read LFCP format 4 files ("F4D1"). Written from LAYOUT-format4.md.
-Copyright (c) 2026 LFC Foundry. MIT License. Version 0.3.0 (API 0)
+Copyright (c) 2026 LFC Foundry. MIT License. Version 0.3.1 (API 0)
 
-Preview: format 4 is not final yet, so a later version may be needed for the files of the finished format.
+Preview: the layout is final, but no released app makes these files yet.
 
     import lfcp4
     t = lfcp4.open("table.f4d")          # reads the header only
@@ -153,6 +153,29 @@ class _Texts:
         return self if b - a == self.rows else _Texts(self.items[a:b])
 
 
+def _one_frame(z, raw):
+    """True when z is exactly one whole zstd frame that says it holds raw bytes: nothing cut off, nothing after it."""
+    n = len(z)
+    if n < 9 or z[:4] != b"\x28\xb5\x2f\xfd":
+        return False
+    d = z[4]
+    single, wide = d >> 5 & 1, d >> 6
+    at = 5 + (1 - single) + (0, 1, 2, 4)[d & 3]
+    size = 1 << wide if wide or single else 0
+    if not size or at + size > n or int.from_bytes(z[at:at + size], "little") + (256 if size == 2 else 0) != raw:
+        return False
+    at += size
+    while at + 3 <= n:
+        b = int.from_bytes(z[at:at + 3], "little")
+        kind = b >> 1 & 3
+        at += 3 + (1 if kind == 1 else b >> 3)
+        if kind == 3:
+            return False
+        if b & 1:
+            return at + (4 if d & 4 else 0) == n
+    return False
+
+
 class Table:
     """An open format 4 file. rows, names, edited; column(), columns(), records()."""
 
@@ -204,7 +227,7 @@ class Table:
     def _frame(self, r):
         b, raw = self._squeezed(r), r[2]
         try:
-            ok = b[:4] == b"\x28\xb5\x2f\xfd" and _content_size(b) == raw
+            ok = _one_frame(b, raw)
             out = _unzstd(b, raw) if ok and raw else b""
         except Exception as e:
             raise DamagedFile("damaged file: a squeezed piece cannot be read (%s)" % str(e)[:80]) from None

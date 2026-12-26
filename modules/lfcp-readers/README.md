@@ -1,8 +1,8 @@
 # lfcp-readers
 
-**Version 0.3.0 · API 0**
+**Version 0.3.1 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
+**Tested in:** 455 of 455 module checks (Node, Python, Go); page copy 65 checks in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.54.5
 
 ## What it is and how it works
 
