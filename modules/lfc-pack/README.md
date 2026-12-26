@@ -1,8 +1,8 @@
 # lfc-pack
 
-**Version 2.0.6 · API 2**
+**Version 2.0.7 · API 2**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
+**Tested in:** All lfc-pack checks and 35 map checks; identical file bytes in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.54.5
 
 Part of [JS-modules](../../README.md). MIT License, Copyright (c) 2026 LFC Foundry. Contains zstd 1.6.0 (BSD-3-Clause, Meta Platforms), see [NOTICE-zstd.txt](NOTICE-zstd.txt).
 

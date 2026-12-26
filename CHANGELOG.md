@@ -34,7 +34,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [memory-compression](modules/memory-compression/README.md) | 4.3.1 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
-| [lfc-pack](modules/lfc-pack/README.md) | 2.0.6 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
+| [lfc-pack](modules/lfc-pack/README.md) | 2.0.7 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.6.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
 | [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.1 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
@@ -78,6 +78,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 - 2026-12-25 · **netflow-layers** 1.13.2 · API 1: Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
 - 2026-12-25 · **lfcp-readers** 0.3.1 · API 0: Damaged files are refused more strictly, the same way in every reader.
+- 2026-12-25 · **lfc-pack** 2.0.7 · API 2: Saving map points that are already in order is quicker; files are identical.
 - 2026-12-25 · **gif-writer** 1.7.1 · API 1: Fixed: "1,500 KB" now means 1.5 MB, and a file size needs a unit such as KB or MB.
 - 2026-12-25 · **gif-writer** 1.7.0 · API 1: New: ask for a file size, such as 6 MB, and the GIF is made to fit it. Nothing changes if you do not ask.
 - 2026-12-25 · **clip-writer** 1.5.1 · API 1: Fixed: sizes read correctly, a refused try keeps the earlier good video, and big targets finish sooner.

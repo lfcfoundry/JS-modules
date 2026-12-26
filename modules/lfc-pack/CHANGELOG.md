@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.7 · API 2 · 2026-12-25
+- Saving map points that are already in order is quicker; files are identical.
+
 ## 2.0.6 · API 2 · 2026-12-24
 - Now uses Zstandard 1.6.0 and refuses damaged files that claim an impossible size.
 

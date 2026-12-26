@@ -23,8 +23,9 @@
   function hilbert16(x, y) { var d = 0, st = 0, e, sh; for (sh = 12; sh >= 0; sh -= 4) { e = HIL4[(st << 8) | (((x >>> sh) & 15) << 4) | ((y >>> sh) & 15)]; d = (d << 8) | (e & 255); st = e >> 8; } return d >>> 0; }
   function geoCol(obj, name) { if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(obj, name)) throw new Error('LfcPack: geo.x and geo.y must be column names of the table'); var a = obj[name]; if (isTsCol(a) || isDictCol(a) || isByteCol(a)) throw new Error('LfcPack: geo column ' + name + ' must hold numbers'); return a; }
   function geoNum(v) { return typeof v === 'number' && v === v && v !== Infinity && v !== -Infinity ? v : NaN; }
+  function countUp(n) { var p = new Uint32Array(n), i; for (i = 0; i < n; i++) p[i] = i; return p; }
   function geoPrep(obj, opts) {   // -> { obj (sorted), hd (section 24 without zones), ks (sorted keys), nk (rows with a key), opts for the save }
-    var g = opts.geo, X, Y, n, i, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, a, b, heat, sx, sy, qx, qy, cells = [], hd;
+    var g = opts.geo, X, Y, n, i, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, a, b, heat, sx, sy, qx, qy, cells = [], hd, inOrder = true, last = 0;
     if (!g || typeof g !== 'object') throw new Error('LfcPack: geo must be { x, y, bounds? } (column names)');
     if (opts.sortBy != null && opts.sortBy !== false) throw new Error('LfcPack: geo sorts by its own key; leave sortBy out');
     if (opts.scramble) throw new Error('LfcPack: geo cannot be used with scramble');
@@ -37,14 +38,16 @@
     sx = x1 > x0 ? 65536 / (x1 - x0) : 0; sy = y1 > y0 ? 65536 / (y1 - y0) : 0; var K = new Uint32Array(n), miss = null; heat = new Uint32Array(65536);
     for (i = 0; i < n; i++) { a = X[i]; b = Y[i]; if (typeof a !== 'number' || typeof b !== 'number' || a !== a || b !== b || a === Infinity || a === -Infinity || b === Infinity || b === -Infinity) { if (!miss) miss = new Uint32Array(n); miss[i] = 1; continue; }
       qx = Math.floor((a - x0) * sx); qy = Math.floor((b - y0) * sy); if (qx < 0) qx = 0; else if (qx > 65535) qx = 65535; if (qy < 0) qy = 0; else if (qy > 65535) qy = 65535;
-      K[i] = hilbert16(qx, qy); heat[(qy >>> 8) << 8 | (qx >>> 8)]++; }
+      a = hilbert16(qx, qy); if (a < last || miss) inOrder = false; last = K[i] = a; heat[(qy >>> 8) << 8 | (qx >>> 8)]++; }
     for (i = 0; i < 65536; i++) if (heat[i]) cells.push(i, heat[i]);
     hd = { v: 1, x: g.x, y: g.y, key: GEO_KEY, bounds: [x0, y0, x1, y1], bits: 16, cells: 256, heat: cells };
     // sorted here (a stable radix sort on the 32-bit keys, missing coordinates last: two or three passes instead of the four a Float64 column takes), then saved as presorted (section 20 still names $hilbert as the sort key, hidden)
     // since 0.23.0 the key is not stored as a column: section 24 keeps each block's key range instead (zones), which is all a box read needs (file 9% smaller, save faster)
-    var P = radixPerm(miss, K, n), o2 = {}, k, so = { key: GEO_KEY, desc: false, keep: !!opts.keepOrder, hide: [GEO_KEY] }, ks = new Uint32Array(n), nk = n;
+    // rows already in this order (a table saved this way before) stay where they are: no sort, and number columns are not copied
+    var P = inOrder ? null : radixPerm(miss, K, n), o2 = {}, k, so = { key: GEO_KEY, desc: false, keep: !!opts.keepOrder, hide: [GEO_KEY] }, ks = new Uint32Array(n), nk = n;
     if (so.keep && Object.prototype.hasOwnProperty.call(obj, SORT_ROW)) throw new Error('LfcPack: keepOrder adds the column ' + SORT_ROW + ', which the table already has');
-    for (k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) setKey(o2, k, permCol(obj[k], P));
+    for (k in obj) if (Object.prototype.hasOwnProperty.call(obj, k)) setKey(o2, k, inOrder && ArrayBuffer.isView(obj[k]) ? obj[k] : permCol(obj[k], P || (P = countUp(n))));
+    if (!P) P = countUp(n);
     for (i = 0; i < n; i++) { k = P[i]; if (miss && miss[k]) { nk = i; break; } ks[i] = K[k]; }
     if (so.keep) { var rw = n < 2147483648 ? new Int32Array(n) : new Float64Array(n); for (i = 0; i < n; i++) rw[i] = P[i]; o2[SORT_ROW] = rw; }
     return { obj: o2, hd: hd, ks: ks, nk: nk, P: P, opts: Object.assign({}, opts, { geo: null, sortBy: null, keepOrder: false, _presort: so, blockBytes: opts.blockBytes || GEO_BLOCK_BYTES }) };
