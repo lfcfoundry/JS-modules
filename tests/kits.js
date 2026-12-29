@@ -49,6 +49,7 @@ var steps = [
   ['speed-guard', 'python3', ['tools/speed-guard/test/run.py']],
   ['steady-race', 'node', ['tools/steady-race/test/run.js']],
   ['test-runner', 'node', ['tools/test-runner/test/run.js']],
+  ['browser-control protocol', 'node', ['tools/browser-control/test/run.mjs']],
   ['speed-lab', 'node', ['tools/speed-lab/test/run.js']],
   ['gif-writer', 'node', ['modules/gif-writer/test/run.js']],
   ['clip-writer', 'node', ['modules/clip-writer/test/run.js']],

@@ -39,6 +39,7 @@ Grouped by what each piece does: Modules & Tools (56, tools included), Story edi
 - [idle-core](https://github.com/lfcfoundry/JS-modules/blob/main/modules/idle-core/README.md): Tested maths for idle/clicker games: costs, buy-many and buy-max, milestones, away income, boost queue, number format. (global IdleCore) Version 1.3.0, API 1.
 
 ## Modules & Tools: Games - Testing
+- [browser-control](https://github.com/lfcfoundry/JS-modules/blob/main/tools/browser-control/README.md): Local MCP server for interactive control of the pinned Firefox, ungoogled Chromium and WebKitGTK test browsers. Version 1.0.0, API 1.
 - [canvas-probe](https://github.com/lfcfoundry/JS-modules/blob/main/tools/canvas-probe/README.md): Test-build counter for canvas 2D games: calls per frame, save/restore leaks, overhanging drawImage sources, draws below half size, style-write repeats, painted area. Version 1.1.1, API 1.
 - [firefox-stand-in](https://github.com/lfcfoundry/JS-modules/blob/main/tools/firefox-stand-in/README.md): Runs a Playwright-for-Python test in stock Firefox (through Selenium and geckodriver) without rewriting it; says plainly which calls it supports and stops with a clear message on the rest. Version 1.1.0, API 1.
 - [fuzz-kit](https://github.com/lfcfoundry/JS-modules/blob/main/tools/fuzz-kit/README.md): Seeded, reproducible random-input fuzzer engine with weighted operations, invariants, liveness checks and failure shrinking; Playwright and Puppeteer runners with real input and CPU throttling; stock-Firefox recipe; test-hook stripper. Version 1.3.4, API 1.

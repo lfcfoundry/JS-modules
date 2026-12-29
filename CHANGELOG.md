@@ -64,6 +64,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lzma-pack](tools/lzma-pack/README.md) | 2.0.5 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
 | [ppmd-pack](tools/ppmd-pack/README.md) | 2.0.4 · API 2 | [changelog](tools/ppmd-pack/CHANGELOG.md) |
 | [fuzz-kit](tools/fuzz-kit/README.md) | 1.3.4 · API 1 | [changelog](tools/fuzz-kit/CHANGELOG.md) |
+| [browser-control](tools/browser-control/README.md) | 1.0.0 · API 1 | [changelog](tools/browser-control/CHANGELOG.md) |
 | [canvas-probe](tools/canvas-probe/README.md) | 1.1.1 · API 1 | [changelog](tools/canvas-probe/CHANGELOG.md) |
 | [storage-probe](tools/storage-probe/README.md) | 1.1.0 · API 1 | [changelog](tools/storage-probe/CHANGELOG.md) |
 | [firefox-stand-in](tools/firefox-stand-in/README.md) | 1.1.0 · API 1 | [changelog](tools/firefox-stand-in/CHANGELOG.md) |
@@ -76,6 +77,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-29 · **browser-control** 1.0.0 · API 1: Local MCP controls for the pinned Firefox, Chromium and WebKitGTK test browsers.
 - 2026-12-25 · **netflow-layers** 1.13.2 · API 1: Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
 - 2026-12-25 · **lfcp-readers** 0.3.1 · API 0: Damaged files are refused more strictly, the same way in every reader.
 - 2026-12-25 · **lfc-pack** 2.0.7 · API 2: Saving map points that are already in order is quicker; files are identical.

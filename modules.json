@@ -822,6 +822,20 @@
       ]
     },
     {
+      "id": "browser-control",
+      "version": "1.0.0",
+      "api": 1,
+      "summary": "Local MCP server for driving the pinned Firefox, ungoogled Chromium and WebKitGTK browsers through JS-modules test-runner.",
+      "short": "Local MCP controls for the pinned Firefox, Chromium and WebKitGTK test browsers.",
+      "folder": "tools/browser-control",
+      "readme": "tools/browser-control/README.md",
+      "category": "testing",
+      "file": [
+        "tools/browser-control/server.mjs",
+        "tools/browser-control/package.json"
+      ]
+    },
+    {
       "id": "canvas-probe",
       "version": "1.1.1",
       "api": 1,
