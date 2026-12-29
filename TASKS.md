@@ -4,6 +4,7 @@ One row per module or piece of work. Update your row in its own small commit bef
 
 | Module / task | Status | Owner (session or person) | Notes |
 |---|---|---|---|
+| `tools/browser-control` local MCP for pinned browsers | in progress 2026-12-29 | Codex | Build a local stdio MCP for controlling the pinned Firefox, ungoogled Chromium and WebKitGTK through the shared test-runner; include setup, browser discovery, page control, security boundaries and verified usage docs. |
 | `modules/io-bench` browser-native storage workload engine | in progress 2026-12-13 | Codex | New independent workload engine and browser storage adapters; feature branch `codex/lfc-io-bench-2026-12-13`. |
 | JS-modules status reconciliation (lfc-pack and memory-compression briefs) | done 2026-11-30 | Codex, 2026-11-30 | Documentation-only reconciliation is open for review in PR #979. |
 | `modules/lzma-decode` + `tools/lzma-pack` | done | first session | decoder, packer, 140 decoder checks against Python's lzma, 14 browser checks |
