@@ -2,7 +2,7 @@
  * save-kit.js: safe localStorage saves, a rolling backup slot, and checksummed copy-paste save codes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.6.2 (API 2)
+ * Version 2.8.0 (API 2)
  *
  * What it gives you
  *  - validate(): rebuilds a state object from untrusted data using a field schema. Every field falls back on its own, so one
@@ -65,6 +65,27 @@
 //@end
 
   function bag() { return Object.create(null); }
+  // Since 2.8.0 every create() save ends in a check mark: 32 bits as 16 blanks (space, tab, line feed, carriage return, 2 bits each) after the closing brace.
+  // JSON ignores blanks there, so older copies and any other JSON reader open the save as before. A save without the mark (written before 2.8.0) is read as before.
+  // Two running sums over 8 characters at a time; each step can be undone, so one changed character always changes the mark. Not a protection against cheating.
+  var BLANKS = [' ', '\t', '\n', '\r'];
+  function sumOf(t, n) {
+    var a = 0x811c9dc5 | 0, b = 0x2545f491, i = 0, m = n - 7;
+    for (; i < m; i += 8) {
+      a = Math.imul(a ^ t.charCodeAt(i) ^ t.charCodeAt(i + 1) << 5 ^ t.charCodeAt(i + 2) << 11 ^ t.charCodeAt(i + 3) << 16, 0x01000193); a ^= a >>> 15;   // the shift brings high bits back down, so two changes cannot cancel out
+      b = Math.imul(b ^ t.charCodeAt(i + 4) ^ t.charCodeAt(i + 5) << 5 ^ t.charCodeAt(i + 6) << 11 ^ t.charCodeAt(i + 7) << 16, 0x5bd1e995); b ^= b >>> 15;
+    }
+    for (; i < n; i++) a = Math.imul(a ^ t.charCodeAt(i), 0x01000193);
+    return a ^ (b << 13 | b >>> 19) ^ n;
+  }
+  function sealed(t) { var h = sumOf(t, t.length), s = '', i; for (i = 0; i < 32; i += 2) s += BLANKS[h >>> i & 3]; return t + s; }
+  // 0: no check mark, 1: the mark fits the text, 2: it does not (something in the save changed after it was written).
+  function markOf(t) {
+    var n = t.length - 16, h = 0, i, c;
+    if (n < 2 || t.charCodeAt(n - 1) !== 125) return 0;
+    for (i = 0; i < 16; i++) { c = t.charCodeAt(n + i); c = c === 32 ? 0 : c === 9 ? 1 : c === 10 ? 2 : c === 13 ? 3 : 4; if (c === 4) return 0; h |= c << i * 2; }
+    return sumOf(t, n) === h ? 1 : 2;
+  }
   function isNum(v) { return typeof v === 'number' && v - v === 0 && v >= 0; }   // v - v is 0 for every finite number and NaN for NaN and Infinity
   function has(obj, key) { return Object.prototype.hasOwnProperty.call(obj, key); }
   function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
@@ -432,8 +453,11 @@
     function soundState(x) { return isObj(x) && badFields(x) === 0; }
     function textOf(slot) { try { return storage.getItem(slot); } catch (e) { return undefined; } }   // null = empty slot, undefined = storage refused
     var plainText = new WeakSet(), hasRaw = kinds('raw').length > 0;   // parsed slots whose text names no __proto__, constructor or prototype key: JSON.parse already made fresh plain objects of them (only looked for when the schema has a raw field)
+    var doubt = false;   // set by parseSlot(): the slot's check mark does not fit its text
     function parseSlot(t) {
+      doubt = false;
       try {
+        if (t && t.charCodeAt(t.length - 1) !== 125) { var mk = markOf(t); if (mk) { doubt = mk === 2; t = t.slice(0, -16); } }
         var x = strip && t ? parseStripped(t) : JSON.parse(t || 'null');
         if (isObj(x)) { if (JSC && t.indexOf('\\') < 0 && !longRun(t)) shortRoots.add(x); if (countRules.length && t.indexOf('[[') >= 0) unpack(x); if (hasRaw && t.indexOf('__proto__') < 0 && t.indexOf('constructor') < 0 && t.indexOf('prototype') < 0) plainText.add(x); return x; }
       } catch (e) {}
@@ -571,21 +595,21 @@
     function trustSlot(t) { try { var x = JSON.parse(t || 'null'); if (!isObj(x)) return null; if (countRules.length && t.indexOf('[[') >= 0) unpack(x); return x; } catch (e) { return null; } }
     function readNow(given, want) {
       try {
-        if (trustMe) { var tm = given !== undefined ? given : textOf(key), tx = trustSlot(tm), tb; if (!tx && (tm !== null || orphan)) tx = trustSlot(tb = textOf(bak)); return { out: tx, mt: tm, bt: tb }; }
-        var mt = given !== undefined ? given : textOf(key), a = parseSlot(mt), b = null, bt, first, second, out = null, used = null, r, pend = null;
-        if (mt === null && !orphan) return { out: null, mt: mt };
+        if (trustMe) { var tm = given !== undefined ? given : textOf(key), tx = trustSlot(tm), tb; if (!tx && (tm !== null || orphan)) tx = trustSlot(tb = textOf(bak)); return { out: tx, mt: tm, bt: tb, from: !tx ? null : tb === undefined ? 'main' : 'backup', bad: !!tm && tb !== undefined, at: tx ? tx[stamp] : 0 }; }
+        var mt = given !== undefined ? given : textOf(key), a = parseSlot(mt), odd = doubt, b = null, bt, first, second, out = null, used = null, r, pend = null;
+        if (mt === null && !orphan) return { out: null, mt: mt, from: null, bad: false, at: 0 };
         var sa = a ? stampOf(a) : undefined;   // read before reuse() takes the stamp off
-        if (a && reusable && (r = reuse(a))) {
+        if (a && !odd && reusable && (r = reuse(a))) {
 //@begin durable
           loadedAt = isNum(sa) ? sa : 0;
 //@end
           if (want && memoOK) { try { pend = snap(r, null); } catch (e) { pend = null; } }
-          return { out: r, mt: mt, bt: undefined, pend: pend };
+          return { out: r, mt: mt, bt: undefined, pend: pend, from: 'main', bad: false, at: sa };
         }
-        var pre = a && countKeys.length ? checkMain(a) : null, badA = pre ? pre.bad : a ? badFields(a) : 0;
-        if (!a || badA > 0) b = parseSlot(bt = textOf(bak));   // a sound main slot can never lose to the backup, so only read the backup when it could matter
+        var pre = a && countKeys.length ? checkMain(a) : null, badA = (pre ? pre.bad : a ? badFields(a) : 0) + (odd ? 1 : 0), badB, oddB = false;   // a check mark that does not fit counts like one broken number: the backup wins if it is sound
+        if (!a || badA > 0) { b = parseSlot(bt = textOf(bak)); oddB = doubt; badB = b ? badFields(b) + (doubt ? 1 : 0) : 0; }   // a sound main slot can never lose to the backup, so only read the backup when it could matter
         if (a || b) {
-          first = !b ? a : !a ? b : (badFields(b) < badA ? b : a);
+          first = !b ? a : !a ? b : (badB < badA ? b : a);
           var c0;
           if (pre && first === a) c0 = pre.c;
           else { fresh = true; try { c0 = finishC(first); } finally { fresh = false; } }
@@ -593,17 +617,18 @@
           out = hook(c0, first);
           used = first;
           if (!out) {   // refused by afterValidate: try the other slot
-            second = first === a ? (b || parseSlot(bt = textOf(bak))) : a;
+            second = first === a ? (b || parseSlot(bt = textOf(bak))) : a; if (second && second !== a && second !== b) oddB = doubt;
             out = second ? finish(second) : null; used = second;
           }
         }
-        if (damaged && mt && (!a || used !== a)) { try { storage.setItem(damaged, mt); } catch (e) {} }
+        if (damaged && mt && (!a || odd || used !== a)) { try { storage.setItem(damaged, mt); } catch (e) {} }
 //@begin durable
-        var su = used ? stampOf(used) : undefined; loadedAt = isNum(su) ? su : 0;
+        var su = used ? stampOf(used) : undefined; loadedAt = isNum(su) && !(used === a ? odd : oddB) ? su : 0;   // a save that does not fit its mark never hides a sound durable copy
 //@end
-        return { out: out, mt: mt, bt: bt, pend: out && used === a && bt === undefined ? pend : null };
-      } catch (e) { return { out: null, mt: undefined, bt: undefined }; }
+        return { out: out, mt: mt, bt: bt, pend: out && used === a && bt === undefined ? pend : null, from: !out ? null : used === a ? 'main' : 'backup', bad: !!mt && (!a || badA > 0), at: used ? stampOf(used) : 0 };
+      } catch (e) { return { out: null, mt: undefined, bt: undefined, from: null, bad: false, at: 0 }; }
     }
+    var last = null;   // how the last load() went, for lastLoad()
     function putMain(txt) {   // the spare copy gives up its room for one more try, and goes back if that fails too (it may be the only good save)
       try { storage.setItem(key, txt); } catch (e) {
         var spare = storage.getItem(bak);
@@ -619,7 +644,7 @@
       load: function () {
         var w = warmed;
         warmed = null;
-        if (w) { try { if (textOf(key) === w.mt && (w.bt === undefined || textOf(bak) === w.bt)) return w.out; } catch (e) {} }   // warm() already did this load and neither slot changed since
+        if (w) { try { if (textOf(key) === w.mt && (w.bt === undefined || textOf(bak) === w.bt)) { last = w; return w.out; } } catch (e) {} }   // warm() already did this load and neither slot changed since
         var t = textOf(key), c;
         if (memoT !== null && t === memoT) {
           try { c = recall(); } catch (e) { c = null; }
@@ -627,19 +652,23 @@
 //@begin durable
             loadedAt = memo.at;
 //@end
+            last = memo.info;
             return c;
           }
         }
         var r = readNow(t, typeof t === 'string' && t === lastT);
-        memoT = null; lastT = typeof r.mt === 'string' && r.out ? r.mt : null;
+        last = r; memoT = null; lastT = typeof r.mt === 'string' && r.out ? r.mt : null;
         if (r.pend && typeof r.mt === 'string') {
-          memo = r.pend; memoT = r.mt;
+          memo = r.pend; memoT = r.mt; memo.info = { from: r.from, bad: r.bad, at: r.at };
 //@begin durable
           memo.at = loadedAt;
 //@end
         }
         return r.out;
       },
+      // Since 2.8.0: how the last load() went. from: 'main', 'backup' or null (nothing loaded). damaged: true when the main save was there but unreadable, changed since
+      // it was written, or holding a broken number. savedAt: when the save that was used was written (ms, 0 if unknown). Tell the player when from is 'backup' and damaged is true.
+      lastLoad: function () { return { from: last ? last.from : null, damaged: !!last && last.bad, savedAt: last && isNum(last.at) ? last.at : 0 }; },
       // Since 2.1.0 (off unless called): does load()'s reading and checking now, for example while the game's page is still starting, so the next
       // load() only compares the stored text (a few microseconds) and hands over the same result. Any save() or a changed slot makes load() read again.
       // The game's afterValidate runs during warm(). Returns true when a save was found. Never throws.
@@ -666,6 +695,7 @@
 //@end
           state[stamp] = now; if (pk) pk[stamp] = now;
           var txt = JSON.stringify(pk || state);
+          if (!trustMe) txt = sealed(txt);
           // Storage full: the durable copy, which has room of its own, still takes this save, and recover() brings it back at the next start.
           // save() still returns false: that write is not finished yet (flushed() tells when, and whether, it was kept).
           try { putMain(txt); } catch (e) {
@@ -708,7 +738,7 @@
             if (isNum(rec.at) && rec.at <= base) return null;   // the usual case, nothing lost: no need to parse the copy
             var x = parseSlot(rec.t);
             var sx = x ? stampOf(x) : undefined;
-            if (!x || badFields(x) > 0 || !isNum(sx) || sx <= base) return null;
+            if (!x || doubt || badFields(x) > 0 || !isNum(sx) || sx <= base) return null;
             var out = finish(x);
             if (out) { try { putMain(rec.t); } catch (e) { /* no room: the durable copy keeps it */ } }
             return out;
@@ -782,6 +812,25 @@
           }).catch(function (e) { throw typeof e === 'string' ? e : DAMAGED; });
         } catch (e) { return Promise.reject(DAMAGED); }
       },
+//@begin files
+      // Since 2.8.0: progress kept outside the browser, where clearing the browser's data cannot reach it. The file holds the same text exportCode() gives.
+      // saveFile(state, name) -> Promise<true> once the browser was asked: it downloads a small text file (default name '<key>-save.txt'). Call it from a click. Rejects like exportCode().
+      saveFile: function (state, name) {
+        return api.exportCode(state).then(function (code) {
+          var url = URL.createObjectURL(new Blob([code + '\n'], { type: 'text/plain' })), a = document.createElement('a');
+          a.href = url; a.download = name || String(key).replace(/[^\w.-]+/g, '-') + '-save.txt'; a.style.display = 'none';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+          return true;
+        }).catch(function (e) { throw typeof e === 'string' ? e : 'This browser could not save the file.'; });
+      },
+      // openFile(file) -> Promise<clean state>, for a File from <input type="file"> or a drop. Rejects like importCode(); a file that is too big is not read.
+      openFile: function (file) {
+        if (!file || !isNum(file.size)) return Promise.reject('Pick a save file first.');
+        if (file.size > maxChars * 3) return Promise.reject('That file is too big to be a save file.');
+        return (file.text ? file.text() : new Response(file).text()).then(function (t) { return api.importCode(t); }, function () { return Promise.reject('That file could not be read.'); });
+      },
+//@end
 //@end
 //@begin onOtherTab
       // Calls cb(cleanState, event) when ANOTHER tab of this site changes the save (the browser never tells the tab that wrote it), or
@@ -818,13 +867,18 @@
       stageImport: function (imported, currentState) {
         try {
           imported[stamp] = Date.now();
+//@begin migrate
+          if (version) imported.v = version;   // it already went through migrate
+//@end
           if (currentState) storage.setItem(key + '-before-load', JSON.stringify(currentState));
           off = true;
 //@begin skipUnchanged
           lastProbe = null;
 //@end
-          storage.setItem(key, JSON.stringify(imported));
-          storage.setItem(bak, JSON.stringify(imported));
+          var txt = JSON.stringify(imported);
+          if (!trustMe) txt = sealed(txt);
+          storage.setItem(key, txt);
+          storage.setItem(bak, txt);
           return true;
         } catch (e) { off = false; return false; }
       }
@@ -837,7 +891,8 @@
   // ---- large saves (IndexedDB) ----
   // createLarge({ name, schema, defaults, soundKeys, backupEveryMs, stamp, afterValidate, version, lock, skipUnchangedMs, indexedDB })
   // The same checks and backup slot as create(), over IndexedDB, for saves of a few MB and up (localStorage holds about 5 MB for the whole site).
-  // Every call returns a Promise and never rejects. A save is stored as its JSON text plus the text length, in one transaction with the
+  // Every call returns a Promise and never rejects. load() resolves null both when there is no save and when the browser's storage could not be opened or read;
+  // readFailed() tells the two apart, and after a failed read save() writes nothing until the storage reads again (see put()) or startOver() is called. A save is stored as its JSON text plus the text length, in one transaction with the
   // backup slot, so a half-written save cannot exist (the browser's own storage adds its own checksums); load() ignores a slot whose
   // text is cut short or is not a JSON object and falls back to the other slot.
   // While a write is running, newer saves wait and only the newest is written (each caller's Promise resolves true once that save or a newer one is stored).
@@ -850,6 +905,8 @@
     var version = o.version > 0 ? Math.floor(o.version) : 0;
     var backupEvery = o.backupEveryMs == null ? 60000 : o.backupEveryMs, backupAt = 0, off = false;
     var idb = 'indexedDB' in o ? o.indexedDB : typeof indexedDB !== 'undefined' ? indexedDB : null, dbp = null;
+    var last = null, there = {};   // last: how the last load() went, for lastLoad(); there: whether a slot held a record when it was read
+    var unread = false, had = false, loading = null, overs = 0, FAIL = {};   // had: this page had a good load or save; loading: settles when every running load() has answered; overs: times the block was lifted by startOver(), clear() or empty storage; unread: the last load() could not read the storage, so a good save may be there; FAIL: what slot() answers then
     var plain = new WeakSet();   // parsed states whose text names no prototype-pollution key
     var chan = null, listeners = [], mine = Math.random().toString(36).slice(2);
     var skipMs = o.skipUnchangedMs > 0 ? o.skipUnchangedMs : 0, lastProbe = null, lastWriteAt = 0, lastSeen = 0;   // skipUnchangedMs: the last stored text, when, and its stamp
@@ -882,20 +939,27 @@
       return dbp;
     }
     function tx(d, mode) { return d.transaction('slots', mode); }
-    function get(d, k) {
+    // After a failed read: lets go of the connection, so the next call opens a fresh one (a broken one would fail every time). A write still running on it finishes first.
+    function drop(d) { dbp = null; try { d.close(); } catch (e) {} }
+    // After a failed read, before a write: true when both slots can be looked at and are empty, so there is nothing to protect.
+    function empty(d) {
       return new Promise(function (ok) {
-        try { var rq = tx(d, 'readonly').objectStore('slots').get(k); rq.onsuccess = function () { ok(rq.result); }; rq.onerror = function () { ok(undefined); }; } catch (e) { ok(undefined); }
+        try {
+          var s = tx(d, 'readonly').objectStore('slots'), a = s.count('main'), b = s.count('backup');
+          a.onerror = b.onerror = function () { ok(false); };
+          b.onsuccess = function () { ok(a.result === 0 && b.result === 0); };
+        } catch (e) { drop(d); ok(false); }
       });
     }
-    // One slot -> Promise<state or null>. A save with a big array field is stored as a head record plus pieces of that array (rec.c = { f: field name, k: piece count, m: entries in all, g: save id }; each piece has the save id g and its index i);
+    // One slot -> Promise<state, null (missing or damaged) or FAIL (the browser could not read it)>. A save with a big array field is stored as a head record plus pieces of that array (rec.c = { f: field name, k: piece count, m: entries in all, g: save id }; each piece has the save id g and its index i);
     // the pieces are read in the same transaction, all requests at once, and parsed one by one (smaller texts parse faster, and the browser reads them side by side).
     function slot(d, name) {
       return new Promise(function (ok) {
         try {
           var t = tx(d, 'readonly'), s = t.objectStore('slots'), rq = s.get(name);
-          rq.onerror = function () { ok(null); };
+          rq.onerror = function () { ok(FAIL); };
           rq.onsuccess = function () {
-            var rec = rq.result, c = rec && rec.c, k, got = [], left, i;
+            var rec = rq.result, c = rec && rec.c, k, got = [], left, i; there[name] = !!rec;
             if (!c) { ok(open(rec)); return; }
             if (rec.q) { ok(c.k === 1 ? open(rec, [rec.q]) : null); return; }   // one columns piece kept inside the head record
             k = c.k;
@@ -904,10 +968,10 @@
             for (i = 0; i < k; i++) (function (i) {
               var r = s.get(name + '#' + i);
               r.onsuccess = function () { got[i] = r.result; if (--left === 0) ok(open(rec, got)); };
-              r.onerror = function () { ok(null); };
+              r.onerror = function () { ok(FAIL); };
             })(i);
           };
-        } catch (e) { ok(null); }
+        } catch (e) { ok(FAIL); }
       });
     }
     // Columns: a piece whose entries are all plain objects with the same names in the same order, holding only numbers, strings, true/false
@@ -990,6 +1054,34 @@
         return x;
       } catch (e) { return null; }
     }
+    // load(). other: a read for onOtherTab(); when that one fails, the listeners are not called, and a page that already had a good load or save goes on saving.
+    function read(other) {
+      var bad = false, info = { from: null, bad: false, at: 0 }, all, p = db().then(function (d) {
+        if (!d) { bad = true; return null; }
+        return slot(d, 'main').then(function (a) {
+          if (a && a !== FAIL && badFields(a) === 0) { info.at = a[stamp]; var c = fin(a); if (c) info.from = 'main'; return c; }
+          return slot(d, 'backup').then(function (b) {
+            bad = a === FAIL || b === FAIL;
+            if (bad) drop(d);
+            info.bad = a !== FAIL && !!there.main;   // the main slot was read, and is damaged or holds a broken number
+            if (a === FAIL) a = null;
+            if (b === FAIL) b = null;
+            var first = !b ? a : !a ? b : (badFields(b) < badFields(a) ? b : a), at = first && first[stamp], out = first ? fin(first) : null, second;
+            if (!out && first) { second = first === a ? b : a; at = second && second[stamp]; out = second ? fin(second) : null; first = second; }
+            if (out) { info.from = first === a ? 'main' : 'backup'; info.at = at; }
+            return out;
+          });
+        });
+      }).then(null, function () { bad = true; return null; }).then(function (s) {
+        if (!bad) { unread = false; had = true; } else if (!other || !had) unread = true;
+        if (!other) last = info;
+        if (other) listeners.slice().forEach(function (f) { if (!bad) try { f(s); } catch (e) {} });
+        return s;
+      });
+      all = Promise.all([loading, p]).then(function () { if (loading === all) loading = null; });
+      loading = all;
+      return p;
+    }
     function claim(steal) {
       if (!(typeof navigator !== 'undefined' && navigator.locks)) return Promise.resolve(true);
       return new Promise(function (ok) {
@@ -1004,30 +1096,40 @@
     }
 
     function channel() {
-      if (!chan) { chan = new BroadcastChannel('save-kit-large:' + dbName); chan.onmessage = function (e) { if (e.data && e.data.from !== mine && listeners.length) api.load().then(function (s) { listeners.slice().forEach(function (f) { try { f(s); } catch (x) {} }); }); }; }
+      if (!chan) { chan = new BroadcastChannel('save-kit-large:' + dbName); chan.onmessage = function (e) { if (e.data && e.data.from !== mine && listeners.length) read(true); }; }
       return chan;
     }
     var busy = false, next = null, lastK = -1;   // lastK: pieces in the last main slot this page wrote (-1: not known yet)
+    function blocked(slot) { return unread || (slot.held && slot.over === overs); }
     function put(slot) {
       var started = slot.at;
       return db().then(function (d) {
         if (!d) return false;
-        return new Promise(function (ok) {
-          try {
-            var t = tx(d, 'readwrite'), s = t.objectStore('slots'), now = Date.now(), backup = now - backupAt > backupEvery;
-            var parts = slot.parts, k = parts ? parts.length : 0, i;
-            if (lastK < 0 || k < lastK) s.delete(IDBKeyRange.bound('main#', 'main#\uffff'));   // pieces left over from an older, bigger save
-            s.put(slot.rec, 'main');
-            for (i = 0; i < k; i++) s.put(parts[i], 'main#' + i);
-            if (backup) {
-              if (parts || lastK !== 0) s.delete(IDBKeyRange.bound('backup#', 'backup#\uffff'));
-              s.put(slot.rec, 'backup');
-              for (i = 0; i < k; i++) s.put(parts[i], 'backup#' + i);
-            }
-            t.oncomplete = function () { lastK = k; if (backup) backupAt = now; try { channel().postMessage({ from: mine, at: started }); } catch (e) {} ok(true); };
-            t.onerror = t.onabort = function () { ok(false); };
-          } catch (e) { ok(false); }
+        if (loading) return loading.then(function () { return put(slot); });   // a load() is running: its answer decides
+        if (!blocked(slot)) return write(d, slot, started);
+        // The last load() failed, or had failed when this save was made (a load() that works in between does not make this state the good one): a save that is there stays.
+        return empty(d).then(function (e) {
+          if (e) { unread = false; overs++; }   // nothing stored: nothing to protect, for the other saves made meanwhile too
+          return blocked(slot) ? false : write(d, slot, started);
         });
+      });
+    }
+    function write(d, slot, started) {
+      return new Promise(function (ok) {
+        try {
+          var t = tx(d, 'readwrite'), s = t.objectStore('slots'), now = Date.now(), backup = now - backupAt > backupEvery;
+          var parts = slot.parts, k = parts ? parts.length : 0, i;
+          if (lastK < 0 || k < lastK) s.delete(IDBKeyRange.bound('main#', 'main#\uffff'));   // pieces left over from an older, bigger save
+          s.put(slot.rec, 'main');
+          for (i = 0; i < k; i++) s.put(parts[i], 'main#' + i);
+          if (backup) {
+            if (parts || lastK !== 0) s.delete(IDBKeyRange.bound('backup#', 'backup#\uffff'));
+            s.put(slot.rec, 'backup');
+            for (i = 0; i < k; i++) s.put(parts[i], 'backup#' + i);
+          }
+          t.oncomplete = function () { had = true; lastK = k; if (backup) backupAt = now; try { channel().postMessage({ from: mine, at: started }); } catch (e) {} ok(true); };
+          t.onerror = t.onabort = function () { ok(false); };
+        } catch (e) { ok(false); }
       });
     }
     function pump() {
@@ -1039,11 +1141,11 @@
         pump();
       });
     }
-    function enqueue(rec, parts) {
+    function enqueue(rec, parts, held, over) {
       return new Promise(function (ok) {
         var done = next ? next.done : [];   // a write waiting behind the running one is replaced; its callers wait for the newer one
         done.push(ok);
-        next = { rec: rec, parts: parts, at: Date.now(), done: done };
+        next = { rec: rec, parts: parts, at: Date.now(), done: done, held: held, over: over };
         pump();
       });
     }
@@ -1051,35 +1153,31 @@
     var api = {
       validate: function (input) { return validateWith(fields, defaults, input); },
       // -> Promise<clean state or null>: from the main slot, or from the backup when the main slot is missing, damaged or has more broken numbers.
-      load: function () {
-        return db().then(function (d) {
-          if (!d) return null;
-          return slot(d, 'main').then(function (a) {
-            if (a && badFields(a) === 0) return fin(a);
-            return slot(d, 'backup').then(function (b) {
-              var first = !b ? a : !a ? b : (badFields(b) < badFields(a) ? b : a), out = first ? fin(first) : null, second;
-              if (!out && first) { second = first === a ? b : a; out = second ? fin(second) : null; }
-              return out;
-            });
-          });
-        }).then(null, function () { return null; });
-      },
-      // -> Promise<boolean>. False (and nothing written) when a number is broken, saving is off, another tab holds the lock, or storage fails.
+      // null: no save, or the storage could not be read (readFailed() is then true). When only one slot could be read, its state is given and readFailed() is true as well.
+      load: function () { return read(false); },
+      // Since 2.8.0: how the last load() went, as create()'s lastLoad(): { from: 'main', 'backup' or null, damaged, savedAt }.
+      lastLoad: function () { return { from: last ? last.from : null, damaged: !!last && last.bad, savedAt: last && isNum(last.at) ? last.at : 0 }; },
+      // true when the last load() could not open or read the browser's storage: a save may be there, so do not start a new game. Try load() again, or tell the person.
+      // Until a load() works, save() (also one called before that load() answers) resolves false and leaves both slots alone (it writes only if it can see that both are empty).
+      readFailed: function () { return unread; },
+      // The person chose to go on without the save that could not be read: save() may replace it again.
+      startOver: function () { unread = false; overs++; },
+      // -> Promise<boolean>. False (and nothing written) when a number is broken, saving is off, another tab holds the lock, storage fails, or the last load() could not read it.
       // With skipUnchangedMs, a save whose fields equal the last stored one (only the stamp differs) resolves true without writing until that many ms
       // pass; save(state, true) always writes.
       save: function (state, force) {
         try {
           if (off || !idb || !isObj(state) || badFields(state) > 0) return Promise.resolve(false);
           if (version) state.v = version;
-          var now = Date.now(), t, rec;
+          var now = Date.now(), t, rec, wasUnread = unread, over = overs;
           if (skipMs) {
             state[stamp] = 0; t = JSON.stringify(state);
             if (force !== true && t === lastProbe && now - lastWriteAt < skipMs) { state[stamp] = lastSeen; return Promise.resolve(true); }
             state[stamp] = now; rec = { t: t, n: t.length, at: now };
             var probe = t; lastProbe = probe; lastWriteAt = lastSeen = now;
             var wrap = function (p) { return p.then(function (r) { if (!r && lastProbe === probe) lastProbe = null; return r; }); };
-            if (useLock && held === null) return (first || (first = claim(false))).then(function (g) { return g ? wrap(enqueue(rec)) : (lastProbe = null, false); });
-            return useLock && !held ? (lastProbe = null, Promise.resolve(false)) : wrap(enqueue(rec));
+            if (useLock && held === null) return (first || (first = claim(false))).then(function (g) { return g ? wrap(enqueue(rec, null, wasUnread, over)) : (lastProbe = null, false); });
+            return useLock && !held ? (lastProbe = null, Promise.resolve(false)) : wrap(enqueue(rec, null, wasUnread, over));
           }
           state[stamp] = now;
           var parts = null, big = null, bigN = CHUNK_MIN - 1, name, head, g, per, i;
@@ -1099,8 +1197,8 @@
               rec = { t: t, n: t.length, c: { f: big, k: 1, m: bigN, g: g }, q: { t: pt, n: pt.length, g: g, i: 0, f: 1 } };
             } else { t = JSON.stringify(state); rec = { t: t, n: t.length }; }
           }
-          if (useLock && held === null) return (first || (first = claim(false))).then(function (gr) { return gr ? enqueue(rec, parts) : false; });
-          return useLock && !held ? Promise.resolve(false) : enqueue(rec, parts);
+          if (useLock && held === null) return (first || (first = claim(false))).then(function (gr) { return gr ? enqueue(rec, parts, wasUnread, over) : false; });
+          return useLock && !held ? Promise.resolve(false) : enqueue(rec, parts, wasUnread, over);
         } catch (e) { return Promise.resolve(false); }
       },
       // -> Promise<boolean>: removes both slots.
@@ -1108,7 +1206,7 @@
         return db().then(function (d) {
           if (!d) return false;
           return new Promise(function (ok) {
-            try { var t = tx(d, 'readwrite'), s = t.objectStore('slots'); s.delete('main'); s.delete('backup'); s.delete(IDBKeyRange.bound('main#', 'main#\uffff')); s.delete(IDBKeyRange.bound('backup#', 'backup#\uffff')); t.oncomplete = function () { ok(true); }; t.onerror = t.onabort = function () { ok(false); }; } catch (e) { ok(false); }
+            try { var t = tx(d, 'readwrite'), s = t.objectStore('slots'); s.delete('main'); s.delete('backup'); s.delete(IDBKeyRange.bound('main#', 'main#\uffff')); s.delete(IDBKeyRange.bound('backup#', 'backup#\uffff')); t.oncomplete = function () { unread = false; overs++; ok(true); }; t.onerror = t.onabort = function () { ok(false); }; } catch (e) { ok(false); }
           });
         });
       },

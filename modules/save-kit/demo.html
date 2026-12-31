@@ -50,20 +50,29 @@ html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
 <!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">save-kit</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
 <h1>save-kit demo</h1>
 <p>Score: <b id="score">0</b> <button id="add">+1</button> <button id="bad">Break the score (NaN)</button> <button id="reset">Reset (tap twice)</button></p>
+<p><button id="damage">Damage the save and reload</button></p>
 <p id="msg"></p>
 <p><button id="export">Make save code</button> <button id="import">Load code from the box</button></p>
+<p><button id="tofile">Save to a file</button> <label>Open from a file: <input type="file" id="file" accept=".txt,text/plain"></label></p>
 <textarea id="box" placeholder="Save code appears here. Paste a code and press Load."></textarea>
 <script src="save-kit.js"></script>
 <script>
   var store = SaveKit.create({ key: 'save-kit-demo', prefix: 'DM1',
     schema: { score: 'num', name: 'str:20', owned: 'counts' }, defaults: { score: 0, name: 'player', owned: {} } });
-  var state = store.load() || store.validate({});
+  var state = store.load() || store.validate({}), how = store.lastLoad();
+  if (how.damaged && how.from === 'backup') msg.textContent = 'The save was damaged. The backup from ' + new Date(how.savedAt).toLocaleTimeString() + ' was used, so the score is safe.';
   function show() { score.textContent = state.score; }
   add.onclick = function () { state.score++; show(); store.save(state); };
   bad.onclick = function () { state.score = NaN; show(); msg.textContent = 'save() returned ' + store.save(state) + ' (a broken number is never written; reload to see the last good value)'; };
   reset.onclick = SaveKit.twoTap(function () { state = store.validate({}); show(); store.save(state); msg.textContent = 'Reset.'; }, 3000, function () { reset.textContent = 'Tap again to erase'; }, function () { reset.textContent = 'Reset (tap twice)'; });
   document.getElementById('export').onclick = function () { store.exportCode(state).then(function (c) { box.value = c; msg.textContent = 'Code made (' + c.length + ' characters).'; }); };
   document.getElementById('import').onclick = function () { store.importCode(box.value).then(function (s) { state = s; show(); store.save(state); msg.textContent = 'Loaded!'; }, function (m) { msg.textContent = m; }); };
+  damage.onclick = function () {   // changes one digit or letter in the stored save, as a fault would, then loads the page again
+    store.forceBackupNext(); store.save(state); store.pause(true);
+    var t = localStorage.getItem('save-kit-demo'); localStorage.setItem('save-kit-demo', t.replace('score', 'scorn')); location.reload();
+  };
+  tofile.onclick = function () { store.saveFile(state).then(function () { msg.textContent = 'Saved to a file.'; }, function (m) { msg.textContent = m; }); };
+  file.onchange = function () { store.openFile(file.files[0]).then(function (s) { state = s; show(); store.save(state); msg.textContent = 'Opened the file.'; }, function (m) { msg.textContent = m; }); file.value = ''; };
   store.autosave(function () { return state; }); show();
   store.onOtherTab(function (other) { store.pause(true); msg.textContent = other ? 'Another tab saved a score of ' + other.score + '. Saving is paused here; reload this page.' : 'Another tab cleared the save. Saving is paused here; reload this page.'; });   // try it: open this page in two tabs and press +1 in one
 </script>

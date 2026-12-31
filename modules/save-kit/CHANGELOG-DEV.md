@@ -2,6 +2,29 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.8.0 · API 2 · 2026-12-31
+
+### Quick
+create() and save-kit-lite.js saves end in a check mark; new lastLoad(), saveFile() and openFile(). Old code and old saves work unchanged, and older copies open new saves.
+
+### Details
+- Stored text = JSON + 16 blanks (space, tab, LF, CR = 2 bits each, 32 bits). No mark: read as before. Mark does not fit: counts like one broken number, so a sound backup wins; with no better backup the main save is still used, field by field. Not with trust: true. A durable copy whose mark does not fit is not brought back.
+- lastLoad() -> { from, damaged, savedAt } on create() and createLarge(). saveFile(state, name) and openFile(file) on create() (lean.py part `files`, inside `codes`).
+- stageImport() stamps `v` when `version` is set: before (2.6.2 and older too), the next load() ran migrate a second time on the opened save.
+- damagedKey also keeps the text of a damaged save that is used because nothing better exists; recover() then prefers a sound durable copy.
+- Page and README lead with damaged saves instead of small-save speed.
+
+### Deep
+In 2.6.2, 102 of 448 one-character changes to a small save were accepted without notice although a good backup sat beside it (a damaged field name becomes the default). The mark is two running sums over 8 characters a step, each step reversible, so one changed character always changes it. After each step the high bits are folded back down (`a ^= a >>> 15`): without that, two changes 8 places apart could cancel out (3 of 62,488 digit swaps, found before release). Blanks after the brace rather than a field, so migrate, afterValidate, trust and older copies never see it. tests/save-kit-damage-browser.js: 4,484 to 4,488 damaged saves per browser, all whole again. Cost: under 2 us on 448 B, 8 to 36 us on 20 KB (Chromium 156, Firefox 158); createLarge() level with 2.6.2.
+
+## 2.7.0 · API 2 · 2026-12-31
+
+### Quick
+createLarge(): load() answered null both for no save and for storage that could not be opened or read, so an app could start a new game and replace the good save.
+
+### Deep
+createLarge(): load() answered null both for no save and for storage that could not be opened or read, so an app could start a new game and replace the good save. load() still answers null (old code keeps working); new readFailed() is true after a failed open or read. Until a load() works, save() answers false and writes nothing, unless both slots are seen to be empty; startOver() lifts that. create() is unchanged; saved bytes are unchanged. README also states three limits: text over its limit, counts lists over 1,000 names, older apps dropping newer fields.
+
 ## 2.6.2 · API 2 · 2026-12-24
 
 ### Quick
