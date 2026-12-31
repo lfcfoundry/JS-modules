@@ -1,6 +1,6 @@
 # zip-open
 
-**Version 1.25.4 · API 1**
+**Version 1.25.5 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -34,6 +34,8 @@ r.files;   // [{ name, path, text }]  text files, and each Excel sheet as its ow
 r.notes;   // ["\"big.csv\" unpacks to more than it says it does; skipped.", ...] plain words, safe to show
 ```
 `expand` throws a plain-words error when the file is not a zip or when nothing readable is inside. Files that are not text (pictures, programs) are left alone and counted in a note.
+
+**Big Excel files: use `expandBlob` with helpers.** `expand` reads a workbook on the page itself, so the page can stand still while a big one is read (0.3 seconds for one file of 60,000 rows on our test machine; it depends on the file). `await ZipOpen.expandBlob(file, file.name, { workers: 4 })` gives the same answer and reads it in a helper, so the page keeps moving.
 
 For more control:
 ```js
@@ -156,6 +158,7 @@ Where it loses:
 - Opens, does not create. Reads deflate and stored entries; other methods are skipped with a note. `gunzip` and `expand` read gzip files whole into memory (`gunzipStream` does not); `.tar` archives are not read.
 - Zip64 is read for sizes and counts; a zip bigger than the browser can hold in memory cannot be opened (the whole file is a `Uint8Array`).
 - Spreadsheets: cell values, shared strings and dates stored with a date format become CSV text. Formulas are not calculated (the saved value is used), and charts, pictures and macros are ignored. Old `.xls` files are not supported.
+- A workbook that lost its style part (the part that says which cells are dates) still opens, but its dates come out as numbers, such as 45351 for 2024-02-29. A note says so (since 1.25.5).
 - Not a security product: it limits memory and time, it does not scan for viruses.
 
 ## Prior art and credits
