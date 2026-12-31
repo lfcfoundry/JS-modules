@@ -28,7 +28,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.2 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
-| [gif-writer](modules/gif-writer/README.md) | 1.7.1 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
+| [gif-writer](modules/gif-writer/README.md) | 1.7.2 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.25.5 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.3.2 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
@@ -77,9 +77,10 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
-- 2026-12-31 · **save-kit** 2.8.0 · API 2: A stored save that changed by even one character is now noticed, and the backup is used instead. Your game can ask whether the backup was used, so it can tell the player. Players can save their progress to a file and open it again.
+- 2026-12-31 · **save-kit** 2.8.0 · API 2: A stored save that changed by even one character is now noticed, and the backup is used instead. Your game can ask whether the backup was used, so it can tell the player. Players can save their progress to a file and open it again. Fixes opening a save code in games that use version and migrate: the save was upgraded twice.
 - 2026-12-31 · **save-kit** 2.7.0 · API 2: createLarge: when the browser cannot read its storage, readFailed() says so, and the good save and its backup stay until it can be read again or you call startOver().
 - 2026-12-31 · **memory-compression** 4.3.2 · API 4: With check: true, a damaged type byte in a packed number list is now refused; before, the list could open as another kind of list.
+- 2026-12-31 · **gif-writer** 1.7.2 · API 1: Finishing a big GIF now uses much less memory and time. Same files, byte for byte.
 - 2026-12-25 · **netflow-layers** 1.13.2 · API 1: Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
 - 2026-12-25 · **lfcp-readers** 0.3.1 · API 0: Damaged files are refused more strictly, the same way in every reader.
 - 2026-12-25 · **lfc-pack** 2.0.7 · API 2: Saving map points that are already in order is quicker; files are identical.
