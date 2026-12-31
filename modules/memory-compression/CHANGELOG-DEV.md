@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.3.3 · API 4 · 2026-12-31
+
+### Quick
+memory-compression-read.min.js keeps only the functions its build samples use, and no sample was packed with check: true, so the checksum code was cut and every checked typed array was refused ('this part is only in the full file').
+
+### Deep
+memory-compression-read.min.js keeps only the functions its build samples use, and no sample was packed with check: true, so the checksum code was cut and every checked typed array was refused ('this part is only in the full file'). The samples now hold checked packs of every array type, rows and text; min/verify.js and test/min.js check them, damage included. memory-compression.js and memory-compression.min.js change only in the version line. Second fault, same cause: when a list of 131,072 to 2,097,152 numbers is packed in pages, Firefox and WebKit read all pages in one place (v3.js all(), chosen by the browser's own error fields); the build watched only Node, so that function was cut and those lists were refused there since that path was added. The build now also watches as Firefox and as WebKit (min/engine.js) and runs its held-out checks that way too. Packed data is unchanged.
+
 ## 4.3.2 · API 4 · 2026-12-31
 
 ### Quick

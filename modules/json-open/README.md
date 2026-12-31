@@ -94,7 +94,7 @@ What the others do that this does not: `JSON.parse` reads any JSON, not only row
 - A list inside a row is not taken apart; it comes as its JSON text.
 - A `.gz` file is unpacked by one helper, so more than a few helpers do not make it quicker. Up to 32 MB of unpacked text can be on its way between helpers. Text in UTF-16, or rows the module cannot find a cut between, is read by one helper. A file made of several packed parts is refused with a clear error; [zip-open](../zip-open/README.md) reads those.
 - Two keys that give the same dotted name (`{"a.b":1,"a":{"b":2}}`) become `a.b` and `a.b_2`.
-- A damaged or cut-off file ends in a plain-words error, not in half a table.
+- JSON files carry no checksums, so damage is not always noticed. Broken JSON ends in a plain-words error, but a changed letter or digit that still reads as JSON goes unseen, and so does a file of one row per line that was cut off between two lines: its last rows are simply missing. A `.gz` file has a checksum, so damage or a cut inside it is caught.
 - A page with a strict policy needs `'wasm-unsafe-eval'` in `script-src` and `worker-src blob:`. Without them it still works, in plain JavaScript on the page.
 
 ## Prior art and credits

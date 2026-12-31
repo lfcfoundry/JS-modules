@@ -31,7 +31,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gif-writer](modules/gif-writer/README.md) | 1.7.2 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.25.5 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.3.2 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.3.3 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.7 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -79,6 +79,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
 - 2026-12-31 · **save-kit** 2.8.0 · API 2: A stored save that changed by even one character is now noticed, and the backup is used instead. Your game can ask whether the backup was used, so it can tell the player. Players can save their progress to a file and open it again. Fixes opening a save code in games that use version and migrate: the save was upgraded twice.
 - 2026-12-31 · **save-kit** 2.7.0 · API 2: createLarge: when the browser cannot read its storage, readFailed() says so, and the good save and its backup stay until it can be read again or you call startOver().
+- 2026-12-31 · **memory-compression** 4.3.3 · API 4: The small open-only file (memory-compression-read.min.js) now opens number lists packed with check: true and, in Firefox and Safari's engine, long number lists; before, it refused them.
 - 2026-12-31 · **memory-compression** 4.3.2 · API 4: With check: true, a damaged type byte in a packed number list is now refused; before, the list could open as another kind of list.
 - 2026-12-31 · **gif-writer** 1.7.2 · API 1: Finishing a big GIF now uses much less memory and time. Same files, byte for byte.
 - 2026-12-25 · **netflow-layers** 1.13.2 · API 1: Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
