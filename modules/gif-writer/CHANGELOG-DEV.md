@@ -2,6 +2,22 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.2 · API 1 · 2026-12-31
+
+### Quick
+### Quick
+finish() no longer copies the whole file before returning it. Same bytes; no code changes needed.
+
+### Deep
+The output array is now sized exactly, so it is returned as written. Chromium, four runs: 1600x1000 with 120 pictures (22…
+
+### Deep
+### Quick
+finish() no longer copies the whole file before returning it. Same bytes; no code changes needed.
+
+### Deep
+The output array is now sized exactly, so it is returned as written. Chromium, four runs: 1600x1000 with 120 pictures (228 MB file), extra peak memory 425 to 230 MB and finish() 281 to 162 ms; 800x500 with 60 pictures, 37 to 29 MB and 47 to 30 ms. Same GIF bytes as 1.7.1 in Firefox, Chromium and WebKitGTK. Phones not run.
+
 ## 1.7.1 · API 1 · 2026-12-25
 
 ### Quick

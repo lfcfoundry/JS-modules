@@ -1,6 +1,6 @@
 # gif-writer
 
-**Version 1.7.1 · API 1**
+**Version 1.7.2 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 

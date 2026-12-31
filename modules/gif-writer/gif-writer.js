@@ -4,7 +4,7 @@
  * are left transparent, and every picture is compressed the moment it is added.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.7.1 (API 1)
+ * Version 1.7.2 (API 1)
  *
  *   var pal = GifWriter.makePalette([rgba1, rgba2], 255);          // rgba: Uint8ClampedArray from ctx.getImageData(...).data
  *   var enc = GifWriter.createEncoder(width, height, pal, { loop: true });
@@ -437,8 +437,9 @@
       },
       finish: function () {
         if (W && W.ex) spareKeep(W.ex, W);
-        var size = 800 + frames.length * 32, f, i;
-        for (f = 0; f < frames.length; f++) size += frames[f].code.length + Math.ceil(frames[f].code.length / 255) + 40;
+        // the exact file size, so the bytes are returned as written, with no second copy of the whole file
+        var size = 782 + (opts.loop !== false ? 19 : 0), f, i;
+        for (f = 0; f < frames.length; f++) size += frames[f].code.length + Math.ceil(frames[f].code.length / 255) + 20;
         var out = new Uint8Array(size), o = 0;
         var le = function (v) { out[o++] = v & 255; out[o++] = (v >> 8) & 255; };
         for (i = 0; i < 6; i++) out[o++] = 'GIF89a'.charCodeAt(i);
@@ -456,7 +457,7 @@
           out[o++] = 0;
         });
         out[o++] = 0x3B;
-        return out.slice(0, o);
+        return o === out.length ? out : out.slice(0, o);
       },
       count: function () { return frames.length; }
     };
