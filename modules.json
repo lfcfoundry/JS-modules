@@ -22,7 +22,7 @@
     },
     {
       "id": "save-kit",
-      "version": "2.8.0",
+      "version": "2.9.0",
       "api": 2,
       "global": "SaveKit",
       "summary": "Keeps your players' progress when a save goes bad: a damage check on every save, a backup that takes over when the save is damaged, broken numbers refused, and progress players can save to a file or copy as a code. createLarge() keeps big saves in the browser's database.",

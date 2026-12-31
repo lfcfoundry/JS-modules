@@ -1,6 +1,6 @@
 # save-kit
 
-**Version 2.8.0 · API 2**
+**Version 2.9.0 · API 2**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -27,7 +27,7 @@ Browser saves fail quietly: a broken number gets written, a phone closes the pag
 
 ## Use
 
-Copy `save-kit.min.js` (35 KB, 12.8 KB gzipped) or the readable `save-kit.js`. For a game that needs no codes, files or big saves, `save-kit-small.min.js` is 19 KB, 7.8 KB gzipped.
+Copy `save-kit.min.js` (40 KB, 14.8 KB gzipped) or the readable `save-kit.js`. For a game that needs no codes, files or big saves, `save-kit-small.min.js` is 20 KB, 7.9 KB gzipped.
 
 ```js
 var kit = SaveKit.create({ key: 'mygame', prefix: 'MG1',
@@ -123,6 +123,8 @@ Also exported: `SaveKit.validate(schema, defaults, untrusted)`, `SaveKit.has(obj
 | `stamp` | Name of the timestamp field written on every save, code and staged import | `'seen'` |
 | `maxCodeBytes` | Biggest save a code may unpack to and `exportCode` will write | 262144 (256 KiB) |
 | `durable` | `true` (or a database name): every save is also kept in IndexedDB, written through to disk. See "Crash-safe saves" below | off |
+| `pick` | With `durable` (new in 2.9.0): `function (copy, current)`, called only when the IndexedDB copy and the main save each have progress the other lacks. Return `false` to keep the current game; anything else takes the copy | takes the copy |
+| `otherKey` | With `durable` (new in 2.9.0): the slot that keeps the save that was not used in such a case | `<key>-other` |
 | `maxCodeChars` | Longest pasted text `importCode` will look at | `maxCodeBytes` x 4/3 + 1024 (350549) |
 
 Moving a game that already has saves: these options keep existing saves and codes working, but check an old save and an old code through the new code before shipping (field names and order come from your schema and state).
@@ -136,15 +138,24 @@ When a browser crashes or is killed, it can lose the last stretch of `localStora
 ```js
 var kit = SaveKit.create({ key: 'mygame', schema: schema, durable: true });
 var state = kit.load() || fresh();
-kit.recover().then(function (newer) { if (newer) state = newer; });   // null almost always
+kit.recover().then(function (newer) {
+  if (!newer) return;                          // null almost always
+  if (stillOnTheTitleScreen()) state = newer;
+  else kit.recoverLater();                     // in the middle of a game: keep the copy, offer it again at the next start
+});
 ```
 
 - Only the newest save is written while an IndexedDB write is running, so autosave every second costs one write at a time.
-- `recover()` compares the copy with the save `load()` returned, so call it right after `load()`. A save made before it answers does not hide the newer copy. The newer copy is also written back to `localStorage`.
+- **Which one is newer goes by descent, not by the clock (since 2.9.0).** Each save says which visit made it, which save that visit started from and which IndexedDB copies it already contains. So an older game that saves again never counts as newer than the copy. Before 2.9.0 one visit in which IndexedDB did not open, or answered late, was enough to lose the newer copy. Saves written by 2.8.0 or older carry no such line; between those the clock still decides.
+- **A copy that could not be read is not the same as no copy (since 2.9.0).** Nothing is written over it until it was read and `recover()` has handed it over. So call `recover()` in every visit; without that call a newer copy stays where it is and new saves go to the main slot only. `kit.lastRecover()` gives `{ failed, waiting, fork }`: the copy could not be read, it is waiting for you, or both saves had progress of their own.
+- **When both have progress of their own** (`fork`), `recover()` gives the copy and keeps the other save aside; `pick` can turn that around. `kit.otherSave()` gives the one that was set aside (`null` if none), so you can let the player choose: use it as the state and `save()` it. `kit.otherSave(true)` also removes it. Two games that grew apart cannot be added together here; only your game knows whether that makes sense.
+- **If you drop the state `recover()` gives, say so** with `kit.recoverLater()`, right there and before the next `save()`. Without it save-kit takes it that you use the state, and your next save replaces the copy.
+- `kit.startOver()` goes right before a `save()` that replaces the old game on purpose ("reset", an opened save code). Without it, a copy that could not be read yet would come back at a later start. `stageImport()` does this by itself.
 - When `localStorage` is full (about 5 MB, shared by every page of the site), `save()` returns `false`, but the IndexedDB copy, which has room of its own, still takes the save and `recover()` brings it back at the next start. A game that reloads its page to use the recovered save must carry it across (for example in `sessionStorage`), because the main slot may still hold the older one.
 - `kit.flushed()` resolves `true` once the newest save is on disk (`false` with no IndexedDB). Without IndexedDB, saving works as before.
-- `SaveKit.durableCopy(name)` is the same copy for an app with its own save format: `write(text, seq)` (seq only goes up, e.g. the save time), `newer(seq)` resolves `{ text, seq }` when the copy that was there when the page opened is newer than what the app loaded (else `null`), and `flushed()`. A 3.9 MB text is on disk 11 to 25 ms after `write()`, and `newer()` answers in 10 to 24 ms.
-- Cost in the three test browsers: no measurable extra time in `save()` or `load()`; the copy is on disk 2 ms (2 KB save) to 8-12 ms (200 KB) later, off the page's critical path.
+- `SaveKit.durableCopy(name)` is the same copy for an app with its own save format: `newer(seq)` resolves `{ text, seq }` when the copy that was there when the page opened is newer than what the app loaded (else `null`), `next(seq)` gives the number for your next save, `write(text, seq)` stores it, `flushed()` waits, and `readFailed()` says that the copy could not be read. A 3.9 MB text is on disk 11 to 25 ms after `write()`, and `newer()` answers in 10 to 24 ms.
+- With `durableCopy`, take every number from `next()` (new in 2.9.0), not from the clock: `seq = copy.next(seq)`. It goes up a whole step only when the copy was read and is not newer; until then it stays half a step up, so saves made without seeing the copy stay below it. After `newer()` gives a text, set your `seq` to its `seq` if you use the text or already have the same text; keep your own `seq` if you turn it down. `fork: true` in the answer means that your own text was changed too.
+- Cost in the three test browsers: no measurable extra time in `save()` or `load()` from 2 KB up (Chromium 156, 2.9.0 against 2.8.0: at most about 2 millionths of a second more per `save()` of a 448-byte save); the copy is on disk 2 ms (2 KB save) to 8-12 ms (200 KB) later, off the page's critical path.
 
 ### Large saves (new in 1.3.0)
 
@@ -199,6 +210,7 @@ It reads and writes the same stored text as `create()` and gives the same answer
 - An older copy of your app that opens a newer save keeps only the fields it knows, and its next save drops the others.
 - Squeezed codes need `CompressionStream`/`DecompressionStream` with `deflate-raw` (Chrome 103, Firefox 113, Safari 16.4); older browsers make plain codes and cannot open squeezed ones.
 - Safari may delete script-written storage of a site not visited for a while (the 2020 rule was seven days, not re-verified; the 2023 webkit.org post gives no day count). Offer a save file and call `kit.persist()`.
+- With `durable`, `recover()` cannot help with a save that was lost before the page moved to 2.9.0, or while an older copy of the app ran: those go by the clock. If two tabs save by turns and are killed together, the copy may belong to the other tab; the save that is not used is set aside. When storage is full, setting it aside can fail.
 - Two tabs of one game write to the same slot and the last write wins; use `kit.onOtherTab`.
 - Firefox partitions `localStorage` by the top-level site, so an embedded game may not see the save it made on its own page. Chrome and Safari: not checked.
 - Phones may close a page with no event at all; autosave keeps the loss small, it cannot remove it.
@@ -209,6 +221,7 @@ It reads and writes the same stored text as `create()` and gives the same answer
 - **Counts have no prototype** (`Object.create(null)`), so `owned.hasOwnProperty('a')` fails. Use `SaveKit.has(owned, 'a')`, `'a' in owned` or `Object.keys(owned)`.
 - **`seen`** (or your `stamp` name) is stamped on every save and export and removed again by `load()`/`validate()` unless your schema lists it (`seen: 'num'`). Idle games that need the time away should list it. Saving adds `seen` (and `v` with `version`) to your state object; hand it a copy if that matters.
 - **The damage check (since 2.8.0)** is a mark of 16 blanks (spaces, tabs, line ends) after the save's last brace. JSON ignores them, so older save-kit copies and any `JSON.parse` open the save as before, and saves written before 2.8.0 open as before. If you edit a save by hand, take the blanks off, or it counts as damaged.
+- **The line of descent (since 2.9.0, only with `durable`)** is 24 to 152 blanks before the save's first brace. JSON ignores them too, and 2.8.0 and older open the save. An older copy that saves in between drops the line, and the clock decides again for that save.
 - **Large counts lists in Chromium-family browsers (since 2.0.0)** are stored as two lists, `[names, counts]`. save-kit 1.6.3 or older and `save-kit-lite.js` cannot read such a save, so do not go back to an older copy once players have saved.
 - **Names in the order they were saved (since 2.6.0):** when a saved main slot needs no repair, `load()` hands back the parsed save itself, so its names come in the stored order rather than the schema's (same names, same values). A repeated `load()` of the same text still gives a fresh object each time. The file now uses object spread (`{ ...x }`), so it needs Chrome 60, Firefox 55, Safari 11.1 or newer.
 - **`flag` uses its default** when missing or broken, so a new on-by-default setting stays on for players who saved before it existed. A saved `0` stays `0`.

@@ -33,6 +33,24 @@ async function battery(src, rounds) {
   check('newer copy written back', JSON.parse(localStorage.getItem(k1)).gold === 9);
   var c = M.create({ key: k1, schema: schema, durable: true }); c.load();
   check('recover() null when nothing was lost', (await c.recover()) === null);
+  // descent (since 2.9.0): the newer copy is only in IndexedDB, then visits where IndexedDB fails or answers late, each one saving
+  var modes = { fail: function () { return { open: function () { var q = {}; setTimeout(function () { if (q.onerror) q.onerror({}); }, 1); return q; } }; },
+    late: function () { return { open: function (nm, v) { var q = {}; setTimeout(function () { var r = indexedDB.open(nm, v); r.onupgradeneeded = function () { q.result = r.result; q.onupgradeneeded(); }; r.onsuccess = function () { q.result = r.result; q.onsuccess(); }; r.onerror = function () { q.onerror({}); }; }, 150); return q; } }; } };
+  var copyOf = function (k) { return new Promise(function (ok) { var q = indexedDB.open('save-kit-durable:' + k, 1); q.onsuccess = function () { var g = q.result.transaction('slots').objectStore('slots').get('main'); g.onsuccess = function () { q.result.close(); ok(JSON.parse(g.result.t).gold); }; }; q.onerror = function () { ok(-1); }; }); };
+  for (var dc0 = 0; dc0 < 8; dc0++) {
+    var bads = [['fail'], ['fail', 'fail'], ['late'], ['late', 'fail']][dc0 >> 1], legacy = dc0 & 1, kk = key(), lab = 'descent, ' + bads.join(' then ') + (legacy ? ', older saves' : '') + ': ';
+    var k0 = M.create({ key: kk, schema: schema, durable: true }); k0.load(); k0.save({ gold: 1 }); await k0.flushed(); var ls0 = localStorage.getItem(kk); k0.save({ gold: 500 }); await k0.flushed(); localStorage.setItem(kk, ls0); localStorage.removeItem(kk + '-backup');
+    if (legacy) {   // the same two saves as 2.8.0 and older wrote them: nothing before the brace, no check mark
+      localStorage.setItem(kk, JSON.stringify({ gold: 1, seen: Date.now() - 9000 }));
+      await new Promise(function (ok) { var q = indexedDB.open('save-kit-durable:' + kk, 1); q.onsuccess = function () { var t = JSON.stringify({ gold: 500, seen: Date.now() - 5000 }), x = q.result.transaction('slots', 'readwrite'); x.objectStore('slots').put({ t: t, n: t.length, at: Date.now() - 5000 }, 'main'); x.oncomplete = function () { q.result.close(); ok(); }; }; });
+    }
+    var got0 = null;
+    for (var bi = 0; bi < bads.length; bi++) { var kb = M.create({ key: kk, schema: schema, durable: true, indexedDB: modes[bads[bi]]() }), sb = kb.load(), rp = kb.recover(); for (var bj = 0; bj < 8; bj++) { sb.gold++; kb.save(sb); } var rr = await rp; if (rr) got0 = rr; await kb.flushed(); }
+    var kn = M.create({ key: kk, schema: schema, durable: true }), l0 = kn.load(), r0 = await kn.recover(); if (r0) got0 = r0;
+    check(lab + 'the newer progress is given back', !!got0 && got0.gold === 500); check(lab + 'and still in IndexedDB', (await copyOf(kk)) === 500);
+    check(lab + 'the other progress is set aside', !!kn.otherSave && !!kn.otherSave() && kn.otherSave().gold > 1 && kn.otherSave().gold < 500);
+    var kz = M.create({ key: kk, schema: schema, durable: true }); check(lab + 'and the next start is quiet', kz.load().gold >= 500 && (await kz.recover()) === null);
+  }
   // speed
   var med = function (x) { x = x.slice().sort(function (p, q) { return p - q; }); return x[x.length >> 1]; };
   var state = function (kb) { var items = {}, i, m = Math.round(kb * 1024 / 16); for (i = 0; i < m; i++) items['item ' + i] = i % 50 + 1; return { gold: 1234, name: 'Pip', items: items }; };

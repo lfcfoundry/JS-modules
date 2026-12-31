@@ -7,7 +7,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | Module or tool | Version | History |
 |---|---|---|
 | [stage-curtains](modules/stage-curtains/README.md) | 1.4.3 · API 1 | [changelog](modules/stage-curtains/CHANGELOG.md) |
-| [save-kit](modules/save-kit/README.md) | 2.8.0 · API 2 | [changelog](modules/save-kit/CHANGELOG.md) |
+| [save-kit](modules/save-kit/README.md) | 2.9.0 · API 2 | [changelog](modules/save-kit/CHANGELOG.md) |
 | [hold-press](modules/hold-press/README.md) | 1.1.0 · API 1 | [changelog](modules/hold-press/CHANGELOG.md) |
 | [env-probes](modules/env-probes/README.md) | 1.1.0 · API 1 | [changelog](modules/env-probes/CHANGELOG.md) |
 | [fx-governor](modules/fx-governor/README.md) | 1.1.1 · API 1 | [changelog](modules/fx-governor/CHANGELOG.md) |
@@ -77,6 +77,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
+- 2026-12-31 · **save-kit** 2.9.0 · API 2: With the durable option, newer progress is no longer lost after a visit in which the browser's second copy would not open or answered late. When two saves both hold progress of their own, the one that is not used is set aside instead of thrown away. Games that cannot use the recovered save right away can ask for it again later.
 - 2026-12-31 · **save-kit** 2.8.0 · API 2: A stored save that changed by even one character is now noticed, and the backup is used instead. Your game can ask whether the backup was used, so it can tell the player. Players can save their progress to a file and open it again. Fixes opening a save code in games that use version and migrate: the save was upgraded twice.
 - 2026-12-31 · **save-kit** 2.7.0 · API 2: createLarge: when the browser cannot read its storage, readFailed() says so, and the good save and its backup stay until it can be read again or you call startOver().
 - 2026-12-31 · **memory-compression** 4.3.3 · API 4: The small open-only file (memory-compression-read.min.js) now opens number lists packed with check: true and, in Firefox and Safari's engine, long number lists; before, it refused them.

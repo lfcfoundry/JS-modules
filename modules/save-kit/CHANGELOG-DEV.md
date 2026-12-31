@@ -2,6 +2,21 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.9.0 · API 2 · 2026-12-31
+
+### Quick
+durable: true and durableCopy() tell the newer save by descent, not by the clock, and a copy that could not be read is never treated as empty. Old code, old saves and save codes work; call recover() in every visit, and recoverLater() if you drop what it gives.
+
+### Details
+- New on create() with durable: recoverLater(), lastRecover() -> { failed, waiting, fork }, otherSave(clear), startOver(); options pick(copy, current) and otherKey. New on durableCopy(): next(seq), readFailed(), and fork: true in the answer of newer().
+- No save replaces a newer IndexedDB copy until recover() has handed it over. An app that never calls recover() keeps that copy and saves to the main slot only.
+- Stored text with durable: 24 to 152 blanks before the first brace; the 2.8.0 check mark is unchanged. 1.4.0, 2.6.2 and 2.8.0 open the new saves and the other way round (176 checks). Without durable the stored text is the same as in 2.8.0.
+- Speed against 2.8.0, Chromium 156, lower is better: durable save() 448 B 12.7 against 10.7 to 12 us, 2 KB 25 against 25, 20 KB 135 against 135 to 140, 200 KB 2,250 against 2,200 to 2,225; load() within 5% on saves of 20 KB and more. Firefox 158: no difference seen, but its timer is too coarse for small saves. WebKitGTK: not measured.
+- Upgrade: if your game ignores the recovered save in some states, call recoverLater() there. If a reset or an opened code is saved with save(), call startOver() first. With durableCopy, take numbers from next().
+
+### Deep
+The IndexedDB copy could be lost in three ways: a failed open or read counted as no copy; a late answer let the older game be written over it; and the newer one was picked by the time of the last save, so an older game that saved again won. Now each durable save says which visit made it, which save the visit started from and which copies it contains, as blanks in front of the JSON, and an IndexedDB copy the game does not contain is offered by recover() and never written over before that. Saves of 2.8.0 and older have no such line, so between those the clock still decides. durableCopy keeps the app's own text untouched, so it uses numbers: whole steps once the copy was read, half a step until then. Tests: 26 new Node checks (one, two and twenty visits with the database closed, a read that fails, a late answer, random visits with a jumping clock); the visit checks fail on 2.8.0. In Firefox 158, Chromium 156 and WebKitGTK 2.54.5, 38 of 38 browser checks pass, where 2.8.0 passes 14. A line that was first joined to the save text made durable save() 9 to 13% slower at 20 and 200 KB in Chromium; the check mark's sums now run on from the line instead.
+
 ## 2.8.0 · API 2 · 2026-12-31
 
 ### Quick
