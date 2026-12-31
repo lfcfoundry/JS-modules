@@ -2,6 +2,10 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 4.3.3 · API 4 · 2026-12-31
+- The small open-only file (memory-compression-read.min.js) now opens number lists packed with check: true; before, it refused them.
+- In Firefox and Safari's engine the small open-only file now also opens long number lists (131,072 numbers or more); before, it refused some of them.
+
 ## 4.3.2 · API 4 · 2026-12-31
 - With check: true, a damaged type byte in a packed number list is now refused; before, the list could open as another kind of list.
 

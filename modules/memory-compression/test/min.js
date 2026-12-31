@@ -28,6 +28,15 @@ t('the read-only file opens what the readable file packed: unpack, view and no-w
   sets.forEach(function (s) { var rows = D.sets[s](3000); ['fast', 'balanced', 'small'].forEach(function (m) { var pk = full.pack(rows, { mode: m }); same(mods.read.unpack(pk), rows, s + ' ' + m); same(mods.read.unpack(pk, { wasm: false }), rows, s + ' ' + m + ' no wasm'); if (Array.isArray(rows) && rows.length && rows[0] && typeof rows[0] === 'object' && !Array.isArray(rows[0])) same(mods.read.view(pk).get(1234), rows[1234], s + ' ' + m + ' view'); }); });
   var f = new Float64Array(20000); for (var i = 0; i < f.length; i++) f[i] = Math.sin(i) * 100; var r = mods.read.unpack(full.pack(f, { mode: 'small' })); if (!bytesEq(r, f)) throw new Error('floats differ');
 });
+t('check: true (4.3.3): the read-only file opens every array type packed with it, with and without wasm, and refuses damage by name', function () {
+  [Uint8Array, Int8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array].forEach(function (T) { [1, 7, 450, 3000, 70000].forEach(function (n) {
+    var a = new T(n), i, big = /^Big/.test(T.name); for (i = 0; i < n; i++) a[i] = big ? BigInt(i * 3) : i * 1.5;
+    ['fast', 'balanced', 'small'].forEach(function (m) { [{}, { wasm: false }].forEach(function (o) {
+      var pk = full.pack(a, { mode: m, check: true }), r = mods.read.unpack(pk, o), l = T.name + ' ' + n + ' ' + m, msg = ''; if (r.constructor !== T || !bytesEq(r, a)) throw new Error(l + ' differs');
+      pk = pk.slice(); pk[pk.length - 1] ^= 1; try { mods.read.unpack(pk, o); } catch (e) { msg = e.message; } if (!msg || /only in the full file/.test(msg)) throw new Error(l + ' damage: ' + msg);
+    }); });
+  }); });
+});
 t('the read-only file says clearly that it cannot pack', function () {
   var msg = ''; try { mods.read.pack([1, 2, 3]); } catch (e) { msg = String(e && e.message); }
   if (!/only in the full file/.test(msg)) throw new Error('got: ' + (msg || 'no error'));
@@ -37,5 +46,12 @@ t('fastRead (4.1.0): the minified file packs the same bytes; the read-only file 
   var pk = full.pack(f, { mode: 'balanced', fastRead: true }); if (!bytesEq(pk, mods.min.pack(f, { mode: 'balanced', fastRead: true }))) throw new Error('min packs other bytes');
   [{}, { wasm: false }].forEach(function (o) { if (!bytesEq(mods.read.unpack(pk, o), f)) throw new Error('unpack differs ' + JSON.stringify(o));
     var z = new Float64Array(f.length), calls = 0; mods.read.eachPage(pk, function (v, at) { z.set(v, at); calls++; }, o); if (!bytesEq(z, f) || calls < 3) throw new Error('eachPage differs ' + JSON.stringify(o)); });
+});
+['firefox', 'webkit'].forEach(function (who) {
+  t('as ' + who + ' (4.3.3): the read-only file opens big number lists on the path only that browser takes', function () {
+    var p = path.join(dir, files.read); require('../min/engine.js')(who); delete require.cache[require.resolve(p)]; var rd = require(p);
+    [131072, 300000, 1000000].forEach(function (n) { var f = new Float64Array(n); for (var i = 0; i < n; i++) f[i] = Math.round(Math.sin(i) * 1e4) / 4;
+      ['fast', 'balanced', 'small'].forEach(function (m) { [false, true].forEach(function (c) { if (!bytesEq(rd.unpack(full.pack(f, { mode: m, check: c })), f)) throw new Error(n + ' ' + m + ' differs'); }); }); });
+  });
 });
 console.log(failed ? failed + ' FAILED' : passed + ' checks passed'); process.exit(failed ? 1 : 0);
