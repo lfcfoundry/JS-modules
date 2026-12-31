@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 4.3.2 · API 4 · 2026-12-31
+
+### Quick
+The checksum covered the values, not header byte 4 (the array type): 3 of 2,952 one-bit changes of a checked Float64Array packed with fast opened as another type.
+
+### Deep
+The checksum covered the values, not header byte 4 (the array type): 3 of 2,952 one-bit changes of a checked Float64Array packed with fast opened as another type. With check: true the type is now written a second time in the unused high 4 bits of header byte 5, same length; unpack() and view() refuse a mismatch. 4.3.1 and older ignore those bits and open the new data. Data packed before opens as before. Without check: true every byte is as before.
+
 ## 4.3.1 · API 4 · 2026-12-24
 
 ### Quick

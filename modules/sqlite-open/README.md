@@ -93,7 +93,7 @@ What the others do that this does not: SQL, views, indexes, writing, and files w
 - Encrypted databases, virtual tables (full-text search, R-tree) and views are not read.
 - Columns computed on the fly (`VIRTUAL`) are not stored in the file; they are named in `table.computed` and left out. A default that is not a plain constant gives `null` and `unknownDefault: true` on the column.
 - Text with broken bytes comes out with the replacement character, as a browser would show it.
-- A damaged or cut-off file ends in a plain-words error, not in half a table.
+- SQLite files carry no checksums, so damage is not always noticed. A cut-off file or a broken page ends in a plain-words error where the reader can see it, but a changed byte inside a value can go unseen: of 1,000 test files damaged on purpose, 309 opened with changed answers. Keep a good copy of data that matters.
 - A page with a strict policy needs `'wasm-unsafe-eval'` in `script-src` and `worker-src blob:`. Without them it still works, in plain JavaScript on the page.
 
 ## Prior art and credits

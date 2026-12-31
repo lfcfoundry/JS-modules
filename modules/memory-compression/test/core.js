@@ -363,5 +363,20 @@ t('fuzz: random data and options round-trip exactly (seeded)', function () {
   }
 });
 
+t('check: true: a changed array type is refused, in unpack() and view(); data without the second copy of the type opens (since 4.3.2)', function () {
+  var types = [Uint8Array, Int8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array, BigInt64Array, BigUint64Array];
+  types.forEach(function (T, ti) {
+    [1, 3000].forEach(function (len) {
+      var a = new T(len), i, bit, p, old, bad; for (i = 0; i < len; i++) a[i] = ti > 8 ? BigInt(i * 3) : i * 1.5;
+      ['fast', 'small'].forEach(function (mode) {
+        p = FP.pack(a, { mode: mode, check: true }); assert.strictEqual(p[5] >> 4, p[4] + 1); same(FP.unpack(p), a, T.name);
+        for (bit = 0; bit < 8; bit++) { bad = p.slice(); bad[4] ^= 1 << bit; assert.throws(function () { FP.unpack(bad); }, /damaged header|unknown array type/); assert.throws(function () { FP.view(bad); }, /damaged header|unknown array type/); }
+        old = p.slice(); old[5] &= 15; same(FP.unpack(old), a, 'packed by 4.3.1');   // 4.3.1 wrote 0 there
+        assert.strictEqual(FP.pack(a, { mode: mode })[5] >> 4, 0, 'without check the bytes stay as they were');
+      });
+    });
+  });
+});
+
 console.log(n + ' checks passed' + (failed ? ', ' + failed + ' FAILED' : '') + (FULL ? ' (full fuzz)' : ' (quick fuzz; FULL=1 for more)'));
 process.exitCode = failed ? 1 : 0;

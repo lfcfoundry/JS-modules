@@ -200,7 +200,7 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 | [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 | 57.2 | 22.0 | Scores how alike two messy values are, 0 to 100, and finds near-copies. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-similar/demo.html) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.1 | 58.2 | 16.6 | Preview: Python and Go readers for LFCP format 4 tables, with the full file layout. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfcp-readers/demo.html) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.2.0 | 138.1 | 50.4 | LZ4 blocks and frames in WebAssembly, built from fixed release 1.11.1. | — |
-| [memory-compression](modules/memory-compression/README.md) | 4.3.1 | 824.5 | 260.5 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
+| [memory-compression](modules/memory-compression/README.md) | 4.3.2 | 824.9 | 260.6 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
 | [parquet-open](modules/parquet-open/README.md) | 0.2.0 | 213.5 | 83.8 | Reads Parquet files into columns, 1.3 to 3.8 times faster than the fastest other reader. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/parquet-open/demo.html) |
 | [single-file-tools](tools/single-file-tools/README.md) *(tool)* | 1.4.0 | 30.0 | 11.2 | Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer. | — |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.5 | 46.5 | 17.6 | Reads SQLite tables into number and text columns, 1.6 to 59 times faster than sql.js. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/sqlite-open/demo.html) |
@@ -247,7 +247,7 @@ Open zip and Excel files safely, and pack a finished page into a smaller file th
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.1 | 106.3 | 60.7 | Pcodec number compression for web pages: unpack, and optionally pack, big lists of numbers. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/pcodec-js/demo.html) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 | 54.8 | 20.1 | A PPMd (7-Zip PPMd7) decoder: WebAssembly first, JavaScript fallback; smaller than LZMA. | [Demo](https://lfcfoundry.github.io/JS-modules/tools/ppmd-pack/example/packed-base64.html) |
 | [ppmd-pack](tools/ppmd-pack/README.md) *(tool)* | 2.0.4 | 48.5 | 14.9 | Packs one HTML file into a self-unpacking file with PPMd (pure Python). | — |
-| [zip-open](modules/zip-open/README.md) | 1.25.4 | 265.2 | 90.1 | Opens .zip and .xlsx files safely, with limits counted on what really unpacks. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/zip-open/demo.html) |
+| [zip-open](modules/zip-open/README.md) | 1.25.5 | 266.2 | 90.4 | Opens .zip and .xlsx files safely, with limits counted on what really unpacks. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/zip-open/demo.html) |
 
 ### Story editor packages (10)
 

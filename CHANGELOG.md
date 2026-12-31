@@ -30,8 +30,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
 | [gif-writer](modules/gif-writer/README.md) | 1.7.1 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
-| [zip-open](modules/zip-open/README.md) | 1.25.4 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
-| [memory-compression](modules/memory-compression/README.md) | 4.3.1 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
+| [zip-open](modules/zip-open/README.md) | 1.25.5 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
+| [memory-compression](modules/memory-compression/README.md) | 4.3.2 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 · API 3 | [changelog](modules/elias-fano/CHANGELOG.md) |
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.7 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
@@ -76,6 +76,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
+- 2026-12-31 · **memory-compression** 4.3.2 · API 4: With check: true, a damaged type byte in a packed number list is now refused; before, the list could open as another kind of list.
 - 2026-12-25 · **netflow-layers** 1.13.2 · API 1: Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
 - 2026-12-25 · **lfcp-readers** 0.3.1 · API 0: Damaged files are refused more strictly, the same way in every reader.
 - 2026-12-25 · **lfc-pack** 2.0.7 · API 2: Saving map points that are already in order is quicker; files are identical.

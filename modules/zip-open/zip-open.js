@@ -4,7 +4,7 @@
  * so a zip bomb stops at the limit. Text files come out as strings; every Excel sheet comes out as CSV text; problems are plain-words notes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.25.4 (API 1)
+ * Version 1.25.5 (API 1)
  *
  *   var r = await ZipOpen.expand(bytes, "data.zip");     // bytes: Uint8Array. r.files = [{ name, path, text }], r.notes = [plain words]
  *   var toc = ZipOpen.list(bytes);                         // every entry, without unpacking anything
@@ -1691,6 +1691,19 @@
     addFile(ctx, { name: baseOf(inner), path: shown, text: text });
   }
 
+  // The workbook's style part (it says which cells are dates) is not there: do the cells need it? Yes when the workbook names one, or a cell near the start of a sheet uses a style.
+  // A sheet still being unpacked on the second thread is not looked at.
+  function stylesMissed(parts, W) {
+    if (parts['xl/styles.xml']) return false;
+    if (/\/relationships\/styles["']/i.test(parts['xl/_rels/workbook.xml.rels'] || '')) return true;
+    return Object.keys(parts).some(function (k) {
+      if (!/^xl\/worksheets\//.test(k)) return false;
+      var v = parts[k];
+      if (typeof v !== 'string') { if (v.pipe) return false; v = v.wasmAt !== undefined ? new Uint8Array(W.memory.buffer, v.wasmAt, v.len) : v; v = decodeText(v.slice(0, 65536)) || ''; }
+      return /<c\s[^>]*\bs=["'][1-9]/.test(v.slice(0, 65536));
+    });
+  }
+
   /** The workbook part of an open, worked out in one go (also run inside a helper): { notes, total, stopped, sheets | null }. */
   async function bookJob(src, entries, label, lim, total) {
     var wanted = /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^\/]+\.xml)$/i, parts = {}, notes = [], stopped = false;
@@ -1732,11 +1745,13 @@
     } catch (err) { if (W) giveBack(W); throw err; }
     var out = { notes: notes, total: total, stopped: stopped, sheets: null };
     if (!parts['xl/workbook.xml']) { notes.push('"' + label + '" does not look like an Excel workbook; skipped.'); return out; }
+    var noStyles = stylesMissed(parts, W);
     try { out.sheets = await xlsxSheets(parts, W && from > W.__heap_base.value ? { _w: W, _from: from } : {}); } catch (err) { if (W) giveBack(W); notes.push('"' + label + '" could not be read as a workbook (' + String(err && err.message || err).replace(/\.$/, '') + '); skipped.'); return out; }
     if ((warmNow || warmSst) && typeof setTimeout === 'function') setTimeout(function () { try { if (warmNow && !PIPES[0]) { pipeWorker(0); pipeIdle(0); } if (warmSst && !PIPES[1]) { pipeWorker(1); pipeIdle(1); } } catch (err) { /* none */ } }, 0);   // started once this open is done, so starting it costs this one nothing
     Object.keys(parts).forEach(function (k) { var v = parts[k]; if (v && v.bad) notes.push('Part "' + k + '" of "' + label + '" ' + v.bad + '; skipped.'); });
     if (W) giveBack(W);
     if (!out.sheets.length) { notes.push('"' + label + '" has no cells with data.'); out.sheets = null; }
+    else if (noStyles) notes.push('"' + label + '" is missing its style part, which says which cells are dates; dates may show as numbers (such as 45351).');
     return out;
   }
   async function openBook(src, entries, label, prefix, ctx) {

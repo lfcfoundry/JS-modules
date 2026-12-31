@@ -1,6 +1,6 @@
 # memory-compression
 
-**Version 4.3.1 · API 4**
+**Version 4.3.2 · API 4**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -120,7 +120,7 @@ Since 2.5.0 a view keeps each top-level text column whole until a row is read (p
 | `chunks` | since 2.15.0 (decimals since 2.16.0), `'fast'` mode only: `true` packs each whole-number or decimal column of 400,000 rows or more in 64 KB pieces, so the first `view().get()` opens one piece instead of the whole column (1M rows: 6-9 ms instead of 25-37 ms, about a quarter of the time). Files stay format 2 and older modules read them; lists under 400,000 rows are byte for byte the plain fast file; `packAsync` ignores it. Pack and full unpack stay at plain speed on laptops. On a phone, a 1M-row scan right after the first read was 1.13 to 1.54x in two runs; the first read plus the first reads total the same (38 vs 40 ms), and the cost is each later read being 0.5 to 3 ms slower per 20,000 gets, so a phone may read each row slightly slower. That is an open item. Highly repetitive integer columns can come out larger (one synthetic list of two such columns grew 14%; real-style lists 0 to 1%). Decimal columns (prices, weights stored as numbers with a few decimals) are chunked too. Unpack right after scanning the same view can be up to about 19 percent slower in Chromium; unpack on its own is faster. On a phone, decimals are not yet confirmed (an earlier noisy run: 1M prices first read 1.08, scan 1.16, unpack 1.29). Does nothing for Netflow map files, which have text ids. | off |
 | `level` | deflate effort 0 to 9 in small mode | 4 |
 | `refs` | `true` keeps shared objects shared and allows cycles | off |
-| `check` | `true` adds a checksum that `unpack()` verifies | off |
+| `check` | `true` adds a checksum that `unpack()` verifies; since 4.3.2 it also covers the kind of number list (older copies open the new data, and data packed before opens as always) | off |
 | `fsst` / `front` / `patterns` | FSST codes for text (opt-in); front coding of sorted text; text patterns (the last two on by default) | see notes |
 | `float32` | `true` keeps fraction columns in 4 bytes (lossy, relative error at most about 6e-8) | off |
 | `autoTries` | since 2.8.0: a whole-number column of up to 100,000 values tries every way on its first block only (as `quickTries` does there) and re-checks every 32nd block. Pack 1.02 to 1.24x faster in Firefox 158, ungoogled Chromium 155 and WebKitGTK 2.52.6 on lists of 20,000 to 300,000 rows; files 0 to 1.3% bigger on whole-number lists of 10,000 to 100,000 rows, unchanged above; opens the same. `false` gives the 2.7.0 bytes | on |

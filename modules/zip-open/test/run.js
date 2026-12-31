@@ -823,4 +823,18 @@ t('Pieces (since 1.25.0, opts.pieces): several helpers unpack one big gzip membe
     U._pcsSpawn(spawn);
   } finally { U._pcsSpawn(); U._gzEngine(''); }
 });
+t('Excel without its style part (since 1.25.5): a note says dates may show as numbers; none when no cell needs it', async function () {
+  var says = /missing its style part.*dates may show as numbers/, big = [], i;
+  var without = function (x, rel) { return U.list(x).entries.reduce(function (p, e) { return p.then(async function (o) { if (e.path !== 'xl/styles.xml') { var b = (await U.read(x, e, 1e9)).bytes; if (rel && /rels$/.test(e.path)) b = Buffer.from(Buffer.from(b).toString().replace('</Relationships>', '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')); o.push({ name: e.path, data: Buffer.from(b) }); } return o; }); }, Promise.resolve([])).then(function (o) { return u8(Z.makeZip(o)); }); };
+  var dated = u8(Z.makeXlsx([{ name: 'S', rows: [['day', 'n'], [{ d: 45351 }, 5]] }])), plain = u8(Z.makeXlsx([{ name: 'S', rows: [['a', 'n'], ['x', 5]] }]));
+  for (i = 0; i < 60000; i++) big.push([{ d: 45351 }, i, 'name ' + i]);
+  var bigX = u8(Z.makeXlsx([{ name: 'S', rows: big }])), r, both, k;
+  r = await U.expand(dated, 'd.xlsx'); assert.ok(/2024-02-29/.test(r.files[0].text) && !r.notes.length);
+  for (k of [[dated, false], [dated, true], [plain, true], [bigX, false], [bigX, true]]) {
+    var x = await without(k[0], k[1]); r = await U.expand(x, 'd.xlsx'); both = await U.expandBlob(new Blob([x]), 'd.xlsx', { workers: 2 });
+    assert.strictEqual(r.notes.filter(function (q) { return says.test(q); }).length, 1, 'one note'); assert.deepStrictEqual(both, r, 'expandBlob: the same');
+    if (k[0] !== plain) assert.ok(/45351/.test(r.files[0].text));
+  }
+  r = await U.expand(await without(plain, false), 'p.xlsx'); assert.deepStrictEqual(r.notes, []); assert.strictEqual(r.files[0].text, (await U.expand(plain, 'p.xlsx')).files[0].text);
+});
 chain.then(function () { console.log(process.exitCode ? 'zip-open: FAILED' : 'zip-open: all ' + n + ' checks passed'); process.exit(process.exitCode || 0); });

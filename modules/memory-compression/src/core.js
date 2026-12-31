@@ -791,7 +791,7 @@
   function gcd(a, b) { while (b) { var t = a % b; a = b; b = t; } return a; }
 
   // ---------------------------------------------------------------- the container
-  // 'M' 'C' | version 1 | engine (1 LZ4, 2 deflate) | type | flags (1 = shuffled, 2 = checksum) | varint size | varint chunk size
+  // 'M' 'C' | version 1 | engine (1 LZ4, 2 deflate) | type | flags (1 = shuffled, 2 = checksum; high 4 bits: 0, or since 4.3.2 with check: true the type + 1) | varint size | varint chunk size
   // [shuffled: width byte, delta mask bytes] | per chunk: mode byte (0 stored, 1 coded), varint length, bytes | [checksum, 4 bytes]
   function putVar(a, v) { while (v >= 128) { a.push((v % 128) | 128); v = Math.floor(v / 128); } a.push(v); }
   function readVar(b, st) {
@@ -822,7 +822,7 @@
     var chunk = opts.chunk === undefined ? DEFAULT_CHUNK : opts.chunk;
     if (chunk < 4096) chunk = 4096;
     if (w) chunk -= chunk % w; if (chunk < 1) chunk = 4096;
-    var nChunks = Math.ceil(n / chunk), head = [0x4D, 0x43, 1, engine, inp.type, (w ? 1 : 0) | (opts.check ? 2 : 0)];
+    var nChunks = Math.ceil(n / chunk), head = [0x4D, 0x43, 1, engine, inp.type, (w ? 1 : 0) | (opts.check ? 2 | (inp.type + 1) << 4 : 0)];   // the checksum covers the values, not the type byte, so the type is written twice
     putVar(head, n); putVar(head, chunk);
     if (w) { head.push(w); var mb = (w + 7) >> 3, q; for (q = 0; q < mb; q++) head.push(mask ? mask[q] : 0); }
     if (opts.headOnly) return { head: Uint8Array.from(head), w: w, mask: mask, chunk: chunk, hb: hashBits(Math.min(chunk, n), opts.hashBits) };      // packSteps()
@@ -903,6 +903,7 @@
     var engine = b[3], type = b[4], flags = b[5];
     if (engine !== 1 && engine !== 2) fail('unknown coder');
     if (type >= TYPES.length) fail('unknown array type');
+    if (flags >> 4 && flags >> 4 !== type + 1) fail('damaged header');   // packed with check: true since 4.3.2
     st.p = 6;
     var n = readVar(b, st), chunk = readVar(b, st), w = 0, mask = null;
     if (n > maxSize) fail('the result would be ' + n + ' bytes, more than maxSize (' + maxSize + ')');
@@ -968,6 +969,7 @@
     var engine = b[3], type = b[4], flags = b[5];
     if (engine !== 1 && engine !== 2) fail('unknown coder');
     if (type >= TYPES.length) fail('unknown array type');
+    if (flags >> 4 && flags >> 4 !== type + 1) fail('damaged header');   // packed with check: true since 4.3.2
     var n = readVar(b, st), chunk = readVar(b, st), w = 0, extra = [], q;
     if (n > maxSize) fail('the result would be ' + n + ' bytes, more than maxSize (' + maxSize + ')');
     if (n > (b.length + 64) * 1100) fail('the size in the header is impossible for this much data');

@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.25.5 · API 1 · 2026-12-31
+
+### Quick
+Note added when xl/styles.xml is missing or unreadable and the workbook names one or a cell near the start of a sheet uses a style.
+
+### Deep
+Note added when xl/styles.xml is missing or unreadable and the workbook names one or a cell near the start of a sheet uses a style. Files whose cells use no style get no note. README: expand holds the page for a big workbook; expandBlob with workers does not.
+
 ## 1.25.4 · API 1 · 2026-12-24
 
 ### Quick
