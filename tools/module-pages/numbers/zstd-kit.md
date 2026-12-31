@@ -3,6 +3,9 @@
 Compared: zstd-kit against fzstd and the browser's gzip on real files (ms; Chromium / Firefox / WebKitGTK).
 
 <!-- title: zstd-kit decompresses 4 MiB of real data 1.9 to 6.4 times faster than fzstd and writes files 6% to 40% smaller than gzip -->
+<!-- chart: libs=cols use=1,2 us=zstd-kit unit=ms note=Time_to_decompress. -->
+<!-- chart: libs=cols use=3,4 us=zstd-kit unit=ms note=Time_to_compress. -->
+<!-- chart: libs=cols use=5 ref=gzip names=zstd-kit us=zstd note=File_size_(browser_gzip_=_1). -->
 | real file | zstd-kit decompress | fzstd decompress | zstd-kit compress | browser gzip compress | zstd size / gzip size |
 |---|---|---|---|---|---|
 | Retail CSV | 6.1 / 6 / 6 | 39 / 15 / 18 | 17.2 / 13 / 15 | 80.5 / 46 / 66 | 0.68 |

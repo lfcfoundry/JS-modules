@@ -81,6 +81,7 @@ var S = NetflowScene.make(L, { theme: 'light', spatial: NetflowSceneIndex });   
 
 `inRect` gives the same keys in the same order as before; `pick` gives the same item; if two overlapping boxes share the very same paint order number, both give the later one, which is the one drawn on top. After items move, the index is rebuilt together with the grid it replaces.
 
+<!-- readme-only -->
 1,000,000 items (Firefox 158 / Chromium 155 / WebKitGTK 2.52.6, ms; test `tests/netflow-scene-index-browser.js`):
 
 | Job | Today (grid, scan) | With the index |
@@ -90,6 +91,7 @@ var S = NetflowScene.make(L, { theme: 'light', spatial: NetflowSceneIndex });   
 | 20 small box selects (2% side) | 398 / 596 / 391 | 2 / 3 / 3 |
 | 20 mid box selects (10% side) | 424 / 584 / 395 | 48 / 65 / 100 |
 | 20 big box selects (40% side) | 562 / 648 / 604 | scan used: 588 / 621 / 603 |
+<!-- /readme-only -->
 
 Memory: 1.8 MB of codes plus a 4 MB item order, against about 1.25 million grid entries.
 

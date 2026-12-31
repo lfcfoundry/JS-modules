@@ -3,6 +3,7 @@
 Compared: lz4-kit against the browser's gzip on real files (compress 4 MiB, ms; Chromium / Firefox / WebKitGTK).
 
 <!-- title: lz4-kit compresses 4 MiB of real data 4.2 to 13 times faster than the browser's gzip, into a file 1.4 to 1.6 times bigger -->
+<!-- chart: libs=cols use=1,2 us=lz4-kit unit=ms note=Time_to_compress._lz4-kit_files_are_1.4_to_1.6_times_bigger_than_gzip. -->
 | real file | lz4-kit | browser gzip | gzip / lz4-kit |
 |---|---|---|---|
 | Retail CSV | 10.8 / 10 / 8 | 80.5 / 46 / 66 | 7.5 / 4.6 / 8.2 |

@@ -58,6 +58,7 @@ A full example that bakes a turning sprite and plays it on a canvas:
 
 To keep the page moving while it loads, use `var b = SB.baker(scene, 96, { frames: 12 })` and call `b.next()` once per tick (it returns `null` when all frames are done).
 
+<!-- readme-only -->
 **How long one picture holds the page** (slowest frame of a warm 12-frame roll at the default `ss: 2`, median of 5 rolls, ms; Chromium 156 / Firefox 158 / WebKitGTK 2.54.5, 2026.12.24; lower is better). A 60 FPS game has 16.7 ms per tick:
 
 | Picture | Exact (default) | `fast: true` |
@@ -67,6 +68,7 @@ To keep the page moving while it loads, use `var b = SB.baker(scene, 96, { frame
 | 140 px ball | 5.7 / 7 / 6 | 2.9 / 5 / 4 |
 | 256 px ball, four times the triangles | 31 / 33 / 24 | 12 / 20 / 15 |
 | 512 px ball, sixteen times the triangles | 104 / 147 / 106 | 48 / 76 / 55 |
+<!-- /readme-only -->
 
 `baker()` itself takes 0 to 1 ms at the first four sizes (up to 9 ms the first time). The very first picture on a page is slower, 18 to 31 ms, because the browser is still compiling the code: bake it before play starts. Above about 200 px use `fast: true` or bake before play; ridged pictures gain nothing from it in WebKitGTK.
 
@@ -140,6 +142,7 @@ In Node: `var SB = require('./sprite-baker-wasm.js')` loads `sprite-baker.js` it
 - The texture is copied into the wasm on every call, so a picture changed in place is seen at once.
 - `SpriteBaker.wasm(bytes)` takes another build of `tri.wasm` (for example the lean one below) instead of the one inside the file.
 
+<!-- readme-only -->
 **Speed.** Milliseconds for 48 pictures of 140 x 140 pixels, filled and shaded (lower is better); "times faster" is the plain JavaScript time divided by the wasm time (higher is better); median of three full runs per browser, range in brackets; the last column also calls `rast.release()` after each picture. Browsers one at a time, each with its version:
 
 | Browser | Picture | Plain JS (ms) | Wasm (ms) | Times faster | With `release()` |
@@ -159,6 +162,7 @@ In Node: `var SB = require('./sprite-baker-wasm.js')` loads `sprite-baker.js` it
 | | gold coin | 71 | 83 | 0.86x (0.79-1.15) | 0.86x |
 | | plain rod | 8 | 8 | 1.00x | 1.29x |
 | | glove | 28 | 29 | 0.96x (0.93-0.97) | 1.00x |
+<!-- /readme-only -->
 
 Plain reading: Chromium and Firefox bake 1.1 to 1.4 times as fast in the cloud. On a laptop (Firefox 160 and Chromium 156, 16 cores) Firefox bakes 1.24 to 1.45 times as fast and Chromium 0.98 to 1.22 times (the plain rod and glove about even); with `release()`, 1.19 to 1.49 times in both. The laptop table is under "Speed and efficiency numbers". WebKitGTK gains only on pictures with a texture (1.15 to 1.25 times) and are about 14% slower on the ridge-line coin, flat on the rod and glove. If most of your players use Safari-type browsers and your pictures have no texture, leave the add-on out. Starting the add-on (decode, compile, instantiate) takes 1 to 11 ms once. Not measured: a phone, Safari itself.
 

@@ -115,8 +115,8 @@ Source: `/mnt/project-files/js-modules-research/lzma-decode/vs-lzma-js-2026.11.0
 
 | Alternative | Size (smaller is better) | Speed (faster is better) | Features | Where it wins or loses |
 |---|---|---|---|---|
-| lzma-decode 1.5.1 (MIT, this module) | Default file 27,448 bytes; the plain JavaScript file alone is about 3.8 KB in a packed page (4,020 bytes minified), and the WebAssembly program is 5,024 bytes | Table above | Decodes LZMA1 only, readable, tested against Python's `lzma` | Wins on speed and readability; loses on features |
-| [`lzma` on npm](https://www.npmjs.com/package/lzma) (LZMA-JS, license not checked) | 6.8 KB minified, 3.0 KB gzipped (decoder alone) | Table above: 4 to 30 times slower than this module | Compresses and decompresses | Wins when you need to compress in the browser; loses on speed, and its decoder is larger than this module's plain JavaScript file (4,020 bytes minified) |
+| lzma-decode 1.5.1 (MIT, this module) | Default file 27,448 bytes; the plain JavaScript file alone is about 3.8 KB in a packed page (4,020 bytes minified), and the WebAssembly program is 5,024 bytes | Chart above | Decodes LZMA1 only, readable, tested against Python's `lzma` | Wins on speed and readability; loses on features |
+| [`lzma` on npm](https://www.npmjs.com/package/lzma) (LZMA-JS, license not checked) | 6.8 KB minified, 3.0 KB gzipped (decoder alone) | Chart above: 4 to 30 times slower than this module | Compresses and decompresses | Wins when you need to compress in the browser; loses on speed, and its decoder is larger than this module's plain JavaScript file (4,020 bytes minified) |
 | [kripken/lzma.js](https://github.com/kripken/lzma.js) (license not checked) | Not measured | Not measured | As far as I know an Emscripten build of the C LZMA code | Not measured |
 | The browser's own API (`DecompressionStream`) | Nothing to ship | Not measured | Gzip and deflate only, no LZMA | Wins when gzip or deflate is tight enough (the Zopfli packer in [`tools/single-file-tools`](../../tools/single-file-tools/README.md), which needs no decoder at all and wins for small pages) |
 

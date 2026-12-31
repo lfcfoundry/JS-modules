@@ -72,12 +72,14 @@ No wasm: the browser's decoder is already native code, so there is nothing for w
 ## Decode ahead (`ahead()`, since 1.2.0)
 `ImageDecode.ahead(items[, opts])` decodes pictures before they are needed, one at a time (`concurrency`, default 1), each start waiting for an idle moment (`requestIdleCallback`, at most `timeout` ms, default 300, on a page that never goes idle; without it a short timer). `idle: 'now'` starts at once. `items` is an array or an object of sources. It returns `get(key)` (a promise of the drawable, started at once ahead of the queue if it had not started), `ready(key)`, `drawable(key)`, `release(key)`, `cancel()` and `count`; `onEach(drawable, key)` is called as each one finishes, and one bad picture rejects only its own `get()`.
 
+<!-- readme-only -->
 **Wait at the stage change, ms, lower is better** (a 2048 px sheet; request until it is drawn, first draw included; a stage playing at about 4 ms of work per frame; median of 5; Firefox, WebKit timers read whole ms). Load when asked / decoded ahead:
 
 | Sheet | Chromium 155.0.8059.39-1 | Firefox 158.0 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | PNG | 259 / 1.6 | 370 / 2 | 361 / 6 |
 | WebP | 286 / 1.6 | 366 / 2 | 452 / 64 |
+<!-- /readme-only -->
 
 **Longest gap between frames of the playing stage while it decodes, ms, lower is better** (one frame is about 16.7): PNG 16.7 / 16.6, 17.2 / 17.1, 20 / 17, 21 / 17; WebP 16.7 / 16.7, 17.2 / 16.3, 77 / 16, 25 / 17. Decoding ahead did not add a stutter in any browser; in the older WebKitGTK 2.52.6 a lossless WebP still paid 64 to 73 ms at the first draw after the wait. That is gone in WebKitGTK 2.54.5: 5 to 7 ms for the 2048 sheets, PNG and lossless WebP alike, and drawing once off screen first made no difference (6 to 7 ms), so there is no option for it. Not measured: a phone, Safari.
 
@@ -95,6 +97,8 @@ Our games ship `img-src data:` and no `img-src blob:`. Firefox and WebKit then c
 
 Longest page freeze for one 2048 x 2048 sheet under that policy, ms, lower is better, plain `new Image()` / `ImageDecode.load` (median of 5 tries; Firefox is the median of 3 runs because it swings from run to run; tests/image-decode-browser.js opens a page with the same policy in each browser; Firefox and WebKit timers read whole milliseconds):
 
+<!-- title: Longest page freeze under a strict policy: plain loading against image-decode -->
+<!-- chart: libs=cols cell=plain,ImageDecode.load use=1,2,3 us=ImageDecode unit=ms -->
 | Sheet and policy | Chromium 155.0.8059.39-1 | Firefox 158.0 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | PNG, `img-src data:` | 111 / 3.4 | 70 / 68 | 82 / 39 |
@@ -110,8 +114,8 @@ Sprite sheets of 1024 and 2048 pixels square, the same artwork saved as PNG, Web
 
 **Longest freeze, ms, lower is better: plain / ImageDecode.load**
 
-<!-- title: image-decode makes the longest freeze 8 to 28 times shorter -->
-<!-- chart: cell=plain,image-decode use=1,2,3 us=image-decode unit=ms -->
+<!-- title: Longest page freeze: image-decode cuts it from 14 to 92 ms down to 9 ms or less -->
+<!-- chart: libs=cols cell=plain,ImageDecode.load use=1,2,3 us=ImageDecode unit=ms -->
 | Picture | Chromium 155.0.8059.39-1 | Firefox 158.0 | WebKitGTK 2.52.6 |
 |---|---|---|---|
 | 1024 PNG | 14.6 / 1.4 | 16.0 / 2.0 | 32 / 4 |
@@ -121,6 +125,8 @@ Sprite sheets of 1024 and 2048 pixels square, the same artwork saved as PNG, Web
 
 **Ready after, ms, lower is better: plain / ImageDecode.load**
 
+<!-- title: Time until a picture is ready: plain browser loading against image-decode -->
+<!-- chart: libs=cols cell=plain,ImageDecode.load use=1,2,3 us=ImageDecode unit=ms -->
 | Picture | Chromium | Firefox | WebKitGTK |
 |---|---|---|---|
 | 1024 PNG | 19.2 / 15.4 | 21.0 / 22.5 | 33 / 33 |
@@ -143,6 +149,10 @@ A worker is not used: it helps WebKit about as much as `Image.decode()`, does no
 
 **A list of 8 sheets (1024 PNG each), plain one after another vs `loadAll` two at a time** (ms, lower is better; first = first picture ready; freeze = longest freeze while loading and drawing all eight):
 
+<!-- title: Eight sheets with loadAll: all ready sooner, the first one later -->
+<!-- chart: group=-1 part=0 use=1,2 us=loadAll unit=ms names=Plain,loadAll label=All_eight_ready -->
+<!-- chart: group=-1 part=1 use=1,2 us=loadAll unit=ms names=Plain,loadAll label=First_picture_ready -->
+<!-- chart: group=-1 part=2 use=1,2 us=loadAll unit=ms names=Plain,loadAll label=Longest_freeze -->
 | Browser | Plain: total / first / freeze | loadAll: total / first / freeze |
 |---|---|---|
 | Chromium 155.0.8059.39-1 | 214.5 / 12.9 / 113.2 | 133.7 / 26.1 / 8.7 |

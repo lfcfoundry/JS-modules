@@ -60,12 +60,22 @@ One fixed cutoff for every kind of data (F1; 1 is perfect), average of 8 public 
 
 New in 0.3.0, each on data not used to build it (1 is perfect):
 
+<!-- title: lfc-similar against other matching methods (higher is better) -->
+<!-- chart: libs=cols use=1,2,3,4,5 us=lfc-similar better=high skip=1 digits=3 -->
+| test | lfc-similar 0.3.0 | soft TF-IDF | Monge-Elkan | time warping (DTW, 10%) | range scaling |
+|---|---|---|---|---|---|
+| Order of name matches (average precision) | 0.86 | 0.80 | 0.67 | | |
+| Kind of series, share right | 0.82 | | | 0.84 | |
+| Kind of row from its numbers, share right | 0.663 | | | | 0.665 |
+
+<!-- readme-only -->
 | | lfc-similar 0.3.0 | without it | others |
 |---|---|---|---|
 | Order of name matches, 3 lists (average precision) | 0.86 with `rare` | 0.79 | soft TF-IDF 0.80, Monge-Elkan 0.67 |
 | Same thing in two lists, whole records, 4 sets: airports, companies, songs, beers (average precision) | 0.92 with `records` | 0.84 as one text | |
 | Kind of series, 17 sets (share right) | 0.82 | 0.75 point by point | time warping (DTW, 10%) 0.84 |
 | Kind of row from its numbers, 114 tables (share right) | 0.663 | 0.658 with the fixed 20% rule | range scaling 0.665 |
+<!-- /readme-only -->
 
 `records` by set (as one text in brackets): airports 0.99 (0.97), songs 0.94 (0.84), beers 0.94 (0.83), companies 0.83 (0.72). Pairs it called `sure` were right 100%, 92%, 100% and 79% of the time. Shop products are its hardest case: on the two such sets used while building it reached 0.56 and 0.60, and 7 to 8 in 10 `sure` pairs were right.
 

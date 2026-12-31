@@ -2,7 +2,7 @@
 
 81,947 airport names, 200 searches with 1 or 2 typos. fzi got 100 of the searches and Fuse.js 12, because of its speed; LFC-regex also got all of those 12 right.
 
-<!-- title: lfc-regex puts the right name first 99% of the time -->
+<!-- readme-only -->
 | tool | right name first | time |
 |---|---:|---:|
 | lfc-regex | 99% | 2.2 / 2.2 / 2.2 |
@@ -10,6 +10,7 @@
 | fzi 1.5.0 | 16% | 12 / 13 / 12 |
 | fuzzysort 4.1.0 | 6% | 0.9 / 1.2 / 0.8 |
 | Fuse.js 7.5.0 | 100% of 12 | 2,362 / 825 / 1,176 |
+<!-- /readme-only -->
 
 3,000 real misspellings by school pupils and students, out of 82,833 words. This list was never used while building. SymSpell was given word counts, and Fuse.js got the first 300.
 

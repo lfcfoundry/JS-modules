@@ -2,7 +2,7 @@
 
 Compared: json-open against the browser's own JSON.parse and DuckDB-Wasm (ms; Chromium / Firefox / WebKitGTK).
 
-<!-- title: json-open reads JSON rows 1.1 to 4.4 times faster than JSON.parse and 1.4 to 12 times faster than DuckDB-Wasm loads them -->
+<!-- readme-only -->
 | file | json-open 0.1.0 | JSON.parse, then columns | DuckDB-Wasm, into its own table | DuckDB-Wasm, to columns |
 |---|---:|---:|---:|---:|
 | Airports, JSON lines (35 MB) | 153 / 126 / 200 | 282 / 385 / 514 | 385 / 490 / 631 | 861 / 800 / 1,069 |
@@ -12,9 +12,11 @@ Compared: json-open against the browser's own JSON.parse and DuckDB-Wasm (ms; Ch
 | Wine reviews, 129,971 rows (77 MB) | 298 / 284 / 297 | 609 / 734 / 798 | 432 / 577 / 735 | 1,311 / 1,011 / 1,341 |
 | Exoplanets, 356 columns (87 MB) | 327 / 282 / 300 | 1,233 / 1,021 / 1,228 | 2,651 / 3,036 / 3,677 | 3,236 / 3,611 / 4,434 |
 | Health records, nested (51 MB) | 193 / 174 / 206 | 463 / 760 / 498 | 619 / 682 / 995 | 838 / 989 / 1,114 |
+<!-- /readme-only -->
 
 **Zipped files since 0.1.2.** One helper unpacks a `.gz` file and cuts it between rows while the other helpers read the pieces. Middle of 7 runs (14 for 0.1.1), ms, same machine and browsers:
 
+<!-- readme-only -->
 | file, as .gz | json-open 0.1.2 | json-open 0.1.1 | JSON.parse, then columns |
 |---|---:|---:|---:|
 | Airports, JSON lines (35 MB unpacked) | 131 / 136 / 190 | 222 / 239 / 271 | 367 / 403 / 533 |
@@ -23,5 +25,6 @@ Compared: json-open against the browser's own JSON.parse and DuckDB-Wasm (ms; Ch
 | Wine reviews (77 MB) | 406 / 445 / 417 | 503 / 607 / 555 | 690 / 902 / 934 |
 | Exoplanets, 356 columns (87 MB) | 374 / 365 / 360 | 519 / 578 / 479 | 1,195 / 1,188 / 1,158 |
 | Health records, nested (51 MB) | 191 / 237 / 213 | 240 / 295 / 290 | 495 / 787 / 484 |
+<!-- /readme-only -->
 
 Files that are not zipped read the same way as in 0.1.1.

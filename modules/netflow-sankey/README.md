@@ -103,6 +103,7 @@ So 12% to 77% of the weighted crossings, at 0.4 to 3.8 times the speed of d3-san
 
 **What.** The inner loop of the order search (counting weighted crossings, sorting each column by the average position of its neighbors, trying swaps; `wasm/order.c`, 5,319 bytes) also exists as WebAssembly, embedded in `netflow-sankey.js` and used first. The restarts, the random numbers and everything else stay JavaScript, so a layout comes out the same as before: 48 test layouts identical to the last digit, with and without the CSP word, in each of 12 browser runs. `NetflowSankey.wasmAvailable()` says whether the browser allows it; `layout(..., { wasm: false })` forces the JavaScript code.
 
+<!-- readme-only -->
 **Why.** Median of 3 passes of 5 rounds in rotating order, JavaScript to WebAssembly in ms (lower is better; times faster, higher is better; WebKit's clock moves in whole milliseconds, so quick layouts there are timed 10 in a row). Only the order search is faster; the rest of a layout is still JavaScript, so big charts gain little.
 
 | Chart | Chromium 155 | Firefox 158 | WebKitGTK 2.52.6 |
@@ -114,8 +115,11 @@ So 12% to 77% of the weighted crossings, at 0.4 to 3.8 times the speed of d3-san
 | big, 1000 bars | 7.2 to 6.5 (1.11x) | 8.9 to 8.3 (1.07x) | 6.3 to 6.3 (1.00x) |
 | first layout, right after the page loads | 40.4 to 30.7 (1.32x) | 34 to 22 (1.55x) | 31 to 29 (1.07x) |
 | first layout, 250 ms after the page loads | 43.4 to 29.4 (1.48x) | 36 to 22 (1.64x) | 26 to 26 (1.00x) |
+<!-- /readme-only -->
 
+<!-- readme-only -->
 Chromium and Firefox rows are the median of 3 passes of 5 rounds; WebKitGTK's chart rows were run again as 3 passes of 9 rounds (a first run had shown two cells 9 to 10% slower, which did not repeat); the first-layout rows are the median of 11 fresh pages.
+<!-- /readme-only -->
 
 **Use.**
 - Add `'wasm-unsafe-eval'` to `script-src` if your page has a Content Security Policy. Without it, or if anything goes wrong at the start, the JavaScript code runs and gives the same layout. A chart with a flow that is negative, not a number or above 1e100 also uses the JavaScript code.

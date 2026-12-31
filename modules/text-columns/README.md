@@ -110,6 +110,8 @@ Papa Parse and d3-dsv are fuller parsers (type guessing for dates and booleans, 
 
 **The first big read on a page (0.10.2).** Whole files read with `parseParallel` from a Blob, each on a brand-new page, middle of 4 pages for 0.10.2 and 8 for 0.10.1 (Firefox on exoplanets: 22 and 22 first reads), milliseconds, lower is better, 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5.
 
+<!-- title: text-columns reads a whole file sooner than Papa Parse in most cases -->
+<!-- chart: libs=cols use=1,5 us=text unit=ms names=text-columns,Papa_Parse -->
 | File | First read, 0.10.2 | First read, 0.10.1 | Later reads, 0.10.2 | Later reads, 0.10.1 | Papa Parse 5.7.2, first read |
 |---|---:|---:|---:|---:|---:|
 | Crash reports, 41 MB, line breaks inside cells | 672 / 713 / 487 | 924 / 809 / 938 | 691 / 571 / 507 | 921 / 777 / 727 | 1,093 / 1,561 / 1,174 |
@@ -122,6 +124,8 @@ In WebKitGTK the first read is 22 to 52% sooner on every file. In Chromium and F
 
 **Zipped CSV files (0.11.0).** The `.gz` file given straight to `parseParallel`, against a page that unpacks it first with the browser's own `DecompressionStream` and then calls `parseParallel` (0.10.2). Unpacking time is included everywhere. Each read is on a brand-new page, middle of 8 pages (Airports in Chromium: 28; Papa Parse: 4), milliseconds, lower is better, 4-core cloud machine, 2026.12.23: Chromium 156.0.8078.79 / Firefox 158.0 / WebKitGTK 2.54.5.
 
+<!-- title: Zipped CSV files: text-columns against Papa Parse -->
+<!-- chart: libs=cols use=1,5 us=text unit=ms names=text-columns,Papa_Parse note=Zipped_files,_unpacking_included. -->
 | File | First read, .gz given | First read, unpacked by the page | Later reads, .gz given | Later reads, unpacked by the page | Papa Parse 5.7.2, first read |
 |---|---:|---:|---:|---:|---:|
 | Wine reviews, 17 MB zipped, 53 MB open | 474 / 355 / 499 | 550 / 536 / 649 | 459 / 357 / 480 | 534 / 632 / 589 | 768 / 895 / 852 |

@@ -140,6 +140,8 @@ Two lists of similar size (shorter list at least 1/32 of the longer) are merged 
 
 Timings (1,000,000 ids in the big list; Firefox 158 / Chromium 155 / WebKitGTK 2.52.6, ms; test `tests/elias-fano-intersect-browser.js`):
 
+<!-- title: Flat Elias-Fano intersections match or beat plain arrays in a fraction of the memory -->
+<!-- chart: libs=cols use=1,2,3,4 us=Flat,Partitioned unit=ms -->
 | Intersect 1,000,000 ids with | Plain binary search | Plain linear merge | Flat Elias-Fano | Partitioned 128 |
 |---|---|---|---|---|
 | 1,000 ids | 0.2 / 0.3 / 0.2 | 3.0 / 2.0 / 1.0 | 0.2 / 0.2 / 0.2 | 0.3 / 0.3 / 0.3 |
@@ -176,6 +178,7 @@ var hot = EliasFano.open(blob, { pin: true });                       // or list.
 hot.pinned();                                                        // true only for lists of 2 to 1,023 values
 ```
 
+<!-- readme-only -->
 Measured on the short lists (2 to 63 values) of five real files (retail orders, federal assistance by place, SEC filings, SEC filers, a FHIR sample), Chromium 156 / Firefox 158 / WebKitGTK 2.52.6, against flat lists:
 
 | Short lists | Tiny list |
@@ -184,9 +187,11 @@ Measured on the short lists (2 to 63 values) of five real files (retail orders, 
 | Decode every list | 0.57 / 0.44 / 0.35 of the time (2.2.1) |
 | First value at or above x, 50 per list | 0.45 / 0.53 / 0.33 (2.2.1) |
 | Intersect pairs | 0.52 / 0.58 / 0.73 |
+<!-- /readme-only -->
 
 Reads decode the list into one shared scratch array, so a tiny list keeps no memory besides its bytes. The last list read stays decoded, so `get(i)` in a loop over one list is cheap. A loop that reads two tiny lists in turn decodes each time, so take `toArray()` first. Above 63 values a tiny list is smaller still (about 0.77x of flat) but 2 to 4 times slower to decode and 4 to 6 times slower to intersect, so `buildAuto` stops at 63. Against a plain array of 4 bytes a value, tiny lists win on size, decoding and intersecting, not on single lookups. Plain binary search is as fast in Chromium and 1.4x / 1.8x faster in Firefox / WebKitGTK.
 
+<!-- readme-only -->
 **Pinning (off by default):** `pin()` gives a list of 2 to 1,023 values (64 to 1,023 before 2.4.1) a plain copy of its values, 4 bytes a value on top of the compressed list, and answers lookups from it. The compressed list stays as it is (intersect, saving and `compact()` still use it). On the mid-size real lists, pinned against unpinned, Chromium / Firefox / WebKitGTK:
 
 | Mid-size lists (64 to 1,023 values) | Pinned |
@@ -194,6 +199,7 @@ Reads decode the list into one shared scratch array, so a tiny list keeps no mem
 | One `nextGEQ` at a time | 0.81 / 0.53 / 0.57 of the time |
 | `nextGEQMany`, 50 at a time | 1.12 / 0.75 / 0.78 (slower in Chromium, whose WebAssembly batch beats plain JavaScript search) |
 | `getMany` | 0.11 / 0.12 / 0.12 |
+<!-- /readme-only -->
 
 `pin()` returns false and changes nothing outside 2 to 1,023 values. `pin(false)` and `free()` drop the copy.
 
@@ -253,6 +259,10 @@ Each list is stored as rANS-coded gaps or as binary interpolative coding, whiche
 
 **Measured** against binary interpolative coding (the smallest rival), on real lists of 64 values or more, as a ratio (lower is better). Read and build are Chromium / Firefox / WebKitGTK:
 
+<!-- title: Against binary interpolative coding, the smallest rival (interpolative coding = 1) -->
+<!-- chart: libs=cols ref=Interpolative_coding use=1 us=Size digits=3 note=File_size_(interpolative_coding_=_1). -->
+<!-- chart: libs=cols ref=Interpolative_coding use=2 us=Read digits=3 note=Read_time. -->
+<!-- chart: libs=cols ref=Interpolative_coding use=3 us=Build digits=3 note=Build_time._Elias-Fano_is_slower_here. -->
 | Set | Size | Read (into a reused array) | Build |
 |---|---|---|---|
 | Retail | 0.939 | 0.75 / 0.55 / 0.69 | 1.12 / 1.06 / 1.13 |

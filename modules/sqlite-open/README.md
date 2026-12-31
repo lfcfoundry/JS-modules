@@ -72,6 +72,7 @@ Time to read whole tables into columns with every value taken out, in ms (Chromi
 
 Against sql.js that is 2.4 to 5.6 times faster on whole tables in all but one case (1.6 times on the small Chinook file in WebKitGTK), and 24 to 59 times faster when one small table is taken from a big file, because the rest of the file is not read. Against the official build it is 7 to 55 times faster; that build hands values over one call at a time.
 
+<!-- readme-only -->
 **Read ahead since 0.1.1.** Each helper reads its next part of the file while it works on the current one. Middle of 7 runs (airports 12), ms, same machine and browsers:
 
 | job | sqlite-open 0.1.1 | sqlite-open 0.1.0 |
@@ -79,6 +80,7 @@ Against sql.js that is 2.4 to 5.6 times faster on whole tables in all but one ca
 | SEC numbers (1 million rows) | 757 / 601 / 528 | 819 / 651 / 583 |
 | SEC presentation (500,000 rows) | 372 / 282 / 276 | 426 / 299 / 304 |
 | Airports (86,585 rows) | 89 / 83 / 102 | 87 / 79 / 105 |
+<!-- /readme-only -->
 
 Airports is level: a second pair of runs gave 89 / 82 / 104 against 88 / 81 / 110.
 

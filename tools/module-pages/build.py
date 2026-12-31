@@ -155,6 +155,8 @@ def md(text, base):
     out, lines, i, pend, want = [], text.split('\n'), 0, '', None
     while i < len(lines):
         l = lines[i]
+        if l == '<!-- readme-only -->':   # our own before-and-after tables stay in the README, off the page
+            i = lines.index('<!-- /readme-only -->', i) + 1; continue
         mt = re.match(r'^<!-- title: (.*) -->$', l)
         if mt: pend = mt.group(1); i += 1; continue
         sp = charts.spec_of(l)

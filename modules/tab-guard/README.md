@@ -68,6 +68,9 @@ A `localStorage` heartbeat needs timers and can be wrong after a crash. A lock i
 ## How it compares
 Smaller than `tab-election` and `broadcast-channel` (measured the same way, below), with the one thing a game needs (take over, with callbacks); it has fewer features than they do and needs Web Locks. `leader-tab` is smaller still (1.9 KB) and does less. Speed does not separate them: every one is a single lock request, and in Chromium 155 and Firefox 158 the first copy is in charge after 4 to 6 ms and the next copy hears about it 3 to 8 ms after the first closes, whichever library it is:
 
+<!-- title: tab-guard starts about level; broadcast-channel hands over sooner in Chromium -->
+<!-- chart: libs=rows use=1,2 part=0 browsers=1 us=tab-guard unit=ms label=First_copy_in_charge two=1 -->
+<!-- chart: libs=rows use=1,2 part=1 browsers=1 us=tab-guard unit=ms label=Next_copy_after_the_first_closes two=1 -->
 | Ms, median of 5 pairs of tabs (smaller is better) | Chromium 155: first copy in charge / next copy after the first closes | Firefox 158: same |
 |---|---|---|
 | tab-guard 1.1.1 | 4.5 / 8 | 4.0 / 6 |

@@ -3,6 +3,7 @@
 Compared: graph-walk against graphology on a real purchase graph (ms; Chromium / Firefox / WebKitGTK).
 
 <!-- title: graph-walk builds a real 408,518-link purchase graph 190 to 360 times faster than graphology and finds its components and strong components 12 to 330 times faster -->
+<!-- chart: libs=cols use=1,2 us=graph-walk unit=ms -->
 | job | graph-walk | graphology | graphology / graph-walk |
 |---|---|---|---|
 | build the graph | 5.6 / 5 / 6 | 1,746 / 1,816 / 1,157 | 312x / 363x / 193x |
@@ -38,6 +39,8 @@ New since 0.1.0: components 2.0 ms, scc 14 ms, shortest (fewest links) 9.0 ms, k
 
 **Against other libraries: max-flow and min-cut, closeness, triangles, communities, critical path and landmark paths.** Each job runs in plain JavaScript and WebAssembly with identical answers. Compared with other libraries or hand-written code, ms per job, median of 5 rounds, one cloud browser at a time (Chromium 155 / Firefox 158 / WebKitGTK 2.52.6); lower is better.
 
+<!-- title: graph-walk WebAssembly against other libraries and hand-written code, job by job -->
+<!-- chart: libs=cols use=2,3,4 other=1 us=graph-walk unit=ms label=x -->
 | Job | Compared with | Other | graph-walk JS | graph-walk wasm |
 |---|---|---|---|---|
 | Max-flow, layered 10k nodes | @algorithm.ts/dinic | 165 / 263 / 160 | 78 / 83 / 61 | 58 / 59 / 59 |

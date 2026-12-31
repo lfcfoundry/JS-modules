@@ -381,6 +381,9 @@ The sets above are ones lfc-pack was developed on. On data it was never tuned on
 
 **Against the fastest rivals (1.0.1, measured and rerun 2026-11-30)** in cloud Chromium 156, Firefox 158 and WebKitGTK 2.52.6 (shared 4-core machine; median of 3 rounds; libraries take turns). Four public tables lfc-pack was never tuned on. Save is plain JavaScript columns to file bytes; read is file bytes back to one array per column (each cell below is save / read in ms). Rivals: parquet-wasm 0.9.0 (zstd, the fastest Parquet in a browser); apache-arrow 21.2.0 (Arrow IPC file); DuckDB-WASM 1.33.1 with its Parquet add-on (one-thread build; the threaded build is a self-built extension, estimated performance, 2 threads, Chromium and Firefox only because WebKitGTK here has no shared memory). DuckDB saves by loading a table then writing a zstd Parquet file, and reads that file back.
 
+<!-- title: lfc-pack reads sooner than Parquet, Arrow and DuckDB; Arrow sometimes saves faster -->
+<!-- chart: group=1 use=2,3,4,5,6 part=0 us=lfc-pack unit=ms skip=1 names=lfc-pack,Parquet,Arrow_IPC,DuckDB-WASM,DuckDB_threaded_(estimated) note=DuckDB_threaded_was_not_run_in_WebKitGTK._Time_to_save._Arrow_saves_faster_in_some_races_because_it_does_not_compress. -->
+<!-- chart: group=1 use=2,3,4,5,6 part=1 us=lfc-pack unit=ms skip=1 names=lfc-pack,Parquet,Arrow_IPC,DuckDB-WASM,DuckDB_threaded_(estimated) note=Time_to_read_whole_columns. -->
 | Browser | Table | lfc-pack save / read (ms) | Parquet (parquet-wasm) | Arrow IPC | DuckDB-WASM | DuckDB threaded (self-built extension, estimated performance) | File size vs lfc-pack: Parquet / Arrow / DuckDB |
 |---|---|---|---|---|---|---|---|
 | Chromium 156 | SEC numbers | **153.1 / 23.8** | 281.2 / 190.5 | 140.5 / 82.1 | 463.7 / 411.2 | 391.2 / 420.6 | 1.57x / 9.97x / 1.43x |
@@ -411,6 +414,8 @@ lfc-pack files are 0.60 to 0.71 of the Parquet size and 0.57 to 0.77 of DuckDB's
 
 Speed on the same four tables, ms, average of Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.52.6. Each cell is the fast gate (3 rounds, both orders on one page, 2026-11-30). Parquet is read with hyparquet 1.33.2. No browser Parquet writer was timed, and DuckDB-WASM was not run on these tables.
 
+<!-- title: lfc-pack reads columns sooner than hyparquet reads Parquet -->
+<!-- chart: libs=cols filldown=1 use=2,4 rows=5,6,7,8,9,10,11,12 join=1 names=hyparquet,lfc-pack us=lfc-pack unit=ms note=Average_of_three_browsers. -->
 | Task | Data | hyparquet | 0.27 | **1.0.0** |
 |---|---|---|---|---|
 | Save | SEC numbers | | 220 | **121** |
@@ -451,6 +456,8 @@ Fresh page to first rows (library start-up plus one read, taxi trips, ms): lfc-p
 
 Rows with one value, 12 equality queries, total ms (0.10.1; taxi `rate`, 5 values; lfc-pack `equals` and, in brackets, with `cache: true`), against the fastest Parquet reader (DuckDB-WASM `SELECT ... WHERE` where it ran, else parquet-wasm filtering the Arrow column):
 
+<!-- title: lfc-pack finds rows with one value sooner than the fastest Parquet reader -->
+<!-- chart: trans=1 libs=rows use=1,2,3 browsers=1 us=lfc-pack unit=ms label=12_equality_queries -->
 | Browser | lfc-pack | fastest Parquet reader |
 |---|---|---|
 | Chromium 156 | **244** (73.2) | 386 (DuckDB-WASM) |
@@ -462,6 +469,8 @@ The logs (`ip`) and orders (`cust`) sets give the same order of results: with `c
 Older size comparison (an early version, measured then, not re-run):
 Sizes are exact byte counts, the same everywhere. Parquet numbers are from the project's research runs (pyarrow, zstd level 3 unless stated), see `columns-v2` in the LFC-pack research folder.
 
+<!-- title: lfc-pack files are about half the size of Parquet on FHIR records -->
+<!-- chart: libs=cols use=2,3 rows=0,2,3 us=lfc-pack unit=B names=lfc-pack_0.1.1_(measured_then),Parquet -->
 | Data | Input | lfc-pack 0.1.1 (measured then; not re-run) | Parquet |
 |---|---|---|---|
 | FHIR resources (Synthea), first 21 MB, 11,448 rows | 20,972,170 | **620,636** | 1,467,703 (zstd 3) |

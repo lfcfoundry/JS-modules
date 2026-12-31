@@ -55,13 +55,16 @@ Open `mypage.packed.html` by double-click. Ready-made examples: `example/packed-
 
 **`--minify-page`** runs terser (or esbuild) over the page's inline classic scripts before packing. It leaves module scripts, scripts with `src`, data blocks and unparsable scripts alone, and top-level names keep their names so `onclick="..."` handlers still work. On the real Fancy, the Banana page (701,722 bytes): 184,549 bytes packed, 133,455 with `--minify-page` (27.7% smaller; smaller is better). The original, packed and minified packed pages showed the same page (19 canvases, 58 buttons) with no errors in Firefox 158 and ungoogled-chromium 155. That is a load check, not a play-through: play your game once before shipping it. Off by default because it changes your game's code.
 
+<!-- readme-only -->
 **WebAssembly first (the default since 2.0.0)** costs file size because the WebAssembly bytes cannot be LZMA-packed (smaller is better):
 
 | Page (packed, `bytes`, terser) | `--no-wasm` | Default (WebAssembly) | Change |
 |---|---|---|---|
 | Pineapple Defense, 569,513 bytes in | 148,360 | 152,880 | +4,520 bytes (+3.0%) |
 | Fancy the Banana, 701,727 bytes in | 184,728 | 189,228 | +4,500 bytes (+2.4%) |
+<!-- /readme-only -->
 
+<!-- readme-only -->
 Time from opening the file until the unpacked page starts (milliseconds, smaller is better; Pineapple Defense packed without a minifier, so about 6 KB bigger than in the table above; median of 7 loads, the two pages taking turns, one browser at a time; includes the browser's own page work and a 30 ms timer in the loader, so only the difference matters):
 
 | Browser | `--no-wasm` (ms) | Default (ms) | Times faster (higher is better) |
@@ -69,6 +72,7 @@ Time from opening the file until the unpacked page starts (milliseconds, smaller
 | ungoogled-chromium 155.0.8059.39-1 | 105.5 | 77.4 | 1.36x |
 | Firefox 158.0 (reports 158.0b5) | 94.0 | 75.0 | 1.25x |
 | WebKitGTK 2.52.6 | 84.0 | 73.0 | 1.15x |
+<!-- /readme-only -->
 
 The saving is 11 to 28 ms on a desktop; a phone is not measured. A game already close to a size limit should pass `--no-wasm`. WebAssembly needs `'wasm-unsafe-eval'` in the wrapper's `script-src` (the packer adds it to every policy it finds in `--head`). Chromium and Firefox refuse WebAssembly without it and the page then uses the JavaScript decoder (checked in both with a policy cut of the word, 0 WebAssembly instances); WebKitGTK 2.52.6 did not refuse it there, so that fallback was not exercised in them (the page opened normally). The packer's own Node check covers four cases (counting WebAssembly, none, one whose compile step throws, one returning a wrong length), so a damaged `lzma-decode.wasm` is caught at pack time. If the settings ever had lc + lp above 4 the default would leave WebAssembly out by itself, and `--wasm` would refuse. Browser run: `tests/pack-default-browser.js`.
 

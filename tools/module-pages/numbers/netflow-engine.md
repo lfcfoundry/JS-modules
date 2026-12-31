@@ -1,5 +1,7 @@
 **New in 2.7.0: Force wins the picture score on real maps.** Stress (lower is better) on the real SBA and SEC maps, where 2.6.5 lost to Cytoscape and d3-force. Ungoogled Chromium 156, Firefox 158, WebKitGTK 2.52.6:
 
+<!-- title: Force layout on real maps: level with or ahead of the best rival (lower stress is better) -->
+<!-- chart: libs=cols use=3,4 named=4 us=netflow range=1 digits=3 names=netflow-engine,x join=1 -->
 | Map | Items | 2.6.5 | 2.7.0 | Best rival |
 |---|---:|---:|---:|---:|
 | SBA | 300 | 0.162 | 0.146 to 0.148 | Cytoscape 0.144 to 0.148 |

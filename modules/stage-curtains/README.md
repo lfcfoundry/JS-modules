@@ -91,8 +91,13 @@ curtains.prepare()                    // paints the velvet in small slices of id
 
 **What.** `create({ worker: true })` paints the velvet in a background worker. The page only hands over the size and color, then puts the finished pixels on the canvas. The worker runs the same code as the page (the WebAssembly loop, or the plain loop when WebAssembly cannot start), so the picture is byte for byte the same: 12 of 12 test curtains match with the worker allowed and 12 of 12 with the worker refused, in all three browsers. The painter reports `engine` as `'worker+wasm'` or `'worker+js'`, and as `'wasm'` or `'js'` when it fell back to the page.
 
+<!-- readme-only -->
 **Why.** One phone-size curtain half no longer holds up the page. Page busy time (milliseconds of the page's own work to get both halves painted; lower is better) and the longest single stall (lower is better), median of seven fresh pages, main thread now → worker:
+<!-- /readme-only -->
 
+**Why.** One phone-size curtain half no longer holds up the page: page busy time to paint both halves drops from 21 to 25 ms to 3 to 6 ms in the three test browsers.
+
+<!-- readme-only -->
 Since 1.4.1 the page puts a half on its canvas the moment the worker's pixels arrive, instead of at its next idle slice (up to 45 ms later, plus the wait for an idle moment), and uses the arrived pixels without copying them. Same pixels.
 
 
@@ -101,7 +106,11 @@ Since 1.4.1 the page puts a half on its canvas the moment the worker's pixels ar
 | Chromium 155 | 24.8 → 5.9 | 8.3 → 2.6 | 25.3 → 49.1 |
 | Firefox 158.0 | 21 → 5 | 9 → 2 | 23 → 41 |
 | WebKitGTK 2.52.6 | 23 → 3 | 9 → 1 | 26 → 42 |
+<!-- /readme-only -->
 
+Starting the worker costs time, so a curtain painted the moment the page loads is ready 16 to 24 ms later than before. Calling `StageCurtains.startWorker()` early mostly removes that cost.
+
+<!-- readme-only -->
 Starting the worker costs time, so a curtain painted the moment the page loads is ready 16 to 24 ms later than before. Call `StageCurtains.startWorker()` early (for example when the page starts, before you need a curtain) and the cost mostly goes away; the same test with the worker started 150 ms earlier:
 
 | Browser | Page busy, ms | Longest stall, ms | Both halves ready, ms (lower is better) |
@@ -109,6 +118,7 @@ Starting the worker costs time, so a curtain painted the moment the page loads i
 | Chromium 155 | 25 → 3.9 | 8.3 → 1.9 | 25.4 → 33.4 |
 | Firefox 158.0 | 22 → 4 | 9 → 3 | 24 → 29 |
 | WebKitGTK 2.52.6 | 24 → 4 | 9 → 3 | 28 → 37 |
+<!-- /readme-only -->
 
 **Rules.**
 - Needs `worker-src blob:` beside `'wasm-unsafe-eval'` if your page has a Content Security Policy. If the worker is refused or fails for any reason (no Worker, a blocked blob, an error), the page paints that half itself from the start; nothing is shown to the user and the worker is not tried again.

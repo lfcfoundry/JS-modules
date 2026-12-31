@@ -2,7 +2,7 @@
 
 Compared: table-compare against DuckDB-Wasm 1.33.1-dev136.0 (ms; Chromium / Firefox / WebKitGTK).
 
-<!-- title: table-compare finds what changed sooner than DuckDB-Wasm in 35 of 36 races -->
+<!-- readme-only -->
 | two files | table-compare, first | table-compare, next | DuckDB-Wasm, first | DuckDB-Wasm, next |
 |---|---:|---:|---:|---:|
 | Airports, 86,585 rows (2 x 13 MB) | 215 / 154 / 334 | 104 / 104 / 142 | 302 / 148 / 364 | 117 / 118 / 183 |
@@ -11,6 +11,7 @@ Compared: table-compare against DuckDB-Wasm 1.33.1-dev136.0 (ms; Chromium / Fire
 | Taxi trips, 1.5 million rows (2 x 163 MB) | 616 / 728 / 969 | 454 / 619 / 580 | 1,446 / 1,450 / 2,615 | 920 / 1,278 / 2,244 |
 | The same, columns in another order | 1,054 / 889 / 1,171 | 677 / 838 / 810 | 3,109 / 3,516 / 6,066 | 2,543 / 2,880 / 5,508 |
 | The same, about half the rows changed | 971 / 976 / 1,299 | 894 / 941 / 1,205 | 1,402 / 1,551 / 2,578 | 982 / 1,601 / 2,254 |
+<!-- /readme-only -->
 
 table-compare is sooner than DuckDB-Wasm in 35 of these 36 races: up to 5.2 times as fast the first time and 1.1 to 6.8 times the next time. The smallest leads are on airports, and in Chromium when about half of all rows changed (894 against 982 ms on the next compare).
 
