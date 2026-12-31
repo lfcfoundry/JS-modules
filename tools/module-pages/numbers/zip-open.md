@@ -3,6 +3,7 @@
 Compared: zip-open against fflate and JSZip 3.10 (400 real CSV files, ms; Chromium / Firefox / WebKitGTK).
 
 <!-- title: zip-open expands 400 real CSV files 1.3 to 3.3 times faster than fflate and 2.8 to 4.7 times faster than JSZip, while also checking every checksum and refusing zip bombs -->
+<!-- chart: libs=rows use=1 us=zip-open browsers=1 unit=ms label=Time_to_expand_400_CSV_files -->
 | library | ms (Chromium / Firefox / WebKitGTK) |
 |---|---|
 | zip-open expand (safe, text out) | 34.8 / 40 / 33 |

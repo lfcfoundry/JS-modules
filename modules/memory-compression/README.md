@@ -176,6 +176,10 @@ Fast mode is 5.0 and 11 times smaller than msgpackr with records on 60,000 real 
 
 **The same 60,000 links kept in pages of 2,048 rows, one page opened at a time** (version 2.2.0, `pager()` against page-by-page copies made with each library; median of 5 turns, one browser at a time; times in ms, lower is better, each cell is Chromium 155 / Firefox 158.0 / WebKitGTK 2.52.6; "open" is the mean of 29 pages timed as one block; every contender gave back equal rows):
 
+<!-- title: The pager keeps 4.9 times fewer bytes than msgpackr, but packs more slowly -->
+<!-- chart: libs=rows use=1 us=memory unit=B label=Bytes_kept -->
+<!-- chart: libs=rows use=2 us=memory first=3 unit=ms label=Time_to_pack_all_rows -->
+<!-- chart: libs=rows use=3 us=memory first=3 unit=ms label=Time_to_open_one_page -->
 | Way of keeping the list | Bytes kept | Pack all rows | Open one page |
 |---|---:|---|---|
 | memory-compression `pager()`, fast | 439,494 | 28 / 40 / 55 / 51 | 0.43 / 0.45 / 0.66 / 0.62 |

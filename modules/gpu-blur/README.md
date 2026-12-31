@@ -116,6 +116,10 @@ All numbers are milliseconds, **lower is better**, taken in Firefox 158.0, ungoo
 
 Same 1920 x 1080 picture, a blur that looks like a Gaussian of sigma 6, time until the picture is finished in milliseconds (**lower is better**), with the longest page task in brackets. "One block" means the page waits for the whole call.
 
+<!-- title: gpu-blur against other ways to blur in the browser; the built-in filters win some cases -->
+<!-- chart: libs=rows use=1 browsers=1 us=gpu-blur unit=ms skip=1 label=Chromium,_1920_x_1080_blur,_time_until_finished -->
+<!-- chart: libs=rows use=2 browsers=1 us=gpu-blur unit=ms skip=1 label=Firefox,_1920_x_1080_blur,_time_until_finished -->
+<!-- chart: libs=rows use=3 browsers=1 us=gpu-blur unit=ms skip=1 label=WebKitGTK,_1920_x_1080_blur,_time_until_finished -->
 | | Chromium 155 | Firefox 158 | WebKitGTK 2.52 |
 | --- | ---: | ---: | ---: |
 | gpu-blur `auto`, bytes in, drawn out | 48.7 (7.6) | 45.8 (3.5) | 74.5 (5.5) |

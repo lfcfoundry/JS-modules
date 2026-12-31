@@ -118,12 +118,16 @@ Honest numbers: load plus first use, ms, old / new (median of nine fresh pages, 
 
 > **Node numbers.** The speeds in this section were measured in Node, not in the three test browsers (ungoogled Chromium 155.0.8059.39-1, Firefox 158.0, WebKitGTK 2.52.6), so they are not what a visitor's browser does. Use them to compare rows with each other, not as page speeds. Sizes and counts are exact; only the times depend on the browser. Re-measuring in the three browsers is not done (open item on `TASKS.md`).
 
-A zip of 1 GB of zeros (0.97 MB on disk) whose header says the file holds 1,000 bytes:
+A zip of 1 GB of zeros (0.97 MB on disk) whose header says the file holds 1,000 bytes.
 
+<!-- readme-only -->
 | | result | time | memory |
 |---|---|---|---|
 | zip-open 1.0.0 | refuses it with a plain-words error: "unpacks to more than it says it does" | about 0.05 s including starting Node | about 47 MB |
 | fflate 0.8.3 `unzipSync` | hands back a file of 1,000 bytes with no error | 3.8 s | about 57 MB |
+<!-- /readme-only -->
+
+zip-open 1.0.0 refuses it with a plain-words error. fflate 0.8.3 `unzipSync` hands back a file of 1,000 bytes with no error.
 
 The demo page builds a 64 MB version of this in your browser and opens it: it stops in about 0.5 s in Firefox 158 and ungoogled Chromium 155, including the time to build it.
 

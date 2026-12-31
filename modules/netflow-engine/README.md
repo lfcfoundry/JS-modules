@@ -181,6 +181,8 @@ The real-map race below found Force behind Cytoscape on the SBA map and behind d
 
 Stress, lower is better (same score and maps as below; ungoogled Chromium 156.0.8078.79, Firefox 158.0, WebKitGTK 2.52.6, 3 runs each):
 
+<!-- title: Force layout on real maps: level with or ahead of the best rival (lower stress is better) -->
+<!-- chart: libs=cols use=3,4 named=4 us=netflow range=1 digits=3 names=netflow-engine,x join=1 rows=0,1,2,3,4,5,6 note=Retail_and_FHIR_at_300_and_1,000_items_are_level_with_d3-force. -->
 | Map | Items | 2.6.5 | 2.7.0 | Best rival |
 |---|---:|---:|---:|---:|
 | SBA | 300 | 0.162 | 0.146 to 0.148 | Cytoscape 0.144 to 0.148 |

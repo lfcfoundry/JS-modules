@@ -2,7 +2,7 @@
 
 Compared: sqlite-open against sql.js 1.17.0 and the official SQLite WebAssembly build 3.55.0 (ms; Chromium / Firefox / WebKitGTK).
 
-<!-- title: sqlite-open reads 1 million rows from an SQLite file in 0.60 to 0.68 seconds, 3.1 to 3.7 times faster than sql.js -->
+<!-- readme-only -->
 | job | sqlite-open 0.1.0 | sql.js 1.17.0 | Official SQLite 3.55.0 |
 |---|---:|---:|---:|
 | Chinook sample (11 tables, 15,607 rows) | 4 / 5 / 9 | 12 / 12 / 14 | 46 / 56 / 73 |
@@ -10,7 +10,9 @@ Compared: sqlite-open against sql.js 1.17.0 and the official SQLite WebAssembly 
 | Airports (86,585 rows) | 70 / 70 / 106 | 391 / 370 / 306 | 838 / 1,014 / 1,136 |
 | SEC numbers (1 million rows) | 677 / 604 / 602 | 2,108 / 2,102 / 2,210 | 5,309 / 5,548 / 6,656 |
 | All 4 SEC tables | 1,302 / 945 / 1,014 | 3,716 / 2,933 / 4,264 | 9,302 / 9,477 / 11,824 |
+<!-- /readme-only -->
 
+<!-- readme-only -->
 **Read ahead since 0.1.1.** Each helper reads its next part of the file while it works on the current one. Middle of 7 runs (airports 12), ms, same machine and browsers:
 
 | job | sqlite-open 0.1.1 | sqlite-open 0.1.0 |
@@ -18,5 +20,6 @@ Compared: sqlite-open against sql.js 1.17.0 and the official SQLite WebAssembly 
 | SEC numbers (1 million rows) | 757 / 601 / 528 | 819 / 651 / 583 |
 | SEC presentation (500,000 rows) | 372 / 282 / 276 | 426 / 299 / 304 |
 | Airports (86,585 rows) | 89 / 83 / 102 | 87 / 79 / 105 |
+<!-- /readme-only -->
 
 Airports is level: a second pair of runs gave 89 / 82 / 104 against 88 / 81 / 110.

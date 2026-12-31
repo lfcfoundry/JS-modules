@@ -110,6 +110,7 @@ A small layered-graph drawer. It does less than ELK, and adds switches aimed at 
 
 ## What it does differently (Node 22, median of 5 builds, 2026-10-17; story-shaped test maps)
 
+<!-- readme-only -->
 Node numbers are not what a visitor's browser does: use them to compare rows with each other. Sizes and counts are exact; only the times depend on the browser. They come from Netflow Map's full build path, which first folds straight runs of pages into one box, so page counts differ a little from feeding the module a raw map; the drawing code is the same.
 
 | Story (5,002 pages) | Rows | Stand-in stops | Gold links | Crossings | Width x height (px) | Build time (ms) |
@@ -120,8 +121,9 @@ Node numbers are not what a visitor's browser does: use them to compare rows wit
 | tags + must-pass column | 1,337 | 11 | 1,027 | 60 | 1,913 x 160,446 | 54 |
 | tags + column + columns for tall maps | 1,337 | 11 | 1,027 | 60 | 17,389 x 13,446 | 114 |
 | everything on | 1,908 | 1,286 | 97 | 36 | 16,874 x 13,566 | 198 |
+<!-- /readme-only -->
 
-All columns are smaller-is-better. Story order makes "going back" honest (links drawn as back or sideways drop from 1,027 to 97, the real loops). Tags replace the stand-in stops of very long links (33,087 stops become 11), and a 20,000-page story that is refused as too big draws in about 0.4 s. Bundling on this story with shortest-route rows: stand-in stops 33,087 to 30,654 and crossings 1,216 to 1,065 (about 12% fewer); on a loop-free random map of 1,000 pages stops go 531 to 326 (39% fewer); with tags on there is little left to bundle. On a random map with no loops, story order drops gold links from 851 to 0.
+Story order makes "going back" honest (links drawn as back or sideways drop from 1,027 to 97, the real loops). Tags replace the stand-in stops of very long links (33,087 stops become 11), and a 20,000-page story that is refused as too big draws in about 0.4 s. Bundling on this story with shortest-route rows: stand-in stops 33,087 to 30,654 and crossings 1,216 to 1,065 (about 12% fewer); on a loop-free random map of 1,000 pages stops go 531 to 326 (39% fewer); with tags on there is little left to bundle. On a random map with no loops, story order drops gold links from 851 to 0.
 
 ## What it is not
 

@@ -3,6 +3,7 @@
 Compared: lzma-decode against LZMA-JS on real text (warm decode of 3 MB, ms; Chromium / Firefox / WebKitGTK).
 
 <!-- title: lzma-decode unpacks 3 MB of real data 26 to 184 times as fast as the npm LZMA decoder, with identical output -->
+<!-- chart: libs=cols use=1,2 us=lzma-decode unit=ms -->
 | real file | lzma-decode | LZMA-JS | LZMA-JS / lzma-decode |
 |---|---|---|---|
 | Retail CSV | 18.3 / 16 / 17 | 481.9 / 595 / 1554 | 26x / 37x / 91x |

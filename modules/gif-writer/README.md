@@ -79,6 +79,7 @@ GifWriter.fit({ target: '200 KB', width: 960, height: 540, frames: n,
 
 **Why.** 30 pictures of 640 x 480, median of 3 passes of 5 rounds in rotating order, JavaScript to WebAssembly in ms (lower is better; times faster, higher is better). WebKit's clock moves in whole milliseconds, so quick jobs there are timed 3 to 4 in a row.
 
+<!-- readme-only -->
 Palette search:
 
 | Pictures | ungoogled-chromium 155.0.8059.39-1 | Firefox 158.0 | WebKitGTK 2.52.6 |
@@ -87,7 +88,9 @@ Palette search:
 | Flat game picture | 35.4 to 23.4 (1.51x) | 40.0 to 23.0 (1.74x) | 37.0 to 28.8 (1.28x to 1.42x over 5 runs) |
 | Small moving block | 27.7 to 19.7 (1.41x) | 28.0 to 20.0 (1.40x) | 21.8 to 20.3 (1.07x) |
 | Scrolling bands | 21.3 to 15.1 (1.41x) | 23.0 to 15.0 (1.53x) | 12.2-27.5 to 16.8-17.8 (0.70x to 1.55x over 5 runs) |
+<!-- /readme-only -->
 
+<!-- readme-only -->
 Encoding:
 
 | Pictures | ungoogled-chromium 155.0.8059.39-1 | Firefox 158.0 | WebKitGTK 2.52.6 |
@@ -96,6 +99,7 @@ Encoding:
 | Flat game picture | 309 to 185 (1.67x) | 376 to 184 (2.04x) | 239 to 167 (1.43x) |
 | Small moving block | 43.9 to 29.9 (1.47x) | 38.0 to 25.0 (1.52x) | 31.0 to 28.7 (1.08x) |
 | Scrolling bands | 80.4 to 44.3 (1.81x) | 87.0 to 43.0 (2.02x) | 66.0 to 42.3 (1.56x) |
+<!-- /readme-only -->
 
 A first small GIF on a fresh page (160 x 120, 4 pictures, start-up included): 44 to 21 ms in Chromium, 34 to 19 in Firefox, 25 to 24 in WebKitGTK.
 
@@ -143,6 +147,8 @@ Where it loses:
 
 > **Node numbers.** The speeds in this section were measured in Node, not in the three test browsers (ungoogled Chromium 155.0.8059.39-1, Firefox 158.0, WebKitGTK 2.52.6), so they are not what a visitor's browser does. Use them to compare rows with each other, not as page speeds. Sizes and counts are exact; only the times depend on the browser. Re-measuring in the three browsers is not done (open item on `TASKS.md`).
 
+<!-- title: On a mostly still animation the gif-writer file is about 6.8 times smaller than gifenc -->
+<!-- chart: libs=cols use=1,2 us=gif-writer note=File_size_only._gif-writer_takes_longer_when_every_pixel_changes. -->
 | Test | gif-writer | gifenc 1.0.3 |
 |---|---|---|
 | 30 pictures of 640 x 400, a small ball moving over a still background | 23.3 KB in 101 ms | 159 KB in 152 ms (global palette), 165 KB in 224 ms (palette per picture) |

@@ -2,6 +2,8 @@
 
 Compared: netflow-sankey against d3-sankey (ms).
 
+<!-- title: netflow-sankey lays out 200 and 500 nodes 4 to 5 times faster than d3-sankey, and is slower on 72 -->
+<!-- chart: libs=cols use=1,2,3 names=netflow-sankey,netflow-sankey_(restarts_0),d3-sankey us=netflow,restarts unit=ms skip=1 -->
 | graph | netflow-sankey (default) | restarts 0 | d3-sankey | d3 / ours |
 |---|---:|---:|---:|---:|
 | 72 nodes | 2.0 | 0.6 | 1.0 | 0.5x (d3 is faster) |
@@ -57,12 +59,14 @@ That is 3 to 26% less time. Charts under 64 bars keep the JavaScript.
 | 1,000 | 0.92 | 0.85 |
 | 400 | 1.01 | 0.87 |
 
+<!-- readme-only -->
 **New option `stopCap`, off by default.** It draws more long links straight on big maps. Node, layout time in ms and crossings (counted along link center lines), lower is better:
 
 | Items | Default | `stopCap: 500` | d3-sankey |
 |---|---|---|---|
 | 1,500 | 24.4 ms, 71,093 | 3.9 ms, 60,423 | 18.9 ms, 99,058 |
 | 5,000 | 93.6 ms, 1,133,257 | 15.7 ms, 462,760 | 89.6 ms, 935,756 |
+<!-- /readme-only -->
 
 In Node, d3-sankey is faster than the default at these sizes, and the default draws more crossings than d3-sankey at 5,000 items. With `stopCap: 500` this module is faster than d3-sankey and draws fewer crossings at both sizes. Browser runs of `stopCap`: not yet.
 

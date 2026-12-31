@@ -3,6 +3,9 @@
 Compared: memory-compression against fflate on real data (packed bytes; pack ms in Chromium / Firefox / WebKitGTK).
 
 <!-- title: memory-compression packs 60,000 real rows to 0.66 to 0.84 of fflate's size, 5.1 to 9.7 times faster, but real decimal columns come out 1.15 to 2.2 times bigger than gzip -->
+<!-- chart: split=1 use=1 us=memory unit=B -->
+<!-- chart: split=1 use=2 us=memory unit=ms note=Time_to_pack. -->
+<!-- chart: split=1 use=3 us=memory unit=ms note=Time_to_unpack. -->
 | case | packed bytes | pack ms (Chromium / Firefox / WebKitGTK) | unpack ms (Chromium / Firefox / WebKitGTK) |
 |---|---:|---|---|
 | retail rows: memory-compression | 959,528 | 39 / 36 / 64 | 26 / 19 / 20 |

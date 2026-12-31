@@ -12,6 +12,8 @@ Our speed testers used to time one call at a time. In Firefox and WebKitGTK a pa
 
 Same 6 jobs (memory-compression pack and unpack, LFCP save and row reading, JSON reading, a tiny 500-row pack), one job raced against itself; worst gap seen (lower is better):
 
+<!-- title: steady-race repeats far more closely than one call per timing -->
+<!-- chart: libs=cols use=1,2 us=steady-race unit=% -->
 | Browser | old way: one call per timing, launch to launch | steady-race, job against itself |
 |---|---|---|
 | Firefox 158 | 67% | 1.6% |
