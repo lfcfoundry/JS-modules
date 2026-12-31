@@ -2,7 +2,7 @@
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root). */
 /*!
  * lfc-similar.js: how alike are two values, 0 to 100, for messy names, codes, numbers and text.
- * Version 0.3.0 (API 0)
+ * Version 0.3.1 (API 0)
  *
  * similarity(a, b, { code }) -> { score, why }. How it works and what each number means: README.md
  * Nickname list: "nicknames" by Carlton Northern and others, https://github.com/carltonnorthern/nicknames
@@ -186,32 +186,40 @@ function closest(value, list, opt) {
 }
 // all pairs inside a list that are at least `min` alike, most alike first: [{ a, b, score, why }], a and b are places in the list.
 // A repeated value is reported once as "same"; its other pairs are listed at its first place only.
-// Only pairs that share enough words or letter pieces are scored, so long lists of names or paragraphs stay quick
+// Only pairs that share enough words or letter pieces are scored, so long lists of names or paragraphs stay quick.
+// It stops often (every 8 pairs scored, 64 pairs looked at, or 4,000 places of a common word), so `nearSoon` can hand the page back in time
 function* walk(list, opt) {
   const min = opt && opt.min != null ? opt.min : 75, limit = opt && opt.limit || 1000, R = opt && opt.rare ? opt.rare === true ? weigh(list) : opt.rare : null, out = [], first = new Map(), V = [];
   for (let i = 0; i < list.length; i++) { const s = tidy(list[i]); if (!s) continue; const f = first.get(s); if (f !== undefined) out.push(R ? { a: f, b: i, score: 100, why: 'same', rank: 100 } : { a: f, b: i, score: 100, why: 'same' }); else { first.set(s, i); V.push({ s, i, W: words(s), all: 0, most: 0, small: false, grams: 0 }); } if (!(i & 255)) yield; }
-  const at = new Map(), bits = new Map(), N = V.length, hw = new Float64Array(N), hg = new Int32Array(N), need = 0.3 * min / 100, long = 0.5 * min / 100;
+  const at = new Map(), bits = new Map(), N = V.length, hw = new Float64Array(N), hg = new Int32Array(N), need = 0.3 * min / 100, long = 0.5 * min / 100; let work = 0;
   // only the best `limit` are kept, so a list full of near-copies cannot fill the memory
   const by = (p, q) => (R ? q.rank - p.rank : 0) || q.score - p.score || p.a - q.a || p.b - q.b, room = 2 * limit + 5000, trim = () => { if (out.length > room) { out.sort(by); out.length = limit; } };
   const put = (m, k, i, x) => { const l = m.get(k); if (l) l.push(i, x); else m.set(k, [i, x]); };
   for (let i = 0; i < N; i++) { if (!(i & 7)) yield; const v = V[i], W = v.W, seen = [], keys = new Map(); let heavy = 0;
     for (const w of W) { v.all += w.w; let g = w.w; for (const o of [w.nick, w.short]) if (o) for (const k of o) g = Math.max(g, word(k).w); v.most += g; if (!LIGHT.has(w.t)) heavy++; }
     for (const w of W) if (!heavy || !LIGHT.has(w.t)) { keys.set(w, (keys.get(w) || 0) + w.w); if (w.num && String(w.v) !== w.t) keys.set(word(String(w.v)), w.w); for (const o of [w.nick, w.short]) if (o && W.length < 12) for (const k of o) if (!keys.has(word(k))) keys.set(word(k), w.w); }
-    for (const [k, x] of keys) { const l = at.get(k); if (l) for (let q = 0; q < l.length; q += 2) { const j = l[q]; if (!hw[j]) seen.push(j); hw[j] += Math.min(x, l[q + 1]); } put(at, k, i, x); }
+    for (const [k, x] of keys) { const l = at.get(k); if (l) for (let q = 0; q < l.length; q += 2) { const j = l[q]; if (!hw[j]) seen.push(j); hw[j] += Math.min(x, l[q + 1]); } if (l && (work += l.length) > 8000) { work = 0; yield; } put(at, k, i, x); }
     if (W.length < 8) { v.small = true; const t = ' ' + v.s + ' ', G = new Set(); for (let q = 0; q + 3 <= t.length; q++) G.add(t.slice(q, q + 3)); v.grams = G.size;
-      for (const g of G) { let l = bits.get(g); if (l) for (const j of l) { if (!hg[j]++ && !hw[j]) seen.push(j); } else bits.set(g, l = []); l.push(i); } }
-    for (const j of seen) { const u = V[j], w = hw[j], g = hg[j]; hw[j] = hg[j] = 0; const lo = Math.min(v.all, u.all), hi = Math.max(v.all, u.all), most = Math.min(v.most, u.most); if (most < hi && 100 * most / (most + gap(hi - most, most)) < min - 12) continue;
+      for (const g of G) { let l = bits.get(g); if (l) for (const j of l) { if (!hg[j]++ && !hw[j]) seen.push(j); } else bits.set(g, l = []); if ((work += l.length) > 4000) { work = 0; yield; } l.push(i); } }
+    work = 0;
+    for (const j of seen) { if (++work > 63) { work = 0; yield; } const u = V[j], w = hw[j], g = hg[j]; hw[j] = hg[j] = 0; const lo = Math.min(v.all, u.all), hi = Math.max(v.all, u.all), most = Math.min(v.most, u.most); if (most < hi && 100 * most / (most + gap(hi - most, most)) < min - 12) continue;
       if (w < (v.small || u.small ? need : long) * lo && !(g && g >= 0.3 * Math.max(v.grams, u.grams))) continue;
       // the best score still likely: half of the words not shared turn out close, the other half contradict each other
       if (!(v.small && u.small)) { const c = Math.max(0, lo - w) / 2, d = hi - lo, m = w + c; if (100 * (w + 0.9 * c) / (m + gap(d + 2 * c, m) + T.conflict * c) < min - 20) continue; }
-      const r = R ? ranked(v.s, u.s, R, opt) : similarity(v.s, u.s, opt); if (r.score >= min) { const o = u.i < v.i ? { a: u.i, b: v.i, score: r.score, why: r.why } : { a: v.i, b: u.i, score: r.score, why: r.why }; if (R) o.rank = r.rank; out.push(o); } } trim(); }
+      work += 7; const r = R ? ranked(v.s, u.s, R, opt) : similarity(v.s, u.s, opt); if (r.score >= min) { const o = u.i < v.i ? { a: u.i, b: v.i, score: r.score, why: r.why } : { a: v.i, b: u.i, score: r.score, why: r.why }; if (R) o.rank = r.rank; out.push(o); } } trim(); }
   return out.sort(by).slice(0, limit);
 }
 function near(list, opt) { const g = walk(list, opt); let r; do r = g.next(); while (!r.done); return r.value; }
-// the same answer worked out in slices of about 6 ms, so a page stays smooth. opt.signal (an AbortSignal) stops it
+// the same answer worked out in slices, so a page stays smooth. opt.signal (an AbortSignal) stops it.
+// On a page that is in view it works about 14 ms in each picture the browser draws, right after the drawing; elsewhere it rests on a timer after every 8 ms.
+// (Timers alone made long lists take a third longer; messages alone kept Firefox from drawing)
 async function nearSoon(list, opt) {
-  const g = walk(list, opt), sig = opt && opt.signal; let r;
-  for (;;) { const t = Date.now(); do r = g.next(); while (!r.done && Date.now() - t < 6); if (r.done) return r.value; await new Promise(k => setTimeout(k, 0)); if (sig && sig.aborted) throw new Error('stopped'); }
+  const g = walk(list, opt), sig = opt && opt.signal, ch = typeof document !== 'undefined' && typeof MessageChannel === 'function' && typeof requestAnimationFrame === 'function' ? new MessageChannel() : null; let r, go, slice = 8;
+  const rest = k => { if (!ch || document.hidden) { slice = 8; setTimeout(k, 0); return; }
+    let late = 0; const on = () => { if (late) { clearTimeout(late); late = 0; slice = 14; go = k; ch.port2.postMessage(0); } }; late = setTimeout(on, 100); requestAnimationFrame(on); };
+  if (ch) ch.port1.onmessage = () => go();
+  try { for (;;) { const t = Date.now(); do r = g.next(); while (!r.done && Date.now() - t < slice); if (r.done) return r.value; await new Promise(rest); if (sig && sig.aborted) throw new Error('stopped'); } }
+  finally { if (ch) ch.port1.close(); }
 }
 // ---- numbers that belong to one column ----
 // Gives back a scorer: 100 is equal, 0 is three usual spreads (standard deviations) apart or more.
@@ -292,6 +300,6 @@ function closestSeries(value, list, opt) {
   for (let i = 0; i < list.length; i++) { const b = f(list[i]), d = msm(a, b, wide(a, b, opt), best); if (d > best || d === Infinity) continue; let k = out.length; while (k && out[k - 1].distance > d) k--; out.splice(k, 0, { index: i, score: curve(d, a, b), distance: d }); if (out.length > limit) out.pop(); if (out.length === limit) best = out[limit - 1].distance; }
   return out;
 }
-const api = { similarity, weigh, ranked, closest, near, nearSoon, numbers, records, series, closestSeries, edits, version: '0.3.0' };
+const api = { similarity, weigh, ranked, closest, near, nearSoon, numbers, records, series, closestSeries, edits, version: '0.3.1' };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else G.LfcSimilar = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

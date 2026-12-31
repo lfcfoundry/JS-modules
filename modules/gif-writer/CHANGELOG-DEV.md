@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.3 · API 1 · 2026-12-31
+
+### Quick
+A GIF keeps its full length: 90 pictures of 33 ms now last 2.97 seconds, not 2.7.
+
+### Details
+Delays are rounded on the running total. Delays already evened out with delaysCs are written as they are.
+
+### Deep
+Each delay was rounded on its own. The fixed-scene test now uses delays that are whole hundredths, so its 13 fingerprints from version 1.0.0 still match.
+
 ## 1.7.2 · API 1 · 2026-12-31
 
 ### Quick

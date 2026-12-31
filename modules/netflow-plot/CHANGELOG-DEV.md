@@ -1,5 +1,16 @@
 # netflow-plot developer changelog
 
+## 2.24.0 · API 2 · 2026-12-31
+
+### Quick
+Fixed: a beeswarm chart never hides a row or draws a dot outside the picture; when dots cannot fit, columns count the rows and a note says so.
+
+### Details
+Dots shrink or sit side by side on their value until every one fits. Over 20,000 rows, counted columns. Charts that fitted before are unchanged.
+
+### Deep
+Beeswarm: 1,000 ratings of 1 to 5 drew 85 dots outside the picture; now 0 outside and 0 touching in 24 test tables. 200 random charts that fitted before are byte-identical. 50,000 rows no longer hold the page.
+
 ## 2.23.1 · API 2 · 2026-12-24
 
 ### Quick

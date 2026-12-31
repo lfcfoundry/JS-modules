@@ -21,6 +21,9 @@ check('slow-note', async (b) => {
     const seen = [sup['slow tap'] && !scripted ? 'tap' : '', sup['slow frame'] ? 'frame' : ''].filter(Boolean).join(' and ');
     said += (seen ? ', slow ' + seen + ' seen' : '') + (scripted && sup['slow tap'] ? ' (slow tap not checked here: this browser only gets scripted clicks, which it does not time)' : '');
   } else said += '; this browser reports no slow taps or frames (nothing to check)';
+  // 1.1.0: errors in the first moment, two different ones at once
+  const early = await p.evaluate(async () => { const q = SlowNote.start({ quietMs: 4000 }); const c = document.createElement('script'); c.textContent = "[['first', 0], ['second', 1], ['second', 2]].forEach(function (x) { setTimeout(function () { throw new Error(x[0]); }, x[1]); });"; document.body.append(c); await new Promise(r => setTimeout(r, 150)); const t = q.entries().map(x => x[1] + ' | ' + x[2]); q.stop(); return t; });
+  ok(webkit ? early.length >= 1 : early.length === 2 && /first/.test(early[0]) && /second/.test(early[1]), 'errors at the start: ' + JSON.stringify(early)); said += ', two different start-up errors kept';
   const before = await p.evaluate(() => note.count());
   await p.reload(); await sleep(300);
   const after = await p.evaluate(() => note.count()); ok(after === before, 'the note did not survive a reload: ' + before + ' then ' + after);
@@ -29,6 +32,6 @@ check('slow-note', async (b) => {
   ok(copied === 'boolean', 'copy did not answer true or false');
   await p.evaluate(() => note.clear()); n = await p.evaluate(() => note.count()); ok(n === 0, 'clear left ' + n);
   await p.evaluate(() => localStorage.removeItem('slow-note-demo'));
-  const unexpected = p.errs.filter(x => !/demo error|demo rejection|Script error/.test(x)); ok(!unexpected.length, unexpected[0]);
+  const unexpected = p.errs.filter(x => !/demo error|demo rejection|Script error|first|second/.test(x)); ok(!unexpected.length, unexpected[0]);
   return said + '; kept across a reload';
 });

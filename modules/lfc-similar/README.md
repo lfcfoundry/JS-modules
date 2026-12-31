@@ -1,8 +1,8 @@
 # lfc-similar
 
-**Version 0.3.0 · API 0**
+**Version 0.3.1 · API 0**
 
-**Tested in:** Firefox 158.0, ungoogled Chromium 156.0.8078.79, WebKitGTK 2.54.5
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -39,7 +39,7 @@ LfcSimilar.similarity('Jon Reilly', 'Jon C Reilly');         // { score: 95, why
 LfcSimilar.similarity('01187', '1187', { code: true });      // { score: 99, why: 'leading zeros' }
 LfcSimilar.closest('Jon Reilly', names, { min: 60 });        // best matches in a list: [{ index, value, score, why }]
 LfcSimilar.near(paragraphs, { min: 75 });                    // near-copies inside a list: [{ a, b, score, why }]
-await LfcSimilar.nearSoon(paragraphs, { min: 75, signal });  // the same in short slices, so the page stays smooth
+await LfcSimilar.nearSoon(paragraphs, { min: 75, signal });  // the same answers, worked out about 14 ms at a time between two pictures, so the page stays smooth
 LfcSimilar.closest('Pistarini Intl Airport', airports, { rare: true }); // same scores, best order, with a `rank`
 
 const people = LfcSimilar.records(rows, { columns: ['name', 'born', 'zip'], codes: ['zip'] });

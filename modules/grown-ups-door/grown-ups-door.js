@@ -4,7 +4,7 @@
  * Once passed, the guarded controls stay open for 2 minutes. It is a speed bump, not security.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.0.1 (API 1)
+ * Version 1.1.0 (API 1)
  *
  *   var door = GrownUpsDoor.attach({ guard: "#reset, #saveBtn, footer a" });   // clicks on these ask for the task first
  *   door.isOpen();   door.close();   door.destroy();
@@ -29,7 +29,7 @@
     opened: 'The grown-ups door is open.', openLink: function (name) { return 'Open ' + name; },
     notNow: 'Not now'
   };
-  var CSS = '.gud{position:fixed;inset:0;z-index:2147482000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,12,20,.62);font:16px/1.4 system-ui,sans-serif}.gud[hidden]{display:none}' +
+  var CSS = '.gud{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;margin:0;border:0;z-index:2147482000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,12,20,.62);font:16px/1.4 system-ui,sans-serif}.gud[hidden]{display:none}.gud::backdrop{background:none}' +
     '.gud-box{box-sizing:border-box;width:min(100%,24rem);background:var(--gud-bg,#fffdf8);color:var(--gud-text,#222);border-radius:18px;padding:18px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.35)}' +
     '.gud-box h2{margin:0 0 4px;font-size:1.25rem}.gud-why{margin:0 0 12px;opacity:.8}' +
     '.gud-step{display:flex;gap:10px;align-items:flex-start;margin:10px 0;opacity:.45}.gud-step[data-state=on]{opacity:1}.gud-step[data-state=done]{opacity:.7}' +
@@ -42,16 +42,16 @@
     '.gud-pick:disabled,.gud-bask:disabled{opacity:.5;cursor:default}.gud button:focus-visible,.gud a:focus-visible{outline:3px solid var(--gud-accent,#2a6ed6);outline-offset:2px}' +
     '.gud-link{margin:12px 0 4px;text-align:center}.gud-link a{display:inline-block;padding:.6rem 1rem;border-radius:10px;background:var(--gud-accent,#2a6ed6);color:#fff;font-weight:700;text-decoration:none}' +
     '.gud-x{display:block;margin:10px auto 0;padding:.5rem 1rem;border:0;border-radius:10px;background:#e8eaf0;color:inherit;font:inherit;cursor:pointer}' +
-    '@media (prefers-color-scheme:dark){.gud-box{--gud-bg:#232634;--gud-text:#f2f2f2}.gud-x{background:#383c4f}}';
+    ':where(a[data-gud-held]){color:LinkText;text-decoration:underline;cursor:pointer}@media (prefers-color-scheme:dark){.gud-box{--gud-bg:#232634;--gud-text:#f2f2f2}.gud-x{background:#383c4f}}';
 
   function attach(opts) {
     opts = opts || {};
     var doc = document, T = Object.assign({}, DEFAULT_TEXTS, opts.texts || {}), HOLD = opts.holdMs > 0 ? opts.holdMs : 3000, OPEN = opts.openMs >= 0 ? opts.openMs : 120000;
-    var guard = opts.guard, id = 'gud' + (++uid), openUntil = 0, pending = null, opener = null, step = 1, picked = false, hold = { t0: 0, raf: 0, id: null }, drag = null, destroyed = false;
+    var guard = opts.guard, id = 'gud' + (++uid), openUntil = 0, pending = null, opener = null, step = 1, picked = false, hold = { t0: 0, raf: 0, id: null }, drag = null, destroyed = false, held = [], relock = 0;
     var matches = typeof guard === 'function' ? guard : function (el) { return !!guard && el.matches(guard); };
     var styleEl = doc.getElementById('gud-style');
     if (!styleEl) { styleEl = doc.createElement('style'); styleEl.id = 'gud-style'; styleEl.textContent = CSS; (doc.head || doc.documentElement).appendChild(styleEl); }
-    var el = doc.createElement('div');
+    var el = doc.createElement('dialog');   // a real pop-up (since 1.1.0), so it shows and can be used above a page's own open <dialog>
     el.className = 'gud'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', id + 't');
     el.innerHTML = '<div class="gud-box"><h2 id="' + id + 't"></h2><p class="gud-why"></p>' +
       '<div class="gud-step" data-s="1" data-state="on"><span class="gud-n" aria-hidden="true">1</span><span class="gud-txt"></span><button type="button" class="gud-hold"><span></span></button></div>' +
@@ -63,6 +63,30 @@
     q('h2').textContent = T.title; q('[data-s="1"] .gud-txt').textContent = T.hold; q('[data-s="2"] .gud-txt').textContent = T.drag; xBtn.textContent = T.notNow;
     pick.innerHTML = opts.itemHtml || DEFAULT_ITEM; bask.innerHTML = opts.targetHtml || DEFAULT_TARGET; pick.setAttribute('aria-label', T.itemName); bask.setAttribute('aria-label', T.targetName);
     (opts.root || doc.body).appendChild(el);
+
+    // Until the task is done a guarded link has no address (since 1.1.0): a middle click, a long press or "open in new tab" finds nothing to open.
+    // It stays a link for the keyboard and for screen readers. Links that arrive later are held at the first touch, pointer or focus.
+    function heldAt(a) { for (var i = 0; i < held.length; i++) if (held[i].a === a) return i; return -1; }
+    function hrefOf(a) { var i = heldAt(a); if (i < 0 || a.hasAttribute('href')) return a.href; var t = doc.createElement('a'); t.setAttribute('href', held[i].href); return t.href; }
+    function hold1(a) {
+      var i = heldAt(a), h = a.getAttribute('href'); if (h === null) return;
+      if (i >= 0) held[i].href = h; else held.push({ a: a, href: h, role: a.getAttribute('role'), tab: a.getAttribute('tabindex') });
+      if (!a.hasAttribute('role')) a.setAttribute('role', 'link'); if (!a.hasAttribute('tabindex')) a.setAttribute('tabindex', '0');
+      a.setAttribute('data-gud-held', ''); a.removeAttribute('href');
+    }
+    function free1(i) {
+      var h = held.splice(i, 1)[0], a = h.a; if (!a.hasAttribute('href')) a.setAttribute('href', h.href);
+      a.removeAttribute('data-gud-held'); if (h.role === null) a.removeAttribute('role'); if (h.tab === null) a.removeAttribute('tabindex');
+    }
+    function freeAll() { while (held.length) free1(0); }
+    function isLink(a) { return a.nodeType === 1 && a.tagName === 'A'; }
+    function holdAll() { if (isOpen()) return; held = held.filter(function (h) { return h.a.isConnected; }); [].forEach.call(doc.getElementsByTagName('a'), function (a) { if (!el.contains(a) && matches(a)) hold1(a); }); }
+    function guardedAt(t) { while (t && t !== doc) { if (t.nodeType === 1 && (heldAt(t) >= 0 || matches(t))) return t; t = t.parentNode; } return null; }
+    function meet(e) {   // the first sign of someone near a link: held, or given back while the door is open
+      if (destroyed || !e.target || e.target.nodeType !== 1 || el.contains(e.target)) return;
+      var a = guardedAt(e.target); if (!a || !isLink(a)) return;
+      if (!isOpen()) hold1(a); else { var i = heldAt(a); if (i >= 0) free1(i); }
+    }
 
     function isOpen() { return (typeof opts.skip === 'function' ? !!opts.skip() : !!opts.skip) || Date.now() < openUntil; }
     function ring(p) { holdBtn.style.setProperty('--p', String(Math.round(p * 100))); }
@@ -77,23 +101,26 @@
     }
     function holdStart(pid) { if (step !== 1 || hold.t0) return; hold.t0 = performance.now(); hold.id = pid; holdLbl.textContent = T.keepHolding; hold.raf = requestAnimationFrame(tick); }
     function openFor(p) {
+      if (p.link) p.href = hrefOf(p.link);
       pending = p; opener = doc.activeElement;
       why.textContent = p.link ? T.whyLink(p.name) : T.whyButton(p.name);
       linkBox.hidden = true; holdStop(); drag = null; setPicked(false); setStep(1);
-      el.hidden = false; try { holdBtn.focus({ preventScroll: true }); } catch (e) { /* hidden */ }
+      el.hidden = false; try { if (el.showModal && !el.open) el.showModal(); } catch (e) { /* shown as a plain layer */ }
+      try { holdBtn.focus({ preventScroll: true }); } catch (e) { /* hidden */ }
       if (typeof opts.onOpen === 'function') try { opts.onOpen(p); } catch (e) { /* the page's code must not break the door */ }
     }
     function close(passed) {
       holdStop(); drag = null; setPicked(false); pick.style.transform = ''; pick.classList.remove('drag');
-      el.hidden = true; pending = null;
+      el.hidden = true; pending = null; linkBox.hidden = true; linkA.removeAttribute('href');
+      try { if (el.open) el.close(); } catch (e) { /* was not a pop-up */ }
       if (!passed && opener && opener.focus) { try { opener.focus({ preventScroll: true }); } catch (e) { /* gone */ } }
     }
     function pass() {
-      openUntil = Date.now() + OPEN;
+      openUntil = Date.now() + OPEN; freeAll(); clearTimeout(relock); relock = setTimeout(holdAll, OPEN + 20);
       var p = pending; pending = null;
       if (typeof opts.onPass === 'function') try { opts.onPass(p); } catch (e) { /* the page's code must not break the door */ }
       if (p && p.link) {
-        linkA.href = p.link.href; linkA.textContent = T.openLink(p.name); linkBox.hidden = false; why.textContent = T.opened;
+        linkA.href = p.href; linkA.textContent = T.openLink(p.name); linkBox.hidden = false; why.textContent = T.opened;
         try { linkA.focus({ preventScroll: true }); } catch (e) { /* hidden */ }
         return;
       }
@@ -105,6 +132,8 @@
     function on(target, type, fn, o) { target.addEventListener(type, fn, o); offs.push(function () { target.removeEventListener(type, fn, o); }); }
     on(linkA, 'click', function () { setTimeout(function () { close(true); }, 0); });
     on(xBtn, 'click', function () { close(false); });
+    on(el, 'cancel', function (e) { if (e.target === el) { e.preventDefault(); close(false); } });   // the browser's own way out (Escape, a phone's back swipe)
+    on(el, 'close', function () { if (!el.hidden && !el.open) close(false); });
     on(el, 'click', function (e) { if (e.target === el) close(false); });
     on(doc, 'keydown', function (e) {
       if (el.hidden) return;
@@ -158,13 +187,18 @@
     // The gate itself: a capture-phase click on a guarded control opens the door instead, unless it was passed lately.
     on(doc, 'click', function (e) {
       if (destroyed || !e.target || !e.target.closest || el.contains(e.target) || isOpen()) return;
-      var t = e.target, hit = null;
-      while (t && t !== doc) { if (t.nodeType === 1 && matches(t)) { hit = t; break; } t = t.parentNode; }
-      if (!hit) return;
-      e.preventDefault(); e.stopImmediatePropagation();
-      var link = hit.tagName === 'A';
-      openFor({ button: link ? null : hit, link: link ? hit : null, name: nameOf(hit) });
+      knock(e);
     }, true);
+    function knock(e) {
+      var hit = guardedAt(e.target); if (!hit) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      var link = isLink(hit);
+      openFor({ button: link ? null : hit, link: link ? hit : null, name: nameOf(hit) });
+    }
+    on(doc, 'auxclick', function (e) { if (destroyed || e.button !== 1 || !e.target || !e.target.closest || el.contains(e.target) || isOpen()) return; var hit = guardedAt(e.target); if (hit && isLink(hit)) knock(e); }, true);   // the middle button asks too
+    on(doc, 'keydown', function (e) { if (e.key !== 'Enter' || destroyed || !e.target || el.contains(e.target) || heldAt(e.target) < 0) return; if (isOpen()) { free1(heldAt(e.target)); return; } knock(e); }, true);
+    ['pointerover', 'pointerdown', 'touchstart', 'focusin', 'contextmenu', 'dragstart'].forEach(function (t) { on(doc, t, meet, t === 'touchstart' ? { capture: true, passive: true } : true); });
+    holdAll(); if (doc.readyState === 'loading') on(doc, 'DOMContentLoaded', holdAll);
 
     return {
       element: el, options: { holdMs: HOLD, openMs: OPEN },
@@ -173,8 +207,8 @@
       ask: function (control) { if (isOpen()) return false; var link = control.tagName === 'A'; openFor({ button: link ? null : control, link: link ? control : null, name: nameOf(control) }); return true; },
       close: function () { close(false); },
       /** Closes the door again right away (forget that it was passed). */
-      lock: function () { openUntil = 0; },
-      destroy: function () { destroyed = true; holdStop(); offs.forEach(function (f) { f(); }); if (el.parentNode) el.parentNode.removeChild(el); }
+      lock: function () { openUntil = 0; clearTimeout(relock); holdAll(); },
+      destroy: function () { destroyed = true; clearTimeout(relock); freeAll(); holdStop(); offs.forEach(function (f) { f(); }); if (el.parentNode) el.parentNode.removeChild(el); }
     };
   }
 

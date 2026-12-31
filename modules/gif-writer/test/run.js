@@ -97,11 +97,11 @@ function goldenHashes(G) {
   const res = [];
   for (const [kind, w, h, n, mc] of [['lattice', 90, 70, 3, 255], ['noise', 120, 90, 2, 255], ['smooth', 160, 120, 4, 255], ['smooth', 160, 120, 2, 40], ['few', 64, 48, 2, 255], ['lattice', 50, 40, 2, 3]]) {
     const pics = scene(kind, w, h, n), pal = G.makePalette(pics, mc); res.push(hash(JSON.stringify(pal)));
-    const enc = G.createEncoder(w, h, pal, {}); pics.forEach((p, i) => enc.add(p, 40 + i)); res.push(hash(enc.finish()));
+    const enc = G.createEncoder(w, h, pal, {}); pics.forEach((p, i) => enc.add(p, 40)); res.push(hash(enc.finish()));
   }
   // a hand-made palette with equal greens and equal distances, so the nearest-color tie rule decides
   const tp = []; for (let i = 0; i < 60; i++) tp.push([(i * 37) % 256, (i % 5) * 50, (i * 91) % 256]);
-  const pics = scene('lattice', 70, 50, 2), enc = G.createEncoder(70, 50, tp, {}); pics.forEach((p, i) => enc.add(p, 30 + i)); res.push(hash(enc.finish()));
+  const pics = scene('lattice', 70, 50, 2), enc = G.createEncoder(70, 50, tp, {}); pics.forEach((p, i) => enc.add(p, 30)); res.push(hash(enc.finish()));
   return res;
 }
 {
@@ -118,6 +118,19 @@ function goldenHashes(G) {
   const rare = []; for (let f = 0; f < 8; f++) rare.push(mkp(160, 160, (x, y) => (x === 37 + f && y === 91) ? [1, 254, 2] : [(x >> 3) * 9 % 256, (y >> 3) * 11 % 256, 80]));
   const pr = G.makePalette(rare, 255), has = pr.some(c => c[0] === 1 && c[1] === 254 && c[2] === 2);
   ok(has && JSON.stringify(pr) === JSON.stringify(G.makePalette(rare, 255, { wasm: false })), '1.4.0 flat picture: a color of one single pixel is kept (few colors are counted every pixel), both paths');
+}
+{
+  /* 1.7.3: times are rounded on the running total, so a film keeps its length */
+  const times = list => { const p = [[0, 0, 0], [255, 255, 255]], e = G.createEncoder(4, 4, p, {}), out = []; list.forEach((d, i) => { const a = new Uint8ClampedArray(64).fill(i & 1 ? 255 : 0); for (let k = 3; k < 64; k += 4) a[k] = 255; e.add(a, d); });
+    const b = e.finish(); for (let i = 0; i + 7 < b.length; i++) if (b[i] === 0x21 && b[i + 1] === 0xF9 && b[i + 2] === 4 && b[i + 7] === 0) out.push(b[i + 4] | b[i + 5] << 8); return out; };
+  const sum = l => l.reduce((x, y) => x + y, 0), rep = (n, d) => Array(n).fill(d), t33 = times(rep(90, 33)), t25 = times(rep(40, 25)), t167 = times(rep(60, 1000 / 60));
+  ok(t33.length === 90 && sum(t33) === 297, '1.7.3: 90 pictures of 33 ms last 2.97 s (' + sum(t33) / 100 + ' s)');
+  ok(sum(t25) === 100 && Math.max(...t25) === 3 && Math.min(...t25) === 2, '1.7.3: 40 pictures of 25 ms last 1 s (' + sum(t25) / 100 + ' s)');
+  ok(sum(t167) === 120, '1.7.3: pictures under 20 ms still get the shortest time browsers respect, 20 ms');
+  const FX = require('../gif-writer-fx.js'); let same = true; for (const ms of [33, 25, 40, 1000 / 30, 1000 / 24]) { const cs = FX.delaysCs(Array(90).fill(ms)), got = times(cs.map(c => c * 10)); if (got.join() !== cs.join()) same = false; }
+  ok(same, '1.7.3: times already evened out with delaysCs are written as they are');
+  ok(times([10, 10, 10, 10, 1000, 40]).join() === '2,2,2,2,100,4', '1.7.3: very short pictures take no time away from a later one');
+  ok(times([700000, 40, 40]).join() === '65535,4,4', '1.7.3: a capped time changes nothing after it');
 }
 {
   const got = goldenHashes(G), want = ["d13b7242aa86702a","cb99c400a18f2a30","710a5ab80d3fe07a","dbc250c79ac33851","ba2308747618c43e","420f628132808bec","67e5b86bb17ca357","70bb22cc137c8805","ad94477792e96c58","f3ec721b27d82bf6","2fae469763b3a7cb","e6dbfddbca69f469","d91c32be86da9da6"], bad = got.filter((h, i) => h !== want[i]).length;

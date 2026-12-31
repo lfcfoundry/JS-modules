@@ -266,7 +266,7 @@
     },
     {
       "id": "back-close",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "api": 1,
       "global": "BackClose",
       "summary": "Makes the phone back swipe or back button close the top panel instead of leaving the page (CloseWatcher, with an opt-in history fallback for browsers without it).",
@@ -320,7 +320,7 @@
     },
     {
       "id": "gif-writer",
-      "version": "1.7.2",
+      "version": "1.7.3",
       "api": 1,
       "global": "GifWriter",
       "summary": "Writes animated GIFs from canvas pictures with one shared palette, storing only the pixels that changed (about 6.8 times smaller than gifenc on a mostly still animation).",
@@ -431,7 +431,7 @@
     },
     {
       "id": "lfc-similar",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "api": 0,
       "global": "LfcSimilar",
       "summary": "Scores how alike two values are, 0 to 100, and says why: names (nicknames, initials, misspellings), addresses, codes, numbers, dates and running text. Finds the closest values in a list and near-copies inside a list. Separate scorers for whole records, number columns and series over time. Fixed rules, no AI, no network.",
@@ -692,7 +692,7 @@
     },
     {
       "id": "netflow-plot",
-      "version": "2.23.1",
+      "version": "2.24.0",
       "api": 2,
       "global": "NetflowPlot",
       "summary": "Plain charts from a table's columns, 22 types from bars and lines to box plots, hexbins, density, Q-Q, Voronoi cells and word clouds, drawn as netflow-scene drawing lists so the map's renderer, themes and SVG export draw them; the charts of Netflow Map's Charts tab; one call, toSvg(rows), draws a picture.",
@@ -719,7 +719,7 @@
     },
     {
       "id": "slow-note",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api": 1,
       "global": "SlowNote",
       "summary": "Keeps a short note, only on the device, of the errors, slow taps and long frames a page had; copyable as plain text, nothing is sent anywhere.",
@@ -733,7 +733,7 @@
     },
     {
       "id": "grown-ups-door",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "api": 1,
       "global": "GrownUpsDoor",
       "summary": "A hold-then-drag task a young child will not finish, in front of the buttons and links a grown-up should press (a speed bump, not security).",

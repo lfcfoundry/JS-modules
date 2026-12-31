@@ -24,11 +24,11 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [image-decode](modules/image-decode/README.md) | 1.3.0 · API 1 | [changelog](modules/image-decode/CHANGELOG.md) |
 | [tab-guard](modules/tab-guard/README.md) | 2.0.0 · API 2 | [changelog](modules/tab-guard/CHANGELOG.md) |
 | [core-plan](modules/core-plan/README.md) | 1.1.0 · API 1 | [changelog](modules/core-plan/CHANGELOG.md) |
-| [back-close](modules/back-close/README.md) | 1.2.1 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
+| [back-close](modules/back-close/README.md) | 1.2.2 · API 1 | [changelog](modules/back-close/CHANGELOG.md) |
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.2 · API 1 | [changelog](modules/lzma-decode/CHANGELOG.md) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 · API 1 | [changelog](modules/ppmd-decode/CHANGELOG.md) |
 | [cartoon-3d-kit](modules/cartoon-3d-kit/README.md) | 1.3.0 · API 1 | [changelog](modules/cartoon-3d-kit/CHANGELOG.md) |
-| [gif-writer](modules/gif-writer/README.md) | 1.7.2 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
+| [gif-writer](modules/gif-writer/README.md) | 1.7.3 · API 1 | [changelog](modules/gif-writer/CHANGELOG.md) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 · API 1 | [changelog](modules/clip-writer/CHANGELOG.md) |
 | [zip-open](modules/zip-open/README.md) | 1.25.5 · API 1 | [changelog](modules/zip-open/CHANGELOG.md) |
 | [memory-compression](modules/memory-compression/README.md) | 4.3.3 · API 4 | [changelog](modules/memory-compression/CHANGELOG.md) |
@@ -36,7 +36,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [graph-walk](modules/graph-walk/README.md) | 0.13.1 · API 0 | [changelog](modules/graph-walk/CHANGELOG.md) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.7 · API 2 | [changelog](modules/lfc-pack/CHANGELOG.md) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.6.0 · API 0 | [changelog](modules/lfc-regex/CHANGELOG.md) |
-| [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
+| [lfc-similar](modules/lfc-similar/README.md) | 0.3.1 · API 0 | [changelog](modules/lfc-similar/CHANGELOG.md) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.1 · API 0 | [changelog](modules/lfcp-readers/CHANGELOG.md) |
 | [zstd-kit](modules/zstd-kit/README.md) | 1.2.0 · API 1 | [changelog](modules/zstd-kit/CHANGELOG.md) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.2.0 · API 1 | [changelog](modules/lz4-kit/CHANGELOG.md) |
@@ -55,10 +55,10 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [netflow-hierarchy](modules/netflow-hierarchy/README.md) | 1.12.1 · API 1 | [changelog](modules/netflow-hierarchy/CHANGELOG.md) |
 | [netflow-layers](modules/netflow-layers/README.md) | 1.13.2 · API 1 | [changelog](modules/netflow-layers/CHANGELOG.md) |
 | [netflow-scene](modules/netflow-scene/README.md) | 1.15.0 · API 1 | [changelog](modules/netflow-scene/CHANGELOG.md) |
-| [netflow-plot](modules/netflow-plot/README.md) | 2.23.1 · API 2 | [changelog](modules/netflow-plot/CHANGELOG.md) |
+| [netflow-plot](modules/netflow-plot/README.md) | 2.24.0 · API 2 | [changelog](modules/netflow-plot/CHANGELOG.md) |
 | [walker-sim](modules/walker-sim/README.md) | 2.5.2 · API 2 | [changelog](modules/walker-sim/CHANGELOG.md) |
-| [slow-note](modules/slow-note/README.md) | 1.0.0 · API 1 | [changelog](modules/slow-note/CHANGELOG.md) |
-| [grown-ups-door](modules/grown-ups-door/README.md) | 1.0.1 · API 1 | [changelog](modules/grown-ups-door/CHANGELOG.md) |
+| [slow-note](modules/slow-note/README.md) | 1.1.0 · API 1 | [changelog](modules/slow-note/CHANGELOG.md) |
+| [grown-ups-door](modules/grown-ups-door/README.md) | 1.1.0 · API 1 | [changelog](modules/grown-ups-door/CHANGELOG.md) |
 | [spotlight-tour](modules/spotlight-tour/README.md) | 1.1.1 · API 1 | [changelog](modules/spotlight-tour/CHANGELOG.md) |
 | [single-file-tools](tools/single-file-tools/README.md) | 1.4.0 · API 1 | [changelog](tools/single-file-tools/CHANGELOG.md) |
 | [lzma-pack](tools/lzma-pack/README.md) | 2.0.5 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
@@ -77,12 +77,18 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 ## Changes since labels began
 
 - 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
+- 2026-12-31 · **slow-note** 1.1.0 · API 1: Script errors are kept from the first moment, and two different errors at once are both kept.
 - 2026-12-31 · **save-kit** 2.9.0 · API 2: With the durable option, newer progress is no longer lost after a visit in which the browser's second copy would not open or answered late. When two saves both hold progress of their own, the one that is not used is set aside instead of thrown away. Games that cannot use the recovered save right away can ask for it again later.
 - 2026-12-31 · **save-kit** 2.8.0 · API 2: A stored save that changed by even one character is now noticed, and the backup is used instead. Your game can ask whether the backup was used, so it can tell the player. Players can save their progress to a file and open it again. Fixes opening a save code in games that use version and migrate: the save was upgraded twice.
 - 2026-12-31 · **save-kit** 2.7.0 · API 2: createLarge: when the browser cannot read its storage, readFailed() says so, and the good save and its backup stay until it can be read again or you call startOver().
-- 2026-12-31 · **memory-compression** 4.3.3 · API 4: The small open-only file (memory-compression-read.min.js) now opens number lists packed with check: true and, in Firefox and Safari's engine, long number lists; before, it refused them.
+- 2026-12-31 · **netflow-plot** 2.24.0 · API 2: Fixed: a beeswarm chart never hides a row or draws a dot outside the picture; when dots cannot fit, columns count the rows and a note says so.
+- 2026-12-31 · **memory-compression** 4.3.3 · API 4: The small open-only file (memory-compression-read.min.js) now opens number lists packed with check: true; before, it refused them. In Firefox and Safari's engine the small open-only file now also opens long number lists (131,072 numbers or more); before, it refused some of them.
 - 2026-12-31 · **memory-compression** 4.3.2 · API 4: With check: true, a damaged type byte in a packed number list is now refused; before, the list could open as another kind of list.
+- 2026-12-31 · **lfc-similar** 0.3.1 · API 0: nearSoon keeps the page smooth on long lists of short names; the answers are the same.
+- 2026-12-31 · **grown-ups-door** 1.1.0 · API 1: The door now opens above a page's own pop-ups, and a guarded link cannot be opened around it with a middle click, a long press or 'open in new tab'.
+- 2026-12-31 · **gif-writer** 1.7.3 · API 1: A GIF keeps its full length: 90 pictures of 33 ms now last 2.97 seconds, not 2.7.
 - 2026-12-31 · **gif-writer** 1.7.2 · API 1: Finishing a big GIF now uses much less memory and time. Same files, byte for byte.
+- 2026-12-31 · **back-close** 1.2.2 · API 1: In browsers without CloseWatcher, pressing a close button twice no longer leaves the page.
 - 2026-12-25 · **netflow-layers** 1.13.2 · API 1: Fixed: in top-to-bottom maps, links between items in one row now dip under the row instead of running through the boxes.
 - 2026-12-25 · **lfcp-readers** 0.3.1 · API 0: Damaged files are refused more strictly, the same way in every reader.
 - 2026-12-25 · **lfc-pack** 2.0.7 · API 2: Saving map points that are already in order is quicker; files are identical.

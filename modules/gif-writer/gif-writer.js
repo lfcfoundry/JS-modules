@@ -4,7 +4,7 @@
  * are left transparent, and every picture is compressed the moment it is added.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.7.2 (API 1)
+ * Version 1.7.3 (API 1)
  *
  *   var pal = GifWriter.makePalette([rgba1, rgba2], 255);          // rgba: Uint8ClampedArray from ctx.getImageData(...).data
  *   var enc = GifWriter.createEncoder(width, height, pal, { loop: true });
@@ -446,10 +446,11 @@
         le(width); le(height); out[o++] = 0xF7; out[o++] = 0; out[o++] = 0;
         for (i = 0; i < 256; i++) { var c = pal[i] || [0, 0, 0]; out[o++] = c[0]; out[o++] = c[1]; out[o++] = c[2]; }
         if (opts.loop !== false) { out[o++] = 0x21; out[o++] = 0xFF; out[o++] = 11; for (i = 0; i < 11; i++) out[o++] = 'NETSCAPE2.0'.charCodeAt(i); out[o++] = 3; out[o++] = 1; out[o++] = 0; out[o++] = 0; out[o++] = 0; }
+        var want = 0, have = 0;   // both in hundredths of a second: each time is rounded on the running total, so the whole film keeps its length (since 1.7.3)
         frames.forEach(function (fr) {
-          var delay = Math.round(fr.delay / 10);
-          if (!(delay >= 2)) delay = 2;
-          if (delay > 65535) delay = 65535;
+          var delay = 2, cs = fr.delay / 10;
+          if (cs > 65535) delay = 65535;   // over the format's limit: capped, and the lost time is not made up on later pictures
+          else if (cs > 0) { want += cs; delay = Math.min(65535, Math.round(want - have)); if (delay < 2) { delay = 2; have = want; } else have += delay; }   // a picture raised to the shortest time takes nothing from the next ones
           out[o++] = 0x21; out[o++] = 0xF9; out[o++] = 4; out[o++] = (1 << 2) | (fr.trans ? 1 : 0); le(delay); out[o++] = TRANS; out[o++] = 0;
           out[o++] = 0x2C; le(fr.x); le(fr.y); le(fr.w); le(fr.h); out[o++] = 0;
           out[o++] = 8;

@@ -1,6 +1,6 @@
 # netflow-plot
 
-**Version 2.23.1 · API 2**
+**Version 2.24.0 · API 2**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -166,6 +166,8 @@ var hit = NetflowPlot.markAt(S, x, y);   // { rows, t } or null
 - Helpers: `ticks`, `timeTicks`, `kde`, `normInv`, `voronoiCells`, `quant`, `fmtNum`.
 
 **Chart types:** bar, line, area, scatter, connected, beeswarm, dotplot, hist, box, density, ridgeline, hexbin, heat, donut, radialbar, parallel, splom, qq, slope, marimekko, voronoi, words. A date column gives a calendar heat map.
+
+**Beeswarm** never hides a row: dots get smaller, or sit side by side on their value, until every one fits. When they cannot fit (or there are more than 20,000 rows) the chart becomes columns that count the rows, and a note on the chart says so.
 
 A chart colored by a column keeps a 44 px key row at the top, so its picture and SVG carry their own key.
 

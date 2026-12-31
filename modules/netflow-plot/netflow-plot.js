@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules */
 /*
- * Version 2.23.1 (API 2)
+ * Version 2.24.0 (API 2)
  * netflow-plot.js: plain charts from a table's columns (bars, lines, areas, dots, donuts, box plots, histograms, density, hexbins, heat maps,
  * parallel lines, scatter matrix, Q-Q, Voronoi cells, word cloud). make(rows, spec, o, NS) returns drawing lists in the same shape as a map
  * picture (rects, dots, curves, polys, labels), so the same renderer, export and themes draw them. No page, no DOM, no dependencies.
@@ -20,7 +20,7 @@ var NetflowPlot = (function () {
     ['area', 'Areas', 'Lines filled down, stacked, as shares or as a stream.'],
     ['scatter', 'Scatter', 'Each row a dot at two numbers; size and color from more columns.'],
     ['connected', 'Connected scatter', 'Dots joined in row order, to show a path through two numbers.'],
-    ['beeswarm', 'Beeswarm', 'Every row a dot along one number, dots pushed apart so none hide.'],
+    ['beeswarm', 'Beeswarm', 'Every row a dot along one number, dots pushed apart so none hide; columns count the rows when dots cannot fit.'],
     ['dotplot', 'Dot plot', 'One dot per category at its value, easy to compare and sort.'],
     ['hist', 'Histogram', 'How a number is spread: rows counted in equal bins.'],
     ['box', 'Box plot', 'Middle half, median and range of a number for each category.'],
@@ -809,25 +809,76 @@ var NetflowPlot = (function () {
     var cells = voronoiCells(pts, F.L, F.Tp, F.R, F.B);
     cells.forEach(function (poly) { if (!poly || poly.length < 6) return; for (var q = 0; q < poly.length; q += 2) F.line([poly[q], poly[q + 1], poly[(q + 2) % poly.length], poly[(q + 3) % poly.length]], 0.8, F.alpha(F.T.muted, 0.6)); });
   };
+  /* Places for a swarm of dots with radius r: each dot as near the middle line as it can sit without touching one already placed (only dots
+     within 2r along x can touch), in steps of half a radius. px runs up. Null when a dot would have to go more than `room` from the middle. */
+  function swarm(px, r, room) {
+    if (!px.length) return new Float64Array(0);
+    if (!(room >= 0)) return null;   /* a chart too low for even one dot of this size */
+    var n = px.length, K = Math.floor(room / (r * 0.5) + 1e-9), d2 = 4 * r * r - 1e-6, h2 = r * r * 0.25, most = 2 * (room / r + 1) + 2, i, q, t, k, head = 0;
+    for (i = 0; i < n; i++) { while (px[i] - px[head] > 2 * r) head++; if (i - head + 1 > most) return null; }   /* more dots in one dot's width than any packing holds: no need to try */
+    var at = new Int32Array(n), used = new Int32Array(2 * K + 9), out = new Float64Array(n);
+    for (i = 0, head = 0; i < n; i++) {
+      while (px[i] - px[head] > 2 * r) head++;
+      for (q = head; q < i; q++) { var dx = px[i] - px[q], c = at[q] + K + 4; for (t = 0; t < 4 && dx * dx + t * t * h2 < d2; t++) used[c + t] = used[c - t] = i + 1; }
+      for (k = 0; k <= K; k++) { if (used[K + 4 + k] !== i + 1) { at[i] = k; break; } if (used[K + 4 - k] !== i + 1) { at[i] = -k; break; } }
+      if (k > K) return null;
+      out[i] = at[i] * r * 0.5;
+    }
+    return out;
+  }
+  /* Every row a dot. Dots that do not fit between the top and the axis get smaller; rows that share a value may sit side by side in a pile; when even
+     small dots do not fit, columns count the rows and a note says so (since 2.24.0; before, dots piled onto each other and out of the picture). */
   CH.beeswarm = function (F, R, sp) {
-    var x = R.num(sp.x), ck = sp.color ? R.cat(sp.color) : null, cc = ck ? F.cats3(ck, null, 'value', 12) : null, ax = axisFor(x, !!x.time, F.L, F.R, false), n = x.length;
-    F.axes(ax, null, sp.x, ''); var r = n > 3000 ? 2 : n > 800 ? 3 : 4.5, mid = (F.Tp + F.B) / 2;
-    var ord = []; for (var i = 0; i < n; i++) if (x[i] === x[i]) ord.push(i);
+    var x = R.num(sp.x), ck = sp.color ? R.cat(sp.color) : null, cc = ck ? F.cats3(ck, null, 'value', 12) : null, n = x.length, ax = axisFor(x, !!x.time, F.L, F.R, false), i, j, k;
+    var ord = []; for (i = 0; i < n; i++) if (x[i] === x[i]) ord.push(i);
     ord.sort(function (a, b) { return x[a] - x[b]; });
-    /* each dot goes as near the middle line as it can without touching a dot already placed (only dots within 2r along x can touch) */
-    var placed = [], pos = new Float64Array(n), d2 = 4 * r * r, head = 0;
-    ord.forEach(function (i) {
-      var px = ax.map(x[i]); while (head < placed.length && px - placed[head].x > 2 * r) head++;
-      var near = placed.slice(head), best = 0;
-      for (var k = 0; k < 400; k++) {
-        var y = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * r * 0.5, ok = true;
-        for (var q = 0; q < near.length; q++) { var dx = px - near[q].x, dy = y - near[q].y; if (dx * dx + dy * dy < d2 - 1e-6) { ok = false; break; } }
-        if (ok) { best = y; break; }
+    var N = ord.length, mid = (F.Tp + F.B) / 2, half = (F.B - F.Tp) / 2, r0 = n > 3000 ? 2 : n > 800 ? 3 : 4.5, px = new Float64Array(N), cis = ck ? new Map(cc.list.map(function (c, q) { return [c, q]; })) : null;
+    var ci = function (row) { return !ck ? 0 : cc.other && cc.other.has(ck[row]) ? cc.list.length - 1 : cis.get(ck[row]); }, say = function (v) { return x.time ? dayText(v) : fmtNum(v); };
+    for (i = 0; i < N; i++) px[i] = ax.map(x[ord[i]]);
+    var from = []; for (i = 0; i < N; i++) if (!i || x[ord[i]] !== x[ord[i - 1]]) from.push(i);   /* where each different value starts */
+    var D = from.length, tall = 0; from.push(N); for (k = 0; k < D; k++) tall = Math.max(tall, from[k + 1] - from[k]);
+    var gapOf = function (map) { var g = Infinity; for (var q = 1; q < D; q++) g = Math.min(g, map(x[ord[from[q]]]) - map(x[ord[from[q - 1]]])); return g; };
+    var dot = function (row, X, Y, r) { F.dot(X, Y, r, F.color(ci(row)), n <= 5000 ? { rows: row, t: R.label(row) + ': ' + say(x[row]) } : null); };
+    var note = function (t) { F.S.note = t; if (t.length * CW > F.R - F.L) t = t.split(':')[0]; F.text(F.R, F.Tp - 8, t, 11, F.alpha(F.T.muted, 0.9), { align: 'r' }); };
+    var whole = !x.time; for (i = 0; whole && i < N; i++) if (x[ord[i]] !== Math.floor(x[ord[i]])) whole = false;
+    var wholeTicks = function (a) { if (whole) a.list = a.list.filter(function (v) { return v === Math.floor(v); }); return a; };   /* ratings 1 to 5: no 1.5 or 2.5 on the axis */
+    var done = false, big = N > 20000, as0 = big ? null : swarm(px, r0, half - r0 - 1);   /* what fits at the usual size is drawn as before, to the byte */
+    for (var r = as0 ? r0 : 4.5; !done && r >= 1.5 && !big; r = r > r0 && r * 0.85 < r0 ? r0 : r > 1.5 && r * 0.85 < 1.5 ? 1.5 : r * 0.85) {
+      var ys = as0 || (r < r0 ? swarm(px, r, half - r - 1) : null);
+      if (ys) { F.axes(ax, null, sp.x, ''); for (i = 0; i < N; i++) dot(ord[i], px[i], mid + ys[i], r); done = true; break; }
+      /* a pile for each value: `wide` dots across for all of them, so a pile's height still tells how many rows it holds */
+      var step = 2 * r + 0.5, rowsMax = Math.floor((2 * half - 2 * r - 2) / step) + 1, wide = Math.ceil(tall / rowsMax), pad = wide * step / 2, ap = axisFor(x, !!x.time, F.L + pad, F.R - pad, false), gap = gapOf(ap.map);
+      if (wide < 2 || wide * step > 0.6 * Math.min(gap, F.R - F.L)) continue;
+      while (tall / (wide + 1) > wide + 1 && (wide + 1) * step <= 0.3 * Math.min(gap, F.R - F.L)) wide++;
+      pad = wide * step / 2; ap = wholeTicks(axisFor(x, !!x.time, F.L + pad, F.R - pad, false)); F.axes(ap, null, sp.x, '');
+      for (k = 0; k < D; k++) {
+        var rows = ord.slice(from[k], from[k + 1]), X0 = ap.map(x[rows[0]]), high = Math.ceil(rows.length / wide);
+        if (ck) rows.sort(function (a, b) { return ci(a) - ci(b); });
+        for (j = 0; j < rows.length; j++) { var line = Math.floor(j / wide), len = Math.min(wide, rows.length - line * wide); dot(rows[j], X0 + (j % wide - (len - 1) / 2) * step, mid + ((high - 1) / 2 - line) * step, r); }
       }
-      placed.push({ x: px, y: best }); pos[i] = best;
-      var c = ck ? (cc.other && cc.other.has(ck[i]) ? cc.list.length - 1 : cc.list.indexOf(ck[i])) : 0;
-      F.dot(px, mid + best, r, F.color(c), n <= 5000 ? { rows: i, t: R.label(i) + ': ' + fmtNum(x[i]) } : null);
-    });
+      note('Rows with the same value sit side by side'); done = true;
+    }
+    if (!done) {   /* counted columns: one for each value when they are few, else equal steps */
+      var lo = ax.lo, w, nb;
+      var g0 = gapOf(ax.map), each = D <= 60 && g0 >= 8, bw = 0, cnt, left, right;
+      if (each) { nb = D; bw = Math.min(64, 0.7 * g0); ax = wholeTicks(axisFor(x, !!x.time, F.L + bw / 2, F.R - bw / 2, false)); bw = Math.min(bw, 0.7 * gapOf(ax.map)); }
+      else if (whole) { lo = x[ord[0]]; w = Math.ceil((x[ord[N - 1]] - lo + 1) / 40); nb = Math.ceil((x[ord[N - 1]] - lo + 1) / w); lo -= 0.5; }
+      else { nb = 40; w = (ax.hi - ax.lo) / nb || 1; }
+      var bin = [], tops = new Float64Array(nb), top = 0; for (k = 0; k < nb; k++) bin.push([]);
+      for (i = 0, k = 0; i < N; i++) { if (each) while (i >= from[k + 1]) k++; else k = Math.max(0, Math.min(nb - 1, Math.floor((x[ord[i]] - lo) / w))); bin[k].push(ord[i]); if (++tops[k] > top) top = tops[k]; }
+      F.noY = !!(F.clean && each && bin.every(function (b) { return fmtNum(b.length).length * CW <= bw / 0.7 - 4; }));
+      var ay = axisFor([0, top], false, F.B, F.Tp + (F.noY ? 20 : 6), true);   /* room for the counts under the note */
+      F.axes(ax, ay, sp.x, 'Rows');
+      for (k = 0; k < nb; k++) {
+        if (!tops[k]) continue;
+        if (each) { left = ax.map(x[bin[k][0]]) - bw / 2; right = left + bw; } else { left = Math.max(F.L, ax.map(lo + k * w)) + 0.5; right = Math.min(F.R, ax.map(lo + (k + 1) * w)) - 0.5; }
+        var a = whole && !each ? lo + k * w + 0.5 : lo + k * w, b = whole && !each ? a + w - 1 : a + w, name = each ? say(x[bin[k][0]]) : a === b ? say(a) : say(a) + ' to ' + say(b), up = 0; cnt = [];
+        bin[k].forEach(function (row) { var c = ci(row); (cnt[c] = cnt[c] || []).push(row); });
+        cnt.forEach(function (l, c) { F.rect(left, ay.map(up + l.length), right - left, ay.map(up) - ay.map(up + l.length), F.color(c), { rows: l, t: name + ': ' + fmtNum(l.length) + ' rows' + (ck ? ' (' + (cc.list[c] || '(blank)') + ')' : '') }); up += l.length; });
+        if (F.noY) F.text((left + right) / 2, ay.map(up) - 5, fmtNum(up), 11, F.T.fg, null);
+      }
+      note('Too many rows for a dot each: the columns count them');
+    }
     if (ck) F.legend(sp.color, cc.list);
   };
   CH.hist = function (F, R, sp) {

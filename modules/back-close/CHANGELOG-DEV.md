@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.2 · API 1 · 2026-12-31
+
+### Quick
+In browsers without CloseWatcher, pressing a close button twice no longer leaves the page.
+
+### Details
+A second close() before the browser has answered the first is ignored, and a panel hidden while the step back is on its way takes only one step.
+
+### Deep
+Two presses in the same moment went back two pages; now one. New checks in test/run.js fail on 1.2.1.
+
 ## 1.2.1 · API 1 · 2026-12-24
 
 ### Quick

@@ -1,6 +1,6 @@
 # back-close
 
-**Version 1.2.1 · API 1**
+**Version 1.2.2 · API 1**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
@@ -56,7 +56,7 @@ Try it: `demo.html`. Tests: `node modules/back-close/test/run.js` (fake CloseWat
 | `mode` | `'closewatcher'`, `'history'` (fallback in use) or `'none'`. |
 | `BackClose.supported` | Whether the browser has `CloseWatcher`. |
 
-**Safari and iPhone fallback.** `CloseWatcher` is not in Safari or Safari on iPhone (WebKit has it only as a preview), so there the back swipe still leaves the page. With `{ historyFallback: true }` the module pushes one history entry (same address) while the panel is shown; back closes the panel; closing another way (your X) removes the extra entry; a close function that refuses gets a fresh entry. Caveats:
+**Safari and iPhone fallback.** `CloseWatcher` is not in Safari or Safari on iPhone (WebKit has it only as a preview), so there the back swipe still leaves the page. With `{ historyFallback: true }` the module pushes one history entry (same address) while the panel is shown; back closes the panel; closing another way (your X) removes the extra entry; a second press on the X before the browser has answered the first is ignored, so a double press never leaves the page; a close function that refuses gets a fresh entry. Caveats:
 - It changes the browser's history list while a panel is open, so the address bar history shows one extra step.
 - Chrome may skip history entries a page adds without a tap or key press; show the panel from a tap or key press.
 - Safari's own swipe-back animation may still show the page behind before the panel closes.

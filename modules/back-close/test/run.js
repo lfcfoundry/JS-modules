@@ -190,6 +190,30 @@ check('fallback: handle.close() takes the same route as the back button', functi
   assert.strictEqual(h.close(), true); flush(); assert.strictEqual(hits, 1); assert.strictEqual(hist.index, 0); assert.strictEqual(h.close(), false);
 });
 
+check('fallback: two quick presses on a panel that closes with an animation go back one step only (1.2.2)', function () {
+  newWorld(false); hist.pushState({ page: 1 }, ''); var start = hist.index, el = panel(false), hits = 0;
+  var h = BackClose.watch(el, function () { hits++; el.leaving = true; }, { historyFallback: true, isShown: function (e) { return !e.hidden && !e.leaving; } });
+  el.hidden = false; assert.strictEqual(hist.index, start + 1);
+  h.close(); h.close(); flush(); el.hidden = true; flush();
+  assert.strictEqual(hits, 1); assert.strictEqual(hist.index, start, 'still on the same page'); assert.strictEqual(listeners(), 0);
+  el.leaving = false; el.hidden = false; assert.strictEqual(hist.index, start + 1); h.close(); flush(); assert.strictEqual(hits, 2, 'the next opening closes as usual'); assert.strictEqual(hist.index, start);
+});
+
+check('fallback: the default panel, hidden only when its animation ends: two presses in a row, or one during the animation, go back one step only (1.2.2)', function () {
+  [false, true].forEach(function (later) {
+    newWorld(false); hist.pushState({ page: 1 }, ''); var start = hist.index, el = panel(true), h = BackClose.watch(el, function () {}, { historyFallback: true });
+    h.close(); if (later) flush(); h.close(); flush(); el.hidden = true; flush();
+    assert.strictEqual(hist.index, start, 'still on the same page'); assert.strictEqual(listeners(), 0);
+  });
+});
+
+check('fallback: a panel hidden by the page while the step back is on its way goes back one step only (1.2.2)', function () {
+  newWorld(false); hist.pushState({ page: 1 }, ''); var start = hist.index, el = panel(true), hits = 0;
+  var h = BackClose.watch(el, function () { hits++; el.hidden = true; }, { historyFallback: true });
+  h.close(); el.hidden = true; flush(); assert.strictEqual(hist.index, start, 'still on the same page'); assert.strictEqual(listeners(), 0);
+  el.hidden = false; userBack(); assert.strictEqual(hits, 1, 'and the next back press closes the next opening'); assert.strictEqual(hist.index, start);
+});
+
 check('fallback: destroy() removes our entry and the listener; a detached panel is never armed', function () {
   newWorld(false); var el = panel(true), h = BackClose.watch(el, function () {}, { historyFallback: true });
   assert.strictEqual(hist.index, 1); h.destroy(); flush(); assert.strictEqual(hist.index, 0); assert.strictEqual(listeners(), 0);

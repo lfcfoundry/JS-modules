@@ -49,6 +49,29 @@ check('grown-ups-door', async (b) => {
   const link = await p.evaluate(() => { const l = document.querySelector('.gud-link'); return { vis: !l.hidden, href: l.querySelector('a').href, text: l.querySelector('a').textContent, url: location.href }; });
   ok(link.vis && /github\.com\/lfcfoundry/.test(link.href) && link.text === 'Open LFC Foundry' && /demo\.html/.test(link.url), JSON.stringify(link));
   await p.keyboard.press('Escape'); done.push('a guarded link shows an Open link after the task');
+  // 8b. (1.1.0) no address before the task, so a middle click, a long press and "open in new tab" have nothing to open; it is still a link for the keyboard
+  const L = () => p.evaluate(() => { const a = document.querySelector('#more'); return { href: a.getAttribute('href'), role: a.getAttribute('role'), tab: a.tabIndex, focus: (a.focus(), document.activeElement === a) }; });
+  let l = await L(); ok(l.href && l.role === null, 'the address did not come back after the task: ' + JSON.stringify(l));
+  await sleep(700); l = await L(); ok(l.href === null && l.role === 'link' && l.tab === 0 && l.focus, 'a guarded link can be opened around the door: ' + JSON.stringify(l));
+  const tabs = async () => b.pages ? (await b.pages()).length : 0, pages = await tabs();   // (the WebKit driver cannot list tabs)
+  let m = await C('#more'); await p.mouse.click(m.x, m.y, { button: 'middle' }); await sleep(250);
+  ok(await shown() && (await tabs()) === pages, 'a middle click went around the door'); await p.keyboard.press('Escape'); await sleep(50);
+  await p.evaluate(() => document.querySelector('#more').focus()); await p.keyboard.press('Enter'); await sleep(80); ok(await shown(), 'Enter on a guarded link did not ask'); await p.keyboard.press('Escape');
+  done.push('no address before the task; middle click and Enter ask');
+  // 8c. (1.1.0) above a page's own open <dialog>
+  await p.evaluate(() => { const d = document.createElement('dialog'); d.id = 'own'; d.innerHTML = '<button id="inown">Erase</button>'; document.body.append(d); d.querySelector('button').onclick = () => { window.erased = (window.erased || 0) + 1; };
+    window.door2 = GrownUpsDoor.attach({ guard: '#inown, #late[href]', holdMs: 300, openMs: 400 }); d.showModal(); });
+  await p.click('#inown'); await sleep(100);
+  ok(await p.evaluate(() => { const e = door2.element, r = e.querySelector('.gud-hold').getBoundingClientRect(); return !e.hidden && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && e.contains(document.activeElement); }), 'the door is not on top of an open dialog');
+  const D = async (s) => p.evaluate((q) => { const r = door2.element.querySelector(q).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, s);
+  let u = await D('.gud-hold'); await p.mouse.move(u.x, u.y); await p.mouse.down(); await sleep(500); await p.mouse.up(); u = await D('.gud-pick'); await p.mouse.click(u.x, u.y); u = await D('.gud-bask'); await p.mouse.click(u.x, u.y); await sleep(100);
+  ok(await p.evaluate(() => window.erased === 1 && document.querySelector('#own').open && door2.element.hidden), 'the task above a dialog did not pass, or closed the dialog');
+  await sleep(500); await p.click('#inown'); await sleep(80); await p.keyboard.press('Escape'); await sleep(80); ok(await p.evaluate(() => door2.element.hidden && document.querySelector('#own').open), 'Escape closed the page\'s own dialog too');
+  // a link that arrives later, guarded by its address
+  await p.evaluate(() => { document.querySelector('#own').close(); const a = document.createElement('a'); a.id = 'late'; a.href = 'https://example.com/'; a.textContent = 'Late'; document.body.prepend(a); a.focus(); });
+  ok(await p.evaluate(() => document.querySelector('#late').getAttribute('href') === null), 'a late link kept its address'); await p.click('#late'); await sleep(80); ok(await p.evaluate(() => !door2.element.hidden), 'a held link stopped being guarded');
+  await p.evaluate(() => door2.destroy()); ok(await p.evaluate(() => document.querySelector('#late').getAttribute('href') === 'https://example.com/' && !document.querySelector('#late').hasAttribute('role')), 'destroy did not give the address back'); await p.evaluate(() => { document.querySelector('#late').remove(); document.querySelector('#own').remove(); });
+  done.push('works above an open dialog');
   // 9. touch (Chromium has it; some drivers do not)
   let touch = 'touch not tried in this browser';
   try {

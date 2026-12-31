@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.1.0 · API 1 · 2026-12-31
+
+### Quick
+The door now opens above a page's own pop-ups, and a guarded link cannot be opened around it with a middle click, a long press or 'open in new tab'.
+
+### Details
+The door is a real dialog element. A guarded link has no address until the task is done; it stays a link for the keyboard and for screen readers. Pages that style a:link should style plain a for guarded links.
+
+### Deep
+Uses showModal. Links lose their href until the pass and get it back afterwards; destroy() restores them. New browser checks for all of this.
+
 ## 1.0.1 · API 1 · 2026-10-31
 
 ### Quick
