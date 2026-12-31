@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 LFC Foundry. MIT License.
-"""Makes a smaller save-kit by cutting out the parts a game does not use. Version 2.6.2 (API 2)
+"""Makes a smaller save-kit by cutting out the parts a game does not use. Version 2.8.0 (API 2)
 
   python3 modules/save-kit/lean.py --list                              the parts that can be cut, and what each one is
   python3 modules/save-kit/lean.py --without autosave,twoTap,persist   write save-kit-lean.js next to save-kit.js without those parts
@@ -27,6 +27,7 @@ PARTS = {
     'raw': 'schema type raw (and the deep copy that goes with it)',
     'durable': 'option durable: keep a strict IndexedDB copy of every save, kit.recover() and kit.flushed(), and SaveKit.durableCopy() for any text',
     'large': 'SaveKit.createLarge(): big saves in IndexedDB (async, backup slot, cross-tab lock)',
+    'files': 'kit.saveFile() and kit.openFile(): progress in a file outside the browser (needs codes)',
     'codes': 'exportCode(), importCode() and everything only they use (base64, deflate, checksums, limits)',
 }
 

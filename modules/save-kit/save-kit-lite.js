@@ -1,4 +1,4 @@
-/*! save-kit-lite, new in save-kit 1.6.0 (API 1). Copyright (c) 2026 LFC Foundry. MIT License. Version 2.6.2 (API 2) */
+/*! save-kit-lite, new in save-kit 1.6.0 (API 1). Copyright (c) 2026 LFC Foundry. MIT License. Version 2.8.0 (API 2) */
 /* The small version of save-kit: checked fields (num, int, flag, str), a backup slot, a save that refuses broken numbers. No counts, raw, codes,
  * autosave, versions, other-tab notice or IndexedDB: use save-kit.js for those. Same stored format and same answers as save-kit's create() for these types.
  *
@@ -30,12 +30,24 @@ var SaveKitLite = function (o) {
   }
   var sound = names.filter(function (k, j) { return rules[j].t == 'num' || rules[j].t == 'int'; }), ns = sound.length;
   function bad(x) { var c = 0, j, v; for (j = 0; j < ns; j++) { v = x[sound[j]]; if (v !== undefined && !ok(v)) c++; } return c; }
-  function read(slot) { try { var x = JSON.parse(ls.getItem(slot)); return isObj(x) ? x : null; } catch (e) { return null; } }
+  // The check mark, as in save-kit.js: 32 bits as 16 blanks after the closing brace (JSON ignores them), so a save that changed after it was written is noticed.
+  function mark(t) {
+    var a = -2128831035, b = 625341585, i = 0, n = t.length, r = '', c = function (j) { return t.charCodeAt(i + j); };
+    for (; i < n - 7; i += 8) { a = Math.imul(a ^ c(0) ^ c(1) << 5 ^ c(2) << 11 ^ c(3) << 16, 16777619); a ^= a >>> 15; b = Math.imul(b ^ c(4) ^ c(5) << 5 ^ c(6) << 11 ^ c(7) << 16, 1540483477); b ^= b >>> 15; }
+    for (; i < n; i++) a = Math.imul(a ^ c(0), 16777619);
+    for (a ^= (b << 13 | b >>> 19) ^ n, i = 0; i < 32; i += 2) r += ' \t\n\r'[a >>> i & 3];
+    return r;
+  }
+  var odd;   // 1 when the slot just read does not fit its check mark: it then counts like one broken number, and a sound backup wins
+  function read(slot) {
+    odd = 0;
+    try { var t = ls.getItem(slot), m = /\}([ \t\n\r]{16})$/.exec(t), x = JSON.parse(t); if (m && mark(t.slice(0, -16)) != m[1]) odd = 1; return isObj(x) ? x : null; } catch (e) { return null; }
+  }
   return {
     validate: validate,
     load: function () {
       try {
-        var a = read(key), b = !a || bad(a) ? read(bak) : null, x = !b ? a : !a ? b : bad(b) < bad(a) ? b : a;
+        var a = read(key), p = a ? bad(a) + odd : 1, b = p ? read(bak) : null, x = !b ? a : !a || bad(b) + odd < p ? b : a;
         return x && validate(x);
       } catch (e) { return null; }
     },
@@ -43,7 +55,7 @@ var SaveKitLite = function (o) {
       try {
         if (!ls || !isObj(s) || bad(s)) return false;
         s[stamp] = Date.now();
-        var t = JSON.stringify(s);
+        var t = JSON.stringify(s); t += mark(t);
         try { ls.setItem(key, t); } catch (e) {
           var spare = ls.getItem(bak); if (spare === null) throw e;
           ls.removeItem(bak);

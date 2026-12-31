@@ -61,6 +61,45 @@ async function battery(src) {
   check('clear works', (await a.clear()) === true && (await a.load()) === null);
   // 6 missing: nothing stored
   check('nothing stored loads null', (await mk().load()) === null);
+  // 6b the storage cannot be opened or read (since 2.7.0): the app is told, and the good save and its backup stay
+  var dump = function (name) { return new Promise(function (ok) { var q = indexedDB.open(name, 1); q.onsuccess = function () { var d = q.result, o = d.transaction('slots').objectStore('slots'), g = o.getAll(); g.onsuccess = function () { d.close(); ok(JSON.stringify(g.result)); }; }; }); };
+  var noOpen = { n: 0, open: function (x, v) { if (this.n-- > 0) { var q = {}; setTimeout(function () { q.onerror({}); }, 1); return q; } return indexedDB.open(x, v); } };
+  var realGet = IDBObjectStore.prototype.get, failGet = function (keys, thrown) { IDBObjectStore.prototype.get = function (k) { if (keys.indexOf(k) < 0) return realGet.call(this, k); if (thrown) throw new Error('cannot read'); var q = {}; setTimeout(function () { q.onerror({}); }, 1); return q; }; };
+  var fresh = function () { var z = st(); z.gold = 1; return z; }, kept;
+  nm = id(); a = mk({ name: nm }); await a.save(st()); check('read worked: readFailed is false', (await a.load()) && a.readFailed() === false); await a.close(); kept = await dump(nm);
+  noOpen.n = 1; a = mk({ name: nm, indexedDB: noOpen }); got = await a.load(); check('open fails: null and readFailed', got === null && a.readFailed() === true);
+  check('open fails: the next saves write nothing', (await a.save(fresh())) === false && (await a.save(fresh(), true)) === false && (await dump(nm)) === kept);
+  got = await a.load(); check('open works again: the good save is back', got && got.gold === 1234 && a.readFailed() === false); check('open works again: saving works', (await a.save(st())) === true); await a.close(); kept = await dump(nm);
+  for (var th = 0; th < 2; th++) {
+    failGet(['main', 'backup'], th); a = mk({ name: nm, skipUnchangedMs: th ? 60000 : 0 }); got = await a.load(); r = await a.save(fresh()); var r9 = await a.save(fresh()); IDBObjectStore.prototype.get = realGet;
+    check('read fails (' + (th ? 'throws' : 'error') + '): null, readFailed, nothing written', got === null && a.readFailed() === true && r === false && r9 === false && (await a.save(fresh())) === false && (await dump(nm)) === kept);
+    got = await a.load(); check('read works again (' + th + ')', got && got.gold === 1234 && a.readFailed() === false); await a.close();
+  }
+  failGet(['main'], 0); a = mk({ name: nm }); got = await a.load(); IDBObjectStore.prototype.get = realGet;
+  check('only main unreadable: the backup is given, readFailed, both slots stay', got && got.gold === 1234 && a.readFailed() === true && (await a.save(fresh())) === false && (await dump(nm)) === kept);
+  a.startOver(); check('startOver: saving works again', a.readFailed() === false && (await a.save(fresh())) === true && (await a.load()).gold === 1); await a.close();
+  noOpen.n = 1; a = mk({ indexedDB: noOpen }); got = await a.load(); check('open fails with nothing stored: the first save is written', got === null && a.readFailed() === true && (await a.save(st())) === true && a.readFailed() === false && (await a.load()).gold === 1234); await a.close();
+  nm = id(); a = mk({ name: nm }); s = st(); s.world = []; for (i = 0; i < 110000; i++) s.world.push({ x: i }); await a.save(s); failGet(['main#1', 'backup#1'], 0); got = await a.load(); r = await a.save(fresh()); IDBObjectStore.prototype.get = realGet;
+  check('a piece cannot be read: null, readFailed, nothing written', got === null && a.readFailed() === true && r === false && (await a.load()).world.length === 110000);
+  // load() and save() at the same moment (a person taps Try again while the app's own timer saves)
+  nm = id(); a = mk({ name: nm }); await a.save(st()); await a.close(); kept = await dump(nm);
+  for (var or = 0; or < 4; or++) {
+    a = mk({ name: nm, indexedDB: noOpen }); if (or < 2) { noOpen.n = 1; await a.load(); } else failGet(['main', 'backup'], 0);
+    var two = or % 2 ? [a.save(fresh()), a.load()] : [a.load(), a.save(fresh())]; two = await Promise.all(two); IDBObjectStore.prototype.get = realGet;
+    check((or < 2 ? 'after a failed load' : 'first load failing') + ', ' + (or % 2 ? 'save and load' : 'load and save') + ' together: the good save stays', two[or % 2 ? 0 : 1] === false && (await dump(nm)) === kept);
+    got = await a.load(); check('then a load and a save work (' + or + ')', got && got.gold === 1234 && (await a.save(got)) === true); await a.close(); kept = await dump(nm);
+  }
+  a = mk({ name: nm }); two = await Promise.all([a.load(), a.save(st())]); check('a good load and a save together: both work', two[0] && two[1] === true); await a.close();
+  noOpen.n = 1; a = mk({ indexedDB: noOpen }); await a.load(); s = st(); s.gold = 8; two = await Promise.all([a.save(fresh()), a.save(s)]); check('nothing stored, two saves at once: the last one is kept', two[0] && two[1] && (await a.load()).gold === 8); await a.close();
+  noOpen.n = 1; a = mk({ name: nm, indexedDB: noOpen }); await a.load(); r = a.save(fresh()); a.startOver(); check('startOver while a save waits: it is written', (await r) === true); noOpen.n = 0; await a.close();
+  // a playing page that cannot read what another tab stored goes on saving; its listener is not told "no save"
+  nm = id(); a = mk({ name: nm }); b = mk({ name: nm }); await a.save(st()); await a.load(); var told = []; a.onOtherTab(function (x) { told.push(x); }); failGet(['main', 'backup'], 0); await b.save(fresh()); await wait(150); IDBObjectStore.prototype.get = realGet;
+  check('other tab read fails: not told, still saving', told.length === 0 && a.readFailed() === false && (await a.save(st())) === true); await b.save(fresh()); for (i = 0; i < 40 && !told.length; i++) await wait(25); check('other tab read works again: told', told.length > 0 && told[0].gold === 1); await a.close(); await b.close();
+  a = mk(); a.close(); check('no storage at all: null and readFailed', (a = mk({ indexedDB: null }), (await a.load()) === null && a.readFailed() === true && (await a.save(st())) === false));
+  // 6c lastLoad() (since 2.8.0)
+  nm = id(); a = mk({ name: nm }); check('lastLoad before any load', JSON.stringify(a.lastLoad()) === '{"from":null,"damaged":false,"savedAt":0}'); await a.load(); check('lastLoad: nothing stored', a.lastLoad().from === null && a.lastLoad().damaged === false);
+  await a.save(st()); await a.load(); check('lastLoad: main', a.lastLoad().from === 'main' && a.lastLoad().damaged === false && Date.now() - a.lastLoad().savedAt < 60000); await a.close();
+  await raw(nm, 'main', function (rec, store, slot) { rec.n += 1; store.put(rec, slot); }); a = mk({ name: nm }); got = await a.load(); check('lastLoad: a damaged main save, the backup used', got && a.lastLoad().from === 'backup' && a.lastLoad().damaged === true && a.lastLoad().savedAt > 0); await a.close();
   // 7 prototype keys are scrubbed
   a = mk(); s = st(); s.world = JSON.parse('{"a":{"__proto__":{"polluted":1}},"b":2}'); await a.save(s);
   got = await a.load(); check('__proto__ key in a raw field is dropped', got && got.world && got.world.b === 2 && !Object.prototype.hasOwnProperty.call(got.world.a, '__proto__') && ({}).polluted === undefined);

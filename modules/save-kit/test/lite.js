@@ -45,4 +45,16 @@ t('blocked storage: load is null, save is false, no exception', () => {
   const bad = { getItem() { throw new Error('no'); }, setItem() { throw new Error('no'); }, removeItem() { throw new Error('no'); } }, k = Lite({ key: 'g', schema, storage: bad });
   assert.strictEqual(k.load(), null); assert.strictEqual(k.save({ score: 1 }), false); assert.strictEqual(k.clear(), false);
 });
+t('check mark: same text and same answers as create() on every one-character change', () => {
+  const st = mem(), now = Date.now; Date.now = () => 1700000000000;
+  try {
+    const s = { score: 900, level: 12, sound: 1, name: 'Sam', note: 'n\u00e9', free: 3 }, f = mem();
+    Lite({ key: 'g', schema, defaults, storage: st }).save(Object.assign({}, s)); Full.create({ key: 'g', schema, defaults, storage: f }).save(Object.assign({}, s)); assert.strictEqual(st.m.g, f.m.g);
+    const x = st.m.g, b = st.m['g-backup'];
+    for (let i = 0; i < x.length; i++) for (const c of ['0', 'a', '"', '}', ' ', '']) {
+      const init = { g: x.slice(0, i) + c + x.slice(i + 1), 'g-backup': b }, a = Lite({ key: 'g', schema, defaults, storage: mem(init) }).load();
+      if (c !== '' || i < x.length - 16) assert.strictEqual(a.score, 900); assert.deepStrictEqual(a, Full.create({ key: 'g', schema, defaults, storage: mem(init) }).load());
+    }
+  } finally { Date.now = now; }
+});
 console.log('save-kit-lite: ' + n + ' checks passed');

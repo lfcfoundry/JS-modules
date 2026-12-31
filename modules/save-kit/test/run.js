@@ -14,7 +14,7 @@ const S = require(process.env.SAVEKIT_FILE ? path.resolve(process.env.SAVEKIT_FI
 const WITHOUT = (process.env.SAVEKIT_WITHOUT || '').split(',').filter(Boolean);
 const NEEDS = [   // [test name pattern, the lean.py parts the check needs]
   [/code|squeez|bomb|checksum|base64|prefix|pasted|limits/i, ['codes']], [/bomb|cut off early|cut early/i, ['streamLimit']], [/native base64/i, ['nativeBase64']], [/autosave|getState/i, ['autosave']], [/onOtherTab/, ['onOtherTab']],
-  [/persist\(\)/, ['persist']], [/stageImport/, ['stageImport']], [/migrate/, ['migrate']], [/skipUnchangedMs/, ['skipUnchanged']], [/compactCodes/, ['compact']], [/raw/i, ['raw']], [/twoTap/, ['twoTap']], [/durable/, ['durable']],
+  [/persist\(\)/, ['persist']], [/stageImport/, ['stageImport']], [/migrate/, ['migrate']], [/skipUnchangedMs/, ['skipUnchanged']], [/compactCodes/, ['compact']], [/raw/i, ['raw']], [/twoTap/, ['twoTap']], [/durable/, ['durable']], [/save files:/, ['files']], [/save files:/, ['codes']],
 ];
 const skippedByLean = (name) => NEEDS.some(([re, parts]) => re.test(name) && parts.some(x => WITHOUT.includes(x)));
 let skipped = 0;
@@ -711,6 +711,77 @@ function countUnpacked(counter) {
       assert.strictEqual(k.save({ n: 1, c: { a: '3' } }), false);
       assert.deepStrictEqual(Object.assign({}, k.load().c), { a: 1, b: 2 });
     } finally { if (desc) Object.defineProperty(globalThis, 'navigator', desc); else delete globalThis.navigator; delete require.cache[path.resolve(process.env.SAVEKIT_FILE || path.join(__dirname, '..', 'save-kit.js'))]; }
+  });
+  // ---- 2.8.0: the check mark, lastLoad() and save files ----
+  const full = { score: 900, level: 7, sound: 1, name: 'Sam', owned: { hat: 3, boat: 2 } };
+  const whole = o => !!o && o.score === 900 && o.level === 7 && o.sound === 1 && o.name === 'Sam' && o.owned.hat === 3 && o.owned.boat === 2;
+  const written = (K, st) => { const k = K.create({ key: 'g', schema, storage: st, backupEveryMs: 0 }); assert.ok(k.save(Object.assign({}, full))); return st._d.g; };
+  await regress('check mark: any one changed character, and any cut, in the main save brings the whole save back from the backup', async (K) => {
+    const st = mem(), t = written(K, st), b = st._d['g-backup'];
+    for (let i = 0; i < t.length; i++) for (const c of ['0', 'a', '"', '}', ' ', '\t', '\0', String.fromCharCode(t.charCodeAt(i) ^ 1), null]) {
+      if (c === t[i]) continue;
+      st._d.g = c === null ? t.slice(0, i) : t.slice(0, i) + c + t.slice(i + 1); st._d['g-backup'] = b;
+      assert.ok(whole(K.create({ key: 'g', schema, storage: st }).load()), 'place ' + i + ' ' + JSON.stringify(c));
+    }
+  });
+  await test('check mark: old saves without it, and JSON readers, work as before; a save that does not fit is still used when there is no better one', async (K) => {
+    const st = mem(), t = written(K, st), plain = t.trimEnd();
+    assert.strictEqual(t.length, plain.length + 16); assert.ok(whole(JSON.parse(t)));
+    if (OLD) assert.ok(whole(OLD.create({ key: 'g', schema, storage: st }).load()), 'an old copy opens a new save');
+    st._d.g = plain; delete st._d['g-backup']; assert.ok(whole(K.create({ key: 'g', schema, storage: st }).load()));
+    st._d.g = t.replace('900', '901'); let k = K.create({ key: 'g', schema, storage: st }); assert.strictEqual(k.load().score, 901); assert.deepStrictEqual([k.lastLoad().from, k.lastLoad().damaged], ['main', true]);
+    st._d['g-backup'] = t.replace('900', '902'); assert.strictEqual(K.create({ key: 'g', schema, storage: st }).load().score, 901, 'neither fits: the main save');
+    st._d['g-backup'] = plain; assert.strictEqual(K.create({ key: 'g', schema, storage: st }).load().score, 900, 'an old backup without a mark is sound');
+  });
+  await test('lastLoad(): says main, backup or nothing, whether the main save was damaged, and when the used save was written', async (K) => {
+    const st = mem(); let k = K.create({ key: 'g', schema, storage: st }); assert.deepStrictEqual(k.lastLoad(), { from: null, damaged: false, savedAt: 0 });
+    k.load(); assert.deepStrictEqual(k.lastLoad(), { from: null, damaged: false, savedAt: 0 });
+    const t = written(K, st), at = JSON.parse(t).seen, look = (g) => { if (g === null) delete st._d.g; else st._d.g = g; st._d['g-backup'] = t; k = K.create({ key: 'g', schema, storage: st }); k.load(); return k.lastLoad(); };
+    assert.deepStrictEqual(look(t), { from: 'main', damaged: false, savedAt: at });
+    for (let i = 0; i < 4; i++) k.load(); assert.deepStrictEqual(k.lastLoad(), { from: 'main', damaged: false, savedAt: at }, 'also from the kept copy');
+    assert.deepStrictEqual(look(t.slice(0, 20)), { from: 'backup', damaged: true, savedAt: at });
+    assert.deepStrictEqual(look(t.replace('Sam', 'Pam')), { from: 'backup', damaged: true, savedAt: at });
+    assert.deepStrictEqual(look(null), { from: 'backup', damaged: false, savedAt: at });
+    st._d.g = 'x'; k = K.create({ key: 'g', schema, storage: st }); assert.strictEqual(k.warm(), true); k.load(); assert.strictEqual(k.lastLoad().from, 'backup', 'after warm()');
+  });
+  await test('check mark: written by stageImport too', async (K) => {
+    const st = mem(), k = K.create({ key: 'g', schema, storage: st }); assert.ok(k.stageImport(Object.assign({}, full), null));
+    st._d.g = st._d.g.replace('900', '800'); assert.ok(whole(K.create({ key: 'g', schema, storage: st }).load()));
+  });
+  await test('check mark: a durable copy that changed after it was written is not brought back', async (K) => {
+    const st = mem(), idb = fakeIdb(), t = written(K, st), open = x => { idb.dbs['save-kit-durable:g'] = { main: { t: x, n: x.length } }; return K.create({ key: 'g', schema, storage: mem(), durable: true, indexedDB: idb }).recover(); };
+    assert.ok(whole(await open(t))); assert.strictEqual(await open(t.replace('900', '901')), null);
+  });
+  await test('check mark: two changed characters never cancel out, wherever they are', async (K) => {
+    const st = mem(), sch = { a: 'str', b: 'str' }, o = { key: 'g', schema: sch, storage: st, backupEveryMs: 0 }; K.create(o).save({ a: 'k9:221746 '.repeat(12), b: '\u65e5\u672c'.repeat(30) });
+    const t = st._d.g, n = t.lastIndexOf('}') - 26, b = st._d['g-backup'], fl = (s, i, m) => s.slice(0, i) + String.fromCharCode(s.charCodeAt(i) ^ m) + s.slice(i + 1);
+    for (const m of [1, 2, 32, 0x8000]) for (let i = 8; i < n; i++) for (let j = i + 1; j < n; j++) {
+      if (t[i] === '"' || t[j] === '"' || (m < 0x8000 && (t.charCodeAt(i) > 127) !== (t.charCodeAt(j) > 127))) continue;
+      st._d.g = fl(fl(t, i, m), j, m); st._d['g-backup'] = b; const k = K.create(o); k.load(); assert.strictEqual(k.lastLoad().from, 'backup', i + ' ' + j + ' ' + m);
+    }
+  });
+  await test('stageImport and migrate: with a version, an opened save is not upgraded a second time after the reload', async (K) => {
+    const st = mem(), o = { key: 'g', schema: { gold: 'num' }, storage: st, version: 2, migrate: s => { s.gold = s.coins * 10; delete s.coins; return s; } };
+    const k = K.create(o); assert.ok(k.stageImport(k.validate({ gold: 7, v: 2 }), null)); assert.strictEqual(K.create(o).load().gold, 7);
+  });
+  await test('check mark: a damaged save with no sound backup does not hide a sound durable copy, and damagedKey keeps its text', async (K) => {
+    const st = mem(), idb = fakeIdb(), t = written(K, st), bad = t.replace('900', '100'); st._d.g = bad; delete st._d['g-backup']; idb.dbs['save-kit-durable:g'] = { main: { t: t, n: t.length } };
+    const k = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb, damagedKey: 'g-bad' }); assert.strictEqual(k.load().score, 100); assert.strictEqual(st._d['g-bad'], bad);
+    assert.ok(whole(await k.recover()));
+  });
+  await test('save files: saveFile() hands the browser a text file with a code in it; openFile() opens it, and refuses a wrong, damaged or huge file', async (K) => {
+    const keep = globalThis.document, cu = URL.createObjectURL, ru = URL.revokeObjectURL; let blob = null, link = null;
+    globalThis.document = { createElement: () => (link = { style: {}, click() { this.clicked = true; }, remove() {} }), body: { appendChild() {} } };
+    URL.createObjectURL = b => { blob = b; return 'blob:x'; }; URL.revokeObjectURL = () => {};
+    const st0 = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { const h = st0(f, ms); if (ms >= 60000 && h.unref) h.unref(); return h; };
+    try {
+      const k = K.create({ key: 'my game', schema, storage: mem() });
+      assert.strictEqual(await k.saveFile(Object.assign({}, full)), true); assert.ok(link.clicked); assert.strictEqual(link.download, 'my-game-save.txt');
+      const text = await blob.text(), file = t => new Blob([t]);
+      assert.ok(whole(await k.openFile(file(text)))); assert.ok(whole(await k.openFile(file('\ufeff' + text + '\r\n'))));
+      for (const bad of [null, {}, file(''), file('hello'), file(text.slice(0, 30)), file(text.replace(/\.(.)/, (m, c) => '.' + (c === 'q' ? 'r' : 'q'))), file('x'.repeat(2e6))]) await assert.rejects(k.openFile(bad).catch(e => { assert.strictEqual(typeof e, 'string'); throw new Error(e); }));
+      await assert.rejects(k.saveFile(Object.assign({}, full, { score: NaN })).catch(e => { throw new Error(e); }));
+    } finally { globalThis.setTimeout = st0; URL.createObjectURL = cu; URL.revokeObjectURL = ru; if (keep === undefined) delete globalThis.document; else globalThis.document = keep; }
   });
   const extra = OLD ? '; the old file was caught by ' + caught + ' of ' + oldTried + ' regression checks' : '; old file not available for comparison';
   console.log('save-kit' + (WITHOUT.length ? ' (lean build without ' + WITHOUT.join(', ') + ')' : '') + ': ' + pass + ' passed, ' + fail + ' failed' + (skipped ? ', ' + skipped + ' skipped (they need a cut part)' : '') + extra);

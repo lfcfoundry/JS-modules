@@ -2,6 +2,15 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.8.0 · API 2 · 2026-12-31
+- A stored save that changed by even one character is now noticed, and the backup is used instead.
+- Your game can ask whether the backup was used, so it can tell the player.
+- Players can save their progress to a file and open it again.
+- Fixes opening a save code in games that use version and migrate: the save was upgraded twice.
+
+## 2.7.0 · API 2 · 2026-12-31
+- createLarge: when the browser cannot read its storage, readFailed() says so, and the good save and its backup stay until it can be read again or you call startOver().
+
 ## 2.6.2 · API 2 · 2026-12-24
 - When browser storage is full, the second copy (durable option) is still written, so the save can be recovered after a reload.
 

@@ -159,7 +159,7 @@ footer a{margin-right:16px}
     <div class="tile"><h3>Tested in three browsers</h3><p>Firefox, Chromium and WebKitGTK. Every release names the versions it ran in.</p></div>
     <div class="tile"><h3>Works with AI helpers</h3><p>AGENTS.md, llms.txt and modules.json describe every piece for people and assistants.</p></div>
     <div class="tile"><h3>Files other languages can open</h3><p>lfc-pack files are read by Python and Go as well as the browser, so data packed in a page is not locked in.</p></div>
-    <div class="tile"><h3>Safe saves in 966 bytes</h3><p>save-kit-lite keeps checked fields and a backup slot in 966 bytes minified and gzipped, for small games.</p></div>
+    <div class="tile"><h3>Saves that survive damage</h3><p>save-kit notices when a stored save was damaged and brings back the backup. The small version for simple games is 1.3 KB gzipped.</p></div>
     <div class="tile"><h3>Big Excel files, faster</h3><p>zip-open opens Excel files over 16 MB on the page 3 to 24% faster (cloud Firefox, Chromium, WebKitGTK), with the same results.</p></div>
     <div class="tile"><h3>Numbers you can check</h3><p>Every number names the browser and machine it ran on, and slower cases are stated.</p></div>
   </div>
@@ -193,12 +193,11 @@ footer a{margin-right:16px}
   <div class="bench">
   <!--scoreboard:begin-->
     <div class="eco score">
-    <h3>We are ahead of the nearest alternative on 23 of the 26 comparisons we have measured, and behind on 3</h3>
+    <h3>We are ahead of the nearest alternative on 22 of the 24 comparisons we have measured, and behind on 2</h3>
     <p class="sub">Times faster than the named alternative, one dot per comparison (log scale; the line is level, right is ahead).</p>
     <div class="row"><span>elias-fano vs roaring-wasm, first value at or above x</span><div class="track"><i class="dot" style="left:52.6%"></i><b class="" style="left:52.6%">38x</b></div></div>
     <div class="row"><span>netflow-layers vs dagre, 300 real items (low end)</span><div class="track"><i class="dot" style="left:51.7%"></i><b class="" style="left:51.7%">35x</b></div></div>
     <div class="row"><span>lzma-decode (WebAssembly) vs LZMA-JS, real files (low end)</span><div class="track"><i class="dot" style="left:48.4%"></i><b class="" style="left:48.4%">26x</b></div></div>
-    <div class="row"><span>save-kit vs idb-keyval, save</span><div class="track"><i class="dot" style="left:44.5%"></i><b class="" style="left:44.5%">18x</b></div></div>
     <div class="row"><span>graph-walk vs graphology, real purchase graph (low end)</span><div class="track"><i class="dot" style="left:40.1%"></i><b class="" style="left:40.1%">12x</b></div></div>
     <div class="row"><span>clip-writer MP4 vs mp4-muxer</span><div class="track"><i class="dot" style="left:32.5%"></i><b class="" style="left:32.5%">6x</b></div></div>
     <div class="row"><span>memory-compression vs fflate, real rows, pack (low end)</span><div class="track"><i class="dot" style="left:30.8%"></i><b class="" style="left:30.8%">5.1x</b></div></div>
@@ -219,7 +218,6 @@ footer a{margin-right:16px}
     <div class="row"><span>elias-fano default block lists vs roaring-wasm, spread-out intersect</span><div class="track"><i class="dot" style="left:14.1%"></i><b class="" style="left:14.1%">1.1x</b></div></div>
     <div class="row"><span>pad-nav vs js-spatial-navigation, WebKitGTK</span><div class="track"><i class="dot" style="left:13.6%"></i><b class="" style="left:13.6%">1.05x</b></div></div>
     <div class="row"><span>elias-fano default block lists vs roaring-wasm, decoding everything</span><div class="track"><i class="dot l" style="left:10.2%"></i><b class="lo" style="left:10.2%">0.77x</b></div></div>
-    <div class="row"><span>save-kit vs localForage localStorage driver, 20 KB load, WebKitGTK</span><div class="track"><i class="dot l" style="left:8.4%"></i><b class="lo" style="left:8.4%">0.65x</b></div></div>
     <div class="row"><span>sprite-baker vs three.js with smooth edges</span><div class="track"><i class="dot l" style="left:7.9%"></i><b class="lo" style="left:7.9%">0.62x</b></div></div>
     <div class="row ax"><div></div><div class="track"><span style="left:13.1%">1x</span><span style="left:38.1%">10x</span><span style="left:63.1%">100x</span><span style="left:88.1%">1,000x</span></div></div>
     <p class="src">Source and notes: each dot is the headline figure from that module's page, the lowest end where it is a range; laptop runs where we have them, otherwise the three cloud browsers. One compares against a plain loop, not a rival library. The netflow-layers dot is speed only; its page has the crossings comparison. The ones behind are on their module pages with the reasons.</p>
@@ -290,7 +288,7 @@ footer a{margin-right:16px}
   <h2>Pick a piece</h2>
   <p class="lead">A small selection. The full list of 56 is in the repository README.</p>
   <div class="mods">
-    <a class="mod" href="https://github.com/lfcfoundry/JS-modules/blob/main/modules/save-kit/README.md"><b>save-kit</b><small>Safe saves with a backup slot, checksums and copy-paste save codes.</small></a>
+    <a class="mod" href="https://github.com/lfcfoundry/JS-modules/blob/main/modules/save-kit/README.md"><b>save-kit</b><small>Keeps players' progress when a save goes bad: damage check, backup, save files and codes.</small></a>
     <a class="mod" href="https://github.com/lfcfoundry/JS-modules/blob/main/modules/fx-governor/README.md"><b>fx-governor</b><small>Steps effects down when the device cannot keep up.</small></a>
     <a class="mod" href="https://github.com/lfcfoundry/JS-modules/blob/main/modules/core-plan/README.md"><b>core-plan</b><small>Plans safe helper counts, with opt-in zero when callers support a main-thread fallback.</small></a>
     <a class="mod" href="https://github.com/lfcfoundry/JS-modules/blob/main/modules/lfc-pack/README.md"><b>lfc-pack</b><small>Packs NDJSON into small column files and reads rows back.</small></a>
