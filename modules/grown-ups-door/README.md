@@ -6,7 +6,7 @@
 
 ## What it is and how it works
 
-A short task a young child will not finish, placed in front of buttons a grown-up should press (start over, save and load, links out). 5.2 KB gzipped.
+A short task a young child will not finish, placed in front of buttons a grown-up should press (start over, save and load, links out). 6.2 KB gzipped.
 
 - Hold a round button for 3 seconds, then drag an item to a target (tap or keyboard also work).
 - Once passed, the guarded controls stay open for 2 minutes.
@@ -54,10 +54,10 @@ I found no maintained standalone web library for a parental gate, so the real al
 | A math question by hand | a few lines | not measured | needs reading and arithmetic | Wins on size. Loses: it needs reading and arithmetic, which an older child can do. |
 | "Type the word shown" by hand | a few lines | not measured | needs reading | Wins on size. Loses: same need to read. |
 | A parental-gate package from npm (the one search found a React Native package, version 0.1.1, 2023; one search, not exhaustive) | not measured | not measured | for React Native, not the web | Not usable on a web page. |
-| **grown-ups-door 1.0.0** | 15 KB as written with comments and stylesheet, 5.2 KB gzipped (minified: not measured) | not measured | hold then drag or tap, keyboard works, guarded links, pass stays open for 2 minutes, replaceable art and text | see below |
+| **grown-ups-door 1.1.0** | 18 KB as written with comments and stylesheet, 6.2 KB gzipped (minified: not measured) | not measured | hold then drag or tap, keyboard works, guarded links, pass stays open for 2 minutes, replaceable art and text | see below |
 
 Where it loses:
-- Larger than a hand-written question (15 KB as written against a few lines), and a determined older child can still get past it: a speed bump, not security.
+- Larger than a hand-written question (18 KB as written against a few lines), and a determined older child can still get past it: a speed bump, not security.
 - Not a legal age check and not a guarantee of meeting any store's rules for children's apps.
 - Not tried with a screen reader or on a real phone; the checks run in real browsers only.
 - Not measured: speed in any browser, the minified size, and the size of other approaches.
