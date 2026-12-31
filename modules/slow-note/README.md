@@ -1,15 +1,15 @@
 # slow-note
 
-**Version 1.0.0 · API 1**
+**Version 1.1.0 · API 1**
 
-**Tested in:** Node checks; tests/pieces-browser.js slow-note one browser at a time on 2026-10-17: ungoogled Chromium 155.0.8059.39-1 (errors, rejections, slow tap and slow frame seen), Firefox 158.0 and WebKitGTK 2.52.6 (errors, rejections and slow tap seen; kept across a reload). Not run: a phone, Safari itself.
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
 A short note, kept only on the player's device, of the slow and broken moments a page lived through. 3.7 KB gzipped. Nothing is sent anywhere.
 
 - It listens to errors, rejected promises, slow taps and long frames the browser already measures.
-- It keeps the last 30 lines in `localStorage`, at most one of each kind per second.
+- It keeps the last 30 lines in `localStorage`, at most one slow tap and one slow frame per second. Errors are never held back: two different ones in the same moment are both kept.
 - `note.copy()` gives the player plain text to paste into a message.
 
 ## Why it exists
@@ -25,7 +25,7 @@ A short note, kept only on the player's device, of the slow and broken moments a
 **Not for:** graphics-chip slowdowns the browser does not report.
 
 ## Try it and test it
-**Test it:** `node modules/slow-note/test/run.js` (7 checks on the log, about 0.2 s) and `node tests/pieces-browser.js` (a real page in Firefox 158 and ungoogled Chromium 155). **Try it:** `demo.html`.
+**Test it:** `node modules/slow-note/test/run.js` (8 checks on the log, about 0.2 s) and `node tests/pieces-browser.js` (a real page in Firefox 158 and ungoogled Chromium 155). **Try it:** `demo.html`.
 
 ## Use
 ```js
@@ -42,7 +42,7 @@ note.clear();
 note.onChange(function (count) { label.textContent = count + " moments noted."; });
 ```
 - **What is noted:** `error` (script errors and rejected promises), `slow tap` (a click, tap or key the browser measured at 104 ms or more, with how long it waited and how long your code ran) and `slow frame` (a frame of 100 ms or more, with how long it blocked). `note.supports` says which of the three this browser can see.
-- **Quiet and light:** nothing is noted in the first 4 seconds after load (the busy start-up is not what this is for), one note of each kind per second at most, the last 30 are kept, and each note is cut at 220 characters before your `context`. No timer runs while the page is smooth; storage is written at most every 4 seconds and when the page is hidden or closed.
+- **Quiet and light:** errors are noted from the first moment, so start the log at the top of your script. Slow taps and slow frames wait until 4 seconds after load (the start-up is always busy), one of each per second at most. An error that repeats is noted once per second, and at most 5 different errors per second; the last 30 are kept, and each note is cut at 220 characters before your `context`. No timer runs while the page is smooth; storage is written at most every 4 seconds and when the page is hidden or closed.
 - **The report** starts with your header, the browser, the window size and the time, then a start-up line in plain words (page parsed, your marks, first paint, finished loading), then one line per moment.
 - Options: `max`, `quietMs`, `perKindMs`, `saveMs`, `tapMs` (104), `frameMs` (100), `storage`. `SlowNote.createLog(opts)` is the log without any page (used by the tests), `SlowNote.startupWords(marks)` is the start-up line alone.
 - A damaged or foreign value under your key is ignored, and a full or blocked storage never throws.

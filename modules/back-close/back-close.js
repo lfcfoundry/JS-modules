@@ -3,7 +3,7 @@
  * Uses CloseWatcher, which is also what the Escape key and the desktop close gestures go through.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.2.1 (API 1)
+ * Version 1.2.2 (API 1)
  *
  *   var panelBack = BackClose.watch(panel, function () { closePanel(); });   // panel: any element that uses the `hidden` attribute
  *   closeButton.onclick = function () { panelBack.close(); };                // optional: the X button and pad B take the same route
@@ -66,7 +66,8 @@
   function unpush(r) {                                         // the panel closed another way: take our entry out again
     var i = stack.indexOf(r);
     if (i < 0) return;
-    if (i === stack.length - 1) { stack.pop(); backOne(1 + dropDone()); }   // and the closed ones right under it: left there, one later back press would do nothing and the next would be ignored
+    if (r.going) { stack.splice(i, 1); ignore++; var n = dropDone(); if (n) backOne(n); }   // close() already asked for the step back and it is on its way: a second one would leave the page
+    else if (i === stack.length - 1) { stack.pop(); backOne(1 + dropDone()); }   // and the closed ones right under it: left there, one later back press would do nothing and the next would be ignored
     else r.done = true;                                        // buried under a newer panel: skipped when the user reaches it
     sync();
   }
@@ -181,7 +182,10 @@
       if (destroyed || !shown()) return false;
       if (cw) { try { cw.requestClose(); return true; } catch (e) { /* fall through to the direct call */ } }
 //@begin history
-      else if (rec && stack[stack.length - 1] === rec) { try { window.history.back(); return true; } catch (e) { /* fall through */ } }
+      else if (rec && stack[stack.length - 1] === rec) {
+        var now = Date.now(); if (rec.going && now - rec.going < 1000) return true;   // pressed again before the browser answered: one step back is enough (since 1.2.2)
+        try { rec.going = now; window.history.back(); return true; } catch (e) { rec.going = 0; /* fall through */ }
+      }
 //@end
       run(); return true;
     };

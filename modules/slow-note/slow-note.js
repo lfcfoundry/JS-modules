@@ -4,7 +4,7 @@
  * The last few notes are kept in localStorage and can be copied as plain text to paste into a message. Nothing is sent anywhere.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.0.0 (API 1)
+ * Version 1.1.0 (API 1)
  *
  *   var note = SlowNote.start({ key: "mygame-log", context: function () { return " [level " + level + "]"; }, header: "My game 1.4" });
  *   note.count();            // how many moments are noted
@@ -21,8 +21,8 @@
 
   /**
    * The note itself, with no page needed (this is what the Node tests drive).
-   * opts: { key (storage key; none = keep in memory only), storage (default localStorage), max (30), quietMs (4000: nothing is noted this soon after load),
-   *         perKindMs (1000: one note of each kind per this long), saveMs (4000: writes to storage are at most this often), now() and later(fn, ms) for tests }
+   * opts: { key (storage key; none = keep in memory only), storage (default localStorage), max (30), quietMs (4000: no slow tap or slow frame is noted this soon after load; errors always are),
+   *         perKindMs (1000: one slow tap and one slow frame per this long; for errors, the same words only once per this long and 5 different ones at most), saveMs (4000: writes to storage are at most this often), now() and later(fn, ms) for tests }
    */
   function createLog(opts) {
     opts = opts || {};
@@ -30,7 +30,7 @@
     var wall = opts.wall || function () { return Date.now(); }, since = opts.since || function () { return typeof performance !== 'undefined' ? performance.now() : 0; };
     var later = opts.later || function (fn, ms) { return setTimeout(fn, ms); }, stop = opts.stop || clearTimeout;
     var store = opts.storage !== undefined ? opts.storage : (function () { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (e) { return null; } })();
-    var key = opts.key || '', log = [], lastAt = {}, timer = null, listeners = [];
+    var key = opts.key || '', log = [], lastAt = {}, errs = [], timer = null, listeners = [];
     if (key && store) {
       try {
         var raw = JSON.parse(store.getItem(key) || '[]');
@@ -44,12 +44,19 @@
     }
     function changed() { listeners.forEach(function (f) { try { f(log.length); } catch (e) { /* the page's callback must not break the note */ } }); }
     var self = {
-      /** Notes one moment. Returns false when it was left out (too early after load, or too soon after one of the same kind). */
+      /** Notes one moment. Returns false when it was left out (too early after load, or too soon after one like it). */
       add: function (kind, text, extra) {
-        if (since() < quietMs) return false;
         var t = wall();
-        if (lastAt[kind] !== undefined && t - lastAt[kind] < perKind) return false;
-        lastAt[kind] = t;
+        if (kind === 'error') {   // an error is always wanted, from the first moment (since 1.1.0); only the same words again, or a flood, are held back
+          var said = String(text);
+          errs = errs.filter(function (e) { return t >= e[0] && t - e[0] < perKind; });
+          if (errs.length >= 5 || errs.some(function (e) { return e[1] === said; })) return false;
+          errs.push([t, said]);
+        } else {
+          if (since() < quietMs) return false;
+          if (lastAt[kind] !== undefined && t - lastAt[kind] < perKind) return false;
+          lastAt[kind] = t;
+        }
         log.push([t, String(kind), String(text).slice(0, 220) + (extra || '')]);
         if (log.length > max) log.shift();
         if (!timer && key && store) timer = later(persist, saveMs);
@@ -61,7 +68,7 @@
       onChange: function (f) { if (typeof f === 'function') listeners.push(f); },
       /** Writes to storage now (call when the page is hidden or closing). */
       flush: function () { if (timer) { stop(timer); } return persist(); },
-      clear: function () { log = []; lastAt = {}; if (timer) stop(timer); persist(); changed(); }
+      clear: function () { log = []; lastAt = {}; errs = []; if (timer) stop(timer); persist(); changed(); }
     };
     return self;
   }

@@ -117,7 +117,7 @@ Make a game behave on slow phones, privacy-focused browsers and power-saving scr
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 | 38.9 | 12.1 | Frame pacing for canvas games: smooth frame time, effect governor, job pump, frame meter. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/frame-kit/demo.html) |
 | [fx-governor](modules/fx-governor/README.md) | 1.1.1 | 6.2 | 2.5 | Steps visual effects down when the device cannot keep up; never back up mid-play. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/fx-governor/demo.html) |
 | [image-decode](modules/image-decode/README.md) | 1.3.0 | 22.8 | 8.0 | Loads pictures with no freeze at first draw, the right way per browser, plus WebP/AVIF checks. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/image-decode/demo.html) |
-| [slow-note](modules/slow-note/README.md) | 1.0.0 | 9.7 | 3.7 | A short private note of errors, slow taps and long frames, copyable as text. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/slow-note/demo.html) |
+| [slow-note](modules/slow-note/README.md) | 1.1.0 | 10.3 | 3.9 | A short private note of errors, slow taps and long frames, copyable as text. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/slow-note/demo.html) |
 
 #### Saving and data safety
 
@@ -147,7 +147,7 @@ Let players hold a button, or play with a gamepad.
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
-| [back-close](modules/back-close/README.md) | 1.2.1 | 9.4 | 3.2 | Makes the phone's back swipe close the top panel instead of leaving the page. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/back-close/demo.html) |
+| [back-close](modules/back-close/README.md) | 1.2.2 | 9.8 | 3.4 | Makes the phone's back swipe close the top panel instead of leaving the page. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/back-close/demo.html) |
 | [hold-press](modules/hold-press/README.md) | 1.1.0 | 13.0 | 4.1 | Hold-to-repeat buttons that survive Android Chrome's pointercancel. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/hold-press/demo.html) |
 | [pad-nav](modules/pad-nav/README.md) | 1.1.2 | 31.2 | 10.0 | Gamepad to focus: move through buttons, menus and sliders with a controller. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/pad-nav/demo.html) |
 
@@ -157,7 +157,7 @@ Show a new player around, and keep small children away from the buttons that mat
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
-| [grown-ups-door](modules/grown-ups-door/README.md) | 1.0.1 | 14.8 | 5.1 | A hold-and-drag task a young child will not finish, in front of grown-up buttons. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/grown-ups-door/demo.html) |
+| [grown-ups-door](modules/grown-ups-door/README.md) | 1.1.0 | 18.5 | 6.2 | A hold-and-drag task a young child will not finish, in front of grown-up buttons. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/grown-ups-door/demo.html) |
 | [spotlight-tour](modules/spotlight-tour/README.md) | 1.1.1 | 12.8 | 4.9 | A first-visit tour: dimmed page, bright window, Skip and Back, remembers who saw it. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/spotlight-tour/demo.html) |
 
 #### Games - Math
@@ -197,7 +197,7 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 | [json-open](modules/json-open/README.md) | 0.1.6 | 53.2 | 20.6 | Reads JSON rows into number and text columns, 1.1 to 4.4 times faster than JSON.parse. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/json-open/demo.html) |
 | [lfc-pack](modules/lfc-pack/README.md) | 2.0.7 | 2024.1 | 744.5 | Packs NDJSON into small column files and reads the rows back, exactly if you ask. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-pack/demo.html) |
 | [lfc-regex](modules/lfc-regex/README.md) | 0.6.0 | 185.8 | 66.2 | Finds text by pattern or close spelling, without freezing the page. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-regex/demo.html) |
-| [lfc-similar](modules/lfc-similar/README.md) | 0.3.0 | 57.2 | 22.0 | Scores how alike two messy values are, 0 to 100, and finds near-copies. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-similar/demo.html) |
+| [lfc-similar](modules/lfc-similar/README.md) | 0.3.1 | 58.3 | 22.4 | Scores how alike two messy values are, 0 to 100, and finds near-copies. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfc-similar/demo.html) |
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.1 | 58.2 | 16.6 | Preview: Python and Go readers for LFCP format 4 tables, with the full file layout. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfcp-readers/demo.html) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.2.0 | 138.1 | 50.4 | LZ4 blocks and frames in WebAssembly, built from fixed release 1.11.1. | — |
 | [memory-compression](modules/memory-compression/README.md) | 4.3.3 | 824.9 | 260.6 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
@@ -225,13 +225,13 @@ Draw maps, flow charts and animated pictures from data.
 |---|---|---:|---:|---|---|
 | [calm-labels](modules/calm-labels/README.md) | 0.4.0 | 76.7 | 26.7 | Names beside dots on a map or chart that stay calm while everything moves. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 | 42.5 | 13.1 | Turns pictures into an MP4 or WebM video file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/clip-writer/demo.html) |
-| [gif-writer](modules/gif-writer/README.md) | 1.7.2 | 52.0 | 20.1 | Writes animated GIFs from canvas frames with one shared palette. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/gif-writer/demo.html) |
+| [gif-writer](modules/gif-writer/README.md) | 1.7.3 | 52.4 | 20.3 | Writes animated GIFs from canvas frames with one shared palette. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/gif-writer/demo.html) |
 | [netflow-chord](modules/netflow-chord/README.md) | 1.0.1 | 7.9 | 3.1 | A small chord layout: arcs and bands as typed lists, no dependencies. | — |
 | [netflow-circular](modules/netflow-circular/README.md) | 1.5.3 | 28.9 | 10.4 | Chord and Bundles views for netflow-engine, drawn with netflow-scene. | — |
 | [netflow-engine](modules/netflow-engine/README.md) | 2.7.1 | 252.1 | 81.8 | Netflow Map's engine as an adaptable module: nine views, network layouts, add-on hand-over. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/netflow-engine/demo.html) |
 | [netflow-hierarchy](modules/netflow-hierarchy/README.md) | 1.12.1 | 90.4 | 28.1 | Treemap, Sunburst, Icicle, Circle pack and Tree views for netflow-engine. | — |
 | [netflow-layers](modules/netflow-layers/README.md) | 1.13.2 | 77.5 | 26.8 | Lays out a graph in rows, with tags for long links and tall maps cut into columns. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/netflow-layers/demo.html) |
-| [netflow-plot](modules/netflow-plot/README.md) | 2.23.1 | 149.4 | 47.8 | 22 plain chart types from a table, drawn with netflow-scene. | — |
+| [netflow-plot](modules/netflow-plot/README.md) | 2.24.0 | 155.2 | 49.8 | 22 plain chart types from a table, drawn with netflow-scene. | — |
 | [netflow-sankey](modules/netflow-sankey/README.md) | 2.17.0 | 83.0 | 29.5 | Lays out a Sankey flow chart from a list of links, with an SVG drawer. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/netflow-sankey/demo.html) |
 | [netflow-scene](modules/netflow-scene/README.md) | 1.15.0 | 147.4 | 47.9 | Turns a laid-out map into plain drawing lists for Canvas, WebGL or SVG. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/netflow-scene/demo.html) |
 | [story-glide](modules/story-glide/README.md) | 0.1.0 | 39.3 | 14.1 | A timed data story: the same dots glide from map to timeline to boxes, with Back and Pause. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/story-glide/demo.html) |

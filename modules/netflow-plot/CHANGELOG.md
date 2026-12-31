@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.24.0 · API 2 · 2026-12-31
+- Fixed: a beeswarm chart never hides a row or draws a dot outside the picture; when dots cannot fit, columns count the rows and a note says so.
+
 ## 2.23.1 · API 2 · 2026-12-24
 - Fixed: columns and words named like built-in words are kept, and Infinity counts as a missing value.
 

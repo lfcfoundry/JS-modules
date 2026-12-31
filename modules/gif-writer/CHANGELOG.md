@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.7.3 · API 1 · 2026-12-31
+- A GIF keeps its full length: 90 pictures of 33 ms now last 2.97 seconds, not 2.7.
+
 ## 1.7.2 · API 1 · 2026-12-31
 - Finishing a big GIF now uses much less memory and time. Same files, byte for byte.
 

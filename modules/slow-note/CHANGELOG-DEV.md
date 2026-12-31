@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.1.0 · API 1 · 2026-12-31
+
+### Quick
+Script errors are kept from the first moment, and two different errors at once are both kept.
+
+### Details
+The quiet time now applies only to slow taps and slow frames. A repeating error is noted once per second, at most 5 different ones per second, 30 lines in all.
+
+### Deep
+Errors in the first 4 seconds, and a second error within the same second, used to be dropped.
+
 ## 1.0.0 · API 1 · 2026-10-17
 
 ### Quick

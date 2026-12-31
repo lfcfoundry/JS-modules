@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.2.2 · API 1 · 2026-12-31
+- In browsers without CloseWatcher, pressing a close button twice no longer leaves the page.
+
 ## 1.2.1 · API 1 · 2026-12-24
 - In browsers without CloseWatcher, a back press is no longer swallowed after closing two layers by their buttons.
 

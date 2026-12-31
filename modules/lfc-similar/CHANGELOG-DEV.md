@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.3.1 · API 0 · 2026-12-31
+
+### Quick
+nearSoon keeps the page smooth on long lists of short names; the answers are the same.
+
+### Details
+The search stops more often inside its loops, and on a page in view it works about 14 ms in each picture the browser draws.
+
+### Deep
+3,000 hard short names: the longest picture went from 66 ms to 20 ms in Firefox 158. Total time: within 3% in Firefox 158; in ungoogled Chromium 156 2% longer on 1,400 names and about 10% longer on 3,000 (2 runs each). The answers are the same on 15 test lists.
+
 ## 0.3.0 · API 0 · 2026-12-24
 
 ### Quick

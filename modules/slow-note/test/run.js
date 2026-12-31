@@ -4,9 +4,17 @@ var assert = require('assert'), S = require('../slow-note.js'), fail = 0, pass =
 function t(name, fn) { try { fn(); pass++; console.log('  ok   ' + name); } catch (e) { fail++; console.log('  FAIL ' + name + '\n       ' + String(e && e.stack || e).split('\n').slice(0, 3).join('\n       ')); } }
 function fakeStorage(seed) { var m = new Map(Object.entries(seed || {})); return { getItem: function (k) { return m.has(k) ? m.get(k) : null; }, setItem: function (k, v) { m.set(k, String(v)); }, _m: m }; }
 function clock() { var c = { wallT: 1e12, sinceT: 10000, wall: function () { return c.wallT; }, since: function () { return c.sinceT; }, timers: [], later: function (fn, ms) { c.timers.push([fn, ms]); return c.timers.length; }, stop: function (id) { c.timers[id - 1] = null; } }; return c; }
-t('nothing is noted in the first seconds after load', function () {
+t('an error is kept from the first moment, two different ones at once are both kept, the same words once a second, 30 lines at most', function () {
+  var c = clock(), l = S.createLog({ wall: c.wall, since: c.since, later: c.later, stop: c.stop, storage: null }), i; c.sinceT = 5;
+  assert.strictEqual(l.add('error', 'broke while starting'), true); assert.strictEqual(l.add('error', 'and then this'), true); assert.strictEqual(l.add('error', 'broke while starting'), false);
+  assert.strictEqual(l.add('slow frame', 'a busy start'), false, 'the quiet time stays for slow pictures'); assert.strictEqual(l.add('slow tap', 'x'), false, 'and for taps');
+  assert.strictEqual(l.count(), 2); c.wallT += 1000; assert.strictEqual(l.add('error', 'broke while starting'), true);
+  c.wallT += 1000; for (i = 0; i < 60; i++) l.add('error', 'number ' + i); assert.strictEqual(l.count(), 8, 'a flood of different errors in one moment leaves 5');
+  for (i = 0; i < 90; i++) { c.wallT += 300; l.add('error', 'later ' + i); } assert.strictEqual(l.count(), 30); assert.strictEqual(l.entries()[29][2], 'later 89');
+});
+t('no slow tap is noted in the first seconds after load', function () {
   var c = clock(), l = S.createLog({ wall: c.wall, since: c.since, later: c.later, stop: c.stop, storage: null }); c.sinceT = 3999;
-  assert.strictEqual(l.add('error', 'x'), false); c.sinceT = 4000; assert.strictEqual(l.add('error', 'x'), true); assert.strictEqual(l.count(), 1);
+  assert.strictEqual(l.add('slow tap', 'x'), false); c.sinceT = 4000; assert.strictEqual(l.add('slow tap', 'x'), true); assert.strictEqual(l.count(), 1);
 });
 t('one note of each kind per second; other kinds are not blocked', function () {
   var c = clock(), l = S.createLog({ wall: c.wall, since: c.since, later: c.later, stop: c.stop, storage: null });

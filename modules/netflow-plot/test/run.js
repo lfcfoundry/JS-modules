@@ -53,6 +53,23 @@ ok(Math.abs(sum - tot) < 1e-6 * tot || !sb.marks.some((m) => m.v !== undefined),
 const tk = P.ticks(0, 97, 6); ok(tk.lo <= 0 && tk.hi >= 97 && tk.list.length >= 3, 'ticks cover the range');
 const d = P.kde([1, 2, 3, 4, 5], 0, 6, 61, 0.8); let area = 0; for (let i = 0; i < 61; i++) area += d[i] * 0.1; ok(Math.abs(area - 1) < 0.05, 'density sums to one: ' + area.toFixed(3));
 ok(Math.abs(P.normInv(0.975) - 1.95996) < 1e-3, 'normal quantile');
+/* beeswarm (2.24.0): every row is seen: a dot each that touches no other and stays between the top and the axis, or counted columns with a note */
+{
+  const r = rnd(7), wave = () => r() + r() + r() + r() - 2;
+  const cases = { 'ratings 1 to 5, 400 rows': [400, (i) => 1 + i * 7 % 5], 'ratings 1 to 5, 1,000 rows': [1000, (i) => 1 + i * 7 % 5], 'ratings, 3,000': [3000, (i) => 1 + i * 7 % 5], 'ratings, 50,000': [50000, (i) => 1 + i * 7 % 5, 1],
+    'bell, 300': [300, wave], 'bell, 3,000': [3000, wave], 'bell, 50,000': [50000, wave, 1], 'even, 10,000': [10000, r], 'whole numbers, 50,000': [50000, () => Math.floor(r() * 400), 1], 'one value': [900, () => 3], 'lopsided': [2000, () => Math.exp(4 * wave())], 'dates': [1200, (i) => new Date(Date.UTC(2025, 0, 1 + i % 6)).toISOString().slice(0, 10)] };
+  for (const k in cases) for (const color of [undefined, 'g']) for (const [w, h] of [[900, 560], [340, 260]]) {
+    const [n, f, cols] = cases[k], rows = Array.from({ length: n }, (_, i) => ({ v: f(i), g: 'g' + i % 3 })), S = P.make(rows, { type: 'beeswarm', x: 'v', color }, { width: w, height: h }, global.NetflowScene), d = S.dots.slice().sort((a, b) => a.cx - b.cx), name = 'beeswarm, ' + k + (color ? ', colors' : '') + ', ' + w + ' wide: ';
+    let touch = 0, out = 0; const top = (color ? 44 : 24) - 0.01, low = h - 56;
+    d.forEach((q, i) => { if (q.cx < 0 || q.cx > w || q.cy - q.r < top || q.cy + q.r > low) out++; for (let j = i + 1; j < d.length && d[j].cx - q.cx < 2 * q.r - 1e-3; j++) if (Math.hypot(d[j].cx - q.cx, d[j].cy - q.cy) < 2 * q.r - 1e-3) { touch++; break; } });
+    ok(!touch && !out, name + touch + ' dots on another, ' + out + ' outside');
+    if (d.length) ok(d.length === n && !cols, name + d.length + ' dots for ' + n + ' rows');
+    else { const seen = new Set(); S.marks.forEach((m) => m.rows.forEach((q) => seen.add(q))); ok(seen.size === n && /columns count/.test(S.note), name + 'columns hold ' + seen.size + ' of ' + n + ' rows and say so'); }
+    ok(S.labels.every((l) => isFinite(l.x + l.y) && !/NaN|undefined|Invalid/.test(l.t)) && S.marks.every((m) => !/NaN|undefined/.test(m.t)), name + 'labels');
+  }
+  const S = P.make(Array.from({ length: 1000 }, (_, i) => ({ v: 1 + i % 5 })), { type: 'beeswarm', x: 'v' }, { width: 900, height: 560 }, global.NetflowScene);
+  ok(S.dots.length === 1000 && S.marks.length === 1000 && P.markAt(S, S.dots[7].cx, S.dots[7].cy).rows === S.marks[7].rows, 'each of 1,000 ratings has a dot the pointer finds');
+}
 /* axis names from column names (owner's card, 2026.11.05): tidied, one-letter names left out */
 {
   const NS = global.NetflowScene, rows = [{ region_name: 'West', salesTotal: 5 }, { region_name: 'East', salesTotal: 3 }];
@@ -505,6 +522,10 @@ ok(Math.abs(P.normInv(0.975) - 1.95996) < 1e-3, 'normal quantile');
   const w = P.toSvg([{ x: 'constructor' }, { x: 'constructor' }, { x: 'plain' }], { type: 'words', x: 'x' }); ok(w.includes('>constructor<') && w.includes('>plain<'), 'words: the word constructor is drawn');
   for (const n of [5, 900]) { const rows = []; for (let i = 0; i < n; i++) rows.push({ a: i, b: i === 3 ? 1 / 0 : i === 4 ? -1 / 0 : i % 7 }); for (const type of ['line', 'scatter', 'bar', 'voronoi']) ok(!/NaN|Infinity/.test(P.toSvg(rows, { type, x: 'a', y: 'b' })), type + ' ' + n + ': a rate over 0 (Infinity) is a missing value'); }
   const odd = [{ constructor: 'a', toString: 3 }, { constructor: 'b', toString: 5 }], g = P.guess(odd); ok(JSON.stringify(g).includes('constructor') && JSON.stringify(g).includes('toString'), 'columns named constructor and toString are seen: ' + JSON.stringify(g));
+}
+{ /* very low charts, with and without numbers: no error, nothing hidden */
+  let bad = ''; for (const h of [20, 40, 70, 90, 120]) for (const rows of [[{ v: '' }], [], [{ v: 3 }], Array.from({ length: 200 }, (_, i) => ({ v: i % 5 }))]) { try { const s = P.make(rows, { type: 'beeswarm', x: 'v' }, { width: 300, height: h }, global.NetflowScene); if (/NaN|Infinity/.test(JSON.stringify([s.dots, s.rects]))) bad += ' NaN at ' + h; } catch (e) { bad += ' ' + h + ' px, ' + rows.length + ' rows: ' + e.message; } }
+  ok(!bad, 'beeswarm in a very low chart:' + bad);
 }
 /* 2.17.0: rest identity, row and value conservation, and wedge area after SVG rounding */
 require('./rest-and-wedges.js')(P, global.NetflowScene, ok);

@@ -1,12 +1,12 @@
 # grown-ups-door
 
-**Version 1.0.1 · API 1**
+**Version 1.1.0 · API 1**
 
-**Tested in:** Firefox 158, ungoogled Chromium 155, WebKitGTK 2.52.6
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
-A short task a young child will not finish, placed in front of buttons a grown-up should press (start over, save and load, links out). 5.2 KB gzipped.
+A short task a young child will not finish, placed in front of buttons a grown-up should press (start over, save and load, links out). 6.2 KB gzipped.
 
 - Hold a round button for 3 seconds, then drag an item to a target (tap or keyboard also work).
 - Once passed, the guarded controls stay open for 2 minutes.
@@ -25,7 +25,7 @@ Children's games have buttons that erase progress or leave for the web, and a ch
 **Not for:** real security; anyone who can read the page can get past it.
 
 ## Try it and test it
-**Test it:** `node tests/pieces-browser.js` (hold, early lift, sliding off, drag, tap then tap, keyboard only, Escape and focus, links, touch, and the open time running out; Firefox 158 and ungoogled Chromium 155). **Try it:** `demo.html`.
+**Test it:** `node tests/pieces-browser.js` (hold, early lift, sliding off, drag, tap then tap, keyboard only, Escape and focus, links, middle click, a door above an open pop-up, touch, and the open time running out; Firefox 158 and ungoogled Chromium 155). **Try it:** `demo.html`.
 
 ## Use
 ```js
@@ -39,6 +39,8 @@ door.lock();     // forget the pass now
 door.destroy();  // remove the door and its listeners
 ```
 - **How it guards:** one click listener on the page, in the capture phase. A click on a guarded control shows the door instead and stops the click; when the task is passed the original button is clicked for you. A guarded **link** is not followed (a pop-up opened later by a script can be blocked by the browser): the door shows an "Open ..." link after the task, and the grown-up taps that.
+- **Links before the task:** a guarded link has no address until the task is done, so a middle click, a long press and "open in new tab" find nothing to open. It keeps its place for the keyboard and for screen readers (it is still announced as a link), and the address comes back when the task is passed and goes away again after `openMs`. `destroy()` gives every address back. If your styles use `a:link`, use plain `a` for guarded links, because a link without an address does not match `:link`.
+- **Above your own pop-ups:** the door is a real `<dialog>`, so it opens on top of a page's own open `<dialog>`.
 - **The task:** hold 3 seconds (letting go early, sliding more than 24 pixels off the button, a canceled touch, or hiding the page starts the hold over); then drag the item to the target (the target is 10 pixels more forgiving than it looks), or tap the item and then the target. Space or Enter holds, and Space, Enter or a tap picks and drops, so a keyboard or switch user can finish it. Escape, "Not now" or a tap outside closes it and gives the focus back to the control that was pressed; Tab stays inside the door.
 - **Options:** `holdMs` (3000), `openMs` (120000: how long a pass stays good), `texts` (every sentence; `title`, `hold`, `drag`, `notNow`, `itemName`, `targetName`, `opened`, and the functions `whyButton(name)`, `whyLink(name)`, `openLink(name)`), `nameOf(el)` (what the door calls the control; default its `data-door-name`, text or aria-label), `skip` (a boolean or function that turns the door off, for automated tests), `onOpen(pending)`, `onPass(pending)`, `root` (where to put the door).
 - **Methods:** `isOpen()`, `isShown()`, `ask(control)` (show it from your own code; returns false when it is already open, so go ahead), `lock()`, `close()`, `destroy()`.
@@ -52,17 +54,18 @@ I found no maintained standalone web library for a parental gate, so the real al
 | A math question by hand | a few lines | not measured | needs reading and arithmetic | Wins on size. Loses: it needs reading and arithmetic, which an older child can do. |
 | "Type the word shown" by hand | a few lines | not measured | needs reading | Wins on size. Loses: same need to read. |
 | A parental-gate package from npm (the one search found a React Native package, version 0.1.1, 2023; one search, not exhaustive) | not measured | not measured | for React Native, not the web | Not usable on a web page. |
-| **grown-ups-door 1.0.0** | 15 KB as written with comments and stylesheet, 5.2 KB gzipped (minified: not measured) | not measured | hold then drag or tap, keyboard works, guarded links, pass stays open for 2 minutes, replaceable art and text | see below |
+| **grown-ups-door 1.1.0** | 18 KB as written with comments and stylesheet, 6.2 KB gzipped (minified: not measured) | not measured | hold then drag or tap, keyboard works, guarded links, pass stays open for 2 minutes, replaceable art and text | see below |
 
 Where it loses:
-- Larger than a hand-written question (15 KB as written against a few lines), and a determined older child can still get past it: a speed bump, not security.
+- Larger than a hand-written question (18 KB as written against a few lines), and a determined older child can still get past it: a speed bump, not security.
 - Not a legal age check and not a guarantee of meeting any store's rules for children's apps.
-- Not tried with a screen reader or on a real phone; there is no Node test for this module.
+- Not tried with a screen reader or on a real phone; the checks run in real browsers only.
 - Not measured: speed in any browser, the minified size, and the size of other approaches.
 
 ## Limits
 - Not security and not a legal compliance product (see above). Nothing is stored: the pass lives only in the page's memory, so a reload locks it again.
 - It can only guard what you point it at, and a keyboard shortcut or script in your own code that does the same thing has to be sent through `ask()` too.
+- A link that your page adds later is caught when someone first points at it, touches it or moves the focus to it. A screen reader that lists links without focusing them can see its address until then.
 - The hold uses pointer events and `requestAnimationFrame`; a page that is frozen for seconds can make the hold complete late. Hiding the page starts the hold over.
 - Assistive technology: the door is a labeled modal dialog and works from the keyboard; it has not been tried with a screen reader.
 - Real phones were not available for this check. Touch was driven by the browsers' own test drivers in Chromium and Firefox, not a hand on a screen.

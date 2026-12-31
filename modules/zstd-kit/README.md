@@ -82,11 +82,23 @@ These numbers come from 4 MB of web-server log lines (JSON), on a fresh page eac
 | `xxh64(data)` | 16 lowercase hex digits, seed 0 |
 | `crc32(data)` | unsigned 32-bit number |
 | `release()` | frees the compressor's working memory |
-| `version`, `decodeOnly` | `'1.0.0'`; `true` in zstd-kit-dec.js |
+| `decompressInto(frame, size, dst)` | writes the bytes into `dst`, your own `Uint8Array` of exactly `size` bytes, and gives it back |
+| `adler32(data)` | the zlib Adler-32 checksum, an unsigned 32-bit number |
+| `decompressChecked(frame, size, adler, dst?)` | like `decompress`, but first compares the packed frame with the `adler32` you kept for it, and throws `zstd: damaged data (check failed)` when it differs |
+| `version`, `decodeOnly` | `'1.2.0'`; `true` in zstd-kit-dec.js |
 
 A frame that claims more bytes than its blocks can hold is refused as damaged before memory is taken for it, with or without `maxSize`. An honest frame can still be thousands of times bigger than its packed bytes, so give `maxSize` for files you did not make.
 
-Errors: a call before `init()` finishes throws. So do a damaged frame, a frame with no recorded size and no `size` argument, a level outside -7 to 22, and an input that is not bytes or a string.
+**Damaged data.** Frames made by `compress` carry no checksum, as in the zstd library's own default. Damage that breaks the packing throws `zstd: damaged data`, but damage that only changes a stored letter opens without an error and gives wrong bytes: in our test, 28,390 of 100,080 frames with one changed byte did. A frame made elsewhere with a checksum inside (the `zstd` program adds one) is checked, and none of those opened wrong. To be safe with your own frames, keep `adler32(frame)` beside each one and open it with `decompressChecked`, or keep `xxh64` of the original bytes and compare after opening.
+
+```js
+const frame = ZstdKit.compress(bytes), sum = ZstdKit.adler32(frame);          // keep both
+const back = ZstdKit.decompressChecked(frame, bytes.length, sum);            // throws if the frame changed
+```
+
+**Joined frames.** `decompress` opens one frame. Several frames in one file (the zstd program and some log tools write these) are refused as `zstd: damaged data`, unless you pass the exact size of everything together as `size`.
+
+Errors: a call before `init()` finishes throws. So do a frame whose packing is broken, a frame with no recorded size and no `size` argument, a level outside -7 to 22, and an input that is not bytes or a string.
 
 ## Test it and rebuild it
 
@@ -101,7 +113,7 @@ Errors: a call before `init()` finishes throws. So do a damaged frame, a frame w
 
 ## For AI agents
 
-Load `zstd-kit.js` (global `ZstdKit`, or `require` it), `await ZstdKit.init()`, then call `compress`/`decompress`/`xxh64`/`crc32` synchronously. Use `zstd-kit-dec.js` when the page only reads. One frame in, one frame out; frames without a recorded size need the size as the second argument. Do not edit `zstd-kit.js` by hand: edit `src/` and run `build.py`.
+Load `zstd-kit.js` (global `ZstdKit`, or `require` it), `await ZstdKit.init()`, then call `compress`/`decompress`/`xxh64`/`crc32` synchronously. Use `zstd-kit-dec.js` when the page only reads. One frame in, one frame out; a damaged frame without a checksum can open with wrong bytes, so use `decompressChecked` where that matters; frames without a recorded size need the size as the second argument. Do not edit `zstd-kit.js` by hand: edit `src/` and run `build.py`.
 
 ## Prior art and credits
 
