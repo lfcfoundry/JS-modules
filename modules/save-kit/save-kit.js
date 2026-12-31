@@ -2,7 +2,7 @@
  * save-kit.js: safe localStorage saves, a rolling backup slot, and checksummed copy-paste save codes.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 2.8.0 (API 2)
+ * Version 2.9.0 (API 2)
  *
  * What it gives you
  *  - validate(): rebuilds a state object from untrusted data using a field schema. Every field falls back on its own, so one
@@ -23,6 +23,8 @@
  *    damagedKey (keeps main-slot text that could not be used), readBackupWithoutMain:false (an empty main slot never brings back a leftover backup),
  *    afterValidate(clean, raw) (the game's own checks after the schema), stamp (name of the timestamp field, default 'seen').
  *    modules/save-kit/lean.py makes a smaller file without the parts a game does not use.
+ *  - durable: true keeps a second copy of every save in IndexedDB; recover() gives it back after a crash. Since 2.9.0 the newer of the two is told by which save
+ *    came out of which, not by the clock: see recover(), recoverLater(), lastRecover(), otherSave(), startOver() and the options pick and otherKey.
  *  - Options added in 1.1.0 (all off unless given): version + migrate (upgrade old saves), skipUnchangedMs (fewer storage writes),
  *    compactCodes (shorter codes: leaves out `seen` and fields equal to their default).
  *
@@ -69,16 +71,17 @@
   // JSON ignores blanks there, so older copies and any other JSON reader open the save as before. A save without the mark (written before 2.8.0) is read as before.
   // Two running sums over 8 characters at a time; each step can be undone, so one changed character always changes the mark. Not a protection against cheating.
   var BLANKS = [' ', '\t', '\n', '\r'];
-  function sumOf(t, n) {
-    var a = 0x811c9dc5 | 0, b = 0x2545f491, i = 0, m = n - 7;
+  // s: the sums after a text that stands in front of t (see sumsOf), so a long save need not be joined to it first.
+  function sumOf(t, n, s) {
+    var a = s ? s.a : 0x811c9dc5 | 0, b = s ? s.b : 0x2545f491, i = 0, m = n - 7;
     for (; i < m; i += 8) {
       a = Math.imul(a ^ t.charCodeAt(i) ^ t.charCodeAt(i + 1) << 5 ^ t.charCodeAt(i + 2) << 11 ^ t.charCodeAt(i + 3) << 16, 0x01000193); a ^= a >>> 15;   // the shift brings high bits back down, so two changes cannot cancel out
       b = Math.imul(b ^ t.charCodeAt(i + 4) ^ t.charCodeAt(i + 5) << 5 ^ t.charCodeAt(i + 6) << 11 ^ t.charCodeAt(i + 7) << 16, 0x5bd1e995); b ^= b >>> 15;
     }
     for (; i < n; i++) a = Math.imul(a ^ t.charCodeAt(i), 0x01000193);
-    return a ^ (b << 13 | b >>> 19) ^ n;
+    return a ^ (b << 13 | b >>> 19) ^ (s ? n + s.n : n);
   }
-  function sealed(t) { var h = sumOf(t, t.length), s = '', i; for (i = 0; i < 32; i += 2) s += BLANKS[h >>> i & 3]; return t + s; }
+  function sealed(t, l) { var h = sumOf(t, t.length, l), s = '', i; for (i = 0; i < 32; i += 2) s += BLANKS[h >>> i & 3]; return l ? l.t + t + s : t + s; }
   // 0: no check mark, 1: the mark fits the text, 2: it does not (something in the save changed after it was written).
   function markOf(t) {
     var n = t.length - 16, h = 0, i, c;
@@ -289,10 +292,11 @@
 //@begin durable
   // ---- durable mirror (IndexedDB copy of create()'s saves) ----
   // Each save is also put in IndexedDB with durability 'strict' (written through to disk before the browser says done), newest only:
-  // while one write runs, later saves wait and only the newest is written. The record already there when the page opened is read once
-  // (boot) before any write, so a save made before recover() runs can never cover up the newer copy recover() is looking for.
-  function durableMirror(name, given) {
-    var idb = given !== undefined ? given : typeof indexedDB !== 'undefined' ? indexedDB : null, dbp = null, busy = false, pend = null, waiters = [], boot;
+  // while one write runs, later saves wait and only the newest is written. The record already there is read before any write (since 2.9.0 a read
+  // that failed is tried again at the next write, and nothing is written until one works), then gate(job) says whether this save may replace it.
+  function durableMirror(name, given, gate, stored) {
+    var idb = given !== undefined ? given : typeof indexedDB !== 'undefined' ? indexedDB : null, dbp = null, busy = false, pend = null, waiters = [], boot = null;
+    var m = { state: 0, rec: null, look: look, write: write, swap: swap, drop: function () { pend = null; }, flushed: flushed };   // state: 0 not answered yet, 1 read (rec: what was there, null for nothing), 2 could not be read
     function db() {
       if (!dbp) dbp = new Promise(function (ok) {
         if (!idb) { ok(null); return; }
@@ -305,50 +309,116 @@
       });
       return dbp;
     }
-    function read() {
-      return db().then(function (d) {
+    // -> Promise<boolean>: was the copy read? One read is enough; a failed one is done again.
+    function look() {
+      if (boot && m.state !== 2) return boot;
+      m.state = 0;
+      boot = db().then(function (d) {
         return new Promise(function (ok) {
-          if (!d) { ok(null); return; }
-          try { var rq = d.transaction('slots', 'readonly').objectStore('slots').get('main'); rq.onsuccess = function () { ok(rq.result || null); }; rq.onerror = function () { ok(null); }; } catch (e) { ok(null); }
+          if (!d) { ok(false); return; }
+          try { var rq = d.transaction('slots', 'readonly').objectStore('slots').get('main'); rq.onsuccess = function () { m.rec = rq.result || null; ok(true); }; rq.onerror = function () { ok(false); }; } catch (e) { ok(false); }
         });
-      });
+      }).then(function (r) { m.state = r ? 1 : 2; return r; });
+      return boot;
     }
     function done(r) { var w = waiters; waiters = []; for (var i = 0; i < w.length; i++) w[i](r); }
     function run() {
       if (busy || !pend) return;
       busy = true;
-      var job = pend; pend = null;
-      boot.then(db).then(function (d) {
-        return new Promise(function (ok) {
-          if (!d) { ok(false); return; }
-          try {
-            var t = d.transaction('slots', 'readwrite', { durability: 'strict' });
-            t.objectStore('slots').put(job, 'main');
-            t.oncomplete = function () { ok(true); }; t.onerror = t.onabort = function () { ok(false); };
-          } catch (e) { ok(false); }
-        });
-      }).then(function (r) { busy = false; if (pend) run(); else done(r); });
+      look().then(function (r) {
+        var ok = r && !!pend && gate(pend), job = pend;   // gate() may swap the waiting text
+        pend = null;
+        return ok ? db().then(function (d) { return put(d, job); }) : false;
+      }).then(null, function () { return false; }).then(function (r) { busy = false; if (pend) run(); else done(r); });
     }
-    boot = read();
-    return {
-      boot: boot,
-      write: function (t, at) { pend = { t: t, n: t.length, at: at }; run(); },
-      flushed: function () { return !busy && !pend ? Promise.resolve(true) : new Promise(function (ok) { waiters.push(ok); }); }
-    };
+    function put(d, job) {
+      return new Promise(function (ok) {
+        if (!d) { ok(false); return; }
+        try {
+          var t = d.transaction('slots', 'readwrite', { durability: 'strict' });
+          t.objectStore('slots').put(job, 'main');
+          t.oncomplete = function () { stored(job); ok(true); }; t.onerror = t.onabort = function () { ok(false); };
+        } catch (e) { ok(false); }
+      });
+    }
+    function write(t, at) { pend = { t: t, n: t.length, at: at }; run(); }
+    function swap(a, b) { if (pend && pend.t === a) { pend.t = b; pend.n = b.length; } }
+    function flushed() { return !busy && !pend ? Promise.resolve(true) : new Promise(function (ok) { waiters.push(ok); }); }
+    look();
+    return m;
   }
-  // durableCopy(name, { indexedDB }) -> { write(text, seq), newer(seq), flushed() }: the same strict IndexedDB copy for any text (an app with its
-  // own save format and checks). write() never throws and keeps only the newest waiting text. newer(seq) -> Promise<{ text, seq } or null>:
-  // the copy that was there when this page opened, when its seq is above the given one (the seq of what the app loaded) and its text is whole.
+  function whole(r) { return !!r && typeof r.t === 'string' && r.t.length === r.n; }
+  // durableCopy(name, { indexedDB }) -> { newer(seq), next(seq), write(text, seq), flushed(), readFailed() }: the same strict IndexedDB copy for any text
+  // (an app with its own save format and checks). write() never throws and keeps only the newest waiting text; it never puts a lower seq over a higher one.
+  // newer(seq) -> Promise<{ text, seq, fork } or null>: the copy that was there when this page opened, when its seq is above the given one (the seq of what
+  // the app loaded) and its text is whole; fork: true (else missing) when the app's own text was also changed since the two parted. next(seq), since 2.9.0: the number for the next
+  // save, given the number of what the app holds now. It goes up a whole step only once the copy was read and is not newer; until then it stays half a step
+  // up, so saves made without seeing the copy can never look newer than it, whatever the clock says and however many there are.
   function durableCopy(name, o) {
-    var m = durableMirror(String(name || 'save-kit-durable'), o && 'indexedDB' in o ? o.indexedDB : undefined);
+    var base = null, first = null, handed = false;
+    var m = durableMirror(String(name || 'save-kit-durable'), o && 'indexedDB' in o ? o.indexedDB : undefined, function (job) {
+      var r = m.rec;
+      if (!first) first = r;
+      if (!whole(r) || !isNum(r.at)) return true;
+      return job.at >= r.at && (handed || base === null || r.at <= base);
+    }, function (job) { m.rec = job; handed = true; });
     return {
       write: function (text, seq) { if (typeof text === 'string' && isNum(seq)) m.write(text, seq); },
-      newer: function (seq) {
-        return m.boot.then(function (r) { return r && typeof r.t === 'string' && r.t.length === r.n && isNum(r.at) && r.at > (isNum(seq) ? seq : -Infinity) ? { text: r.t, seq: r.at } : null; }, function () { return null; });
+      next: function (seq) {
+        var r = m.rec, n = isNum(seq) ? Math.floor(seq) : 0;
+        return m.state !== 1 || (whole(r) && isNum(r.at) && r.at > (isNum(seq) ? seq : -1)) ? n + 0.5 : Math.max(Date.now(), n + 1);
       },
+      newer: function (seq) {
+        if (base === null) base = isNum(seq) ? seq : -Infinity;
+        return m.look().then(function (ok) {
+          var r = first || (first = m.rec);
+          if (!ok || !whole(r) || !isNum(r.at) || r.at <= (isNum(seq) ? seq : -Infinity)) return null;
+          handed = true;
+          return isNum(seq) && seq !== Math.floor(seq) ? { text: r.t, seq: r.at, fork: true } : { text: r.t, seq: r.at };
+        }, function () { return null; });
+      },
+      readFailed: function () { return m.state === 2; },
       flushed: m.flushed
     };
   }
+  // ---- line of descent (since 2.9.0) ----
+  // Which of two saves came out of the other? The clock cannot tell: an older game that saves again looks newer. So with the durable option each save starts with
+  // blanks (2 bits each, before the opening brace, where JSON ignores them; older copies open it as before, and the check mark covers them) that say:
+  //   v: a number drawn for this visit (page load); saves of one visit follow each other by their time stamp.
+  //   open: this visit had read the IndexedDB copy, so its own saves may be there too.
+  //   parent: [visit, time] of the save this visit started from.   known: [visit, time] of the IndexedDB copies this save already contains.
+  // Visit 0 stands for every save without such a line (2.8.0 and older): there only the clock is left, the same rule as before.
+  var LINE = '\t\n\t\r';
+  function blanks(n, k) { for (var s = ''; k > 0; k--) { s += BLANKS[n % 4]; n = Math.floor(n / 4); } return s; }
+  function lineText(l) {
+    var s = LINE + BLANKS[(l.open ? 1 : 0) + (l.parent ? 2 : 0)] + BLANKS[l.known.length] + blanks(l.v, 16), all = l.parent ? [l.parent].concat(l.known) : l.known, i;
+    for (i = 0; i < all.length; i++) s += blanks(all[i][0], 16) + blanks(all[i][1], 26);
+    while (s.length % 8) s += ' ';   // whole steps of the check mark's sums
+    return s;
+  }
+  // The check mark's sums after the line t (the first loop of sumOf), kept so that each save only sums its own text.
+  function sumsOf(t) {
+    var a = 0x811c9dc5 | 0, b = 0x2545f491, i;
+    for (i = 0; i < t.length; i += 8) {
+      a = Math.imul(a ^ t.charCodeAt(i) ^ t.charCodeAt(i + 1) << 5 ^ t.charCodeAt(i + 2) << 11 ^ t.charCodeAt(i + 3) << 16, 0x01000193); a ^= a >>> 15;
+      b = Math.imul(b ^ t.charCodeAt(i + 4) ^ t.charCodeAt(i + 5) << 5 ^ t.charCodeAt(i + 6) << 11 ^ t.charCodeAt(i + 7) << 16, 0x5bd1e995); b ^= b >>> 15;
+    }
+    return { t: t, a: a, b: b, n: t.length };
+  }
+  function readLine(t) {
+    if (typeof t !== 'string' || t.charCodeAt(0) !== 9 || t.slice(0, 4) !== LINE) return null;
+    var at = 4, bad = false;
+    function num(k) { var n = 0, w = 1; for (; k > 0; k--, w *= 4) { var c = BLANKS.indexOf(t.charAt(at++)); if (c < 0) { bad = true; return 0; } n += c * w; } return n; }
+    var f = num(1), n = num(1), l = { v: num(16), open: (f & 1) === 1, parent: null, known: [] };
+    if (f & 2) l.parent = [num(16), num(26)];
+    for (; n > 0 && !bad; n--) l.known.push([num(16), num(26)]);
+    at = Math.ceil(at / 8) * 8;
+    if (bad || t.charCodeAt(at) !== 123) return null;
+    l.size = at;
+    return l;
+  }
+  function pair(v, at) { return [v, Math.min(Math.floor(at), 4503599627370495)]; }
+  function contains(known, p) { for (var i = 0; i < known.length; i++) if ((known[i][0] === 0 || known[i][0] === p[0]) && p[1] <= known[i][1]) return true; return false; }
 //@end
 
   // ---- the store ----
@@ -426,7 +496,58 @@
     var orphan = o.readBackupWithoutMain !== false;   // false: a missing main slot never brings back a leftover backup
 //@begin durable
     // durable: true (database 'save-kit-durable:<key>') or a database name: every save is also kept in IndexedDB, see recover().
-    var mirror = o.durable ? durableMirror(o.durable === true ? 'save-kit-durable:' + key : String(o.durable), o.indexedDB) : null, loadedAt = null;
+    var mirror = o.durable ? durableMirror(o.durable === true ? 'save-kit-durable:' + key : String(o.durable), o.indexedDB, function () { return settled || settle(); }, function () { if (line) { line.known = []; lead = null; } }) : null;
+    var loadedAt = null, loadedT = '';   // the save load() used: when it was written, and its text ('' when there was none, or it does not fit its mark)
+    var other = o.otherKey || key + '-other', pick = typeof o.pick === 'function' ? o.pick : null, otherT = null;
+    var line = null, lead = null, lastAt = 0;      // this visit's line of descent, its text, and the time stamp of its last save (always going up, also when the clock does not)
+    var settled = false, held = null, early = null, undo = null, forked = false;   // settled: the IndexedDB copy was read and is contained in this game (or was handed over). held: it is not. early: last save made before settled
+    function tick() { return lastAt = Math.max(Math.floor(Date.now()), lastAt + 1); }
+    function trace() {   // where this visit's saves come from; worked out at the first save or recover() after a load()
+      if (loadedAt === null) {   // no load() yet: the main slot as it is now
+        var t = textOf(key), x = parseSlot(t), sl = x && !doubt ? stampOf(x) : undefined;
+        loadedAt = isNum(sl) ? sl : 0; loadedT = x && !doubt ? t : '';
+      }
+      if (line && line.src === loadedT) return;
+      var l = readLine(loadedT), v = line ? line.v : 1 + Math.floor(Math.random() * 4294967295);
+      if (line && l && l.v === v) { line.src = loadedT; return; }   // our own save read back
+      line = { v: v, open: !!line && line.open, src: loadedT, parent: loadedT ? pair(l ? l.v : 0, loadedAt) : null,
+        known: !loadedT ? [] : !l ? [pair(0, loadedAt)] : l.open ? l.known.concat([pair(l.v, loadedAt)]).slice(-3) : l.known };
+      lead = null;
+    }
+    function leadNow() { trace(); return lead || (lead = sumsOf(lineText(line))); }
+    function led(t) { var l = leadNow(); return trustMe ? l.t + t : sealed(t, l); }   // the save text with this visit's line in front, and its check mark
+    // The copy was read. true: this game contains it (or it is unusable), so saves may replace it. false: it holds progress this game does not have.
+    function settle() {
+      if (held) return false;
+      trace();
+      var r = mirror.rec, l, x, at;
+      if (!whole(r)) { accept(null); return true; }
+      l = readLine(r.t);
+      if (isNum(r.at) && isOurs(l, r.at)) { accept(pair(l ? l.v : 0, r.at)); return true; }   // the usual case: no need to parse the copy
+      x = parseSlot(r.t); at = x ? stampOf(x) : undefined;
+      if (!x || doubt || badFields(x) > 0 || !isNum(at)) { accept(null); return true; }
+      if (isOurs(l, at)) { accept(pair(l ? l.v : 0, at)); return true; }
+      held = { t: r.t, l: l, at: at, p: pair(l ? l.v : 0, at) };
+      return false;
+    }
+    function isOurs(l, at) { return (!!l && l.v === line.v) || contains(line.known, pair(l ? l.v : 0, at)); }
+    function accept(p) {
+      settled = true; held = null; line.open = true; line.known = p ? [p] : []; lead = null;
+      var t = early, n;
+      early = null;
+      if (!t) return;
+      n = relabel(t);   // a save made before the copy answered says "not read yet": say it right in both places
+      try { if (textOf(key) === t) storage.setItem(key, n); } catch (e) {}
+      mirror.swap(t, n);
+    }
+    function relabel(t) { var l = readLine(t); return led(t.slice(l ? l.size : 0, markOf(t) ? -16 : t.length)); }   // the same save with this visit's line in front
+    function setOther(t) { otherT = t; try { if (t === null) storage.removeItem(other); else storage.setItem(other, t); } catch (e) {} }
+    // Did save a (the copy) come out of save b (the main slot), so that nothing is lost by taking a?
+    function follows(l, at, lb, atb) {
+      if (!l) return at > atb;
+      if (!lb) return l.parent && l.parent[0] === 0 ? atb <= l.parent[1] : at > atb;
+      return l.v === lb.v || (!!l.parent && l.parent[0] === lb.v && atb <= l.parent[1]);
+    }
 //@end
 
 //@begin migrate
@@ -601,7 +722,7 @@
         var sa = a ? stampOf(a) : undefined;   // read before reuse() takes the stamp off
         if (a && !odd && reusable && (r = reuse(a))) {
 //@begin durable
-          loadedAt = isNum(sa) ? sa : 0;
+          loadedAt = isNum(sa) ? sa : 0; loadedT = mt;
 //@end
           if (want && memoOK) { try { pend = snap(r, null); } catch (e) { pend = null; } }
           return { out: r, mt: mt, bt: undefined, pend: pend, from: 'main', bad: false, at: sa };
@@ -623,7 +744,7 @@
         }
         if (damaged && mt && (!a || odd || used !== a)) { try { storage.setItem(damaged, mt); } catch (e) {} }
 //@begin durable
-        var su = used ? stampOf(used) : undefined; loadedAt = isNum(su) && !(used === a ? odd : oddB) ? su : 0;   // a save that does not fit its mark never hides a sound durable copy
+        var su = used ? stampOf(used) : undefined; loadedT = used && !(used === a ? odd : oddB) ? (used === a ? mt : bt) : ''; loadedAt = isNum(su) && loadedT ? su : 0;   // a save that does not fit its mark never hides a sound durable copy
 //@end
         return { out: out, mt: mt, bt: bt, pend: out && used === a && bt === undefined ? pend : null, from: !out ? null : used === a ? 'main' : 'backup', bad: !!mt && (!a || badA > 0), at: used ? stampOf(used) : 0 };
       } catch (e) { return { out: null, mt: undefined, bt: undefined, from: null, bad: false, at: 0 }; }
@@ -650,7 +771,7 @@
           try { c = recall(); } catch (e) { c = null; }
           if (c) {
 //@begin durable
-            loadedAt = memo.at;
+            loadedAt = memo.at; loadedT = memo.t;
 //@end
             last = memo.info;
             return c;
@@ -661,7 +782,7 @@
         if (r.pend && typeof r.mt === 'string') {
           memo = r.pend; memoT = r.mt; memo.info = { from: r.from, bad: r.bad, at: r.at };
 //@begin durable
-          memo.at = loadedAt;
+          memo.at = loadedAt; memo.t = loadedT;
 //@end
         }
         return r.out;
@@ -684,6 +805,9 @@
           var usePk = V8 && countKeys.length > 0 && !trustMe, pk = usePk ? packed(state) : null;   // Chromium-family browsers: the [names, counts] form, checked while it is made
           if (trustMe ? !isObj(state) : usePk ? !pk : !soundState(state)) return false;
           var now = Date.now(), probe = null;
+//@begin durable
+          if (mirror) now = tick();
+//@end
 //@begin migrate
           if (version) { state.v = version; if (pk) pk.v = version; }
 //@end
@@ -695,6 +819,9 @@
 //@end
           state[stamp] = now; if (pk) pk[stamp] = now;
           var txt = JSON.stringify(pk || state);
+//@begin durable
+          if (mirror) { txt = led(txt); undo = null; if (!settled) early = txt; } else
+//@end
           if (!trustMe) txt = sealed(txt);
           // Storage full: the durable copy, which has room of its own, still takes this save, and recover() brings it back at the next start.
           // save() still returns false: that write is not finished yet (flushed() tells when, and whether, it was kept).
@@ -723,27 +850,74 @@
       },
       forceBackupNext: function () { backupAt = 0; },
 //@begin durable
-      // With the durable option: -> Promise<clean state or null>, never rejects. Resolves the IndexedDB copy when it is newer (by `seen`)
-      // than the save load() returned (or, before any load(), than the main slot), else null. A browser that crashed can lose the last
-      // stretch of localStorage writes (Chromium about a minute, Firefox about 10 s) while the strict IndexedDB copy keeps every finished
-      // save. load() stays synchronous and fast; call recover() right after it and switch to the state it gives, if any. The newer copy is
-      // also written back to the main slot.
+      // With the durable option: -> Promise<clean state or null>, never rejects. Resolves the IndexedDB copy when it holds progress that the save load() returned
+      // (or, before any load(), the main slot) does not contain, else null. A browser that crashed can lose the last stretch of localStorage writes (Chromium
+      // about a minute, Firefox about 10 s) while the strict IndexedDB copy keeps every finished save. load() stays synchronous and fast; call recover() right
+      // after it and switch to the state it gives, if any. The copy is also written back to the main slot.
+      // Since 2.9.0 "contains" goes by descent, not by the clock (see "line of descent"), and until recover() has handed the copy over, no save replaces it. A game that
+      // cannot use the state right now calls recoverLater(). When the main save has progress of its own too (lastRecover().fork), the copy is given and the main save is
+      // set aside (otherSave()), unless pick(copy, current) says false: then the current game stays, the copy is set aside, and the answer is null.
       recover: function () {
         if (!mirror) return Promise.resolve(null);
-        return mirror.boot.then(function (rec) {
+        return mirror.look().then(function (read) {
           try {
-            if (off || !rec || typeof rec.t !== 'string' || rec.t.length !== rec.n) return null;
-            var base = loadedAt;
-            if (base === null) { var l = readSlot(key), sl = l ? stampOf(l) : undefined; base = isNum(sl) ? sl : 0; }
-            if (isNum(rec.at) && rec.at <= base) return null;   // the usual case, nothing lost: no need to parse the copy
-            var x = parseSlot(rec.t);
-            var sx = x ? stampOf(x) : undefined;
-            if (!x || doubt || badFields(x) > 0 || !isNum(sx) || sx <= base) return null;
-            var out = finish(x);
-            if (out) { try { putMain(rec.t); } catch (e) { /* no room: the durable copy keeps it */ } }
+            if (!read || off || settled || settle()) return null;
+            var h = held, mt = textOf(key), x = parseSlot(mt), at = x && !doubt ? stampOf(x) : undefined, out, now, stay = false;
+            forked = !!x && !doubt && !follows(h.l, h.at, readLine(mt), isNum(at) ? at : 0);
+            if (forked && pick) now = finish(x);
+            out = finish(parseSlot(h.t));
+            if (!out) { forked = false; accept(null); return null; }   // refused by afterValidate: of no use to this game
+            if (now) { try { stay = pick(out, now) === false; } catch (e) {} }
+            if (stay) {
+              early = null; setOther(h.t); accept(h.p);
+              at = isNum(at) ? at : 0; lastAt = Math.max(lastAt, at); mt = relabel(mt);   // the game that stays now counts as a save of this visit
+              try { storage.setItem(key, mt); } catch (e) {}
+              mirror.write(mt, at);
+              return null;
+            }
+            undo = { t: mt, line: line, early: early, held: h, other: textOf(other) };
+            line = { v: line.v, open: true, src: line.src, parent: h.p, known: [] };
+            early = null; accept(h.p); mirror.drop();   // a save still waiting belongs to the older game
+            try { putMain(h.t); } catch (e) { /* no room: the durable copy keeps it */ }
+            if (forked) setOther(mt);
+//@begin skipUnchanged
+            lastProbe = null;
+//@end
             return out;
           } catch (e) { return null; }
         });
+      },
+      // Since 2.9.0. Call it instead of using the state recover() just gave (say, the player is already in the middle of a game): the main slot goes back to the game being
+      // played, the copy stays safe in IndexedDB, and the next recover(), now or at the next start, offers it again. false when it is too late (a save was made since).
+      recoverLater: function () {
+        if (!undo) return false;
+        var u = undo;
+        undo = null;
+        try { if (textOf(key) === u.held.t) { if (typeof u.t === 'string') putMain(u.t); else storage.removeItem(key); } } catch (e) {}
+        if (forked) setOther(typeof u.other === 'string' ? u.other : null);
+        line = u.line; early = u.early; held = u.held; settled = false; lead = null; forked = false;
+        return true;
+      },
+      // Since 2.9.0. failed: the IndexedDB copy could not be read (this visit's saves are in the main slot only). waiting: it was read and holds progress this game does not have.
+      // fork: the last copy found and the main save each had progress the other lacks, so one of them was set aside.
+      lastRecover: function () { return { failed: !!mirror && mirror.state === 2, waiting: !!held, fork: forked }; },
+      // Since 2.9.0: the save that was set aside at the last fork (clean state, or null). Show it to the player as a choice; to switch to it, use it as the state and save() it.
+      // otherSave(true) also removes it.
+      otherSave: function (clear) {
+        var t = null, x = null;
+        try { t = textOf(other); if (typeof t !== 'string') t = otherT; x = t ? parseSlot(t) : null; x = x ? finish(x) : null; } catch (e) { x = null; }
+        if (clear) setOther(null);
+        return x;
+      },
+      // Since 2.9.0. Call it just before saving a game that replaces the old one on purpose (start over, an opened save code): an IndexedDB copy that could not be read
+      // yet then counts as replaced too, instead of coming back later. stageImport() does this by itself.
+      startOver: function () {
+        if (!mirror) return;
+        trace();
+        var r = mirror.rec;
+        line = { v: line.v, open: line.open, src: line.src, parent: null, known: [pair(0, Math.max(tick(), r && isNum(r.at) ? r.at : 0))] };
+        held = early = undo = lead = null; forked = false;
+        if (mirror.state === 1) { settled = true; line.open = true; }
       },
       // With the durable option: -> Promise<boolean> once the newest save so far is in IndexedDB (false if IndexedDB refused it).
       flushed: function () { return mirror ? mirror.flushed() : Promise.resolve(false); },
@@ -865,8 +1039,14 @@
       // Stores an imported state for the next page load: keeps the current game in `<key>-before-load`, pauses saving.
       // Call location.reload() afterward. Returns false if storage refused.
       stageImport: function (imported, currentState) {
+//@begin durable
+        var was = null;
+//@end
         try {
           imported[stamp] = Date.now();
+//@begin durable
+          if (mirror) { trace(); was = { l: line, s: settled, h: held, e: early }; api.startOver(); imported[stamp] = tick(); }
+//@end
 //@begin migrate
           if (version) imported.v = version;   // it already went through migrate
 //@end
@@ -876,11 +1056,19 @@
           lastProbe = null;
 //@end
           var txt = JSON.stringify(imported);
+//@begin durable
+          if (mirror) txt = led(txt); else
+//@end
           if (!trustMe) txt = sealed(txt);
           storage.setItem(key, txt);
           storage.setItem(bak, txt);
           return true;
-        } catch (e) { off = false; return false; }
+        } catch (e) {
+//@begin durable
+          if (was) { line = was.l; settled = was.s; held = was.h; early = was.e; lead = null; }
+//@end
+          off = false; return false;
+        }
       }
 //@end
     };

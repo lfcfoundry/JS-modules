@@ -2,6 +2,11 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 2.9.0 · API 2 · 2026-12-31
+- With the durable option, newer progress is no longer lost after a visit in which the browser's second copy would not open or answered late.
+- When two saves both hold progress of their own, the one that is not used is set aside instead of thrown away.
+- Games that cannot use the recovered save right away can ask for it again later.
+
 ## 2.8.0 · API 2 · 2026-12-31
 - A stored save that changed by even one character is now noticed, and the backup is used instead.
 - Your game can ask whether the backup was used, so it can tell the player.

@@ -666,6 +666,151 @@ function countUnpacked(counter) {
     const c = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb });
     assert.strictEqual(await c.recover(), null);
   });
+  // --- line of descent (2.9.0) ---
+  // The same small IndexedDB, with a mode per visit: 'fail' (open fails), 'readfail' (opens, the read fails) or { wait: ms } (answers late).
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  function flaky(idb) {
+    const f = { mode: '', dbs: idb.dbs, open(name) {
+      const m = f.mode;
+      if (m === 'fail') { const rq = {}; setTimeout(() => rq.onerror && rq.onerror({}), 1); return rq; }
+      const rq = {}, go = () => {
+        const q = idb.open(name); q.onupgradeneeded = () => { rq.result = q.result; rq.onupgradeneeded && rq.onupgradeneeded(); };
+        q.onsuccess = () => {
+          rq.result = q.result;
+          if (m === 'readfail') { const t0 = q.result.transaction; q.result.transaction = (s, mode, o) => mode === 'readonly' ? { objectStore: () => ({ get() { const r = {}; setTimeout(() => r.onerror && r.onerror({}), 1); return r; } }) } : t0(s, mode, o); }
+          rq.onsuccess && rq.onsuccess();
+        };
+      };
+      m && m.wait ? setTimeout(go, m.wait) : go();
+      return rq;
+    } };
+    return f;
+  }
+  const DB = 'save-kit-durable:g';
+  // A crash that lost the last localStorage writes: main and spare hold score 10, the IndexedDB copy score 500. legacy: both written by 2.8.0 or older (no line, clock only).
+  async function crashed(K, legacy) {
+    const st = mem(), idb = flaky(fakeIdb()), t0 = Date.now() - 1e6;
+    if (legacy) { st._d.g = JSON.stringify({ score: 10, seen: t0 }); const t = JSON.stringify({ score: 500, seen: t0 + 5000 }); idb.dbs[DB] = { main: { t, n: t.length, at: t0 + 5000 } }; }
+    else {
+      const k = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb }); k.load();
+      k.save({ score: 10 }); await k.flushed(); const old = Object.assign({}, st._d);
+      k.save({ score: 500 }); assert.strictEqual(await k.flushed(), true); Object.assign(st._d, old);
+    }
+    const visit = (mode, opt) => { idb.mode = mode; return K.create(Object.assign({ key: 'g', schema, storage: st, durable: true, indexedDB: idb }, opt)); };
+    return { st, idb, visit };
+  }
+  const main = st => JSON.parse(st._d.g).score, copy = idb => JSON.parse(idb.dbs[DB].main.t).score;
+  for (const legacy of [true, false]) {
+    const w = legacy ? ' (saves of 2.8.0 and older)' : ' (saves of this version)';
+    for (const [nm, mode, visits] of [['the database closed', 'fail', 1], ['a database that opens but cannot be read', 'readfail', 1], ['two visits in a row with the database closed', 'fail', 2], ['twenty visits in a row with the database closed', 'fail', 20]])
+      await test('descent, durable: ' + nm + ', each visit saving, then a normal visit: the newer copy comes back' + w, async K => {
+        const c = await crashed(K, legacy);
+        for (let i = 0; i < visits; i++) {
+          const k = c.visit(mode), s = k.load(); assert.strictEqual(await k.recover(), null);
+          for (let j = 0; j < 8; j++) { s.score++; assert.strictEqual(k.save(s), true); }
+          assert.strictEqual(await k.flushed(), false); assert.strictEqual(copy(c.idb), 500);
+        }
+        const mine = 10 + 8 * visits, k = c.visit(''); assert.strictEqual(k.load().score, mine);
+        const r = await k.recover(); assert.strictEqual(r && r.score, 500); assert.strictEqual(main(c.st), 500);
+        assert.strictEqual(k.lastRecover().fork, true); assert.strictEqual(k.otherSave().score, mine);   // the other progress is set aside, not thrown away
+        r.score = 501; k.save(r); assert.strictEqual(await k.flushed(), true); assert.strictEqual(copy(c.idb), 501);
+        const z = c.visit(''); assert.strictEqual(z.load().score, 501); assert.strictEqual(await z.recover(), null);
+        assert.strictEqual(z.otherSave(true).score, mine); assert.strictEqual(z.otherSave(), null);
+      });
+    await test('descent, durable: the copy answers late and the game has saved already: recover() still gives it, and nothing older replaces it' + w, async K => {
+      const c = await crashed(K, legacy), k = c.visit({ wait: 40 }), s = k.load();
+      const p = k.recover(); s.score = 11; k.save(s); await wait(5); s.score = 12; k.save(s);
+      const r = await p; assert.strictEqual(r.score, 500); assert.strictEqual(k.otherSave().score, 12);
+      await wait(20); assert.strictEqual(copy(c.idb), 500); assert.strictEqual(main(c.st), 500);
+      const z = c.visit(''); assert.strictEqual(z.load().score, 500); assert.strictEqual(await z.recover(), null);
+    });
+    await test('descent, durable: a page closed before the late copy answered loses nothing' + w, async K => {
+      const c = await crashed(K, legacy), k = c.visit({ wait: 1e8 }), s = k.load(); s.score = 11; k.save(s);
+      const z = c.visit(''); assert.strictEqual(z.load().score, 11); assert.strictEqual((await z.recover()).score, 500);
+    });
+    await test('descent, durable: no save replaces the copy until recover() has handed it over' + w, async K => {
+      const c = await crashed(K, legacy), k = c.visit(''), s = k.load(); s.score = 11; k.save(s);
+      assert.strictEqual(await k.flushed(), false); assert.strictEqual(copy(c.idb), 500); assert.strictEqual(k.lastRecover().waiting, true);
+      assert.strictEqual((await k.recover()).score, 500); assert.strictEqual(await k.recover(), null);
+    });
+    await test('descent, durable: recoverLater() keeps the game being played and offers the copy again' + w, async K => {
+      const c = await crashed(K, legacy), k = c.visit({ wait: 10 }), s = k.load(); s.score = 11; k.save(s);
+      assert.strictEqual((await k.recover()).score, 500); assert.strictEqual(k.recoverLater(), true); assert.strictEqual(k.recoverLater(), false);
+      assert.strictEqual(main(c.st), 11); assert.strictEqual(k.otherSave(), null);
+      s.score = 12; k.save(s); await k.flushed(); assert.strictEqual(copy(c.idb), 500);
+      const z = c.visit(''); assert.strictEqual(z.load().score, 12); assert.strictEqual((await z.recover()).score, 500); assert.strictEqual(z.otherSave().score, 12);
+    });
+    await test('descent, durable: pick() may keep the current game; the copy is set aside and not offered again' + w, async K => {
+      const c = await crashed(K, legacy); let k = c.visit('fail'), s = k.load(), n = 0; s.score = 900; k.save(s); await k.flushed();
+      const pick = (a, b) => { n++; assert.strictEqual(a.score, 500); assert.strictEqual(b.score, 900); return a.score > b.score; };
+      k = c.visit('', { pick }); k.load(); assert.strictEqual(await k.recover(), null); assert.strictEqual(k.otherSave().score, 500); assert.strictEqual(await k.flushed(), true);
+      assert.strictEqual(copy(c.idb), 900); assert.strictEqual(main(c.st), 900);
+      k = c.visit('fail'); s = k.load(); s.score = 901; k.save(s); await k.flushed();
+      k = c.visit('', { pick }); assert.strictEqual(k.load().score, 901); assert.strictEqual(await k.recover(), null); assert.strictEqual(n, 1);
+    });
+    await test('descent, durable: startOver() and stageImport() also replace a copy that could not be read' + w, async K => {
+      let c = await crashed(K, legacy), k = c.visit('fail'); k.load(); await k.recover(); k.startOver(); k.save({ score: 1 });
+      k = c.visit(''); assert.strictEqual(k.load().score, 1); assert.strictEqual(await k.recover(), null);
+      if (!k.stageImport) return;
+      c = await crashed(K, legacy); k = c.visit('fail'); const s = k.load(); s.score = 11; k.save(s); assert.strictEqual(k.stageImport({ score: 2 }, s), true);
+      k = c.visit('fail'); assert.strictEqual(k.load().score, 2); k.save({ score: 3 });
+      k = c.visit(''); assert.strictEqual(k.load().score, 3); assert.strictEqual(await k.recover(), null);
+    });
+  }
+  await test('descent, durable: ordinary play never brings an older game back, whatever the database does and whatever the clock says', async K => {
+    const st = mem(), idb = flaky(fakeIdb()), real = Date.now; let seed = 7, score = 0; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648, (seed >> 9) % n);
+    try {
+      for (let v = 0; v < 120; v++) {
+        const off = (rnd(9) - 4) * 1e7; Date.now = () => real() + off;   // the clock jumps by hours between visits
+        idb.mode = ['', '', 'fail', 'readfail', { wait: 6 }][rnd(5)];
+        const k = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb }), s = k.load() || { score: 0 }; assert.strictEqual(s.score, score, 'visit ' + v);
+        const early = rnd(2), p = k.recover();
+        if (early) { s.score = ++score; k.save(s); }
+        assert.strictEqual(await p, null, 'visit ' + v);
+        for (let i = rnd(4); i > 0; i--) { s.score = ++score; k.save(s); if (rnd(2)) await k.flushed(); }
+        if (rnd(2)) { idb.mode = ''; s.score = ++score; k.save(s); }   // the database works again during the visit
+        if (rnd(3)) await k.flushed(); else await wait(12);
+      }
+    } finally { Date.now = real; }
+  });
+  await test('descent, durable: after a crash the newest finished save comes back, with random visits before it', async K => {
+    let seed = 99; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648, (seed >> 9) % n);
+    for (let round = 0; round < 25; round++) {
+      const st = mem(), idb = flaky(fakeIdb()); let score = 0, kept, cut;
+      const visit = async (mode, saves) => { idb.mode = mode; const k = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb }), s = k.load() || { score: 0 }; await k.recover(); for (let i = 0; i < saves; i++) { s.score = ++score; k.save(s); await k.flushed(); } };
+      for (let v = rnd(4); v > 0; v--) await visit(rnd(3) ? '' : 'fail', 1 + rnd(3));
+      await visit('', 1); kept = Object.assign({}, st._d); await visit('', rnd(3)); await visit('', 1 + rnd(3)); cut = score; Object.assign(st._d, kept);   // the crash takes back up to two visits of localStorage writes
+      for (let v = rnd(4); v > 0; v--) { idb.mode = 'fail'; const k = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb }), s = k.load(); s.score += 0.25; s.score = Math.floor(s.score); for (let i = 0; i < 6; i++) k.save(s); await k.flushed(); }
+      idb.mode = ''; const k = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb }); k.load(); const r = await k.recover(); assert.strictEqual(r && r.score, cut, 'round ' + round);
+    }
+  });
+  await test('descent, durable: a save after an early one says in both places that the copy was read', async K => {
+    const st = mem(), idb = flaky(fakeIdb()); idb.mode = { wait: 5 };
+    const k = K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb }); k.load(); k.save({ score: 1 }); const before = st._d.g; assert.strictEqual(await k.flushed(), true);
+    assert.notStrictEqual(st._d.g, before); assert.strictEqual(st._d.g, idb.dbs[DB].main.t); assert.strictEqual(k.load().score, 1); assert.strictEqual(k.lastLoad().damaged, false);
+  });
+  await test('descent, durable: durableCopy: next(seq) keeps a text saved without seeing the copy below it, in one visit or three', async K => {
+    for (const visits of [1, 3]) for (const mode of ['fail', 'readfail', { wait: 15 }]) {
+      const idb = flaky(fakeIdb()); let a = K.durableCopy('story', { indexedDB: idb }); await a.newer(0);
+      const s1 = a.next(0); a.write('one', s1); await a.flushed(); a.write('two', a.next(s1)); assert.strictEqual(await a.flushed(), true);   // the crash: the app's own storage still says s1
+      let own = s1;
+      for (let v = 0; v < visits; v++) { idb.mode = mode; const b = K.durableCopy('story', { indexedDB: idb }), got = b.newer(own); for (let i = 0; i < 5; i++) b.write('bad ' + i, own = b.next(own)); if (!mode.wait) { assert.strictEqual(await got, null); assert.strictEqual(b.readFailed(), true); assert.strictEqual(await b.flushed(), false); } else await wait(1); }
+      await wait(40); assert.strictEqual(idb.dbs.story.main.t, 'two'); idb.mode = '';
+      const c = K.durableCopy('story', { indexedDB: idb }), r = await c.newer(own); assert.strictEqual(r.text, 'two'); assert.strictEqual(r.fork, true);
+      assert.ok(c.next(own) < r.seq); assert.ok(c.next(r.seq) > r.seq); c.write('three', c.next(r.seq)); assert.strictEqual(await c.flushed(), true); assert.strictEqual(idb.dbs.story.main.t, 'three');
+    }
+  });
+  await test('descent, durable: any JSON reader opens a save with a line of descent; saves an older version writes in between follow the clock, as before', async K => {
+    const st = mem(), idb = flaky(fakeIdb()), open = () => K.create({ key: 'g', schema, storage: st, durable: true, indexedDB: idb });
+    let k = open(); k.load(); k.save({ score: 1 }); await k.flushed(); assert.ok(st._d.g.charAt(0) !== '{'); assert.strictEqual(main(st), 1); assert.strictEqual(copy(idb), 1);
+    const later = JSON.stringify({ score: 2, seen: Date.now() + 1000 }); st._d.g = later;   // an older version saved here, without IndexedDB
+    k = open(); assert.strictEqual(k.load().score, 2); assert.strictEqual(await k.recover(), null);
+    idb.dbs[DB].main = { t: later.replace('2', '3').replace(/\d+}$/, x => +x.slice(0, -1) + 5000 + '}'), n: later.length, at: Date.now() + 6000 };   // and once more, but only IndexedDB has it
+    k = open(); assert.strictEqual(k.load().score, 2); assert.strictEqual((await k.recover()).score, 3); assert.strictEqual(k.lastRecover().fork, false);
+  });
+  await test('descent: without the durable option, saves are written exactly as in 2.8.0', async K => {
+    const st = mem(), k = K.create({ key: 'g', schema, storage: st }); k.save({ score: 1 }); assert.strictEqual(st._d.g.charAt(0), '{');
+  });
   await test('durable: durableCopy(name) keeps any text and answers newer(seq)', async K => {
     const idb = fakeIdb();
     const a = K.durableCopy('story', { indexedDB: idb });
