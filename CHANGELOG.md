@@ -60,6 +60,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [slow-note](modules/slow-note/README.md) | 1.1.0 · API 1 | [changelog](modules/slow-note/CHANGELOG.md) |
 | [grown-ups-door](modules/grown-ups-door/README.md) | 1.1.0 · API 1 | [changelog](modules/grown-ups-door/CHANGELOG.md) |
 | [spotlight-tour](modules/spotlight-tour/README.md) | 1.1.1 · API 1 | [changelog](modules/spotlight-tour/CHANGELOG.md) |
+| [narrative-marks](modules/narrative-marks/README.md) | 0.1.0 · API 0 | [changelog](modules/narrative-marks/CHANGELOG.md) |
+| [narrative-camera](modules/narrative-camera/README.md) | 0.1.0 · API 0 | [changelog](modules/narrative-camera/CHANGELOG.md) |
 | [single-file-tools](tools/single-file-tools/README.md) | 1.4.0 · API 1 | [changelog](tools/single-file-tools/CHANGELOG.md) |
 | [lzma-pack](tools/lzma-pack/README.md) | 2.0.5 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
 | [ppmd-pack](tools/ppmd-pack/README.md) | 2.0.4 · API 2 | [changelog](tools/ppmd-pack/CHANGELOG.md) |
@@ -76,6 +78,8 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2027-01-01 · **narrative-marks** 0.1.0 · API 0: New: arrows, battle notes, towns, names and a You are here map for an animated map story, from one list.
+- 2027-01-01 · **narrative-camera** 0.1.0 · API 0: New: the camera and clock of an animated map story, from a list of stops.
 - 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
 - 2026-12-31 · **webkit-driver** 1.5.1 · API 1: Without a display, test windows up to 2560 x 1440 (at normal scale) now get the size asked; you are warned if not.
 - 2026-12-31 · **test-runner** 1.5.0 · API 1: New mouse check: one real click and one real drag.
