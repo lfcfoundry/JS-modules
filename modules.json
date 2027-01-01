@@ -758,6 +758,34 @@
       "dependencies": "none",
       "formats": "browser global, CommonJS (module.exports)",
       "category": "assist"
+    },
+    {
+      "id": "narrative-marks",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "NarrativeMarks",
+      "summary": "Draws the marks of an animated map story on any canvas map: smooth arrows, crossed swords, battle notes, towns, names, headlines and a small locator map. One list describes the story; every picture depends only on its second. One file, no dependencies.",
+      "short": "The drawn marks of an animated map story: arrows, battle notes, towns and headlines.",
+      "file": "modules/narrative-marks/narrative-marks.js",
+      "readme": "modules/narrative-marks/README.md",
+      "demo": "modules/narrative-marks/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "visualization"
+    },
+    {
+      "id": "narrative-camera",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "NarrativeCamera",
+      "summary": "Decides where an animated map looks at every second of a story and runs its clock: smooth flights between listed stops, a slow creep while holding. One file, no dependencies.",
+      "short": "The camera and clock of an animated map story: smooth flights between listed stops.",
+      "file": "modules/narrative-camera/narrative-camera.js",
+      "readme": "modules/narrative-camera/README.md",
+      "demo": "modules/narrative-camera/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "visualization"
     }
   ],
   "tools": [
@@ -989,7 +1017,7 @@
       },
       {
         "id": "story-diff",
-        "summary": "Says in plain words what one edit did to a story, such as \"Add page \u201cThe Cellar\u201d\".",
+        "summary": "Says in plain words what one edit did to a story, such as \"Add page “The Cellar”\".",
         "short": "Says in plain words what one edit did to a story.",
         "version": "1.0.0",
         "readme": "https://github.com/lfcfoundry/story-editor/blob/main/packages/story-diff/README.md",
