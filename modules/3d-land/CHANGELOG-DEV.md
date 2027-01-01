@@ -1,5 +1,13 @@
 # 3d-land developer changelog
 
+## 0.1.1 · API 0 · 2027-01-01
+
+### Quick
+Moonlight now looks like night.
+
+### Details
+The land shader divides each light's color by its own middle tone, so a dim blue light came out as bright as day, and water got no light at all. Moonlight now also darkens, grays and blues the finished picture, water and far haze included. The other three lights draw the same dots as 0.1.0.
+
 ## 0.1.0 · API 0 · 2027-01-01
 
 ### Quick

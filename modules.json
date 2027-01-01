@@ -816,7 +816,7 @@
     },
     {
       "id": "3d-land",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "api": 0,
       "global": "Land3D",
       "summary": "Shows a flat map or picture as tilted 3D land, with mountains, shade and a moving camera: you give the picture and a grid of heights. One file, no dependencies; needs WebGL2.",
