@@ -42,6 +42,8 @@ var steps = [
   ['back-close node', 'node', ['modules/back-close/test/run.js']],
   ['back-close lean', 'node', ['modules/back-close/test/lean.js']],
   ['slow-note', 'node', ['modules/slow-note/test/run.js']],
+  ['draw-film', 'node', ['modules/draw-film/test/run.js']],
+  ['moving-borders', 'node', ['modules/moving-borders/test/run.js']],
   ['narrative-marks', 'node', ['modules/narrative-marks/test/run.js']],
   ['narrative-camera', 'node', ['modules/narrative-camera/test/run.js']],
   ['guess-gate', 'node', ['modules/guess-gate/test/run.js']],

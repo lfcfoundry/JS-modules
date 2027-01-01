@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Draw Film: the page side</title>
+<style>body{margin:0;background:#101820;color:#e8edf2;font:17px/1.5 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}canvas{width:100%;display:block;border-radius:8px}input{width:100%;height:32px}code{color:#ffe9b8;overflow-wrap:anywhere}</style></head><body><main><h1>A page that Draw Film can film</h1>
+<p>This page can draw any second of a four-second story. Drag the slider. To make the video, run <code>node draw-film.js all --page demo.html --out my-film</code> on a computer.</p><div id="here"></div><input id="t" type="range" min="0" max="3.99" step="0.01" value="1" aria-label="Second"></main>
+<script>
+const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1280; c.height = 720; document.querySelector('#here').append(c);
+window.film = { seconds: 4, size: [1280, 720], fps: 60, ready: Promise.resolve(), draw(t) { x.fillStyle = '#1d4a5c'; x.fillRect(0, 0, 1280, 720); const u = t / 4, a = 200 + 880 * u, b = 360 - 160 * Math.sin(Math.PI * u); x.strokeStyle = '#ffe9b8'; x.lineWidth = 6; x.beginPath(); for (let i = 0; i <= 60; i++) { const v = u * i / 60; x.lineTo(200 + 880 * v, 360 - 160 * Math.sin(Math.PI * v)); } x.stroke(); x.fillStyle = '#e07a4a'; x.beginPath(); x.arc(a, b, 26, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '700 48px sans-serif'; x.fillText(t.toFixed(2) + ' s', 60, 660); return c; } };
+const s = document.querySelector('#t'); s.oninput = () => film.draw(+s.value); film.draw(1);
+</script></body></html>
