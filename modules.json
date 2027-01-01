@@ -786,6 +786,33 @@
       "dependencies": "none",
       "formats": "browser global, CommonJS (module.exports)",
       "category": "visualization"
+    },
+    {
+      "id": "draw-film",
+      "version": "0.1.0",
+      "api": 0,
+      "summary": "Turns a web page that can draw any second of a story into a finished video: drawn in parts in a real browser, continued after a stop, checked for jumps and saved with ffmpeg. One file for Node; a command line tool, not loaded in a page.",
+      "short": "Turns a page that can draw any second of a story into a finished video. A Node command line tool.",
+      "file": "modules/draw-film/draw-film.js",
+      "readme": "modules/draw-film/README.md",
+      "demo": "modules/draw-film/demo.html",
+      "dependencies": "Node 18 or newer, ffmpeg and playwright",
+      "formats": "Node command line, CommonJS (module.exports)",
+      "category": "visualization"
+    },
+    {
+      "id": "moving-borders",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "MovingBorders",
+      "summary": "Shows land changing hands as a front that moves over a map: works out when every spot changes, then draws any moment from one number. One file, no dependencies; the painter needs WebGL2.",
+      "short": "Land changing hands as a front that moves over the map.",
+      "file": "modules/moving-borders/moving-borders.js",
+      "readme": "modules/moving-borders/README.md",
+      "demo": "modules/moving-borders/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "visualization"
     }
   ],
   "tools": [

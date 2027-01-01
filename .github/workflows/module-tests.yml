@@ -41,4 +41,5 @@ jobs:
           echo "modules: $re"
           # lfcp-readers compares its Python and Go readers, so it needs these two Python packages (Go is on the runner)
           if echo "$changed" | grep -qx lfcp-readers; then python3 -m pip install -q --user --break-system-packages zstandard numpy; go version; fi
+          if echo "$changed" | grep -qx draw-film; then command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }; fi
           node tests/kits.js --quick --only "^($re)( |\$)"
