@@ -35,6 +35,17 @@ var PAGE = 'data:text/html,<title>t</title><body style="margin:0"><button id=b s
     var to = null; try { await p.waitForFunction(function () { return false; }, null, { timeout: 300 }); } catch (e) { to = e; } ok(!!to && /timed out/.test(to.message), 'waitForFunction gives up after its timeout');
     await p.setViewport({ width: 800, height: 500 }); var vp = await p.evaluate(function () { return [innerWidth, innerHeight]; });
     ok(vp[0] === 800 && vp[1] === 500, 'the page area is resized to ' + vp.join('x'));
+    var warns = [], warn = console.warn; console.warn = function (t) { warns.push(t); };
+    try {
+      for (var want of [[1700, 950], [2560, 1440]]) {
+        await p.setViewport({ width: want[0], height: want[1] }); var big = await p.evaluate(function () { return [innerWidth, innerHeight]; });
+        ok(big[0] === want[0] && big[1] === want[1], 'a ' + want.join('x') + ' page area comes out at ' + big.join('x'));
+      }
+      ok(warns.length === 0, 'no warning for sizes that fit');
+      await p.setViewport({ width: 3000, height: 1800 }).catch(function () { });
+      ok(warns.length === 1 && /asked for a 3000x1800 page, got /.test(warns[0]), 'a size bigger than the screen is warned about (' + warns[0] + ')');
+    } finally { console.warn = warn; }
+    await p.setViewport({ width: 800, height: 500 });
     var png = await p.screenshot(); ok(png.length > 500 && png[1] === 0x50, 'a screenshot is a PNG (' + png.length + ' bytes)');
   } finally { await b.close(); }
   if (kind === 'webkitgtk') {

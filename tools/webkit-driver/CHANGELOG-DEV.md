@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.1 · API 1 · 2026-12-31
+
+### Quick
+Bigger virtual screen and a console warning when a window comes out small. No API change.
+
+### Details
+The virtual screen made by xvfb-run is 2560 x 1600 (was 1280 x 1024). setViewport (also used by launch) warns when the page is smaller than asked.
+
+### Deep
+The 1280 x 1024 virtual screen silently shrank bigger windows: MiniBrowser 2.54.5 gave 1280x986 for 2560x1440 and 1280x950 for 1700x950; now both exact. At scale 2 only half fits. The screen buffer is about 16 MB, was about 5 MB (calculated). test/webkit.js gains four checks and passes; test/run.js passes.
+
 ## 1.5.0 · API 1 · 2026-12-24
 
 ### Quick

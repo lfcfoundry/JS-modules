@@ -2,7 +2,7 @@
  * webkit-driver.js: drive WebKitGTK (or GNOME Web) from Node with the same small page controls Playwright and Puppeteer give.
  * Part of JS-modules, https://github.com/lfcfoundry/JS-modules
  * Copyright (c) 2026 LFC Foundry. MIT License (see LICENSE at the repository root).
- * Version 1.5.0 (API 1)
+ * Version 1.5.1 (API 1)
  *
  * Why: Playwright and Puppeteer cannot drive WebKitGTK (Playwright only drives its own patched WebKit build). WebKitGTK ships its own
  * WebDriver (`WebKitWebDriver`). This file speaks the W3C WebDriver protocol to it over plain HTTP, with no packages.
@@ -165,10 +165,14 @@ function makePage(port, sid, site, inputMode) {
       var r = await page.evaluate(poller, { arg: arg === undefined ? null : arg, ms: ms });
       if (r.late) throw new Error('waitForFunction timed out after ' + ms + ' ms'); return r.v;
     },
-    /** Window size so that the page area (not the whole window) is width x height. */
+    /** Window size so that the page area (not the whole window) is width x height. Warns when the window comes out smaller. */
     setViewport: async function (v) {
       var inner = await page.evaluate(function () { return [innerWidth, innerHeight]; }), rect = await call(port, 'GET', url('/window/rect'));
-      await call(port, 'POST', url('/window/rect'), { width: rect.width + (v.width - inner[0]), height: rect.height + (v.height - inner[1]) });
+      try { await call(port, 'POST', url('/window/rect'), { width: rect.width + (v.width - inner[0]), height: rect.height + (v.height - inner[1]) }); }
+      finally {   // the screen or the window system can refuse or shrink a size without saying so
+        var got = await page.evaluate(function () { return [innerWidth, innerHeight]; });
+        if (got[0] < v.width || got[1] < v.height) console.warn('webkit-driver: asked for a ' + v.width + 'x' + v.height + ' page, got ' + got[0] + 'x' + got[1] + '.');
+      }
     },
     screenshot: async function (o) {
       var b = Buffer.from(await call(port, 'GET', url('/screenshot')), 'base64'); if (o && o.path) fs.writeFileSync(o.path, b); return b;
@@ -233,7 +237,7 @@ async function start(opts, inputMode) {
   if (!driver) throw new Error('WebKitWebDriver was not found (install the webkitgtk packages from the test browsers branch, as root).');
   var port = opts.port || await freePort(), useX = opts.xvfb === undefined ? !process.env.DISPLAY : opts.xvfb, argv = [], cmd;
   if (which('dbus-run-session')) { argv.push('dbus-run-session', '--'); }
-  if (useX) { if (!which('xvfb-run')) throw new Error('xvfb-run was not found and there is no display.'); argv.push('xvfb-run', '-a', '-s', '-screen 0 1280x1024x24'); }
+  if (useX) { if (!which('xvfb-run')) throw new Error('xvfb-run was not found and there is no display.'); argv.push('xvfb-run', '-a', '-s', '-screen 0 2560x1600x24'); }
   argv.push(driver, '--port=' + port); cmd = argv.shift();
   var env = Object.assign({}, process.env, { GTK_A11Y: 'none', WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: '1' });
   if (opts.deviceScaleFactor) env.GDK_SCALE = String(Math.round(opts.deviceScaleFactor));          // whole numbers only: 1, 2, 3
@@ -273,4 +277,4 @@ async function attach(info, opts) {
   return { page: page, port: info.port, sessionId: info.sessionId, version: info.version, inputMode: info.inputMode, close: async function () { if (site) site.close(); } };
 }
 
-module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.5.0' };
+module.exports = { launch: launch, attach: attach, call: call, wrapScript: wrapScript, keyChar: keyChar, version: '1.5.1' };
