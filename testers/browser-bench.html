@@ -115,7 +115,7 @@ body[data-state=start] #head,body[data-state=done] #head,body[data-state=done] #
 <div id="startCard" class="card">
 <h2>How fast is this browser?</h2>
 <p>Fifteen short tests. Each one draws what it is doing, so you can watch.</p>
-<p>Your score is compared with our test computer, which is 1000. Nothing leaves your device.</p>
+<p>Your score is compared with our test computer, which is 1000 (a laptop sets that mark for drawing, 3D graphics and the map). Nothing leaves your device.</p>
 <button class="primary go" id="bQuick">Start the test</button>
 <button class="link" id="bFull">Longer, steadier run</button>
 </div>
@@ -1645,7 +1645,7 @@ LfcRegex.List = List; LfcRegex.Hard = Hard; LfcRegex._ = { parse, build, Lanes, 
 </script>
 <script>
 "use strict";
-var idbDurability="",VERSION="3.3.0",SUITE="all-3.3", SCHEMA=1;
+var idbDurability="",VERSION="3.5.0",SUITE="all-3.5", SCHEMA=1;
 
 /* ---------- error log (local only) ---------- */
 var errLog=[];
@@ -1788,8 +1788,8 @@ function makeWorker(){
 }
 
 /* ---------- tests ---------- */
-/* 1000 = ungoogled Chromium 156.0.8078.79-1 on a 4-logical-processor test machine (calibration of 2026-12-17, app 2.2.1); the WebGL bonus score is simply its triangle count */
-var REF={js:182,wasm:338,draw:6550,layout:462,threads:5700,mem:4350,storage:14520,webgl:100,dworst:62.9,lworst:41.1,one:1500,gzip:120,simd:23.6,regex:752,zoom:0.555};
+/* 1000 = ungoogled Chromium 156.0.8078.79-1 on a 4-logical-processor test machine (calibration of 2026-12-17, app 2.2.1); drawing, 3D graphics and the map zoom: 1000 = a laptop with real graphics hardware (run of 2026-12-31, app 3.3.0) */
+var REF={js:182,wasm:338,draw:53305,layout:462,threads:5700,mem:4350,storage:14520,webgl:7.2,dworst:62.9,lworst:41.1,one:1500,gzip:120,simd:23.6,regex:752,zoom:2.54};
 var TESTS=[
  {id:"js",name:"Script speed",unit:"M steps/s",what:"Plain JavaScript on the page: a sorting routine (compare and swap) chewing through bars you can watch re-order. Counts steps per second."},
  {id:"wasm",name:"WebAssembly",unit:"M steps/s",what:"A small WebAssembly module built inside this page that computes the Mandelbrot set one row at a time while the view slowly zooms in and out; the picture is the fractal it is painting. Counts the module's loop steps per second, so zooming does not change the score."},
@@ -2306,7 +2306,7 @@ function renderResult(){
   if(cur.overall){
     h+='<div class="mute">Your score (higher is faster)</div><div class="big">'+fmt(cur.overall)+'</div>';
     if(done<core.length)h+='<p class="verdict">Only '+done+' of '+core.length+' tests ran, so this total cannot be compared with the reference.</p>';
-    else h+='<p class="verdict">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,1000))+' our test computer (1000).</p>';
+    else h+='<p class="verdict">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,1000))+' the 1000 mark.</p>';
     others.forEach(function(o){if(o.run.overall&&coreSet(o.run)===coreSet(cur))h+='<p class="mute" style="margin:2px 0">'+(function(v){return v.charAt(0).toUpperCase()+v.slice(1)})(versus(cur.overall,o.run.overall))+' '+(runName(o.run)==="last run"?"your last run":esc(o.run.label))+' ('+fmt(o.run.overall)+').</p>'});
     var sc=core.filter(function(t){return scoreOf(cur,t.id)}).sort(function(a,b){return scoreOf(cur,b.id)-scoreOf(cur,a.id)});
     if(sc.length>1)h+='<p class="mute">Strongest: '+sc[0].name+'. Weakest: '+sc[sc.length-1].name+'.</p>';
@@ -2327,7 +2327,7 @@ function renderResult(){
       if(r&&r.skipped)h+='<div class="mute">'+esc(r.reason||"")+'</div>';
     });
   });
-  h+='<p class="mute">The thin mark on each bar is 1000. That is what our test computer scored: a rented cloud computer with 4 processors, running Linux and the Chromium browser. It is a fixed yardstick, not a PC you can buy. The one exception is 3D graphics, whose mark is set for a laptop.</p>';
+  h+='<p class="mute">The thin mark on each bar is 1000. That is what our test computer scored: a rented cloud computer with 4 processors, running Linux and the Chromium browser. It is a fixed yardstick, not a PC you can buy. The three exceptions are drawing, 3D graphics and the map zoom, whose marks come from a laptop.</p>';
   var g=cur.tests.webgl;
   var noisy=TESTS.filter(function(t){var r=cur.tests[t.id];return r&&!r.skipped&&r.spread>10}).map(function(t){return t.name});
   if(noisy.length)h+='<p class="mute">Rounds varied more than 10% in: '+noisy.join(", ")+'. Run again to check.</p>';
@@ -2390,10 +2390,10 @@ $("bErr").onclick=function(){download("lfc-browser-bench-error-log.txt",errLog.l
 
 /* ---------- start ---------- */
 function init(){
-  $("ver").textContent="LFC Browser Bench "+VERSION+" - 1000 is what our 4-processor cloud test computer scored.";
+  $("ver").textContent="LFC Browser Bench "+VERSION+" - 1000 is what our 4-processor cloud test computer scored (a laptop for drawing, 3D graphics and the map).";
   var chips=[ENV.browser+" "+ENV.version,ENV.platform,ENV.cores+" logical processors",ENV.memoryGB?ENV.memoryGB+" GB memory hint":"memory hint hidden",ENV.screen+" @"+ENV.dpr+"x",ENV.wasm?"WebAssembly ok":"no WebAssembly",ENV.webgl?"WebGL ok":"no WebGL",ENV.offscreenCanvas?"off-screen drawing ok":"no off-screen drawing"];
   $("env").innerHTML=chips.map(function(c){return '<span class="chip">'+esc(c)+"</span>"}).join("");
-  $("what").innerHTML='<p class="mute">Each test runs several timed rounds after a warm-up. The score is the middle round, scaled so 1000 is what our test computer scored (a rented cloud computer with 4 processors, running Linux and the Chromium browser, measured December 17, 2026), and the overall score is the geometric mean of the fifteen tests that ran; every test counts. Higher is faster. The 3D graphics mark of 1000 is set from a laptop with real graphics hardware, because our test computer is not a fair yardstick for graphics. Wobble shows how much rounds disagreed (typical distance from the middle round).</p><ul>'+TESTS.map(function(t){return "<li><b>"+t.name+"</b> ("+t.unit+"): "+t.what+"</li>"}).join("")+'</ul><p class="mute">These are browser speed scores for comparing browsers and computers. They are not disk speed, native benchmark results or a promise of how any app will feel. Keep the tab in front, plug in laptops, close other heavy tabs, and run twice to check repeatability.</p>';
+  $("what").innerHTML='<p class="mute">Each test runs several timed rounds after a warm-up. The score is the middle round, scaled so 1000 is what our test computer scored (a rented cloud computer with 4 processors, running Linux and the Chromium browser, measured December 17, 2026), and the overall score is the geometric mean of the fifteen tests that ran; every test counts. Higher is faster. The 1000 marks for drawing, 3D graphics and the map zoom come from a laptop with real graphics hardware, measured December 31, 2026, because our test computer is not a fair yardstick for those three. Wobble shows how much rounds disagreed (typical distance from the middle round).</p><ul>'+TESTS.map(function(t){return "<li><b>"+t.name+"</b> ("+t.unit+"): "+t.what+"</li>"}).join("")+'</ul><p class="mute">These are browser speed scores for comparing browsers and computers. They are not disk speed, native benchmark results or a promise of how any app will feel. Keep the tab in front, plug in laptops, close other heavy tabs, and run twice to check repeatability.</p>';
   loadSaved();
   saved.forEach(function(s){picked[s.id]=false});
   buildLanes();vpIdle("Press Start");setButtons();render();
