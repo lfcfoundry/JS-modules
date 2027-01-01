@@ -813,6 +813,20 @@
       "dependencies": "none",
       "formats": "browser global, CommonJS (module.exports)",
       "category": "visualization"
+    },
+    {
+      "id": "3d-land",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "Land3D",
+      "summary": "Shows a flat map or picture as tilted 3D land, with mountains, shade and a moving camera: you give the picture and a grid of heights. One file, no dependencies; needs WebGL2.",
+      "short": "A flat map or picture shown as tilted 3D land, with mountains, shade and a moving camera.",
+      "file": "modules/3d-land/3d-land.js",
+      "readme": "modules/3d-land/README.md",
+      "demo": "modules/3d-land/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "visualization"
     }
   ],
   "tools": [

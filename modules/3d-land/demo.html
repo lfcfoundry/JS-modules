@@ -1,0 +1,14 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3D Land demo</title>
+<style>body{margin:0;background:#101820;color:#e8edf2;font:17px/1.5 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}#box{position:relative}#c{width:100%;aspect-ratio:16/9;display:block;border-radius:8px}#tag{position:absolute;left:0;top:0;transform:translate(-50%,-130%);background:#fff;color:#101820;border-radius:6px;padding:2px 8px;font-size:14px;white-space:nowrap}label{display:flex;gap:10px;align-items:center}label span{width:70px}input{flex:1;height:32px}select{font:inherit}</style></head><body><main>
+<h1>A flat picture, tilted over its mountains</h1><p>A made-up country. The picture is flat; the heights are a second grid. Move the sliders.</p>
+<div id="box"><canvas id="c"></canvas><div id="tag">The peak</div></div>
+<label><span>Tilt</span><input id="tilt" type="range" min="0" max="62" value="45"></label><label><span>Zoom</span><input id="zoom" type="range" min="1" max="4" step="0.05" value="1.4"></label><label><span>Turn</span><input id="turn" type="range" min="-180" max="180" value="0"></label><label><span>Light</span><select id="light"></select></label><p id="says"></p></main>
+<script src="3d-land.js"></script><script src="demo-land.js"></script><script>
+(() => { const $ = q => document.querySelector(q), c = $('#c'), D = demoLand(); let L;
+  try { L = Land3D.create(c, { background: [.09, .24, .32] }); } catch (e) { $('#says').textContent = e.message; return; }
+  L.picture(D.picture, { box: [0, 0, D.width, D.height] }); L.heights({ data: D.heights, width: D.width, height: D.height, box: [0, 0, D.width, D.height], metersPerUnit: D.metersPerUnit });
+  for (const n in Land3D.LIGHTS) $('#light').add(new Option(n));
+  let asked = 0; const draw = () => { asked = 0; const z = +$('#zoom').value * c.clientWidth / D.width, more = L.draw({ x: D.width / 2, y: D.height / 2, zoom: z, turn: $('#turn').value * Math.PI / 180, tilt: +$('#tilt').value, light: $('#light').value, tall: 1.6 }); const [x, y] = L.spot(...D.peak); $('#tag').style.left = x + 'px'; $('#tag').style.top = y + 'px'; if (more) ask(); };
+  const ask = () => { if (!asked) asked = requestAnimationFrame(draw); }; for (const e of document.querySelectorAll('input,select')) e.oninput = ask; addEventListener('resize', ask); draw(); window.demo = { land: L, data: D, draw };
+})();
+</script></body></html>

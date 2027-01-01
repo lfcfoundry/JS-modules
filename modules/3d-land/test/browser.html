@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>3d-land page check</title><canvas id="c" style="width:640px;height:360px;display:block"></canvas><pre id="out"></pre>
+<script src="../3d-land.js"></script><script src="../demo-land.js"></script><script>
+(async () => { const out = [], ok = (name, v) => out.push((v ? 'ok ' : 'FAIL ') + name); try {
+  const c = document.querySelector('#c'), D = demoLand(), box = [0, 0, D.width, D.height], L = Land3D.create(c, { sharp: 1, background: [.09, .24, .32] });
+  let said = ''; try { L.draw({ x: 0, y: 0, zoom: 1 }); } catch (e) { said = e.message; } ok('asks for picture and heights first', /picture\(\) and heights\(\)/.test(said));
+  L.picture(D.picture, { box }); L.heights({ data: D.heights, width: D.width, height: D.height, box, metersPerUnit: D.metersPerUnit });
+  const px = () => { const gl = L.gl, p = new Uint8Array(c.width * c.height * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, p); return p; };
+  const differ = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++; return n / (a.length / 4); };
+  const q = { x: 500, y: 300, zoom: .8, tilt: 45, time: 0 }; L.draw(q); const A = px();
+  ok('draws a picture', new Set(Array.from({ length: 400 }, (_, i) => A[i * 2300 & ~3])).size > 20);
+  ok('no GL error', L.gl.getError() === 0);
+  L.draw(q); ok('the same ask gives the same picture', differ(A, px()) === 0);
+  L.draw({ ...q, tilt: 0 }); ok('tilt changes it', differ(A, px()) > .2);
+  L.draw(q); const peak = L.meters(...D.peak), want = D.heights[(D.peak[1] | 0) * D.width + (D.peak[0] | 0)]; ok('height at the peak ' + Math.round(peak) + ' of ' + Math.round(want), Math.abs(peak - want) < want * .05 + 20);
+  const flat = Land3D.camera(640, 360, 45).front((D.peak[0] - 500) * .8, (D.peak[1] - 300) * .8), s = L.spot(...D.peak); ok('a name stands above the flat spot on a high peak', s[1] < flat[1] - 5 && Math.abs(s[0] - flat[0]) < 60);
+  ok('a second light blends in', L.draw({ ...q, zoom: 2, time: 1 }) === true && L.draw({ ...q, zoom: 2, time: 2 }) === false);
+  L.picture(D.picture, { x: 500, y: 300, at: [500, 300], perUnit: 1 }); L.draw(q); ok('a picture placed by one dot lands the same', differ(A, px()) < .005);
+  let bad = 0; try { L.draw({ zoom: 1 }); } catch (e) { bad = 1; } ok('refuses a missing place', bad);
+  const u = document.createElement('canvas'); document.body.append(u); const U = Land3D.create(u, { sharp: 2 }); U.picture(D.picture, { box }); U.heights({ data: new Float32Array(D.width * D.height).fill(-200), width: D.width, height: D.height, box, metersPerUnit: D.metersPerUnit }); for (let i = 0; i < 4; i++) U.draw({ ...q, time: i }); ok('a canvas with no CSS size stays its size ' + u.width, u.width === 600); const low = U.meters(500, 300); ok('land below sea level reads below zero ' + Math.round(low), Math.abs(low + 200) < 5); U.free(); u.remove();
+  const f = document.createElement('iframe'); f.style.cssText = 'width:900px;height:800px'; document.body.append(f); await new Promise(y => { f.onload = y; f.src = '../demo.html'; }); ok('the demo page draws', f.contentWindow.demo && f.contentWindow.demo.land.baked && !f.contentDocument.querySelector('#says').textContent); f.remove();
+  ok('no GL error at the end', L.gl.getError() === 0); L.free(); L.free(); ok('free twice is fine', true);
+} catch (e) { out.push('FAIL ' + e.message); }
+const text = out.join('\n'); document.querySelector('#out').textContent = text; if (location.protocol.startsWith('http')) fetch('/report', { method: 'POST', body: text }); })();
+</script>
