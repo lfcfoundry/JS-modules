@@ -1,0 +1,12 @@
+# 3d-land developer changelog
+
+## 0.1.0 · API 0 · 2027-01-01
+
+### Quick
+First version: the 3D land of the map films, as one file that needs no map engine.
+
+### Details
+Camera and land renderer copied from the film's `tilt-view.js` (same shaders; one added switch, `ends`). New wrapper: `create`, `picture`, `heights`, `draw`, `spot`, `meters`, `free`, four lights and the mountain-height rule from the map's land layer.
+
+### Deep
+Checked against the film's own 3D land at 1920 by 1080, ungoogled Chromium 156, same flat picture, same raw height file and same camera numbers: moments 18, 30, 32, 36 and 43 s of the first three scenes 100.000% (no dot differs by more than 1 of 255). The film's camera height and mountain height were passed in (`base`, `tall`); left out, the module picks its own camera height, so a picture then sits slightly higher or lower than the film's.
