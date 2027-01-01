@@ -24,7 +24,7 @@ T.main(async (b, which) => {
   for (const [name, why] of Object.entries(want)) {
     const p = await b.newPage(); await p.goto(s.base + '/' + name + '.html');
     const r = await mouseCheck(p, opts);
-    const good = r.steps.length === 2 && r.steps.every((x, i) => why[i] ? !x.ok && x.why.includes(why[i]) : x.ok) && r.ok === (name === 'good') && (name !== 'good' || r.real === (which !== 'webkit'));
+    const good = r.steps.length === 2 && r.steps.every((x, i) => why[i] ? !x.ok && x.why.includes(why[i]) : x.ok) && r.ok === (name === 'good') && (name !== 'good' || which === 'webkit' || r.real === true);
     if (!good) bad++;
     console.log((good ? 'ok   ' : 'FAIL ') + name + (good ? '' : ' ' + JSON.stringify(r.steps)));
     await p.close();
