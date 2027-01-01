@@ -70,7 +70,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [webkit-driver](tools/webkit-driver/README.md) | 1.5.1 · API 1 | [changelog](tools/webkit-driver/CHANGELOG.md) |
 | [test-isolation](tools/test-isolation/README.md) | 1.1.0 · API 1 | [changelog](tools/test-isolation/CHANGELOG.md) |
 | [speed-lab](tools/speed-lab/README.md) | 1.1.1 · API 1 | [changelog](tools/speed-lab/CHANGELOG.md) |
-| [test-runner](tools/test-runner/README.md) | 1.4.1 · API 1 | [changelog](tools/test-runner/CHANGELOG.md) |
+| [test-runner](tools/test-runner/README.md) | 1.5.0 · API 1 | [changelog](tools/test-runner/CHANGELOG.md) |
 | [speed-guard](tools/speed-guard/README.md) | 1.0.0 · API 1 | [changelog](tools/speed-guard/CHANGELOG.md) |
 | [steady-race](tools/steady-race/README.md) | 1.0.0 · API 1 | [changelog](tools/steady-race/CHANGELOG.md) |
 
@@ -78,6 +78,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 - 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
 - 2026-12-31 · **webkit-driver** 1.5.1 · API 1: Without a display, test windows up to 2560 x 1440 (at normal scale) now get the size asked; you are warned if not.
+- 2026-12-31 · **test-runner** 1.5.0 · API 1: New mouse check: one real click and one real drag.
 - 2026-12-31 · **slow-note** 1.1.0 · API 1: Script errors are kept from the first moment, and two different errors at once are both kept.
 - 2026-12-31 · **save-kit** 2.9.0 · API 2: With the durable option, newer progress is no longer lost after a visit in which the browser's second copy would not open or answered late. When two saves both hold progress of their own, the one that is not used is set aside instead of thrown away. Games that cannot use the recovered save right away can ask for it again later.
 - 2026-12-31 · **save-kit** 2.8.0 · API 2: A stored save that changed by even one character is now noticed, and the backup is used instead. Your game can ask whether the backup was used, so it can tell the player. Players can save their progress to a file and open it again. Fixes opening a save code in games that use version and migrate: the save was upgraded twice.

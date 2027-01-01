@@ -1,8 +1,8 @@
 # test-runner
 
-**Version 1.4.1 · API 1**
+**Version 1.5.0 · API 1**
 
-**Tested in:** WebKitGTK 2.54.5
+**Tested in:** Chromium 156, Firefox 158, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -51,6 +51,17 @@ node tools/test-runner/cli.js status [tests/my-check.js]  # ALIVE, FINISHED or D
 The build is `TEST_RUNNER_BUILD` when set, otherwise a fingerprint of the commit plus every uncommitted change, so an edited file runs everything again. A failed cell always runs again. The heartbeat file records the process id, the machine's boot id and the time (every cell and every 5 s); `status` says DEAD with the reason when the boot id changed (the machine restarted) or the process is gone without a finish mark, and exits 0 for ALIVE or a clean FINISHED, 1 for FINISHED with failing cells and 2 for DEAD. A reminder that lives outside the machine (a scheduled self-reminder) should run `status` first.
 
 A check written with `T.launch` / `T.main` takes a warm browser when there is one and starts a new one when there is not; line 1 says `(warm)` when it took one. Only one check uses a browser at a time (a lock file; a second one waits, and says so if it gives up), because two pages in one browser at once make timings flaky.
+
+## One real click and one real drag
+Add this to every app's release check. It uses the mouse the way a person does, so it catches a broken drag that calling the app's own functions would miss.
+```js
+const { mouseCheck } = require('./tools/test-runner/mouse.js');
+const r = await mouseCheck(page, {
+  click: { at: '#add', changes: () => document.querySelectorAll('li').length },
+  drag: { from: '#card', to: '#done', changes: () => document.querySelector('#done').childElementCount }
+});   // r.ok, and r.steps says why a step failed
+```
+A step fails when the target is covered, the page raises an error, or the watched value does not change. Pick a value only the mouse changes, and for a drag one that shows where the thing ended up, not just that it moved. Firefox and Chromium get real mouse input. WebKitGTK through webkit-driver gets events made by script, and the result says so with `real: false`. On a canvas, pass `{ x, y }`; a point is not checked for covering. The browser's own drag and drop (`draggable="true"`) is not covered.
 
 ## API
 `runner.js`: `launch(which, { cold, lock, lockWaitMs })` gives `{ version(), newPage(), close(), warm }` · `main(fn)` · `serve(routes)` (a local page server; routes map a path to text, bytes or a function) · `pageResult(b, url, key)` (a fresh page, waits for `window[key]`) · `rotate(names, reps, run)` · `median(list)` · `speedGuard(rows, limit)` (more than 5% slower is flagged; the owner's rule) · `guarded(b, which, fn, opts)` (the noise guard: calibrates first, reruns `fn` while the machine is more than 15% off its quiet baseline, `ok: false` when every try was noisy; save the baseline once with `node tools/test-runner/cli.js calibrate --save` on a quiet machine) · `calibrate(b, ms)` · · `table(rows, columns)` · `warmInfo(which)` · `lock(which)` · `asText(fn)`.
