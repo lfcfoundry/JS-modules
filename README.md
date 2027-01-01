@@ -223,7 +223,7 @@ Draw maps, flow charts and animated pictures from data.
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
-| [3d-land](modules/3d-land/README.md) | 0.1.0 | 39.2 | 14.1 | A flat map or picture shown as tilted 3D land, with mountains, shade and a moving camera. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/3d-land/demo.html) |
+| [3d-land](modules/3d-land/README.md) | 0.1.1 | 39.4 | 14.2 | A flat map or picture shown as tilted 3D land, with mountains, shade and a moving camera. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/3d-land/demo.html) |
 | [calm-labels](modules/calm-labels/README.md) | 0.4.0 | 76.7 | 26.7 | Names beside dots on a map or chart that stay calm while everything moves. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 | 42.5 | 13.1 | Turns pictures into an MP4 or WebM video file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/clip-writer/demo.html) |
 | [draw-film](modules/draw-film/README.md) | 0.1.0 | 22.8 | 8.7 | Turns a page that can draw any second of a story into a finished video. A Node command line tool. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/draw-film/demo.html) |

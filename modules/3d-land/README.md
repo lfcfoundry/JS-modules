@@ -1,6 +1,6 @@
 # 3D Land
 
-**Version 0.1.0 · API 0**
+**Version 0.1.1 · API 0**
 
 **Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5; not run: phones, Windows, Mac. Speed: not measured.
 

@@ -64,7 +64,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [narrative-camera](modules/narrative-camera/README.md) | 0.1.0 · API 0 | [changelog](modules/narrative-camera/CHANGELOG.md) |
 | [draw-film](modules/draw-film/README.md) | 0.1.0 · API 0 | [changelog](modules/draw-film/CHANGELOG.md) |
 | [moving-borders](modules/moving-borders/README.md) | 0.1.0 · API 0 | [changelog](modules/moving-borders/CHANGELOG.md) |
-| [3d-land](modules/3d-land/README.md) | 0.1.0 · API 0 | [changelog](modules/3d-land/CHANGELOG.md) |
+| [3d-land](modules/3d-land/README.md) | 0.1.1 · API 0 | [changelog](modules/3d-land/CHANGELOG.md) |
 | [single-file-tools](tools/single-file-tools/README.md) | 1.4.0 · API 1 | [changelog](tools/single-file-tools/CHANGELOG.md) |
 | [lzma-pack](tools/lzma-pack/README.md) | 2.0.5 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
 | [ppmd-pack](tools/ppmd-pack/README.md) | 2.0.4 · API 2 | [changelog](tools/ppmd-pack/CHANGELOG.md) |
@@ -85,6 +85,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2027-01-01 · **narrative-camera** 0.1.0 · API 0: New: the camera and clock of an animated map story, from a list of stops.
 - 2027-01-01 · **moving-borders** 0.1.0 · API 0: New: borders that move over the map, zone by zone, from a place, or along a road.
 - 2027-01-01 · **draw-film** 0.1.0 · API 0: New: draws a film in parts, goes on after a stop, joins it without seams, and saves it full size and for phones.
+- 2027-01-01 · **3d-land** 0.1.1 · API 0: Fixed: Moonlight now looks like night.
 - 2027-01-01 · **3d-land** 0.1.0 · API 0: New: a flat map or picture shown as tilted 3D land, without our map engine.
 - 2026-12-31 · **zip-open** 1.25.5 · API 1: An Excel file that lost its style part now carries a note that its dates may show as numbers.
 - 2026-12-31 · **webkit-driver** 1.5.1 · API 1: Without a display, test windows up to 2560 x 1440 (at normal scale) now get the size asked; you are warned if not.
