@@ -2,6 +2,9 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 1.5.1 · API 1 · 2026-12-31
+- Without a display, test windows up to 2560 x 1440 (at normal scale) now get the size asked; you are warned if not.
+
 ## 1.5.0 · API 1 · 2026-12-24
 - Tests no longer hang on mouse clicks with WebKitGTK builds that never answer them: launch notices and sends clicks another way.
 

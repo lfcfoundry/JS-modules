@@ -1,6 +1,6 @@
 # webkit-driver
 
-**Version 1.5.0 · API 1**
+**Version 1.5.1 · API 1**
 
 **Tested in:** WebKitGTK 2.54.5
 
@@ -57,7 +57,7 @@ It needs `WebKitWebDriver` on the machine, plus `xvfb-run` and `dbus-run-session
 - `page.evaluate(fn, arg)`: runs `fn(arg)` in the page. The argument and the answer must be JSON-able; a returned promise is awaited; an error thrown in the page is thrown here with its message. Answers travel as one JSON string, so a large array (a million numbers) works.
 - `page.waitForFunction(fn, arg, { timeout })`: checks inside the page, about every 16 ms, until `fn(arg)` is truthy; rejects after the timeout (default 20000 ms), and rejects at once if `fn` throws.
 - `page.mouse.move(x, y, { steps })`, `.down()`, `.up()`, `.click(x, y)`, `.wheel(dx, dy)`; `page.keyboard.press('Escape' | 'ArrowRight' | 'a' | 'Control+a')`.
-- `page.setViewport({ width, height })`: sizes the window so the page area is exactly that.
+- `page.setViewport({ width, height })`: sizes the window so the page area is exactly that. Without a display the virtual screen is 2560 x 1600, so pages up to 2560 x 1440 fit at scale 1 (at `deviceScaleFactor: 2`, half that). When the window comes out smaller, `console.warn` says what was asked and what you got.
 - `page.screenshot({ path })`: PNG of the page area; resolves to a Buffer.
 - `page.on('pageerror', fn)` and `page.on('console', fn)` (console errors only; `m.type()` is `'error'`, `m.text()` is the text).
 
