@@ -79,6 +79,7 @@ Licenses and links checked on 2026-11-20 (npm registry, the repositories' licens
 | Animated moves between charts: slow start and stop, one change at a time | Heer and Robertson, [Animated Transitions in Statistical Data Graphics](https://doi.org/10.1109/TVCG.2007.70539), 2007 | story-glide, calm-labels |
 | Names that never blink while a map zooms | Been, Daiches and Yap, [Dynamic Map Labeling](https://doi.org/10.1109/TVCG.2006.136), 2006 | calm-labels |
 | Choosing names along a path known ahead | Gemsa, Niedermann and Noellenburg, [Trajectory-Based Dynamic Map Labeling](https://arxiv.org/abs/1309.3963), 2013 | calm-labels |
+| Distance over the Earth's true shape | T. Vincenty, Direct and inverse solutions of geodesics on the ellipsoid, Survey Review, 1975 | crow-flies |
 | Moving neighbors together | Du, Cao, Zhao and Lin, [Trajectory Bundling for Animated Transitions](https://doi.org/10.1145/2702123.2702476), 2015 | story-glide |
 | Things that change together are read as one group | Chalbi and others, [Common Fate for Animated Transitions in Visualization](https://arxiv.org/abs/1908.00661), 2019 | story-glide |
 | zstd unpacking in Go, and the Go runtime in the page copy | [klauspost/compress](https://github.com/klauspost/compress) (BSD, MIT and Apache 2.0 parts); [Go](https://go.dev/) (BSD) | lfcp-readers |

@@ -1,0 +1,58 @@
+<!doctype html>
+<!--
+    ===================================================================================
+    APPLICATION : Crow Flies demo
+    FORGED BY : LFC Foundry (https://github.com/lfcfoundry)
+    LICENSE : MIT License
+    ===================================================================================
+    Copyright (c) 2026 LFC Foundry
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    BRANDING NOTICE: While the code is open under MIT, the name "LFC Foundry" and 
+    associated project identities are reserved. If you fork, significantly modify, 
+    or commercially redistribute this software, you must change the external public 
+    product name and branding.
+    ===================================================================================
+    -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Crow Flies demo</title>
+<style>body{margin:0;background:#101820;color:#e8edf2;font:17px/1.5 system-ui,sans-serif}main{max-width:640px;margin:auto;padding:16px}label{display:block;margin:12px 0}select,button{display:block;width:100%;min-height:44px;font:inherit;color:inherit;background:#1d2a36;border:1px solid #4a5b6a;border-radius:8px;padding:6px 10px}b{display:block;font-size:40px;line-height:1.2;margin-top:18px}</style></head><body>
+<!-- lfc-theme:start --><style>/* Copyright (c) 2026 LFC Foundry. MIT License. The shared look of the JS-modules pages (the landing's design), inlined into every demo page by tools/theme/apply-theme.py. */
+:root{--lfc-bg:#fff;--lfc-fg:#1b2433;--lfc-muted:#566277;--lfc-soft:#f1f4f9;--lfc-line:#dde3ee;--lfc-hero:#0f2a47;--lfc-hero-fg:#f3f7fc;--lfc-hero-muted:#a9bdd6;--lfc-accent:#1f7ae0;--lfc-accent-fg:#fff;--lfc-font:'Segoe UI',system-ui,sans-serif;--lfc-mono:ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--lfc-bg:#0b1522;--lfc-fg:#e4ebf5;--lfc-muted:#9db0c8;--lfc-soft:#13233a;--lfc-line:#25364f;--lfc-hero:#08111d;--lfc-accent:#4c9bf5}}
+.lfc-band{background:var(--lfc-hero);color:var(--lfc-hero-fg);font:15px/1.4 var(--lfc-font);margin:0 0 1rem;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));box-sizing:border-box;max-width:none;width:100%}
+.lfc-band .lfc-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
+.lfc-band a{color:var(--lfc-hero-muted);text-decoration:none}.lfc-band a:hover{color:var(--lfc-hero-fg)}
+.lfc-band a:focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band .lfc-brand{font:700 18px var(--lfc-font);color:var(--lfc-hero-fg)}
+.lfc-band .lfc-here{font:600 13px var(--lfc-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--lfc-hero-muted)}
+.lfc-band nav{margin-left:auto;display:flex;flex-wrap:wrap;gap:4px 18px}
+/* lfc-page: the page's own typography and controls (pages that style their own body keep their look and get the band only) */
+html body{background:var(--lfc-bg);color:var(--lfc-fg);font-family:var(--lfc-font);line-height:1.55}
+html h1,html h2,html h3{font-family:var(--lfc-font);line-height:1.15}
+html h1{font-size:clamp(26px,4vw,38px);font-weight:800;letter-spacing:-.01em}
+html a{color:var(--lfc-accent)}
+html button:not([class]),html input[type=button],html input[type=submit]{font:inherit;font-weight:600;padding:.45rem .9rem;border-radius:6px;border:1px solid var(--lfc-line);background:var(--lfc-soft);color:var(--lfc-fg);cursor:pointer}
+html button:not([class]):hover{border-color:var(--lfc-accent)}
+html textarea,html input[type=text],html input[type=number],html select{font:inherit;color:var(--lfc-fg);background:var(--lfc-bg);border:1px solid var(--lfc-line);border-radius:6px;padding:.4rem .6rem;box-sizing:border-box}
+html pre,html code,html kbd,html samp{font-family:var(--lfc-mono)}
+html pre{background:var(--lfc-soft);border-radius:6px;padding:.75rem;overflow-x:auto}
+html :focus-visible{outline:3px solid var(--lfc-accent);outline-offset:2px}
+.lfc-band a.lfc-brand{color:var(--lfc-hero-fg)}</style><!-- lfc-theme:end -->
+<!-- lfc-band:start --><header class="lfc-band"><div class="lfc-in"><a class="lfc-brand" href="../../index.html">JS-modules</a><span class="lfc-here">crow-flies</span><nav aria-label="JS-modules"><a href="../../demos.html">All demos</a><a href="README.md">Docs</a><a href="../../index.html">Overview</a></nav></div></header><!-- lfc-band:end -->
+<main><h1>How far is it, as the crow flies?</h1><p>Pick two cities. The answer is measured over the Earth's true shape. Roads are longer.</p>
+<label>From<select id="a"></select></label><label>To<select id="b"></select></label><button id="u">Show kilometers</button><b id="far" role="status"></b></main>
+<script src="crow-flies.js"></script><script>
+const P = { 'Anchorage': [-149.9003, 61.2181], 'Atlanta': [-84.388, 33.749], 'Boston': [-71.0589, 42.3601], 'Chicago': [-87.6298, 41.8781], 'Dallas': [-96.797, 32.7767], 'Denver': [-104.9903, 39.7392], 'Detroit': [-83.0458, 42.3314], 'Guam': [144.7937, 13.4443], 'Honolulu': [-157.8583, 21.3069], 'Los Angeles': [-118.2437, 34.0522], 'Miami': [-80.1918, 25.7617], 'New York': [-74.006, 40.7128], 'San Juan': [-66.1057, 18.4655], 'Seattle': [-122.3321, 47.6062] }, $ = i => document.getElementById(i);
+let unit = 'miles'; const show = () => { $('far').textContent = CrowFlies.text(P[$('a').value], P[$('b').value], unit); };
+for (const i of ['a', 'b']) { $(i).innerHTML = Object.keys(P).map(n => `<option>${n}</option>`).join(''); $(i).onchange = show; }
+$('a').value = 'Detroit'; $('b').value = 'Los Angeles'; $('u').onclick = () => { unit = unit === 'km' ? 'miles' : 'km'; $('u').textContent = unit === 'km' ? 'Show miles' : 'Show kilometers'; show(); }; show();
+</script></body></html>

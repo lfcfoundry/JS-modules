@@ -22,7 +22,8 @@ sys.path.insert(0, str(ROOT))
 import pack  # noqa: E402
 
 app = (ROOT / "example" / "app.html").read_bytes()
-dark = app.replace(b'<body style="', b'<body style="background:#101018;color:#eee;')   # a dark page, to see the waiting page take its color
+assert b"<body>" in app
+dark = app.replace(b"<body>", b'<body style="background:#101018;color:#eee">', 1)   # a dark page, to see the waiting page take its color
 tmp = pathlib.Path(tempfile.mkdtemp())
 files = {}
 for enc in ("bytes", "base64"):

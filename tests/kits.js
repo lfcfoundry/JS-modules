@@ -47,6 +47,7 @@ var steps = [
   ['moving-borders', 'node', ['modules/moving-borders/test/run.js']],
   ['narrative-marks', 'node', ['modules/narrative-marks/test/run.js']],
   ['narrative-camera', 'node', ['modules/narrative-camera/test/run.js']],
+  ['crow-flies', 'node', ['modules/crow-flies/test/run.js']],
   ['guess-gate', 'node', ['modules/guess-gate/test/run.js']],
   ['netflow-chord', 'node', ['modules/netflow-chord/test/run.js']],
   ['spotlight-tour', 'node', ['modules/spotlight-tour/test/run.js']],
