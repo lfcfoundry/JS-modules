@@ -1,6 +1,6 @@
 /*!
  * calm-labels: writes names beside dots on a canvas and keeps them steady while everything moves. One call per frame, no other parts needed.
- * Version 0.5.0 (API 0)
+ * Version 0.5.1 (API 0)
  * Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules
  *
  * The rules, in order:
@@ -212,21 +212,36 @@ CalmLabels.map = function (places, opt) {   /* opt also takes map (a name for th
 };
 /* Names on a map that pans and zooms, from zooms worked out ahead (CalmLabels.ranges), with looks, rules and changes made by hand. See CalmLabels.map. */
 function steady(places, opt) {
-  var P = Object.assign({ wait: .5, last: 1, settle: 250, gap: 0, seats: true, work: 1e5, map: '', sides: [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14] }, opt), GEO = /^(font|px|size|weight|italic|caps|spacing|edgeWidth|plate|second|secondSize|text|show|off|at|from|to)$/, PLAIN = {}, LN = Math.LN2;
+  var P = Object.assign({ wait: .5, last: 1, settle: 250, gap: 0, seats: true, work: 1e5, map: '', sides: [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14] }, opt), GEO = /^(font|px|size|weight|italic|caps|spacing|edgeWidth|plate|second|secondSize|text|show|off|at|from|to|by|small|large)$/, PLAIN = {}, LN = Math.LN2;
   var names = CalmLabels(Object.assign({ keep: .05, lean: 0, every: 60, letter: 17, pace: 12 }, opt, { look: worn })), core = null, was = null, view = null, size = null, vx = 0, vy = 0, vk = 0, hot = 0;
   /* S holds everything a person has set. It is never changed in place, so that a step back is the S from before */
-  var S = { style: {}, kinds: {}, rules: [], names: {}, added: [] }, past = [], next = [], ruled = null, ask = P.look || null, base = { style: null, kinds: {} }, all = places.slice(), eff = [], qs = [], byKey = new Map(), R = null, job = null, done = false, scale = 1, pause = 0, way = 0, held = -1, heldKey = null, ready = P.ready || null;
+  var S = { style: {}, kinds: {}, rules: [], names: {}, added: [] }, past = [], next = [], ruled = null, ask = P.look || null, base = { style: null, kinds: {} }, all = places.slice(), eff = [], qs = [], byKey = new Map(), spans = new Map(), sorted = null, plain = [], states = null, R = null, job = null, done = false, scale = 1, pause = 0, way = 0, held = -1, heldKey = null, ready = P.ready || null;
   function keyOf(s) { return String(s.key != null ? s.key : s.text + '@' + (+s.x).toFixed(4) + ',' + (+s.y).toFixed(4)); }
+  function plainly(x) { x = String(x).toLowerCase(); if (/[^ -~]/.test(x)) x = x.normalize('NFD').replace(/[\u0300-\u036f\u2019]/g, ''); return x.replace(/[,.']/g, '').replace(/[-\/]/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft').replace(/\bmount\b/g, 'mt').replace(/\bd (?=[aeiou])/g, 'd').replace(/ +/g, ' '); }
   function spot(a) { return P.toMap ? P.toMap(a) : a; }
+  /* how many map units one shared unit is, at a place: a zoom kept in a file means the same on another map */
+  function grain(a) { if (!P.toMap) return 1; var e = 1e-3, p = P.toMap(a), q = P.toMap([a[0] + e, a[1]]); return Math.hypot(q[0] - p[0], q[1] - p[1]) / e || 1; }
   function lay(i) {   /* the place as it stands after changes by hand */
-    var s = all[i], e = S.names[keyOf(s)], a = Object.assign({}, s, { i: i }), p, q; if (e && e.at) { p = spot(e.at); a.x = p[0]; a.y = p[1]; } a.by = e && (e.at || e.off) ? 1 : 0; a.force = e && e.show === 'always' ? 1 : 0; a.from = e && e.from || 0; a.to = e && e.to || Infinity; eff[i] = a;
+    var s = all[i], e = S.names[keyOf(s)], a = Object.assign({}, s, { i: i }), p, q; if (e && e.at) { p = spot(e.at); a.x = p[0]; a.y = p[1]; } a.by = e && (e.at || e.off) ? 1 : 0; a.force = e && e.show === 'always' || s.added ? 1 : 0; a.stay = e && e.stay && !a.force && !a.by ? e.stay / grain([0, 0]) : 0; a.bold = false; a.soft = s.added && a.force && !(e && e.show === 'always'); a.from = e && e.from || !(e && e.show === 'always') && s.from || 0; a.to = e && e.to || Infinity; eff[i] = a;
     q = qs[i] || (qs[i] = { id: i, p: s.p || 0, text: s.text, ink: s.ink, size: s.size || 12, x: 0, y: 0, gx: 0, gy: 0 }); q.r = s.wide || s.free ? 0 : s.r || 2; q.of = a; q.off = e && e.off || null; return a;
   }
-  function layAll() { byKey.clear(); all = places.concat(S.added.map(function (a) { var p = spot(a.at), b = Object.assign({ p: 200 }, a, { x: p[0], y: p[1], added: true }); if (!b.dot) b.free = true; return b; })); eff.length = all.length; if (qs.length > all.length) qs.length = all.length; all.forEach(function (s, i) { if (qs[i] && qs[i].text !== s.text) qs[i] = null; byKey.set(keyOf(s), i); lay(i); }); held = heldKey === null ? -1 : index(heldKey); }
+  function place(i) { var p = all[i].p || 0, a = 0, b = sorted.length, m; while (a < b) { m = a + b >> 1; if ((all[sorted[m]].p || 0) >= p) a = m + 1; else b = m; } sorted.splice(a, 0, i); }
+  function layAll() { var old = all.length > places.length || byKey.size ? places.length : 0, n; if (old) for (n = old; n < all.length; n++) byKey.delete(keyOf(all[n])); spans.clear(); plain.length = Math.min(plain.length, places.length); states = null; all = places.concat(S.added.map(function (a) { var p = spot(a.at), b = Object.assign({ p: 200 }, a, { x: p[0], y: p[1], added: true }); if (b.from) b.from /= grain(a.at); if (!b.dot) b.free = true; return b; })); eff.length = all.length; if (qs.length > all.length) qs.length = all.length; if (sorted) { sorted = sorted.filter(function (i) { return i < places.length; }); for (n = places.length; n < all.length; n++) place(n); } all.forEach(function (s, i) { if (i < old) return; if (qs[i] && qs[i].text !== s.text) qs[i] = null; byKey.set(keyOf(s), i); lay(i); }); held = heldKey === null ? -1 : index(heldKey); }
   function light(c) { var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c), f = function (i) { var v = parseInt(h.substr(i, 2), 16) / 255; return v <= .04 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }, h; if (!m) return -1; h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]; return .2126 * f(0) + .7152 * f(2) + .0722 * f(4); }
   function kindOf(s) { return s.level || (s.wide ? 'area' : 'place'); }
+  /* size follows a number of each place: from `small` to `large` px, between the lowest and the highest 2 in 100 of its kind. Numbers that reach far, such as people, go by how many times more; all others in even steps */
+  function valueOf(s, by) { var v = s[by]; if (v === undefined && s.values) v = s.values[by]; return typeof v === 'number' && v === v ? v : NaN; }
+  function spanOf(by, kind) {
+    var k = kind + '|' + by, g = spans.get(k), v; if (g) return g; v = all.filter(function (s) { return kindOf(s) === kind; }).map(function (s) { return valueOf(s, by); }).filter(function (x) { return x === x; }); v = Float64Array.from(v).sort();
+    var n = v.length, lo = v[Math.floor(n * .02)], hi = v[Math.ceil(n * .98) - 1], far = lo > 0 && v[n - 1] > lo * 50; if (far) { hi = v[n - 1]; lo = Math.log(lo); hi = Math.log(hi); } g = { n: n, lo: lo, hi: hi, far: far }; spans.set(k, g); return g;
+  }
+  function sized(c, s, layers) {
+    var by = c.by, at = -1, px = -1; if (!by || by === 'none') return c; layers.forEach(function (l, i) { if (l && l.by !== undefined) at = i; if (l && (l.px !== undefined)) px = i; }); if (px > at) return c;
+    var g = spanOf(by, kindOf(s)), v = valueOf(s, by), a = c.small || 10, b = c.large || 24, t; if (!g.n || v !== v) return Object.assign({}, c, { px: a }); if (g.far) v = Math.log(Math.max(v, 1e-9)); t = g.hi > g.lo ? Math.max(0, Math.min(1, (v - g.lo) / (g.hi - g.lo))) : .5; return Object.assign({}, c, { px: Math.round((a + (b - a) * t) * 2) / 2 });
+  }
+  function worn(s, strict) { var c = dressed(s, strict), e; if (!c || !c.by) return c; e = S.names[keyOf(s)]; return sized(c, s, [base.style, base.kinds[kindOf(s)], S.style, S.kinds[kindOf(s)], ruled && ruled(s), ask && ask(s), e]); }
   /* what a name wears: the look of all names, then of its kind, then the rules, then what was set by hand. The last one wins */
-  function worn(s, strict) {
+  function dressed(s, strict) {
     var e = S.names[keyOf(s)], a = S.kinds[kindOf(s)], r = ruled && ruled(e && e.text ? Object.assign({}, s, { name: e.text }) : s), b = ask && ask(s), hide = ruled && r === null || ask && (b === null || b === false); if ((e && e.show === 'never' || hide && !(e && e.show)) && (strict === true || held < 0 || s.i !== held)) return null;
     var c = base.kinds[kindOf(s)], own = Object.assign({}, S.style, a, r, b, e); if (own.color && !own.edge) { var back = c && c.edge || base.style && base.style.edge || size && size.bg, l = light(own.color), m = light(back); if (l >= 0 && m >= 0 && (Math.max(l, m) + .05) / (Math.min(l, m) + .05) < 2.5) return Object.assign({}, base.style, c, own, { edge: l > .2 ? '#111820' : '#ffffff' }); }   /* a chosen color too close to the map's own outline: it gets an outline it can be read on */
     return e || a || r || b || c || base.style || Object.keys(S.style).length ? Object.assign({}, base.style, c, S.style, a, r, b, e) : PLAIN;
@@ -234,13 +249,23 @@ function steady(places, opt) {
   function usual(q) { var z = size || {}; return { px: q && q.size || (z.phone ? 12 : 13), weight: 600, color: z.fg, edge: z.bg }; }
   function sidesOf(s) { return s.off || qs[s.i].off ? [15] : s.wide || s.free ? s.tall && !s.by ? [8, 9, 10] : [8] : s.sides || P.sides; }
   /* ---- working the zooms out, a few ms in each picture */
+  function sort() { var n = all.length, ps = new Float64Array(n), z; all.forEach(function (s, i) { ps[i] = s.p || 0; }); sorted = all.map(function (s, i) { return i; }); for (z = 1; z < n && ps[z - 1] >= ps[z]; z++); if (z < n) sorted.sort(function (a, b) { return ps[b] - ps[a] || a - b; }); }
   function begin() {
-    var order = all.map(function (s, i) { return i; }), n = all.length; function rank(i) { var s = eff[i]; return (s.p || 0) + (s.force ? 2e6 : 0) + (s.by ? 1e6 : 0); } order.sort(function (a, b) { return rank(b) - rank(a) || a - b; });
-    var from = new Float32Array(n).fill(Infinity), side = new Uint8Array(n), boxes = order.map(function (i) { var s = eff[i]; return { x: s.x, y: s.y, i: i }; }), lost = 0;
+    var n = all.length, first = []; function rank(i) { var s = eff[i]; return (s.p || 0) + (s.force ? 2e6 : 0) + (s.by ? 1e6 : 0); } function by(a, b) { return rank(b) - rank(a) || a - b; }
+    for (var z2 = 0; z2 < n; z2++) if (eff[z2].force || eff[z2].by) first.push(z2);
+    var order = first.length ? first.sort(by).concat(sorted.filter(function (i) { return !eff[i].force && !eff[i].by; })) : sorted;
+    var from = new Float32Array(n).fill(Infinity), side = new Uint8Array(n), shown = shelf(n), boxes = order.map(function (i) { var s = eff[i]; return { x: s.x, y: s.y, i: i }; }), lost = 0;
     var work = CalmLabels.ranges.job(boxes, { gap: P.gap, size: function (b) {
-      var s = eff[b.i], q = qs[b.i], m; if (worn(s, true) === null || core.dress(q) === null) return false; m = core.measure(q); b.w = m.w + 4; b.h = m.z * 1.2; b.z = m.z; b.r = q.r; b.off = q.off; b.sides = sidesOf(s); b.force = s.force; b.fit = Math.max(s.from, s.wide && !s.by && !s.force ? m.w / (s.wide * .96) : 0); b.room = s.tall ? m.z * 5 / s.tall : Infinity; return true;
+      var s = eff[b.i], q = qs[b.i], m; if (worn(s, true) === null || core.dress(q) === null) return false; m = core.measure(q); b.w = m.w + 4; b.h = m.z * 1.2; b.z = m.z; b.r = q.r; b.off = q.off; b.sides = sidesOf(s); b.force = s.force; b.soft = s.soft; b.stay = s.stay; b.fit = Math.max(s.from, s.wide && !s.by && !s.force ? m.w / (s.wide * .96) : 0); b.room = s.tall ? m.z * 5 / s.tall : Infinity; return true;
     } });
-    job = { from: from, side: side, order: order, lost: 0, at: 0, step: function (n) { var end = work.step(n); for (; job.at < work.at; job.at++) { var i = order[job.at]; from[i] = work.from[job.at]; side[i] = work.side[job.at]; } job.lost = work.lost; return end; } }; done = false; if (!R) R = job;
+    job = { from: from, side: side, order: order, shelf: shown, lost: 0, at: 0, step: function (n) { var end = work.step(n); for (; job.at < work.at; job.at++) { var i = order[job.at]; from[i] = work.from[job.at]; side[i] = work.side[job.at]; if (boxes[job.at].stay) eff[i].bold = boxes[job.at].soft === true; shown.put(i, from[i], job.at); } job.lost = work.lost; return end; } }; done = false; if (!R) R = job;
+  }
+  /* which names may show here: a plain grid of the map, in each cell the names that start soonest first */
+  function shelf(n) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, i, s; for (i = 0; i < n; i++) { s = eff[i]; x0 = Math.min(x0, s.x); x1 = Math.max(x1, s.x); y0 = Math.min(y0, s.y); y1 = Math.max(y1, s.y); }
+    var D = Math.max(1e-9, Math.sqrt((x1 - x0) * (y1 - y0) / Math.max(1, n / 12)) || Math.max(x1 - x0, y1 - y0) / Math.max(1, n / 12)), nx = Math.floor((x1 - x0) / D) + 1, ny = Math.floor((y1 - y0) / D) + 1, cells = [], F = new Float32Array(n), rank = new Int32Array(n), out = [];
+    return { put: function (i, f, r) { if (!(f < Infinity)) return; var s = eff[i], k = Math.floor((s.y - y0) / D) * nx + Math.floor((s.x - x0) / D), l = cells[k] || (cells[k] = []), a = l.length; F[i] = f; rank[i] = r; l.push(i); while (a > 0 && F[l[a - 1]] > f) { l[a] = l[a - 1]; a--; } l[a] = i; },
+      rank: rank, look: function (a, b, c, d, most) { out.length = 0; var u0 = Math.max(0, Math.floor((a - x0) / D)), u1 = Math.min(nx - 1, Math.floor((c - x0) / D)), v1 = Math.min(ny - 1, Math.floor((d - y0) / D)), u, v, l, j; for (v = Math.max(0, Math.floor((b - y0) / D)); v <= v1; v++) for (u = u0; u <= u1; u++) { l = cells[v * nx + u]; if (l) for (j = 0; j < l.length && F[l[j]] <= most; j++) out.push(l[j]); } return out.sort(function (p, q) { return rank[p] - rank[q]; }); } };
   }
   function signature() {   /* what stored zooms depend on. The width of a few letters is in it, so zooms made with another computer's letters are not taken */
     var h = 2166136261, f = function (t) { for (var i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); }; f(JSON.stringify([base, S.style, S.kinds, S.rules, S.names, P.sides, P.gap])); all.forEach(function (s) { f(s.text + s.x + ',' + s.y + ',' + s.p); });
@@ -264,22 +289,23 @@ function steady(places, opt) {
       function gone(l) { l.want = 0; l.rest = 0; core.tally.gone++; }
       function own(i) { return qs[i].off ? 15 : eff[i].by ? 8 : i >= R.side.length || R.side[i] === 15 ? eff[i].wide || eff[i].free ? 8 : 0 : R.side[i]; }
       /* names put somewhere by hand, and the one being changed now: the others leave their room at once, before the new zooms are ready */
-      var firm = []; live.forEach(function (l, i) { if (l.want && i < all.length && (i === held || eff[i].by || eff[i].force)) firm.push(i, null); });
-      function firmly(b, i) { for (var j = 0; j < firm.length; j += 2) { if (firm[j] === i || (i === held || eff[i].by || eff[i].force)) continue; if (!firm[j + 1]) { var l = live.get(firm[j]); firm[j + 1] = core.box(l.q, l.m, l.side); } if (touch(b, firm[j + 1], -1)) return true; } return false; }
+      var firm = []; function bold(i) { var s = eff[i]; return i === held || s.by || s.force || s.stay && k >= s.stay * .99 && (job || !done || s.bold); } live.forEach(function (l, i) { if (l.want && i < all.length && bold(i)) firm.push(i, null); });
+      function firmly(b, i) { for (var j = 0; j < firm.length; j += 2) { if (firm[j] === i || bold(i)) continue; if (!firm[j + 1]) { var l = live.get(firm[j]); firm[j + 1] = core.box(l.q, l.m, l.side); } if (touch(b, firm[j + 1], -1)) return true; } return false; }
       live.forEach(function (l, i) {
         if (!l.want) return; var q = l.q, lk, T, b; if (i >= all.length || q !== qs[i]) return gone(l); lk = core.dress(q); if (lk === null && i !== held) return gone(l); if (l.lk !== lk && lk) { l.lk = lk; l.m = core.measure(q); } if (q.off || eff[i].by) l.side = own(i); else if (l.side === 15) l.side = own(i);
-        if (i === held) return; T = from[i] * f; b = core.box(q, l.m, l.side);
+        if (i === held) return; T = i < from.length ? from[i] * f : eff[i].from; if (eff[i].stay) T = Math.min(T, eff[i].stay); b = core.box(q, l.m, l.side);
         if (k < T * .9999 || k >= eff[i].to) { gone(l); l.rate = Math.max(core.O.fold, Math.min(core.O.fold * core.O.rush, vk < 0 && k < T ? l.a * l.m.time / Math.max(40, Math.log2(T / k) / vk) : 0)); }
         else if (covered(b) || (moving ? b.x + b.w / 2 < 0 || b.x - b.w / 2 > w || b.y + b.h / 2 < 0 || b.y - b.h / 2 > h : !hot && !eff[i].by && !on(b, w, h))) { gone(l); l.rate = core.O.fold; }
         else if (firm.length && firmly(b, i)) { gone(l); l.rate = core.O.fold * 1.5; }
         else if (l.side !== own(i)) seats.push(l);
       });
-      for (n = held >= 0 && !live.has(held) ? -1 : 0; n < R.order.length && made.length < 24; n++) {
-        i = n < 0 ? held : R.order[n]; if (i >= all.length) continue; T = from[i] * f; s = eff[i]; if (i !== held && (sure < T || then.k < T || k >= s.to) || live.has(i)) continue; x = (s.x - v.x) * k + w / 2; if (x < -200 || x > w + 200) continue; y = (s.y - v.y) * k + h / 2; if (y < -40 || y > h + 40 || fast && n > 12 && s.p < 260) continue;
+      var here = R.shelf.look(v.x - (w / 2 + 200) / k, v.y - (h / 2 + 40) / k, v.x + (w / 2 + 200) / k, v.y + (h / 2 + 40) / k, Math.min(sure, then.k) / f);
+      for (n = held >= 0 && !live.has(held) ? -1 : 0; n < here.length && made.length < 24; n++) {
+        i = n < 0 ? held : here[n]; if (i >= all.length) continue; T = i < from.length ? from[i] * f : eff[i].from; if (eff[i].stay) T = Math.min(T, eff[i].stay); s = eff[i]; if (i !== held && (sure < T || then.k < T || k >= s.to) || live.has(i)) continue; x = (s.x - v.x) * k + w / 2; if (x < -200 || x > w + 200) continue; y = (s.y - v.y) * k + h / 2; if (y < -40 || y > h + 40 || fast && R.shelf.rank[i] > 12 && s.p < 260) continue;
         q = qs[i]; if (core.dress(q) === null) continue; put(i, q); m = core.measure(q); b = core.box(q, m, b_ = own(i));
         if (i !== held && (!on(b, w, h) || covered(b))) { if (!moving && !hot && P.seats && !s.wide && !s.by && !s.free && x > 0 && x < w && y > 0 && y < h) late.push([q, m]); continue; }
         if ((moving || hot) && i !== held) { x = (s.x - then.x) * then.k + w / 2 + b.x - q.x; y = (s.y - then.y) * then.k + h / 2 + b.y - q.y; if (x - b.w / 2 < 0 || x + b.w / 2 > w || y - b.h / 2 < 0 || y + b.h / 2 > h) continue; }
-        if (firm.length && firmly(b, i)) continue; b.side = b_; made.push([q, m, b]);
+        if (firm.length && firmly(b, i)) continue; b.side = b_; made.push([q, m, b]); if (bold(i)) firm.push(i, b);
       }
       var b_;
       /* a name whose own side is cut off by the edge of the screen takes another side while the map rests, if one is free. When a neighbor needs that room it glides to its own side */
@@ -291,12 +317,12 @@ function steady(places, opt) {
       core.enter(made);
     }
     /* while changes keep coming, such as from a slider, the zooms at hand are used. The new ones are worked out a few pictures after the last change */
-    if (core && !job && !done && !(R && pause-- > 0)) { if (ready && ready.key === signature()) { R = { from: ready.from, side: ready.side, lost: ready.lost || 0, order: all.map(function (s, i) { return i; }) }; done = true; scale = 1; } else begin(); }
+    if (core && !job && !done && !(R && pause-- > 0)) { if (ready && ready.key === signature()) { R = { from: ready.from, side: ready.side, lost: ready.lost || 0, shelf: shelf(all.length) }; all.forEach(function (s, i) { R.shelf.put(i, R.from[i], i); }); done = true; scale = 1; } else if (!sorted) { sort(); if (all.length < 5000) begin(); } else begin(); }
     if (job && !done && job.step(P.work)) done = true; if (job && done && R !== job && !(moving || hot)) { R = job; scale = 1; names.wake(); } if (job && done && R === job) { job = null; names.wake(); }
     return names.draw(c, function () { return []; }, Object.assign({}, o, { plan: plan, at: function (i, q) { if (i >= all.length) return false; put(i, q); return i === held || q.x > -200 && q.x < w + 200 && q.y > -40 && q.y < h + 40 || !!q.off; } })) || moving || hot > 0 || !done;
   }
   /* ---- changes by a person. One change is one step back; `more` adds it to the step before, such as the many small moves of one drag */
-  function apply(n) { var o = S; S = n; if (o.rules !== n.rules) ruled = n.rules.length ? CalmLabels.rules(n.rules) : null; if (o.added !== n.added) layAll(); else if (o.names !== n.names) { for (var k in Object.assign({}, o.names, n.names)) if (o.names[k] !== n.names[k] && byKey.has(k)) lay(byKey.get(k)); } names.look(worn); }
+  function apply(n) { var o = S; S = n; if (o.rules !== n.rules) ruled = n.rules.length ? CalmLabels.rules(n.rules) : null; if (o.added !== n.added) layAll(); if (o.names !== n.names) { for (var k in Object.assign({}, o.names, n.names)) if (o.names[k] !== n.names[k] && byKey.has(k)) lay(byKey.get(k)); } names.look(worn); }
   function change(n, more, geo, grow) {
     if (!more || !past.length) { past.push(S); if (past.length > 200) past.shift(); } next = []; var b = grow && core && R ? widths() : null; apply(n); if (geo) { var f = scale; if (b) { var g = 0; b.forEach(function (a, i) { if (core.dress(qs[i]) === null) return; var m = core.measure(qs[i]); g = Math.max(g, m.w / a[0], m.z / a[1]); }); f *= g || 1; } stale(f); } tell();
   }
@@ -305,6 +331,7 @@ function steady(places, opt) {
   function merge(a, b) { var c = Object.assign({}, a, b); for (var k in c) if (c[k] === null || c[k] === undefined || c[k] === '') delete c[k]; return c; }
   function geo(c) { return !c || Object.keys(c).some(function (k) { return GEO.test(k); }); }
   function step(from, to) { if (!from.length) return false; to.push(S); apply(from.pop()); stale(scale); tell(); return true; }
+  function hand(key) { var e = Object.assign({}, S.names[key]); delete e.stay; return e; }
   function index(key) { var i = byKey.get(String(key)); return i === undefined ? -1 : i; }
   function unspot(x, y) { return P.toPlace ? P.toPlace([x, y]) : [x, y]; }
   var me = {
@@ -315,25 +342,31 @@ function steady(places, opt) {
     style: function (c, kind, more) { var n = Object.assign({}, S), k; if (kind) { n.kinds = Object.assign({}, S.kinds); if (c) n.kinds[kind] = merge(S.kinds[kind], c); else delete n.kinds[kind]; } else n.style = c ? merge(S.style, c) : {}; change(n, more, geo(c), true); },
     rules: function (list, more) { change(Object.assign({}, S, { rules: (list || []).map(function (r) { return Object.assign({}, r); }) }), more, true, true); },
     /** one name: any setting of a look, and text, second (a second line), show ('always' or 'never'), off ([x, y] px from its dot), at (a new place on the map), from and to (zooms). null takes all changes off */
-    edit: function (key, c, more) { key = String(key); if (index(key) < 0) return false; var n = Object.assign({}, S, { names: Object.assign({}, S.names) }), e = c && merge(S.names[key], c); if (e && Object.keys(e).length) n.names[key] = e; else delete n.names[key]; change(n, more, geo(c)); return true; },
+    edit: function (key, c, more) { key = String(key); if (index(key) < 0) return false; var n = Object.assign({}, S, { names: Object.assign({}, S.names) }), e = c && merge(S.names[key], c); if (e && geo(c) && core && (key === heldKey || core.live.has(index(key)))) { var z = (view ? view.k : P.host ? P.host.zoom() : 0) * .8 * grain([0, 0]); if (z && !(e.stay < z)) e.stay = z; } if (e && Object.keys(e).some(function (k) { return k !== 'stay'; })) n.names[key] = e; else delete n.names[key]; change(n, more, geo(c)); return true; },
     /** puts the middle of a name at a spot of the screen: beside its dot, or on the map when it has none */
     move: function (key, x, y, more) { var i = index(key); if (i < 0 || !view) return false; var s = all[i], p; if (s.wide || s.free) { p = unspot((x - size.w / 2) / view.k + view.x, (y - size.h / 2) / view.k + view.y); return me.edit(key, { at: p }, more); } return me.edit(key, { off: [Math.round(x - ((s.x - view.x) * view.k + size.w / 2)), Math.round(y - ((s.y - view.y) * view.k + size.h / 2))] }, more); },
-    /** a name of your own: { text, x, y (map units) or at, p, level, dot: true (stands beside that spot instead of on it) } */
-    add: function (a) { var b = Object.assign({}, a), n = S.added.length; if (!b.at) b.at = unspot(a.x, a.y); delete b.x; delete b.y; if (b.key == null) { do b.key = 'own ' + ++n; while (byKey.has(b.key)); } change(Object.assign({}, S, { added: S.added.concat([b]) }), false, true); return b.key; },
+    /** a name of your own: { text, x, y (map units) or at, p, level, people, note, dot: true (stands beside that spot instead of on it), from (the zoom it starts at; left out: a little wider than now) }. From there on it always shows, and the other names make room */
+    add: function (a) { var b = Object.assign({}, a), n = S.added.length; if (!b.at) b.at = unspot(a.x, a.y); if (b.from === undefined && view) b.from = view.k * .7; if (b.from) b.from *= grain(b.at); delete b.x; delete b.y; if (b.key == null) { do b.key = 'own ' + ++n; while (byKey.has(b.key)); } change(Object.assign({}, S, { added: S.added.concat([b]) }), false, true); return b.key; },
     remove: function (key) { key = String(key); var l = S.added.filter(function (a) { return String(a.key) !== key; }); if (l.length === S.added.length) return me.edit(key, { show: 'never' }); var n = Object.assign({}, S, { added: l, names: Object.assign({}, S.names) }); delete n.names[key]; if (heldKey === key) { held = -1; heldKey = null; } change(n, false, true); return true; },
     /** the name at a spot of the screen, or null */
     hit: function (x, y, slack) { var g = names.hit(x, y, slack), s = g && all[g.id]; return s ? Object.assign(g, { key: keyOf(s), text: s.text }) : null; },
     /** a picked name always shows, until pick(null) */
     pick: function (key) { held = key == null ? -1 : index(key); heldKey = held < 0 ? null : String(key); names.look(worn); return held >= 0; },
     /** everything about one name: its place, what was set by hand, what it wears now, and where it is on the screen (box, or null) */
-    get: function (key) { var i = index(key); if (i < 0) return null; var l = core && core.live.get(i), s = all[i]; return { key: String(key), text: s.text, kind: kindOf(s), added: !!s.added, place: s, hand: Object.assign({}, S.names[key]), wears: Object.assign(usual(qs[i]), worn(eff[i])), from: R ? R.from[i] : undefined, box: l && l.want ? core.box(qs[i], l.m, l.side) : null }; },
+    get: function (key) { var i = index(key); if (i < 0) return null; var l = core && core.live.get(i), s = all[i]; return { key: String(key), text: s.text, kind: kindOf(s), added: !!s.added, place: s, hand: hand(key), wears: Object.assign(usual(qs[i]), worn(eff[i])), from: R ? R.from[i] : undefined, box: l && l.want ? core.box(qs[i], l.m, l.side) : null }; },
     /** what all names, or one kind, wear now, before rules and changes to single names */
     wears: function (kind) { return Object.assign(usual(), base.style, kind && base.kinds[kind], S.style, kind && S.kinds[kind]); },
     /** the map place under a spot of the screen, [x, y] */
     place: function (x, y) { return view ? [(x - size.w / 2) / view.k + view.x, (y - size.h / 2) / view.k + view.y] : null; },
     /** where a name is on the screen: { x, y, w, h } by its middle, or null */
     box: function (key) { var i = index(key), l = core && core.live.get(i); return l && l.want ? core.box(qs[i], l.m, l.side) : null; },
-    find: function (text, most) { var t = String(text).toLowerCase(), a = [], b = []; if (!t) return []; all.forEach(function (s) { var e = S.names[keyOf(s)], n = (e && e.text || s.text).toLowerCase(), j = n.indexOf(t); if (j === 0) a.push([s, e]); else if (j > 0) b.push([s, e]); }); return a.concat(b).slice(0, most || 20).map(function (a) { var s = a[0]; return { key: keyOf(s), text: a[1] && a[1].text || s.text, people: s.people, x: s.x, y: s.y }; }); },
+/** places by their first letters, biggest first, then those with the letters inside. A state after the name ('Plymouth, MI') leaves only that state. Accents, hyphens and Saint or St. make no difference */
+    find: function (text, most) {
+      var t = plainly(text).trim(), w, a, b; if (!t) return []; function look(t, st) { a = []; b = []; if (t) all.forEach(function (s, i) { if (st && !st(s)) return; var e = S.names[keyOf(s)], n = e && e.text ? plainly(e.text) : plain[i] || (plain[i] = plainly(s.text)), j = n.indexOf(t); if (j === 0) a.push([s, e, n === t ? 0 : 1]); else if (j > 0) b.push([s, e, 1]); }); return a.length + b.length; }
+      if (!states) { states = {}; all.forEach(function (s) { if (s.short) states[plainly(s.short)] = s.short; if (s.note) states[plainly(s.note)] = s.note; }); }
+      w = t.split(' '); for (var n = 1, got = 0; !got && n < w.length && n < 4; n++) { var z = states[w.slice(-n).join(' ')]; if (z) { got = look(w.slice(0, -n).join(' '), function (s) { return s.short === z || s.note === z; }); if (!got && n === 1 && w[w.length - 1].length === 2 && look(t) === 0) return []; } }
+      if (!got && !look(t)) look(t.replace(/ city$/, '')); a.sort(function (p, q) { return p[2] - q[2]; }); return a.concat(b).slice(0, most || 20).map(function (a) { var s = a[0]; return { key: keyOf(s), text: a[1] && a[1].text || s.text, note: s.note, people: s.people, x: s.x, y: s.y, from: R ? R.from[s.i === undefined ? index(keyOf(s)) : s.i] : undefined }; });
+    },
     undo: function () { return step(past, next); }, redo: function () { return step(next, past); }, can: function () { return { undo: past.length > 0, redo: next.length > 0 }; },
     /** everything set by a person, as plain data for a file */
     save: function () { return JSON.parse(JSON.stringify({ calmLabels: 1, map: P.map || undefined, style: S.style, kinds: S.kinds, rules: S.rules, names: S.names, added: S.added })); },
@@ -344,7 +377,7 @@ function steady(places, opt) {
       var added_ = (Array.isArray(c.added) ? c.added : []).map(function (a) { a = sane(o(a)); if (a.key == null || typeof a.text !== 'string' || !a.at) { bad++; return null; } return a; }).filter(Boolean);
       change({ style: sane(o(c.style)), kinds: kinds_, rules: rules_, names: names_, added: added_ }, false, true);
       /* only settings of the right sort are taken, so that one damaged spot cannot spoil the map */
-      function sane(x) { var n = {}; Object.keys(x).forEach(function (k) { var v = x[k], ok = /^(off|at)$/.test(k) ? Array.isArray(v) && v.length === 2 && v.every(function (u) { return typeof u === 'number' && isFinite(u); }) : /^(px|size|weight|spacing|edgeWidth|plateRound|secondSize|from|to|p|r)$/.test(k) ? typeof v === 'number' && isFinite(v) && (k !== 'px' || v >= 4 && v <= 300) : /^(italic|caps|dot)$/.test(k) ? typeof v === 'boolean' : /^(shadow|plate)$/.test(k) ? typeof v === 'string' || v === false : /^(font|text|second|color|edge|secondColor|show|key|level)$/.test(k) ? typeof v === 'string' : false; if (ok) n[k] = v; else bad++; }); return n; }
+      function sane(x) { var n = {}; Object.keys(x).forEach(function (k) { var v = x[k], ok = /^(off|at)$/.test(k) ? Array.isArray(v) && v.length === 2 && v.every(function (u) { return typeof u === 'number' && isFinite(u); }) : /^(px|size|weight|spacing|edgeWidth|plateRound|secondSize|from|to|stay|p|r|small|large|people)$/.test(k) ? typeof v === 'number' && isFinite(v) && (k !== 'px' || v >= 4 && v <= 300) : /^(italic|caps|dot)$/.test(k) ? typeof v === 'boolean' : /^(shadow|plate)$/.test(k) ? typeof v === 'string' || v === false : /^(font|text|second|color|edge|secondColor|show|key|level|by|note)$/.test(k) ? typeof v === 'string' : false; if (ok) n[k] = v; else bad++; }); return n; }
       return { ok: true, missing: Object.keys(S.names).filter(function (k) { return !byKey.has(k); }), dropped: bad }; },
     /** the zooms worked out, to be kept in a file and given back as `ready` next time; null while they are still being worked out */
     ranges: function () { return R && done ? { key: signature(), from: R.from, side: R.side, lost: R.lost } : null; }, resting: function () { return done; }
@@ -353,7 +386,7 @@ function steady(places, opt) {
 }
 /** The zoom from which each name may show, and the side of its dot it stands on, worked out once: the most important name first, and every other from the zoom at which it clears all those before it.
  *  From that zoom on, no two names ever touch, so a moving map only has to compare one number for each name.
- *  boxes: [{ x, y (flat map units), w, h (px), r (px: its dot), z (px: letter size), sides, fit (the smallest zoom at which it may show), force (true: from `fit` on, whatever it touches), off ([x, y] px from the dot, for side 15: a spot chosen by hand) }], most important first. o: { gap (px kept between two names), max (the closest view), size(box, i): fills in w, h and z when the turn of a name comes; false leaves it out }.
+ *  boxes: [{ x, y (flat map units), w, h (px), r (px: its dot), z (px: letter size), sides, fit (the smallest zoom at which it may show), force (true: from `fit` on, whatever it touches), soft (true: a name put in by hand, which others step aside for while it shows, without losing the wider views), off ([x, y] px from the dot, for side 15: a spot chosen by hand) }], most important first. o: { gap (px kept between two names), max (the closest view), size(box, i): fills in w, h and z when the turn of a name comes; false leaves it out }.
  *  Gives back { from: Float32Array (pixels of the page per map unit; Infinity: never), side: Uint8Array, lost (how many never fit) } */
 CalmLabels.ranges = function (boxes, o) {
   var job = CalmLabels.ranges.job(boxes, o); job.step(Infinity); return job;
@@ -361,25 +394,32 @@ CalmLabels.ranges = function (boxes, o) {
 /* the same in small steps: step(n) makes about n comparisons and returns true when all is done. Counted, not timed, so that the same trip always looks the same */
 CalmLabels.ranges.job = function (boxes, o) {
   o = o || {}; var n = boxes.length, gap = o.gap == null ? 3 : o.gap, top = o.max || Infinity, from = new Float32Array(n).fill(Infinity), side = new Uint8Array(n), X = new Float64Array(n), Y = new Float64Array(n), W = new Float64Array(n), H = new Float64Array(n), at = 0, out = { from: from, side: side, lost: 0, at: 0, step: step };
-  /* dots near each other are looked at first: they set the limit, and the far ones then drop out after one comparison. Cells of a plain grid, in rings */
+  /* a name matters to another one only where it shows: one that starts at zoom f and reaches A px around its dot can be met within (A + the other's reach) / f of it. So every name is kept in a grid whose cells are about that big (names are flat, and so are the cells), one grid for each doubling, and a new name looks into a few cells of each grid */
   var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, i; for (i = 0; i < n; i++) { x0 = Math.min(x0, boxes[i].x); x1 = Math.max(x1, boxes[i].x); y0 = Math.min(y0, boxes[i].y); y1 = Math.max(y1, boxes[i].y); }
-  var S = Math.max(1e-12, Math.sqrt((x1 - x0) * (y1 - y0) / Math.max(1, n / 3)) || Math.max(x1 - x0, y1 - y0) / Math.max(1, n / 3) || 1), nx = Math.floor((x1 - x0) / S) + 1, ny = Math.floor((y1 - y0) / S) + 1, ops = 0, cell = new Map(), wMax = 0, hMax = 0;
+  var S = Math.max(1e-12, x1 - x0, y1 - y0) * 1.001, CAP = 110, FLAT = 4, ops = 0, grids = [], reach = new Float64Array(n), deep = new Float64Array(n), near = new Int32Array(256), upto = new Float64Array(256), m = 0;
   function offs(b, s) { var r = b.r, w = b.w - 4, z = b.z; return s === 15 ? b.off : s > 10 ? [(s < 13 ? 1 : -1) * w * .25, (s & 1 ? -1 : 1) * (r + 3 + z * .55)] : s > 7 ? [0, s === 8 ? 0 : s === 9 ? z * 1.5 : -z * 1.5] : s > 3 ? [(s < 6 ? 1 : -1) * (r * .7 + 2 + w / 2), (s & 1 ? 1 : -1) * (r * .5 + z * .5)] : s < 2 ? [(s ? -1 : 1) * (r + 3 + w / 2), 0] : [0, (s === 2 ? -1 : 1) * (r + 3 + z * .55)]; }
   /* the last zoom at which box a (offset p, q) still touches box j, or 0. They touch while |dx k + c| < w and |dy k + d| < h */
   function last(dx, c, w, dy, d, h) { var lo = 0, hi = Infinity, a, b, t; if (dx === 0) { if (c >= w || c <= -w) return 0; } else { a = (-w - c) / dx; b = (w - c) / dx; if (a > b) { t = a; a = b; b = t; } if (a > lo) lo = a; if (b < hi) hi = b; }
     if (dy === 0) { if (d >= h || d <= -h) return 0; } else { a = (-h - d) / dy; b = (h - d) / dy; if (a > b) { t = a; a = b; b = t; } if (a > lo) lo = a; if (b < hi) hi = b; } return lo < hi ? hi : 0; }
+  function gather(i, A, B) {
+    var b = boxes[i], g, c, ring = Math.ceil(A / CAP), rows = Math.ceil(B / CAP * FLAT), u, v, cx, cy, l, a, j, dx, dy, t, L; m = 0;
+    for (L = 0; L < grids.length; L++) { g = grids[L]; if (!g) continue; c = 1 << L; cx = Math.floor((b.x - x0) / S * c); cy = Math.floor((b.y - y0) / S * c * FLAT);
+      for (v = Math.max(0, cy - rows); v <= cy + rows && v < c * FLAT; v++) for (u = Math.max(0, cx - ring); u <= cx + ring && u < c; u++) { ops++; l = g.get(v * 65536 + u); if (!l) continue; ops += l.length;
+        for (a = 0; a < l.length; a++) { j = l[a]; dx = Math.abs(b.x - boxes[j].x); dy = Math.abs(b.y - boxes[j].y); t = from[j]; if (t * dy >= B + deep[j] || t * dx >= A + reach[j]) continue; if (m === near.length) { var q = new Int32Array(m * 2), z = new Float64Array(m * 2); q.set(near); z.set(upto); near = q; upto = z; } near[m] = j; upto[m++] = Math.min((A + reach[j]) / dx, (B + deep[j]) / dy); if (upto[m - 1] > upto[0]) swap(m - 1, 0); } } }
+  }
+  /* the name that stands most in the way is asked first: it settles most questions */
+  function swap(a, b) { var q = near[a], z = upto[a]; near[a] = near[b]; upto[a] = upto[b]; near[b] = q; upto[b] = z;
+  }
   function one(i) {
-    var b = boxes[i]; if (o.size && o.size(b, i) === false) return; var best = Infinity, pick = 0, sides = b.sides || [0, 1, 2, 3, 4, 5, 6, 7], cx = Math.floor((b.x - x0) / S), cy = Math.floor((b.y - y0) / S), R = Math.max(cx, nx - 1 - cx, cy, ny - 1 - cy), s, r, a, e, u, v, l, j, t, k, far; if (b.w > wMax) wMax = b.w; if (b.h > hMax) hMax = b.h;
+    var b = boxes[i]; if (o.size && o.size(b, i) === false) return; var best = Infinity, zoom = Infinity, soft = false, first = Infinity, pick = 0, sides = b.sides || [0, 1, 2, 3, 4, 5, 6, 7], A, B, s, a, j, t, L, g, k, l, p, tall = sides[0] > 7 && sides[0] < 11; A = b.w + b.r + 3 + gap; B = b.h / 2 + b.r + 3 + b.z * (tall ? 1.5 : .55) + gap; if (b.off) { A = Math.max(A, b.w / 2 + Math.abs(b.off[0]) + gap); B = Math.max(B, b.h / 2 + Math.abs(b.off[1]) + gap); } gather(i, A, B); for (a = 0; a < m; a++) if (boxes[near[a]].soft) { soft = true; first = Math.min(first, from[near[a]]); }
     for (s = 0; s < sides.length; s++) {
-      var p = offs(b, sides[s]), low = b.fit || 0; if (sides[s] > 8 && sides[s] < 11) low = Math.max(low, b.room || 0); 
-      for (r = 0; r <= R && low < best; r++) {
-        far = (r - 1) * S; if (far > 0 && Math.max((wMax * 2 + 40) / far, (hMax * 3 + 20) / far) <= low) break;   /* nothing farther out can still touch at the zoom already reached */
-        for (v = cy - r; v <= cy + r && low < best; v++) { if (v < 0 || v >= ny) continue; e = v === cy - r || v === cy + r ? 1 : 2 * r || 1; for (u = cx - r; u <= cx + r; u += e) { if (u < 0 || u >= nx) continue; ops++; l = cell.get(v * nx + u); if (!l) continue; ops += l.length * 2;
-          for (a = 0; a < l.length; a++) { j = l[a]; t = last(b.x - boxes[j].x, p[0] - X[j], (b.w + W[j]) / 2 + gap, b.y - boxes[j].y, p[1] - Y[j], (b.h + H[j]) / 2 + gap); if (t > low && t > from[j]) { low = t; if (low >= best) break; } } } }
-      }
-      if (low < best * .97) { best = low; pick = s; } if (best <= (b.fit || 0)) break;
-    } if (b.force) best = b.fit || 0;   /* always shown: on the side where it is free the soonest */
-    if (!(best < top)) { out.lost++; return; } from[i] = best; side[i] = sides[pick]; p = offs(b, sides[pick]); X[i] = p[0]; Y[i] = p[1]; W[i] = b.w; H[i] = b.h; k = cy * nx + cx; l = cell.get(k); if (l) l.push(i); else cell.set(k, [i]);
+      var low = b.fit || 0, wide = 0, px, py; p = offs(b, sides[s]); px = p[0]; py = p[1]; if (sides[s] > 8 && sides[s] < 11) low = Math.max(low, b.room || 0); ops += m >> 2; L = -1;
+      for (a = 0; a < m && low < best; a++) { if (upto[a] <= low) continue; j = near[a]; ops += 4; t = last(b.x - boxes[j].x, px - X[j], (b.w + W[j]) / 2 + gap, b.y - boxes[j].y, py - Y[j], (b.h + H[j]) / 2 + gap); if (t > low && t > from[j]) { if (boxes[j].soft) { wide = Math.max(wide, t); first = Math.min(first, from[j]); } else { low = t; L = a; } } }
+      if (L > 1) swap(L, 1);
+      if (soft) { t = Math.max(low, first / 64); if (wide > t) t *= wide / Math.max(first, t); } else t = low; if (t < best * .97) { best = t; zoom = low; pick = s; } if (best <= (b.fit || 0)) break;
+    } best = zoom; if (b.stay && best > b.stay) { best = b.stay; b.soft = true; } if (b.force) best = b.fit || 0;   /* always shown: on the side where it is free the soonest */
+    if (!(best < top)) { out.lost++; return; } from[i] = best; side[i] = sides[pick]; p = offs(b, sides[pick]); X[i] = p[0]; Y[i] = p[1]; W[i] = b.w; H[i] = b.h; reach[i] = b.w / 2 + Math.abs(p[0]) + gap; deep[i] = b.h / 2 + Math.abs(p[1]) + gap;
+    L = best > 0 ? Math.max(0, Math.min(15, Math.floor(Math.log2(S * best / Math.max(CAP + reach[i], CAP + deep[i] * FLAT))))) : 0; g = grids[L] || (grids[L] = new Map()); k = Math.floor((b.y - y0) / S * (1 << L) * FLAT) * 65536 + Math.floor((b.x - x0) / S * (1 << L)); l = g.get(k); if (l) l.push(i); else g.set(k, [i]);
   }
   function step(most) { ops = 0; while (at < n && ops < most) { ops += 60; one(at++); } out.at = at; return at >= n; }
   return out;

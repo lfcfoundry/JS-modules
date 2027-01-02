@@ -1,8 +1,8 @@
 # calm-labels
 
-**Version 0.5.0 · API 0**
+**Version 0.5.1 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (54 checks in Node, 11 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (59 checks in Node, 11 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
@@ -32,8 +32,8 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 
 ## Try it and test it
 
-**Try it:** `demo.html`, a map of the lower 48 states with 4,000 cities and towns to drag, zoom and travel. After a trip it says how smooth it was on your device. **Edit names** opens the editing panel.
-**Test it:** `node modules/calm-labels/test/run.js` (54 checks on the rules), and open `test/browser.html` in a browser (11 checks on what is really drawn).
+**Try it:** `demo.html`, a map of the lower 48 states with 31,017 cities, towns and other places of the 2020 Census to drag, zoom and travel. Townships are not on that list. After a trip it says how smooth it was on your device. **Edit names** opens the editing panel.
+**Test it:** `node modules/calm-labels/test/run.js` (59 checks on the rules), and open `test/browser.html` in a browser (11 checks on what is really drawn).
 
 ## Use
 
@@ -78,6 +78,7 @@ A look is a few plain settings. All are optional:
 | --- | --- |
 | `font`, `px`, `weight`, `italic` | typeface (with a stand-in: `'Georgia, serif'`), size in pixels, 400 to 800, `true` |
 | `caps`, `spacing` | capitals, and extra pixels between letters |
+| `by`, `small`, `large` | size follows a number of each place: `by: 'people'`, or anything in its `values` (`by: 'income'`), from `small` (10) to `large` (24) px. Numbers that reach far, such as people, grow by how many times more, all others in even steps. A `px` set later wins; `by: 'none'` turns it off |
 | `color`, `edge`, `edgeWidth` | the letters, their outline, and how wide it is (2; 0 for none) |
 | `shadow`, `plate`, `plateRound` | colors of a soft shadow and of a filled box behind the name, and how round its corners are |
 | `second`, `secondSize`, `secondColor` | a second line under the name, its size (.85 of the first) and color |
@@ -107,7 +108,7 @@ Give each place a `key` that stays the same (without one, its text and place are
 | `at` | another place on the map |
 | `from`, `to` | only between these zooms (pixels per map unit) |
 
-`labels.add({ text, x, y })` makes a name of your own and `remove(key)` takes one away. `undo()` and `redo()` go through every change. `save()` gives one small plain object to store, `load(data)` puts it back. Changes are kept by key, in map units and settings only, so the same file works in every map that has those keys. If two maps use different units, give `toPlace` and `toMap` (such as to and from longitude and latitude) in the options.
+`labels.add({ text, x, y })` makes a name of your own. From about the zoom where you add it, it always shows and the others make room; `from` sets another zoom. `remove(key)` takes one away. `undo()` and `redo()` go through every change. `save()` gives one small plain object to store, `load(data)` puts it back. Changes are kept by key, in map units and settings only, so the same file works in every map that has those keys. If two maps use different units, give `toPlace` and `toMap` (such as to and from longitude and latitude) in the options.
 
 The ready-made panel does all of this, by mouse or finger:
 
@@ -116,13 +117,17 @@ The ready-made panel does all of this, by mouse or finger:
 ```
 
 ```js
-var editor = CalmLabelsEditor(mapElement, labels, { redraw: drawTheMap, panel: sideElement, kinds: [['city', 'City names'], ['state', 'State names']] });
+var editor = CalmLabelsEditor(mapElement, labels, { redraw: drawTheMap, panel: sideElement, kinds: [['city', 'City names'], ['state', 'State names']],
+  measures: [['people', 'People'], ['income', 'Income']],   // what the size of names may follow
+  more: function (text) { return fetchPlaces(text); } });   // optional: places the map does not name yet, a list or a promise of { text, note: 'Michigan', people, x, y }
 editor.open();   // a tap picks a name, a drag moves the picked one, everything else still moves the map
 ```
 
 ### Zooms worked out ahead
 
-Working out the zooms of 4,000 names happens in small steps during the first pictures. `labels.resting()` says when it is done. To skip it, store `labels.ranges()` once and give it back as `CalmLabels.map(places, { ready: stored })`. It carries a mark of the places, looks and letter widths it was made for and is left aside when they differ, so this only helps when your page brings its own typeface. Another drawing program can use the numbers without this module: show name `i` when the zoom is at least `from[i]`, on side `side[i]`.
+A place may carry `note` (its state) and `short` (`MI`), so `find('Plymouth, MI')` finds the right one.
+
+Working out the zooms of many names happens in small steps during the first pictures. `labels.resting()` says when it is done. To skip it, store `labels.ranges()` once and give it back as `CalmLabels.map(places, { ready: stored })`. It carries a mark of the places, looks and letter widths it was made for and is left aside when they differ, so this only helps when your page brings its own typeface. Another drawing program can use the numbers without this module: show name `i` when the zoom is at least `from[i]`, on side `side[i]`.
 
 The zooms hold for a map that is moved and zoomed. On a map that is turned or tilted, give the turned places to a new `CalmLabels.map` once it stands still, or use `film` for a flight.
 
