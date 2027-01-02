@@ -1,5 +1,5 @@
 /* A made-up island for the demo: three peoples, five zones, three ways a border can move. Copyright (c) 2026 LFC Foundry. MIT License. */
-/* Version 0.1.0 (API 0) */
+/* Version 0.2.0 (API 0) */
 window.saltIsland = async canvas => {
   const B = MovingBorders, box = [0, 0, 16, 9], W = 1280, H = 720, px = W / 16;
   // hills and a coast from a few waves, so the page needs no picture files

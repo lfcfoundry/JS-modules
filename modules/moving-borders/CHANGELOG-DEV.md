@@ -1,5 +1,16 @@
 # moving-borders developer changelog
 
+## 0.2.0 · API 0 · 2027-01-02
+
+### Quick
+New: { together: true }, front(), calendar(), stripes in paint(), lit in draw(), swap(). Old code draws the same dots.
+
+### Details
+Each date gets a signed distance grid; a spot changes hands at Fa / (Fa - Fb), so every stretch arrives on the date. front(plan, who) gives at() and follow() from the same grids, and hands them out as fields and land. draw({ lit, thick, lightOnly }) adds the line as light; painter options glow and core color it. paint({ stripes }) takes color, line, thick, every, slant, strength and border. front.html styles it by hand.
+
+### Deep
+Requested by the owner. Node 29 checks. Page checks 16 of 16. Old settings against 0.1.0: 24 views, 0 bytes differ in Firefox 158 and Chromium 156. Speed not measured. Handoff: moving-front-2027.01.01/HANDOFF-moving-front.md
+
 ## 0.1.0 · API 0 · 2027-01-01
 
 ### Quick

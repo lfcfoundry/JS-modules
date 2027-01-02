@@ -1,10 +1,10 @@
-/* moving-borders 0.1.0 - the plug for LFC-Gatlas's map engine: moving borders as a layer, also under the 3D land. Needs moving-borders.js on the page.
- * Version 0.1.0 (API 0)
+/* moving-borders 0.2.0 - the plug for LFC-Gatlas's map engine: moving borders as a layer, also under the 3D land. Needs moving-borders.js on the page.
+ * Version 0.2.0 (API 0)
  * Copyright (c) 2026 LFC Foundry. MIT License.
  *   const on = await mods.open('moving-borders', { when: plan, under: '#163e52', sheets: [{ id: 'wide', box, pictures: [addresses or pictures] }, { id: 'near', box, pictures, soft: .1 }] });
  *   on.handle.set({ a: 0, p: .4, show: { near: .5 } }); map.redraw();     set() only notes what to show, so a film can set many things before one redraw */
 (function () { 'use strict';
-gatlasModule({ api: 1, kind: 'layer', id: 'moving-borders', version: '0.1.0', name: 'Moving Borders', only: 'films', fade: false, needs: ['common'],
+gatlasModule({ api: 1, kind: 'layer', id: 'moving-borders', version: '0.2.0', name: 'Moving Borders', only: 'films', fade: false, needs: ['common'],
   async open(ctx) {
     const o = ctx.options || {}, B = (typeof self !== 'undefined' ? self : window).MovingBorders, { m, gl, T } = gatlasShared.tools(ctx); if (!B) throw Error('moving-borders.js must be on the page first'); if (!o.sheets || !o.sheets.length) throw Error('moving-borders: give at least one sheet');
     const get = async p => { if (typeof p !== 'string') return p; const r = await fetch(p); if (!r.ok) throw Error(`moving-borders: ${p} did not load (${r.status})`); return createImageBitmap(await r.blob()); };

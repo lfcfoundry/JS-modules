@@ -223,14 +223,14 @@ Draw maps, flow charts and animated pictures from data.
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
-| [3d-land](modules/3d-land/README.md) | 0.1.1 | 39.4 | 14.2 | A flat map or picture shown as tilted 3D land, with mountains, shade and a moving camera. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/3d-land/demo.html) |
+| [3d-land](modules/3d-land/README.md) | 0.2.0 | 45.0 | 16.1 | A flat map or picture shown as tilted 3D land, with mountains, shade and a moving camera. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/3d-land/demo.html) |
 | [calm-labels](modules/calm-labels/README.md) | 0.4.0 | 76.7 | 26.7 | Names beside dots on a map or chart that stay calm while everything moves. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 | 42.5 | 13.1 | Turns pictures into an MP4 or WebM video file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/clip-writer/demo.html) |
 | [draw-film](modules/draw-film/README.md) | 0.1.0 | 22.8 | 8.7 | Turns a page that can draw any second of a story into a finished video. A Node command line tool. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/draw-film/demo.html) |
 | [gif-writer](modules/gif-writer/README.md) | 1.7.3 | 52.4 | 20.3 | Writes animated GIFs from canvas frames with one shared palette. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/gif-writer/demo.html) |
-| [moving-borders](modules/moving-borders/README.md) | 0.1.0 | 23.5 | 8.9 | Land changing hands as a front that moves over the map. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/moving-borders/demo.html) |
-| [narrative-camera](modules/narrative-camera/README.md) | 0.1.0 | 6.5 | 2.9 | The camera and clock of an animated map story: smooth flights between listed stops. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/narrative-camera/demo.html) |
-| [narrative-marks](modules/narrative-marks/README.md) | 0.1.0 | 27.2 | 9.9 | The drawn marks of an animated map story: arrows, battle notes, towns and headlines. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/narrative-marks/demo.html) |
+| [moving-borders](modules/moving-borders/README.md) | 0.2.0 | 37.7 | 13.8 | Land changing hands as a front that moves over the map. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/moving-borders/demo.html) |
+| [narrative-camera](modules/narrative-camera/README.md) | 0.2.0 | 11.7 | 4.8 | The camera and clock of an animated map story: smooth flights between listed stops. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/narrative-camera/demo.html) |
+| [narrative-marks](modules/narrative-marks/README.md) | 0.2.0 | 29.9 | 10.8 | The drawn marks of an animated map story: arrows, battle notes, towns and headlines. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/narrative-marks/demo.html) |
 | [netflow-chord](modules/netflow-chord/README.md) | 1.0.1 | 7.9 | 3.1 | A small chord layout: arcs and bands as typed lists, no dependencies. | — |
 | [netflow-circular](modules/netflow-circular/README.md) | 1.5.3 | 28.9 | 10.4 | Chord and Bundles views for netflow-engine, drawn with netflow-scene. | — |
 | [netflow-engine](modules/netflow-engine/README.md) | 2.7.1 | 252.1 | 81.8 | Netflow Map's engine as an adaptable module: nine views, network layouts, add-on hand-over. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/netflow-engine/demo.html) |

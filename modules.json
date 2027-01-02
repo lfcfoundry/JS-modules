@@ -761,7 +761,7 @@
     },
     {
       "id": "narrative-marks",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "api": 0,
       "global": "NarrativeMarks",
       "summary": "Draws the marks of an animated map story on any canvas map: smooth arrows, crossed swords, battle notes, towns, names, headlines and a small locator map. One list describes the story; every picture depends only on its second. One file, no dependencies.",
@@ -775,7 +775,7 @@
     },
     {
       "id": "narrative-camera",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "api": 0,
       "global": "NarrativeCamera",
       "summary": "Decides where an animated map looks at every second of a story and runs its clock: smooth flights between listed stops, a slow creep while holding. One file, no dependencies.",
@@ -802,7 +802,7 @@
     },
     {
       "id": "moving-borders",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "api": 0,
       "global": "MovingBorders",
       "summary": "Shows land changing hands as a front that moves over a map: works out when every spot changes, then draws any moment from one number. One file, no dependencies; the painter needs WebGL2.",
@@ -816,7 +816,7 @@
     },
     {
       "id": "3d-land",
-      "version": "0.1.1",
+      "version": "0.2.0",
       "api": 0,
       "global": "Land3D",
       "summary": "Shows a flat map or picture as tilted 3D land, with mountains, shade and a moving camera: you give the picture and a grid of heights. One file, no dependencies; needs WebGL2.",
@@ -1058,7 +1058,7 @@
       },
       {
         "id": "story-diff",
-        "summary": "Says in plain words what one edit did to a story, such as \"Add page “The Cellar”\".",
+        "summary": "Says in plain words what one edit did to a story, such as \"Add page \u201cThe Cellar\u201d\".",
         "short": "Says in plain words what one edit did to a story.",
         "version": "1.0.0",
         "readme": "https://github.com/lfcfoundry/story-editor/blob/main/packages/story-diff/README.md",

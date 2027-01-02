@@ -1,5 +1,5 @@
 /* A made-up story for the demo: three islands, two fleets, one battle. Copyright (c) 2026 LFC Foundry. MIT License. */
-/* Version 0.1.0 (API 0) */
+/* Version 0.2.0 (API 0) */
 window.lanternIsles = async (width, height) => {
   const C = NarrativeCamera, scale = width / 1920, H = height / scale;
   // the map: blobs of land in degrees, with a flat projection that any map could replace

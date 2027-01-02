@@ -1,5 +1,16 @@
 # 3d-land developer changelog
 
+## 0.2.0 · API 0 · 2027-01-02
+
+### Quick
+New: lift(id, settings), shine(image, { box }), and spot(x, y, id). Nothing lifted and no light: the same dots as 0.1.1.
+
+### Details
+lift takes shape, height, move, grow, color, tint, gap, shade, sides and edge. shine adds a picture on black after sun, shade and night, before haze.
+
+### Deep
+Requested by the owner. Node 8 checks. Against 0.1.1: 18 views in Chromium 156, 2 in Firefox 158, 0 bytes differ.
+
 ## 0.1.1 · API 0 · 2027-01-01
 
 ### Quick

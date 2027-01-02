@@ -1,8 +1,8 @@
 # Narrative Marks
 
-**Version 0.1.0 · API 0**
+**Version 0.2.0 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (13 checks in Node, 8 in each browser); not run: phones
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -38,23 +38,24 @@ show.draw(context, 4.5);
 | You give | What it is |
 |---|---|
 | `project(list)` | turns `[[lon, lat], ...]` into flat numbers `[x, y, x, y, ...]`; may be a promise |
-| `screen([x, y])` | turns one flat point into picture dots, for the camera of this moment |
+| `screen([x, y], on)` | turns one flat point into picture dots, for the camera of this moment |
 | `camera(t)` | `{ lon, lat, km }`, only needed for the small map; `NarrativeCamera` fits |
 | `scale` | picture width divided by 1920, with the context scaled the same way |
 
-**Times.** `show: [in, full, leave, gone]` fades something in and out; two numbers only fade in. `hide` does the opposite. `grow: [start, end, gentle]` walks an arrow; `back` walks it home.
+**Times.** `show: [in, full, leave, gone]` fades something in and out; two numbers only fade in. `hide` does the opposite. `grow: [start, end, gentle]` walks an arrow; `back` walks it home. `share: second => 0 to 1` sets the head yourself, for an arrow that follows a moving front (Moving Borders, `follow`); `grow` then only brings the arrow in.
 
-**Items.** `at` is a place's key, or `['road key', 0.5]` for a spot along a road. Every kind also takes `show`, `hide` and `alpha`.
+**Items.** `at` is a place's key, or `['road key', 0.5]` for a spot along a road. Every kind also takes `show`, `hide` and `alpha`. An item with a place can take `on: 'id'`: it rides on a lifted place, and `screen([x, y], 'id')` is asked where that is.
 
 | Kind | Needs | May have |
 |---|---|---|
 | `name` | `text`, `at`, `size` | `dx`, `dy`, `color`, `weight`, `align`, `space`, `note` (second font), `edge`, `free` (stays under headlines), `colors: [[second, color]]` |
 | `sea` | `text`, `at`, `size` | `space`, `dx`, `dy` |
 | `town` | `at`, `text`, `from` (second it pops up) | `sub`, `dx`, `dy`, `align`, `free` |
-| `arrow` | `road`, `grow` | `back`, `color`, `thin`, `thick`, `tip`, `edge`, `colors` |
+| `arrow` | `road`, and `grow` or `share` | `back`, `color`, `thin`, `thick`, `tip`, `edge`, `colors` |
 | `swords` | `at`, `from` | `size`, `leave: [start, end]` |
 | `ring` | `at` | `rx`, `ry`, `color`, `open: [start, end]` with `more: [rx, ry]` |
 | `siege`, `dot`, `star`, `tag` | `at`; `tag` also `text` | `siege`: `color`; `star`: `r`; `tag`: `sub`, `dx`, `dy`, `color` |
+| `popout` | `text`, `at`, `from` | a name that comes out of its place on a line, the date under it: `sub`, `dx`, `dy`, `size`, `color`, `keep` (seconds until the date goes and the name shrinks to `small`), `free` |
 | `draw` | `draw(context, t, tools)` | your own drawing |
 
 **Battles.** `{ at, x, y, from, to, title, sides: [{ name, force, losses, color }, ...two], result, color }`, and `extra`, `wide`, `words: { force, losses, foot }`. `x`, `y` is the card's top left corner; `from`, `to` are seconds.

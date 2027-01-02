@@ -1,5 +1,5 @@
 /* A made-up country for the demo and the page check: heights in meters and a flat picture of it. No real place. */
-/* Version 0.1.1 (API 0) */
+/* Version 0.2.0 (API 0) */
 (function (root) {
 'use strict';
 function made(w = 1000, h = 600) {

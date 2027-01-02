@@ -1,8 +1,8 @@
 # 3D Land
 
-**Version 0.1.1 · API 0**
+**Version 0.2.0 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5; not run: phones, Windows, Mac. Speed: not measured.
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
 
 ## What it is and how it works
 
@@ -27,13 +27,25 @@ land.draw({ x: 500, y: 300, zoom: 2, turn: 0, tilt: 45 });
 const [X, Y] = land.spot(510, 290);                 // where a place stands, for your own names
 ```
 
+Lift a country off the map, and set it back down:
+
+```js
+land.lift('north', { shape: [[420, 180], [560, 170], [540, 300], [430, 290]] });   // once
+land.lift('north', { height: .05, move: [-30, -20], color: '#e6b93c', tint: .8 });  // then draw() again
+land.spot(490, 230, 'north');                       // its name rides along
+land.lift('north', { height: 0 });                  // back down
+```
+
 | Call | What it does |
 |---|---|
 | `create(canvas, o)` | `o.light` ('Clear day', 'Late sun', 'Early sun', 'Moonlight'), `o.tall` (mountain height, 1 is usual), `o.snow`, `o.background` [r, g, b] 0 to 1, `o.sharp` (dots per CSS dot), `o.fadeEdges` |
 | `picture(image, place)` | `{ box }` for an upright picture, or `{ x, y, at: [px, py], perUnit, turn }` for a turned one |
+| `shine(image, { box }, bright)` | light on the land: a picture on black, added after sun and shade, so a front line or a city glows in a dark valley too. `shine(null)` ends it |
 | `heights({ data, width, height, box, metersPerUnit })` | north row first. For a bent map (a projection) give `mesh: { xy, uv, index }` instead of `box` |
 | `draw({ x, y, zoom, turn, tilt })` | also takes `light`, `tall`, `snow`, `time` (a film's own clock), `base` (meters the camera flies over). Returns `true` while new light is still blending in: draw again |
 | `spot(x, y)`, `meters(x, y)` | screen place in CSS dots, and height, as last drawn |
+| `lift(id, q)` | lifts a place off the map. `q.shape`: its outline `[[x, y], ...]`, or a list of outlines, needed once. Then, whenever you like: `height` (share of the screen height; 0 is down, 0.05 is high), `move` `[right, down]` in map units, `color` and `tint` (0 to 1), `gap` (how dark the ground it left is), `grow`, `shade`, `sides`, `edge`. It shows at the next `draw`. `lift(id, null)` forgets it |
+| `spot(x, y, id)` | the same place riding on a lifted one, so its name goes along |
 | `free()` | gives the memory back |
 
 ## Limits
@@ -44,7 +56,7 @@ const [X, Y] = land.spot(510, 290);                 // where a place stands, for
 - Heights are whole meters, from -500 to 9,000. Heights under -500 mean the file has a sea floor, and everything under 0 is then drawn flat as sea.
 - Use an opaque picture: see-through parts come out black.
 - Your picture gets the light. A picture that already has painted hill shade will look doubly shaded.
-- Lifted places (raising one region off the map) are in the code (`Land3D.land`) but have no simple call yet.
+- A lifted place keeps the picture that was under it. Its name and its timing are yours: Narrative Marks draws names, and `members` in Narrative Camera says when.
 
 ## Try it and test it
 
