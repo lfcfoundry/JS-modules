@@ -1,5 +1,5 @@
-/* narrative-camera 0.1.0 - the camera and the clock of an animated map story. One file, no dependencies.
- * Version 0.1.0 (API 0)
+/* narrative-camera 0.2.0 - the camera and the clock of an animated map story. One file, no dependencies.
+ * Version 0.2.0 (API 0)
  * Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules
  *   const cam = NarrativeCamera.create({ stops: [{ from: 0, to: 3, lon: 10, lat: 45, km: 3000, tilt: 8 }, ...] });
  *   cam.at(2.5) -> { lon, lat, km, tilt, turn }        km = how much land the picture is wide
@@ -55,5 +55,30 @@ function track(list, bend = 'line') { if (!list.length) bad('a track needs at le
 /* changes([{ from, to, steps: [[from, to, share], ...] }]): which picture of a changing map to show. -> { a, p }: picture a, and how far (0 to 1) the change to picture a + 1 has come, -1 when none is running */
 function changes(list, full = 1) { return t => { let a = 0, p = -1; list.forEach((q, k) => { if (t >= q.to) { a = k + 1; p = -1; } else if (t >= q.from) { a = k; p = q.steps ? q.steps.reduce((v, [b, e, s]) => v + s * part(b, e, t), 0) : part(q.from, q.to, t) * full; } }); return { a, p }; }; }
 
-return { version: '0.1.0', create, clock, track, changes, show, ease, glide, part };
+/* members(list, looks): who joins and who leaves, and when. One list of { id, joins, leaves, settles, ... } in seconds, each time may be left out:
+     joins: rises a little and takes the joined color; loosens: thin dark cracks open around it; leaves: rises higher, takes its own color and drifts off by `move`; settles: comes back down and turns pale.
+   It draws nothing. .at(t) -> [{ id, height, move, color, tint, gap, grow, edge }, ...], ready for 3D Land's lift(id, settings); .names -> a list of names and dates, ready for a scene of Narrative Marks. */
+const hex = (c, why) => { const v = typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255) : Array.isArray(c) && c.length === 3 && c.every(Number.isFinite) ? c : null; return v || bad(`${why} needs a color like '#d9a441'`); };
+/* spring(x): 0 to 1 with a small bounce past the end; x is the share of the time that has passed */
+const spring = x => { x = clamp(x); return 1 + 2.5 * Math.pow(x - 1, 3) + 1.5 * Math.pow(x - 1, 2); };
+const ONE = ['id', 'name', 'at', 'date', 'label', 'joins', 'loosens', 'leaves', 'settles', 'move', 'color', 'joined', 'low', 'high', 'keep'], LOOKS = { low: .018, high: .05, rise: .7, drift: 1.6, settle: 1, joined: '#6a0f16', settled: '#b4c48c', tint: .8, settledTint: .5, size: 44, keep: undefined };
+function members(list, looks = {}) {
+  if (!Array.isArray(list) || !list.length) bad('members needs a list'); for (const k in looks) if (!(k in LOOKS)) bad(`members has no look called "${k}"; it can have ${Object.keys(LOOKS).join(', ')}`);
+  const L = { ...LOOKS, ...looks }, seen = new Set(), pale = hex(L.settled, 'settled'); for (const k of ['low', 'high', 'rise', 'drift', 'settle', 'tint', 'settledTint', 'size']) if (!(L[k] >= 0)) bad(`members needs a number of 0 or more for ${k}`); if (!(L.rise > 0)) bad('members needs rise above 0');
+  const M = list.map((q, i) => { const why = `member ${i + 1}${q && q.id !== undefined ? ` ("${q.id}")` : ''}`; if (!q || q.id === undefined) bad(`${why} needs an id`); if (seen.has(q.id)) bad(`${why} is in the list twice`); seen.add(q.id); for (const k in q) if (!ONE.includes(k)) bad(`${why} has an unknown setting "${k}"`);
+    let last = -Infinity; for (const k of ['joins', 'loosens', 'leaves', 'settles']) { if (q[k] === undefined) continue; if (!Number.isFinite(q[k])) bad(`${why} needs a number for ${k}`); if (q[k] < last) bad(`${why}: the times must run joins, loosens, leaves, settles`); last = q[k]; } if (last === -Infinity) bad(`${why} needs a second for joins, loosens or leaves`); if (q.settles !== undefined && q.joins === undefined && q.leaves === undefined) bad(`${why} settles but never joins or leaves`);
+    for (const k of ['low', 'high', 'keep']) if (q[k] !== undefined && !(q[k] >= 0)) bad(`${why} needs a number of 0 or more for ${k}`);
+    for (const k of ['move', 'label']) if (q[k] && !(q[k].length === 2 && q[k].every(Number.isFinite))) bad(`${why} needs ${k} as [right, down]`);
+    return { low: L.low, high: L.high, move: [0, 0], ...q, own: hex(q.color || '#d9a441', why), dark: hex(q.joined || L.joined, why) }; });
+  const state = (q, t) => { const on = k => q[k] !== undefined, up = on('joins') ? spring((t - q.joins) / L.rise) : 0, crack = on('loosens') ? ease(q.loosens, q.loosens + .7, t) : 0, go = on('leaves') ? spring((t - q.leaves) / L.rise) : 0, down = on('settles') ? ease(q.settles, q.settles + L.settle, t) : 0, left = 1 - down;
+    const before = on('joins') || on('loosens'), turned = on('leaves') ? ease(q.leaves, q.leaves + .35, t) : 0, came = Math.max(on('joins') ? ease(q.joins, q.joins + .35, t) : 0, crack, turned), off = (on('leaves') ? ease(q.leaves, q.leaves + L.drift, t) : 0) * left, stand = on('joins') ? q.low * up : .004 * crack;
+    const tint = came * mix(L.tint, L.settledTint, down), flash = on('leaves') ? turned * (1 - ease(q.leaves + .4, q.leaves + 1.4, t)) : 0;
+    return { id: q.id, height: Math.max((stand + (q.high - (on('joins') ? q.low : on('loosens') ? .004 : 0)) * go) * left, tint > 0 ? .0008 : 0), move: [q.move[0] * off, q.move[1] * off], color: q.own.map((v, i) => mix(before ? mix(q.dark[i], v, turned) : v, pale[i], down)), tint, gap: .9 * Math.max(crack, on('leaves') ? ease(q.leaves, q.leaves + .4, t) : 0) * left, grow: 1 - .02 * crack * left, edge: [.25, .2, .14].map(v => v * (1 + 1.6 * flash) * left) }; };
+  const names = []; for (const q of M) { if (!q.name) continue; if (q.at === undefined) bad(`member "${q.id}" has a name, so it needs at: the key of its place`); const e = { text: q.name, at: q.at, on: q.id }, [dx, dy] = q.label || [0, 0];
+    if (q.joins !== undefined && !(q.leaves < q.joins + .5)) names.push({ kind: 'name', ...e, size: Math.round(L.size * .72), show: [q.joins + .2, q.joins + .5, ...(q.leaves === undefined ? [] : [q.leaves, q.leaves + .12])] });
+    if (q.leaves !== undefined) { const keep = q.keep ?? L.keep; names.push({ kind: 'popout', ...e, ...(q.date ? { sub: q.date } : {}), from: q.leaves, dx, dy, size: L.size, color: '#' + q.own.map(v => Math.round(mix(clamp(v), 1, .4) * 255).toString(16).padStart(2, '0')).join(''), ...(keep === undefined ? {} : { keep }) }); } }
+  return { list: M, names, at: t => M.map(q => state(q, t)) };
+}
+
+return { version: '0.2.0', create, members, spring, clock, track, changes, show, ease, glide, part };
 });

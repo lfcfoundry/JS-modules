@@ -60,11 +60,11 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [slow-note](modules/slow-note/README.md) | 1.1.0 · API 1 | [changelog](modules/slow-note/CHANGELOG.md) |
 | [grown-ups-door](modules/grown-ups-door/README.md) | 1.1.0 · API 1 | [changelog](modules/grown-ups-door/CHANGELOG.md) |
 | [spotlight-tour](modules/spotlight-tour/README.md) | 1.1.1 · API 1 | [changelog](modules/spotlight-tour/CHANGELOG.md) |
-| [narrative-marks](modules/narrative-marks/README.md) | 0.1.0 · API 0 | [changelog](modules/narrative-marks/CHANGELOG.md) |
-| [narrative-camera](modules/narrative-camera/README.md) | 0.1.0 · API 0 | [changelog](modules/narrative-camera/CHANGELOG.md) |
+| [narrative-marks](modules/narrative-marks/README.md) | 0.2.0 · API 0 | [changelog](modules/narrative-marks/CHANGELOG.md) |
+| [narrative-camera](modules/narrative-camera/README.md) | 0.2.0 · API 0 | [changelog](modules/narrative-camera/CHANGELOG.md) |
 | [draw-film](modules/draw-film/README.md) | 0.1.0 · API 0 | [changelog](modules/draw-film/CHANGELOG.md) |
-| [moving-borders](modules/moving-borders/README.md) | 0.1.0 · API 0 | [changelog](modules/moving-borders/CHANGELOG.md) |
-| [3d-land](modules/3d-land/README.md) | 0.1.1 · API 0 | [changelog](modules/3d-land/CHANGELOG.md) |
+| [moving-borders](modules/moving-borders/README.md) | 0.2.0 · API 0 | [changelog](modules/moving-borders/CHANGELOG.md) |
+| [3d-land](modules/3d-land/README.md) | 0.2.0 · API 0 | [changelog](modules/3d-land/CHANGELOG.md) |
 | [single-file-tools](tools/single-file-tools/README.md) | 1.4.0 · API 1 | [changelog](tools/single-file-tools/CHANGELOG.md) |
 | [lzma-pack](tools/lzma-pack/README.md) | 2.0.5 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
 | [ppmd-pack](tools/ppmd-pack/README.md) | 2.0.4 · API 2 | [changelog](tools/ppmd-pack/CHANGELOG.md) |
@@ -81,6 +81,10 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2027-01-02 · **narrative-marks** 0.2.0 · API 0: New: pop-out names that come out of a place with their date, and names that ride on a lifted country. New: arrows can follow a moving front instead of a fixed time.
+- 2027-01-02 · **narrative-camera** 0.2.0 · API 0: New: one list says which countries join and leave, and when; it times their rise, drift and names.
+- 2027-01-02 · **moving-borders** 0.2.0 · API 0: New: a war front with dates. Long and short stretches arrive together, arrows follow it, and one clock runs the front and the date. New: occupied land with a gray and fine lines you choose, and its old border still in sight. New: a front line that glows, moving or standing still, and a page to style all of it by hand.
+- 2027-01-02 · **3d-land** 0.2.0 · API 0: New: lift a country off the map, move it, color it and set it back down. New: light that lies on the land, so a front line glows in dark valleys too.
 - 2027-01-01 · **narrative-marks** 0.1.0 · API 0: New: arrows, battle notes, towns, names and a You are here map for an animated map story, from one list.
 - 2027-01-01 · **narrative-camera** 0.1.0 · API 0: New: the camera and clock of an animated map story, from a list of stops.
 - 2027-01-01 · **moving-borders** 0.1.0 · API 0: New: borders that move over the map, zone by zone, from a place, or along a road.

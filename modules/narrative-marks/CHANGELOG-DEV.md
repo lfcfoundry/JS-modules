@@ -1,5 +1,16 @@
 # narrative-marks developer changelog
 
+## 0.2.0 · API 0 · 2027-01-02
+
+### Quick
+New item kind popout, on: 'id' for any item with a place, share for arrows. Old lists draw the same.
+
+### Details
+popout draws a line from the place to its name and stops before the words; keep drops the date after a while. on asks screen([x, y], id) for a lifted place. share: second => 0 to 1 sets an arrow's head; grow then only brings it in.
+
+### Deep
+Requested by the owner. Node 18 checks, page checks 8 of 8. Arrow against 0.1.0: 5 pictures, 0 bytes differ in Firefox 158 and Chromium 156.
+
 ## 0.1.0 · API 0 · 2027-01-01
 
 ### Quick
