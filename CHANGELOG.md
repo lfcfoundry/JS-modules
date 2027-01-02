@@ -66,6 +66,12 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [moving-borders](modules/moving-borders/README.md) | 0.2.0 · API 0 | [changelog](modules/moving-borders/CHANGELOG.md) |
 | [3d-land](modules/3d-land/README.md) | 0.2.0 · API 0 | [changelog](modules/3d-land/CHANGELOG.md) |
 | [crow-flies](modules/crow-flies/README.md) | 0.1.0 · API 0 | [changelog](modules/crow-flies/CHANGELOG.md) |
+| [open-any](modules/open-any/README.md) | 0.1.0 · API 0 | [changelog](modules/open-any/CHANGELOG.md) |
+| [sheet-open](modules/sheet-open/README.md) | 0.1.0 · API 0 | [changelog](modules/sheet-open/CHANGELOG.md) |
+| [shape-open](modules/shape-open/README.md) | 0.1.0 · API 0 | [changelog](modules/shape-open/CHANGELOG.md) |
+| [photo-open](modules/photo-open/README.md) | 0.1.0 · API 0 | [changelog](modules/photo-open/CHANGELOG.md) |
+| [doc-open](modules/doc-open/README.md) | 0.1.0 · API 0 | [changelog](modules/doc-open/CHANGELOG.md) |
+| [place-finder](modules/place-finder/README.md) | 0.1.0 · API 0 | [changelog](modules/place-finder/CHANGELOG.md) |
 | [single-file-tools](tools/single-file-tools/README.md) | 1.4.0 · API 1 | [changelog](tools/single-file-tools/CHANGELOG.md) |
 | [lzma-pack](tools/lzma-pack/README.md) | 2.0.6 · API 2 | [changelog](tools/lzma-pack/CHANGELOG.md) |
 | [ppmd-pack](tools/ppmd-pack/README.md) | 2.0.5 · API 2 | [changelog](tools/ppmd-pack/CHANGELOG.md) |
@@ -82,11 +88,17 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 
 ## Changes since labels began
 
+- 2027-01-02 · **sheet-open** 0.1.0 · API 0: New: opens old Excel, binary Excel, OpenDocument, dBase, Stata, Arrow, XML and web page tables.
+- 2027-01-02 · **shape-open** 0.1.0 · API 0: New: opens shapefile, GeoJSON, TopoJSON, KML, GPX, TCX, GeoPackage and shapes written as text.
 - 2027-01-02 · **ppmd-pack** 2.0.5 · API 2: The 'Opening...' line now takes the page's normal background color, not its dark-mode color.
+- 2027-01-02 · **place-finder** 0.1.0 · API 0: New: finds states, counties, ZIP codes, cities and addresses in a table or in text, and says what it guessed.
+- 2027-01-02 · **photo-open** 0.1.0 · API 0: New: finds where and when a photo or video was taken.
+- 2027-01-02 · **open-any** 0.1.0 · API 0: New: opens any file, folder, zip, drop or pasted text and hands back tables, map shapes, photo places and text.
 - 2027-01-02 · **narrative-marks** 0.2.0 · API 0: New: pop-out names that come out of a place with their date, and names that ride on a lifted country. New: arrows can follow a moving front instead of a fixed time.
 - 2027-01-02 · **narrative-camera** 0.2.0 · API 0: New: one list says which countries join and leave, and when; it times their rise, drift and names.
 - 2027-01-02 · **moving-borders** 0.2.0 · API 0: New: a war front with dates. Long and short stretches arrive together, arrows follow it, and one clock runs the front and the date. New: occupied land with a gray and fine lines you choose, and its old border still in sight. New: a front line that glows, moving or standing still, and a page to style all of it by hand.
 - 2027-01-02 · **lzma-pack** 2.0.6 · API 2: The 'Opening...' line now takes the page's normal background color, not its dark-mode color.
+- 2027-01-02 · **doc-open** 0.1.0 · API 0: New: gets the words and tables out of PDF, Word, PowerPoint, email, web pages and more.
 - 2027-01-02 · **crow-flies** 0.1.0 · API 0: New: the straight-line distance between two places, in miles, kilometers or meters.
 - 2027-01-02 · **calm-labels** 0.5.1 · API 0: Fixed: a name you add stays on the map. Before, it could disappear as soon as you finished, when a bigger place was near. New: the size of names can follow a number, such as people or income. Better: finding a place shows its state, takes "Plymouth, MI", forgives accents, hyphens and Saint or St., and goes close enough to see the name. Faster with many names: the demo now holds 31,017 places of the lower 48 states.
 - 2027-01-02 · **calm-labels** 0.5.0 · API 0: Better: on a map, far fewer names come and go while you zoom, and the same view always shows the same names. New: choose the typeface, size, weight, colors, outline, capitals, spacing, shadow, a filled box and a second line for all names, one kind, a rule or a single name. New: change any name by hand: its words, its look, its place, always or never shown. Add your own, step back and forward, save it all in a small file. The ready-made panel `calm-labels-editor.js` does it by mouse or finger.

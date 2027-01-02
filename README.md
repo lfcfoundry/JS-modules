@@ -66,7 +66,7 @@ MIT License. Copyright (c) 2026 LFC Foundry. Use, change and sell anything built
 
 Every piece in one place, by name. The tables below give the version, the sizes (readable and gzipped) and what each piece does.
 
-**Modules & Tools (73)**
+**Modules & Tools (79)**
 
 - Device and browser adaptation: [core-plan](modules/core-plan/README.md), [env-probes](modules/env-probes/README.md), [field-report](modules/field-report/README.md), [frame-kit](modules/frame-kit/README.md), [fx-governor](modules/fx-governor/README.md), [image-decode](modules/image-decode/README.md), [slow-note](modules/slow-note/README.md)
 - Saving and data safety: [save-kit](modules/save-kit/README.md), [tab-guard](modules/tab-guard/README.md)
@@ -75,9 +75,9 @@ Every piece in one place, by name. The tables below give the version, the sizes 
 - Games - Assist: [grown-ups-door](modules/grown-ups-door/README.md), [spotlight-tour](modules/spotlight-tour/README.md)
 - Games - Math: [idle-core](modules/idle-core/README.md)
 - Games - Testing: [canvas-probe](tools/canvas-probe/README.md), [firefox-stand-in](tools/firefox-stand-in/README.md), [fuzz-kit](tools/fuzz-kit/README.md), [speed-guard](tools/speed-guard/README.md), [speed-lab](tools/speed-lab/README.md), [steady-race](tools/steady-race/README.md), [storage-probe](tools/storage-probe/README.md), [test-isolation](tools/test-isolation/README.md), [test-runner](tools/test-runner/README.md), [webkit-driver](tools/webkit-driver/README.md)
-- App - Efficiency: [elias-fano](modules/elias-fano/README.md), [guess-gate](modules/guess-gate/README.md), [io-bench](modules/io-bench/README.md), [json-open](modules/json-open/README.md), [lfc-pack](modules/lfc-pack/README.md), [lfc-regex](modules/lfc-regex/README.md), [lfc-similar](modules/lfc-similar/README.md), [lfcp-readers](modules/lfcp-readers/README.md), [lz4-kit](modules/lz4-kit/README.md), [memory-compression](modules/memory-compression/README.md), [parquet-open](modules/parquet-open/README.md), [single-file-tools](tools/single-file-tools/README.md), [sqlite-open](modules/sqlite-open/README.md), [table-compare](modules/table-compare/README.md), [text-columns](modules/text-columns/README.md), [zstd-kit](modules/zstd-kit/README.md)
+- App - Efficiency: [doc-open](modules/doc-open/README.md), [elias-fano](modules/elias-fano/README.md), [guess-gate](modules/guess-gate/README.md), [io-bench](modules/io-bench/README.md), [json-open](modules/json-open/README.md), [lfc-pack](modules/lfc-pack/README.md), [lfc-regex](modules/lfc-regex/README.md), [lfc-similar](modules/lfc-similar/README.md), [lfcp-readers](modules/lfcp-readers/README.md), [lz4-kit](modules/lz4-kit/README.md), [memory-compression](modules/memory-compression/README.md), [open-any](modules/open-any/README.md), [parquet-open](modules/parquet-open/README.md), [sheet-open](modules/sheet-open/README.md), [single-file-tools](tools/single-file-tools/README.md), [sqlite-open](modules/sqlite-open/README.md), [table-compare](modules/table-compare/README.md), [text-columns](modules/text-columns/README.md), [zstd-kit](modules/zstd-kit/README.md)
 - Graphs and simulation: [graph-walk](modules/graph-walk/README.md), [walker-sim](modules/walker-sim/README.md)
-- Visualization: [3d-land](modules/3d-land/README.md), [calm-labels](modules/calm-labels/README.md), [clip-writer](modules/clip-writer/README.md), [crow-flies](modules/crow-flies/README.md), [draw-film](modules/draw-film/README.md), [gif-writer](modules/gif-writer/README.md), [moving-borders](modules/moving-borders/README.md), [narrative-camera](modules/narrative-camera/README.md), [narrative-marks](modules/narrative-marks/README.md), [netflow-chord](modules/netflow-chord/README.md), [netflow-circular](modules/netflow-circular/README.md), [netflow-engine](modules/netflow-engine/README.md), [netflow-hierarchy](modules/netflow-hierarchy/README.md), [netflow-layers](modules/netflow-layers/README.md), [netflow-plot](modules/netflow-plot/README.md), [netflow-sankey](modules/netflow-sankey/README.md), [netflow-scene](modules/netflow-scene/README.md), [story-glide](modules/story-glide/README.md)
+- Visualization: [3d-land](modules/3d-land/README.md), [calm-labels](modules/calm-labels/README.md), [clip-writer](modules/clip-writer/README.md), [crow-flies](modules/crow-flies/README.md), [draw-film](modules/draw-film/README.md), [gif-writer](modules/gif-writer/README.md), [moving-borders](modules/moving-borders/README.md), [narrative-camera](modules/narrative-camera/README.md), [narrative-marks](modules/narrative-marks/README.md), [netflow-chord](modules/netflow-chord/README.md), [netflow-circular](modules/netflow-circular/README.md), [netflow-engine](modules/netflow-engine/README.md), [netflow-hierarchy](modules/netflow-hierarchy/README.md), [netflow-layers](modules/netflow-layers/README.md), [netflow-plot](modules/netflow-plot/README.md), [netflow-sankey](modules/netflow-sankey/README.md), [netflow-scene](modules/netflow-scene/README.md), [photo-open](modules/photo-open/README.md), [place-finder](modules/place-finder/README.md), [shape-open](modules/shape-open/README.md), [story-glide](modules/story-glide/README.md)
 - Size and packaging: [lzma-decode](modules/lzma-decode/README.md), [lzma-pack](tools/lzma-pack/README.md), [pcodec-js](modules/pcodec-js/README.md), [ppmd-decode](modules/ppmd-decode/README.md), [ppmd-pack](tools/ppmd-pack/README.md), [zip-open](modules/zip-open/README.md)
 
 **Story editor packages (10)**
@@ -103,7 +103,7 @@ Grouped by what a piece does. The live page, with demos and a quick finder, is *
 **How to read the tables.** *Version* is the label of the newest release; its first number is the API number, so the same first number means a drop-in copy. *Size* is the file as it sits in the repository (readable, with comments); *Gzipped* is that file compressed. A piece marked *(tool)* is for building and testing: it is not shipped inside a game or story. Story Editor packages are measured on their built `global` file. Every table has the same columns. Minified sizes and lean builds are in each piece's own README. Written by `python3 tools/versions/versions.py sizes`.
 Every piece has a size.
 
-### Modules & Tools (73)
+### Modules & Tools (79)
 
 #### Device and browser adaptation
 
@@ -191,6 +191,7 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
+| [doc-open](modules/doc-open/README.md) | 0.1.0 | 52.8 | 19.4 | Gets the words and tables out of PDF, Word, PowerPoint, email, web pages and more. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/doc-open/demo.html) |
 | [elias-fano](modules/elias-fano/README.md) | 3.1.10 | 245.2 | 87.0 | Packs sorted number lists small and searches them without unpacking. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/elias-fano/demo.html) |
 | [guess-gate](modules/guess-gate/README.md) | 1.0.2 | 3.4 | 1.4 | Lets a page draw first guesses during an import without slowing it. | — |
 | [io-bench](modules/io-bench/README.md) | 1.0.1 | 72.6 | 16.8 | Browser-native storage workloads with integrity checks and clearly labeled API timings. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/io-bench/demo.html) |
@@ -201,7 +202,9 @@ Keep a one-file app small and light: smaller data in memory, smaller pages on th
 | [lfcp-readers](modules/lfcp-readers/README.md) | 0.3.1 | 58.2 | 16.6 | Preview: Python and Go readers for LFCP format 4 tables, with the full file layout. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/lfcp-readers/demo.html) |
 | [lz4-kit](modules/lz4-kit/README.md) | 1.2.0 | 138.1 | 50.4 | LZ4 blocks and frames in WebAssembly, built from fixed release 1.11.1. | — |
 | [memory-compression](modules/memory-compression/README.md) | 4.3.3 | 824.9 | 260.6 | Keeps big arrays, bytes and lists of objects packed in memory and brings them back exactly. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/memory-compression/demo.html) |
+| [open-any](modules/open-any/README.md) | 0.1.0 | 31.4 | 11.0 | Opens any file, folder, zip or pasted text and hands back tables, map shapes and text. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/open-any/demo.html) |
 | [parquet-open](modules/parquet-open/README.md) | 0.2.0 | 213.5 | 83.8 | Reads Parquet files into columns, 1.3 to 3.8 times faster than the fastest other reader. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/parquet-open/demo.html) |
+| [sheet-open](modules/sheet-open/README.md) | 0.1.0 | 359.0 | 174.1 | Opens old Excel, binary Excel, OpenDocument, dBase, Stata, Arrow, XML and web page tables. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/sheet-open/demo.html) |
 | [single-file-tools](tools/single-file-tools/README.md) *(tool)* | 1.4.0 | 30.0 | 11.2 | Font subsetting, safe inline-SVG tightening and a Zopfli self-extracting packer. | — |
 | [sqlite-open](modules/sqlite-open/README.md) | 0.1.5 | 46.5 | 17.6 | Reads SQLite tables into number and text columns, 1.6 to 59 times faster than sql.js. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/sqlite-open/demo.html) |
 | [table-compare](modules/table-compare/README.md) | 0.2.0 | 71.1 | 27.4 | Shows which rows and cells changed between two versions of a CSV file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/table-compare/demo.html) |
@@ -240,6 +243,9 @@ Draw maps, flow charts and animated pictures from data.
 | [netflow-plot](modules/netflow-plot/README.md) | 2.24.0 | 155.2 | 49.8 | 22 plain chart types from a table, drawn with netflow-scene. | — |
 | [netflow-sankey](modules/netflow-sankey/README.md) | 2.17.0 | 83.0 | 29.5 | Lays out a Sankey flow chart from a list of links, with an SVG drawer. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/netflow-sankey/demo.html) |
 | [netflow-scene](modules/netflow-scene/README.md) | 1.15.0 | 147.4 | 47.9 | Turns a laid-out map into plain drawing lists for Canvas, WebGL or SVG. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/netflow-scene/demo.html) |
+| [photo-open](modules/photo-open/README.md) | 0.1.0 | 8.3 | 3.4 | Finds where and when a photo or video was taken. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/photo-open/demo.html) |
+| [place-finder](modules/place-finder/README.md) | 0.1.0 | 34.1 | 12.5 | Finds the US states, counties, ZIP codes, cities and addresses in any table or text. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/place-finder/demo.html) |
+| [shape-open](modules/shape-open/README.md) | 0.1.0 | 32.8 | 11.3 | Opens map files: shapefile, GeoJSON, KML, GPX, TopoJSON, GeoPackage and shapes as text. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/shape-open/demo.html) |
 | [story-glide](modules/story-glide/README.md) | 0.1.0 | 39.3 | 14.1 | A timed data story: the same dots glide from map to timeline to boxes, with Back and Pause. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/story-glide/demo.html) |
 
 #### Size and packaging

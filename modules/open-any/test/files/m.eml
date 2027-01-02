@@ -1,0 +1,19 @@
+From: a@x.com
+To: b@y.com
+Subject: =?utf-8?B?U2l0ZXM=?=
+Date: Fri, 1 Jan 2027 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="q"
+
+--q
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+See Kent County, Michigan =E2=80=94 ok
+--q
+Content-Type: text/csv; name="v.csv"
+Content-Disposition: attachment; filename="v.csv"
+Content-Transfer-Encoding: base64
+
+emlwLG4KNDgxMDMsNQo=
+--q--
