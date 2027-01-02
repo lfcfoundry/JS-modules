@@ -2,6 +2,11 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.5.0 · API 0 · 2027-01-02
+- Better: on a map, far fewer names come and go while you zoom, and the same view always shows the same names.
+- New: choose the typeface, size, weight, colors, outline, capitals, spacing, shadow, a filled box and a second line for all names, one kind, a rule or a single name.
+- New: change any name by hand: its words, its look, its place, always or never shown. Add your own, step back and forward, save it all in a small file. The ready-made panel `calm-labels-editor.js` does it by mouse or finger.
+
 ## 0.4.0 · API 0 · 2026-12-25
 - New: `CalmLabels.film` keeps names and their lines calm in a film whose camera flies or tilts.
 - New: `CalmLabels.along` writes names that bend along roads and stay put while you zoom.

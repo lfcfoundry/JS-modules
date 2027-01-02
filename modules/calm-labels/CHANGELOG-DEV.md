@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.5.0 · API 0 · 2027-01-02
+
+### Quick
+`CalmLabels.map` now gives every name one zoom from which it shows and one side, worked out ahead. New: looks, rules, changes by hand, undo, save and load on the same object, and the panel `calm-labels-editor.js`. Old calls run unchanged; `ranges: false` keeps the old way of choosing. `draw` returns true until the zooms are worked out.
+
+### Details
+New on a map: `wear`, `style`, `rules`, `edit`, `move`, `add`, `remove`, `undo`, `redo`, `can`, `save`, `load`, `hit`, `pick`, `get`, `box`, `find`, `place`, `wears`, `ranges`, `resting`, `refresh`. New looks: `font`, `px`, `spacing`, `edge`, `edgeWidth`, `shadow`, `plate`, `plateRound`, `second`, `secondSize`, `secondColor`. Sides: 0 right, 1 left, 2 above, 3 below, 4 to 7 corners, 8 to 10 area names, 11 to 14 above and below moved by a quarter of the width, 15 by hand. Names gone within a second, six kinds of trips to or at four cities, 4,000 places, 0.4.0 to 0.5.0: 1536 x 864 whole country 210 to 58, two steps 278 to 24, zoom out 108 to 7, pan 83 to 0, hard pinches 420 to 161, zoom on the pointer 288 to 0; 412 x 800 250 to 42, 421 to 44, 224 to 11, 64 to 0, 584 to 91, 381 to 0 (Firefox 158; ungoogled Chromium 156 within one). Mean names showing while moving on 412 x 800: two steps 84.5 to 53.6, pointer 53.0 to 29.1, hard pinches 31.4 to 20.8. Longest `draw` of a trip, middle of 4 runs, turns taken: whole country Firefox 158 3.39 to 5.15 ms (173 to 364 names), Chromium 2.23 to 1.46; two steps 3.78 to 3.11 and 2.54 to 1.20. Chromium also showed 2 to 3 pictures late by one refresh at the start of the whole-country trip (364 names), 0.4.0 none. Any setting changed 60 times a second: 95 of 100 pictures under 4.3 ms, longest 10.0 (Firefox) and 6.2 ms (Chromium). WebKitGTK 2.54.5: works, not timed.
+
+### Deep
+Been, Daiches and Yap's active ranges, worked out greedily by importance in a grid of cells and counted in comparisons instead of milliseconds, so the same trip always looks the same. Tried and dropped: a 3 px gap (names at rest fell 22 to 35% on a phone-sized map), eight sides instead of twelve, timing the work by the clock. Edge names take a free side only at rest and slide back when a neighbor needs the room. A name is let in only if it will last half a second of the zoom and stay inside the picture for a second; a pause between two pinches still counts as zooming (before that, hard pinches were worse than 0.4.0: 420 to 589). While a control is dragged, the old zooms are used, scaled by the largest growth, and the new ones are worked out five pictures after the last change. Changes live in one plain object that is never changed in place, so a step back is the object from before. `load` takes only settings of the right sort.
+
 ## 0.4.0 · API 0 · 2026-12-25
 
 ### Quick

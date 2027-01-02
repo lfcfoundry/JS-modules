@@ -14,7 +14,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gpu-blur](modules/gpu-blur/README.md) | 1.5.1 · API 1 | [changelog](modules/gpu-blur/CHANGELOG.md) |
 | [fly-to-mini](modules/fly-to-mini/README.md) | 1.2.0 · API 1 | [changelog](modules/fly-to-mini/CHANGELOG.md) |
 | [sticker-text](modules/sticker-text/README.md) | 1.2.0 · API 1 | [changelog](modules/sticker-text/CHANGELOG.md) |
-| [calm-labels](modules/calm-labels/README.md) | 0.4.0 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
+| [calm-labels](modules/calm-labels/README.md) | 0.5.0 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
 | [story-glide](modules/story-glide/README.md) | 0.1.0 · API 0 | [changelog](modules/story-glide/CHANGELOG.md) |
 | [idle-core](modules/idle-core/README.md) | 1.3.0 · API 1 | [changelog](modules/idle-core/CHANGELOG.md) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 · API 1 | [changelog](modules/frame-kit/CHANGELOG.md) |
@@ -84,6 +84,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2027-01-02 · **narrative-marks** 0.2.0 · API 0: New: pop-out names that come out of a place with their date, and names that ride on a lifted country. New: arrows can follow a moving front instead of a fixed time.
 - 2027-01-02 · **narrative-camera** 0.2.0 · API 0: New: one list says which countries join and leave, and when; it times their rise, drift and names.
 - 2027-01-02 · **moving-borders** 0.2.0 · API 0: New: a war front with dates. Long and short stretches arrive together, arrows follow it, and one clock runs the front and the date. New: occupied land with a gray and fine lines you choose, and its old border still in sight. New: a front line that glows, moving or standing still, and a page to style all of it by hand.
+- 2027-01-02 · **calm-labels** 0.5.0 · API 0: Better: on a map, far fewer names come and go while you zoom, and the same view always shows the same names. New: choose the typeface, size, weight, colors, outline, capitals, spacing, shadow, a filled box and a second line for all names, one kind, a rule or a single name. New: change any name by hand: its words, its look, its place, always or never shown. Add your own, step back and forward, save it all in a small file. The ready-made panel `calm-labels-editor.js` does it by mouse or finger.
 - 2027-01-02 · **3d-land** 0.2.0 · API 0: New: lift a country off the map, move it, color it and set it back down. New: light that lies on the land, so a front line glows in dark valleys too.
 - 2027-01-01 · **narrative-marks** 0.1.0 · API 0: New: arrows, battle notes, towns, names and a You are here map for an animated map story, from one list.
 - 2027-01-01 · **narrative-camera** 0.1.0 · API 0: New: the camera and clock of an animated map story, from a list of stops.
