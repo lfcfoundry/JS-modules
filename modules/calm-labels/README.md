@@ -1,8 +1,8 @@
 # calm-labels
 
-**Version 0.5.1 · API 0**
+**Version 0.6.0 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (59 checks in Node, 11 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (74 checks in Node, 12 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
@@ -33,7 +33,7 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 ## Try it and test it
 
 **Try it:** `demo.html`, a map of the lower 48 states with 31,017 cities, towns and other places of the 2020 Census to drag, zoom and travel. Townships are not on that list. After a trip it says how smooth it was on your device. **Edit names** opens the editing panel.
-**Test it:** `node modules/calm-labels/test/run.js` (59 checks on the rules), and open `test/browser.html` in a browser (11 checks on what is really drawn).
+**Test it:** `node modules/calm-labels/test/run.js` (74 checks on the rules), and open `test/browser.html` in a browser (12 checks on what is really drawn).
 
 ## Use
 
@@ -123,6 +123,41 @@ var editor = CalmLabelsEditor(mapElement, labels, { redraw: drawTheMap, panel: s
 editor.open();   // a tap picks a name, a drag moves the picked one, everything else still moves the map
 ```
 
+### When your map writes the names itself
+
+A map engine often has its own way to draw letters. Give `host` and the module draws nothing: it only says which names to write, where, and in what look. Everything a person can change works as above, and a saved file fits either way.
+
+```js
+var labels = CalmLabels.map(places, { changed: drawAgain, host: {
+  zoom: function () { return view.k; },                 // pixels per map unit, right now
+  measure: function (text, second, look, kind) {        // the room a name takes on your map, in pixels (w, h), and the size of its letters (z)
+    var z = look.px || 13, face = 'px ' + (look.font || 'system-ui'), w;
+    ctx.font = (look.weight || 600) + ' ' + z + face; w = ctx.measureText(look.caps ? text.toUpperCase() : text).width + text.length * (look.spacing || 0);
+    if (second) { ctx.font = (look.weight || 600) + ' ' + z * (look.secondSize || .85) + face; w = Math.max(w, ctx.measureText(second).width); }
+    return { w: w, h: z * (second ? 2.3 : 1.25), z: z };
+  }
+} });
+function frame() {
+  if (labels.busy()) { labels.work(3000, !moving); drawAgain(); }   // works the zooms out, a small step in each picture
+  labels.list(left, top, right, bottom, view.k).forEach(function (n) {   // the corners of the view, in map units
+    write(n.text, n.second, sx(n.place.x) + n.x, sy(n.place.y) + n.y, n.look);   // the middle of the name on your screen
+  });
+}
+```
+
+`list` gives `{ key, text, second, place, x, y, w, h, look }` for every name with any part inside those corners, most important first. No two of them touch, as long as they are drawn as wide as `measure` said; only names a person set by hand may lie on each other. Bring names in and out softly by their `key` if you like. With `host`, `draw`, `shown`, `boxes` and `clear` are not there.
+
+`host` may also hold:
+
+| Setting | For |
+| --- | --- |
+| `spot(x, y)` | the map place under a spot of the screen, as `[x, y]`. Needed to drag names |
+| `box(key)`, `hit(x, y, slack)` | where a name is on the screen (`{ x, y, w, h }`, by its middle) and which name is at a spot (`{ key, text }`), or `null`. Needed by the editing panel |
+| `usual(kind)` | your map's own look, which the panel shows before anything is changed |
+| `place(key)`, `find(text, most)`, `values(kind, by)` | names your map places by itself, such as states: one of them (`{ key, text, kind, x, y }`), a search, and all numbers of a kind, for sizes that follow a number. With `host`, a name without that number keeps its usual size |
+
+For names your map places by itself, ask `labels.wearing({ key, level, name, people, value })`: the look, or `null` to leave it out. `labels.firm()` lists those that were moved, or always show. `labels.places(list)` hands over another list of places later; changes by hand stay. [LFC-Gatlas](https://lfcfoundry.github.io/LFC-Gatlas/united-states-map.html) is built this way: press **Names** there.
+
 ### Zooms worked out ahead
 
 A place may carry `note` (its state) and `short` (`MI`), so `find('Plymouth, MI')` finds the right one.
@@ -199,6 +234,7 @@ A name stands at a fixed spot of its road and bends with it. Zooming in adds nam
 | `wear`, `style`, `rules`, `edit`, `move`, `add`, `remove` | How names look and every change by hand, as above. On a map only, like the next two rows. |
 | `undo`, `redo`, `can`, `save`, `load` | Steps back and forward, whether there are any, and the plain data of all changes. `load` leaves out damaged settings and gives `{ ok, missing, dropped }` or `{ ok: false, why }`. |
 | `hit(x, y)`, `pick(key)`, `get(key)`, `box(key)`, `find(text)`, `place(x, y)` | For an editor of your own: the name at a spot of the screen, a name that must show for now, all about a name, where it is, a search, and the map place under a spot. |
+| `busy`, `work(n, still)`, `list`, `wearing`, `firm`, `places` | Only with `host`, as above. |
 | `look(fn)` | Sets the rule for how each name looks and whether it shows; `null` takes it off. |
 | `CalmLabels.rules(list)` | Turns a list of plain rules into that function. |
 | `clear()` | Takes every name away at once, and lets the clock start again from anywhere. |

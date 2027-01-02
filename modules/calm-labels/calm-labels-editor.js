@@ -1,6 +1,6 @@
 /*!
  * calm-labels editor: a panel for changing the names on a map by hand. Works with any map whose names are drawn by CalmLabels.map.
- * Version 0.5.1 (API 0)
+ * Version 0.6.0 (API 0)
  * Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules
  *
  * var ed = CalmLabelsEditor(map, labels, { redraw: fn, kinds: [['city', 'City names']], fonts: ['Georgia'], panel: element });

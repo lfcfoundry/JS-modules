@@ -1,6 +1,6 @@
 /*!
  * calm-labels: writes names beside dots on a canvas and keeps them steady while everything moves. One call per frame, no other parts needed.
- * Version 0.5.1 (API 0)
+ * Version 0.6.0 (API 0)
  * Copyright (c) 2026 LFC Foundry. MIT License. https://github.com/lfcfoundry/JS-modules
  *
  * The rules, in order:
@@ -212,10 +212,13 @@ CalmLabels.map = function (places, opt) {   /* opt also takes map (a name for th
 };
 /* Names on a map that pans and zooms, from zooms worked out ahead (CalmLabels.ranges), with looks, rules and changes made by hand. See CalmLabels.map. */
 function steady(places, opt) {
-  var P = Object.assign({ wait: .5, last: 1, settle: 250, gap: 0, seats: true, work: 1e5, map: '', sides: [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14] }, opt), GEO = /^(font|px|size|weight|italic|caps|spacing|edgeWidth|plate|second|secondSize|text|show|off|at|from|to|by|small|large)$/, PLAIN = {}, LN = Math.LN2;
+  var P = Object.assign({ wait: .5, last: 1, settle: 250, gap: 0, seats: true, work: 1e5, map: '', sides: [0, 1, 2, 3, 4, 5, 6, 7, 11, 12, 13, 14] }, opt), GEO = /^(font|px|size|weight|italic|caps|spacing|edgeWidth|plate|second|secondSize|text|show|off|at|from|to|by|small|large|kept)$/, PLAIN = {}, LN = Math.LN2;
   var names = CalmLabels(Object.assign({ keep: .05, lean: 0, every: 60, letter: 17, pace: 12 }, opt, { look: worn })), core = null, was = null, view = null, size = null, vx = 0, vy = 0, vk = 0, hot = 0;
   /* S holds everything a person has set. It is never changed in place, so that a step back is the S from before */
-  var S = { style: {}, kinds: {}, rules: [], names: {}, added: [] }, past = [], next = [], ruled = null, ask = P.look || null, base = { style: null, kinds: {} }, all = places.slice(), eff = [], qs = [], byKey = new Map(), spans = new Map(), sorted = null, plain = [], states = null, R = null, job = null, done = false, scale = 1, pause = 0, way = 0, held = -1, heldKey = null, ready = P.ready || null;
+  var S = { style: {}, kinds: {}, rules: [], names: {}, added: [] }, past = [], next = [], ruled = null, ask = P.look || null, base = { style: null, kinds: {} }, HOST = P.host ? Object.assign({ place: none, values: none, box: none, hit: none, usual: function () { return {}; }, find: function () { return []; }, spot: function (x, y) { return [x, y]; } }, P.host) : null, all = places.slice(), eff = [], qs = [], byKey = new Map(), spans = new Map(), sorted = null, plain = [], states = null, R = null, job = null, done = false, scale = 1, pause = 0, way = 0, held = -1, heldKey = null, ready = P.ready ? { key: P.ready.key, from: thaw(P.ready.from, Float32Array, Infinity), side: thaw(P.ready.side, Uint8Array, 0), lost: P.ready.lost } : null, reach = [200, 40];
+  /* stored zooms, also when they went through a file as plain text: there the rows are plain objects, and `never` has become null */
+  function thaw(a, T, none) { if (a instanceof T) return a; var n = a ? a.length === undefined ? Object.keys(a).length : a.length : 0, b = new T(n), i; for (i = 0; i < n; i++) b[i] = a[i] == null ? none : a[i]; return b; }
+  function none() { return null; }
   function keyOf(s) { return String(s.key != null ? s.key : s.text + '@' + (+s.x).toFixed(4) + ',' + (+s.y).toFixed(4)); }
   function plainly(x) { x = String(x).toLowerCase(); if (/[^ -~]/.test(x)) x = x.normalize('NFD').replace(/[\u0300-\u036f\u2019]/g, ''); return x.replace(/[,.']/g, '').replace(/[-\/]/g, ' ').replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft').replace(/\bmount\b/g, 'mt').replace(/\bd (?=[aeiou])/g, 'd').replace(/ +/g, ' '); }
   function spot(a) { return P.toMap ? P.toMap(a) : a; }
@@ -232,22 +235,22 @@ function steady(places, opt) {
   /* size follows a number of each place: from `small` to `large` px, between the lowest and the highest 2 in 100 of its kind. Numbers that reach far, such as people, go by how many times more; all others in even steps */
   function valueOf(s, by) { var v = s[by]; if (v === undefined && s.values) v = s.values[by]; return typeof v === 'number' && v === v ? v : NaN; }
   function spanOf(by, kind) {
-    var k = kind + '|' + by, g = spans.get(k), v; if (g) return g; v = all.filter(function (s) { return kindOf(s) === kind; }).map(function (s) { return valueOf(s, by); }).filter(function (x) { return x === x; }); v = Float64Array.from(v).sort();
+    var k = kind + '|' + by, g = spans.get(k), v; if (g) return g; v = HOST && HOST.values(kind, by); if (v) v = v.filter(function (x) { return x === x; }); else v = all.filter(function (s) { return kindOf(s) === kind; }).map(function (s) { return valueOf(s, by); }).filter(function (x) { return x === x; }); v = Float64Array.from(v).sort();
     var n = v.length, lo = v[Math.floor(n * .02)], hi = v[Math.ceil(n * .98) - 1], far = lo > 0 && v[n - 1] > lo * 50; if (far) { hi = v[n - 1]; lo = Math.log(lo); hi = Math.log(hi); } g = { n: n, lo: lo, hi: hi, far: far }; spans.set(k, g); return g;
   }
   function sized(c, s, layers) {
     var by = c.by, at = -1, px = -1; if (!by || by === 'none') return c; layers.forEach(function (l, i) { if (l && l.by !== undefined) at = i; if (l && (l.px !== undefined)) px = i; }); if (px > at) return c;
-    var g = spanOf(by, kindOf(s)), v = valueOf(s, by), a = c.small || 10, b = c.large || 24, t; if (!g.n || v !== v) return Object.assign({}, c, { px: a }); if (g.far) v = Math.log(Math.max(v, 1e-9)); t = g.hi > g.lo ? Math.max(0, Math.min(1, (v - g.lo) / (g.hi - g.lo))) : .5; return Object.assign({}, c, { px: Math.round((a + (b - a) * t) * 2) / 2 });
+    var g = spanOf(by, kindOf(s)), v = valueOf(s, by), a = c.small || 10, b = c.large || 24, t; if (!g.n || v !== v) return HOST ? c : Object.assign({}, c, { px: a }); if (g.far) v = Math.log(Math.max(v, 1e-9)); t = g.hi > g.lo ? Math.max(0, Math.min(1, (v - g.lo) / (g.hi - g.lo))) : .5; return Object.assign({}, c, { px: Math.round((a + (b - a) * t) * 2) / 2 });
   }
   function worn(s, strict) { var c = dressed(s, strict), e; if (!c || !c.by) return c; e = S.names[keyOf(s)]; return sized(c, s, [base.style, base.kinds[kindOf(s)], S.style, S.kinds[kindOf(s)], ruled && ruled(s), ask && ask(s), e]); }
   /* what a name wears: the look of all names, then of its kind, then the rules, then what was set by hand. The last one wins */
   function dressed(s, strict) {
-    var e = S.names[keyOf(s)], a = S.kinds[kindOf(s)], r = ruled && ruled(e && e.text ? Object.assign({}, s, { name: e.text }) : s), b = ask && ask(s), hide = ruled && r === null || ask && (b === null || b === false); if ((e && e.show === 'never' || hide && !(e && e.show)) && (strict === true || held < 0 || s.i !== held)) return null;
+    var e = S.names[keyOf(s)], a = S.kinds[kindOf(s)], r = ruled && ruled(e && e.text ? Object.assign({}, s, { name: e.text }) : s), b = ask && ask(s), hide = ruled && r === null || ask && (b === null || b === false); if ((e && e.show === 'never' || hide && !(e && e.show)) && (strict === true || heldKey === null || keyOf(s) !== heldKey)) return null;
     var c = base.kinds[kindOf(s)], own = Object.assign({}, S.style, a, r, b, e); if (own.color && !own.edge) { var back = c && c.edge || base.style && base.style.edge || size && size.bg, l = light(own.color), m = light(back); if (l >= 0 && m >= 0 && (Math.max(l, m) + .05) / (Math.min(l, m) + .05) < 2.5) return Object.assign({}, base.style, c, own, { edge: l > .2 ? '#111820' : '#ffffff' }); }   /* a chosen color too close to the map's own outline: it gets an outline it can be read on */
     return e || a || r || b || c || base.style || Object.keys(S.style).length ? Object.assign({}, base.style, c, S.style, a, r, b, e) : PLAIN;
   }
-  function usual(q) { var z = size || {}; return { px: q && q.size || (z.phone ? 12 : 13), weight: 600, color: z.fg, edge: z.bg }; }
-  function sidesOf(s) { return s.off || qs[s.i].off ? [15] : s.wide || s.free ? s.tall && !s.by ? [8, 9, 10] : [8] : s.sides || P.sides; }
+  function usual(q, kind) { if (HOST) return Object.assign({}, HOST.usual(kind)); var z = size || {}; return { px: q && q.size || (z.phone ? 12 : 13), weight: 600, color: z.fg, edge: z.bg }; }
+  function sidesOf(s) { return s.off || qs[s.i].off ? [15] : HOST && s.by ? [8] : HOST && s.sides && !s.by ? s.sides : s.wide || s.free ? s.tall && !s.by ? [8, 9, 10] : [8] : s.sides || P.sides; }
   /* ---- working the zooms out, a few ms in each picture */
   function sort() { var n = all.length, ps = new Float64Array(n), z; all.forEach(function (s, i) { ps[i] = s.p || 0; }); sorted = all.map(function (s, i) { return i; }); for (z = 1; z < n && ps[z - 1] >= ps[z]; z++); if (z < n) sorted.sort(function (a, b) { return ps[b] - ps[a] || a - b; }); }
   function begin() {
@@ -256,7 +259,7 @@ function steady(places, opt) {
     var order = first.length ? first.sort(by).concat(sorted.filter(function (i) { return !eff[i].force && !eff[i].by; })) : sorted;
     var from = new Float32Array(n).fill(Infinity), side = new Uint8Array(n), shown = shelf(n), boxes = order.map(function (i) { var s = eff[i]; return { x: s.x, y: s.y, i: i }; }), lost = 0;
     var work = CalmLabels.ranges.job(boxes, { gap: P.gap, size: function (b) {
-      var s = eff[b.i], q = qs[b.i], m; if (worn(s, true) === null || core.dress(q) === null) return false; m = core.measure(q); b.w = m.w + 4; b.h = m.z * 1.2; b.z = m.z; b.r = q.r; b.off = q.off; b.sides = sidesOf(s); b.force = s.force; b.soft = s.soft; b.stay = s.stay; b.fit = Math.max(s.from, s.wide && !s.by && !s.force ? m.w / (s.wide * .96) : 0); b.room = s.tall ? m.z * 5 / s.tall : Infinity; return true;
+      var s = eff[b.i], q = qs[b.i], m; if (worn(s, true) === null || core.dress(q) === null) return false; m = core.measure(q); b.w = m.w + 4; b.h = HOST ? m.h : m.z * 1.2; if (HOST) far(q, m); b.z = m.z; b.r = q.r; b.off = q.off; b.sides = sidesOf(s); b.force = s.force; b.soft = s.soft; b.stay = s.stay; b.fit = Math.max(s.from, s.wide && !s.by && !s.force ? m.w / (s.wide * .96) : 0); b.room = s.tall ? m.z * 5 / s.tall : Infinity; return true;
     } });
     job = { from: from, side: side, order: order, shelf: shown, lost: 0, at: 0, step: function (n) { var end = work.step(n); for (; job.at < work.at; job.at++) { var i = order[job.at]; from[i] = work.from[job.at]; side[i] = work.side[job.at]; if (boxes[job.at].stay) eff[i].bold = boxes[job.at].soft === true; shown.put(i, from[i], job.at); } job.lost = work.lost; return end; } }; done = false; if (!R) R = job;
   }
@@ -269,9 +272,12 @@ function steady(places, opt) {
   }
   function signature() {   /* what stored zooms depend on. The width of a few letters is in it, so zooms made with another computer's letters are not taken */
     var h = 2166136261, f = function (t) { for (var i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); }; f(JSON.stringify([base, S.style, S.kinds, S.rules, S.names, P.sides, P.gap])); all.forEach(function (s) { f(s.text + s.x + ',' + s.y + ',' + s.p); });
-    return ['calm-labels zooms 1', P.map, all.length, (h >>> 0).toString(36), Math.round(core.measure({ id: -1, text: 'Hamburgefonstiv 0123456789', size: 12, lk: Object.assign({}, base.style, S.style) }).w * 4) / 4].join('|');
+    return ['calm-labels zooms 1', P.map, all.length, (h >>> 0).toString(36), Math.round((HOST ? HOST.measure('Hamburgefonstiv 0123456789', '', Object.assign({}, base.style, S.style), 'place') : core.measure({ id: -1, text: 'Hamburgefonstiv 0123456789', size: 12, lk: Object.assign({}, base.style, S.style) })).w * 4) / 4].join('|');
   }
-  function stale(f) { ready = null; if (R === job) R = null; job = null; done = false; scale = f || 1; pause = 5; }
+  /* how far from its dot a name reaches at most, px */
+  function far(q, m) { var a = q.off || [0, 0]; reach[0] = Math.max(reach[0], m.w + Math.abs(a[0]) + q.r + 9); reach[1] = Math.max(reach[1], m.h * 1.5 + Math.abs(a[1]) + q.r + 9); }
+  /* with a host, the names worked out so far go on until the new zooms have come as far */
+  function stale(f) { ready = null; if (R === job) R = HOST && job ? { from: job.from, side: job.side, shelf: job.shelf, lost: job.lost, part: job.at } : null; job = null; done = false; scale = f || 1; pause = 5; }
   function at2(s, v, k, w, h, q) { q.x = (s.x - v.x) * k + w / 2; q.y = (s.y - v.y) * k + h / 2; }
   function on(b, w, h) { return b.x - b.w / 2 >= 2 && b.x + b.w / 2 <= w - 2 && b.y - b.h / 2 >= 0 && b.y + b.h / 2 <= h; }
   function touch(a, b, g) { var w = (a.w + b.w) / 2 + g, h = (a.h + b.h) / 2 + g; return Math.abs(a.x - b.x) < w && Math.abs(a.y - b.y) < h || Math.abs(a.X - b.X) < w && Math.abs(a.Y - b.Y) < h; }
@@ -342,18 +348,18 @@ function steady(places, opt) {
     style: function (c, kind, more) { var n = Object.assign({}, S), k; if (kind) { n.kinds = Object.assign({}, S.kinds); if (c) n.kinds[kind] = merge(S.kinds[kind], c); else delete n.kinds[kind]; } else n.style = c ? merge(S.style, c) : {}; change(n, more, geo(c), true); },
     rules: function (list, more) { change(Object.assign({}, S, { rules: (list || []).map(function (r) { return Object.assign({}, r); }) }), more, true, true); },
     /** one name: any setting of a look, and text, second (a second line), show ('always' or 'never'), off ([x, y] px from its dot), at (a new place on the map), from and to (zooms). null takes all changes off */
-    edit: function (key, c, more) { key = String(key); if (index(key) < 0) return false; var n = Object.assign({}, S, { names: Object.assign({}, S.names) }), e = c && merge(S.names[key], c); if (e && geo(c) && core && (key === heldKey || core.live.has(index(key)))) { var z = (view ? view.k : P.host ? P.host.zoom() : 0) * .8 * grain([0, 0]); if (z && !(e.stay < z)) e.stay = z; } if (e && Object.keys(e).some(function (k) { return k !== 'stay'; })) n.names[key] = e; else delete n.names[key]; change(n, more, geo(c)); return true; },
+    edit: function (key, c, more) { key = String(key); if (index(key) < 0) return false; var n = Object.assign({}, S, { names: Object.assign({}, S.names) }), e = c && merge(S.names[key], c); if (e && geo(c) && core && (key === heldKey || core.live.has(index(key)) || HOST && c && c.kept)) { var z = (view ? view.k : P.host ? P.host.zoom() * .375 : 0) * .8 * grain([0, 0]); if (z && !(e.stay < z)) e.stay = z; } if (e && Object.keys(e).some(function (k) { return k !== 'stay'; })) n.names[key] = e; else delete n.names[key]; change(n, more, geo(c)); return true; },
     /** puts the middle of a name at a spot of the screen: beside its dot, or on the map when it has none */
     move: function (key, x, y, more) { var i = index(key); if (i < 0 || !view) return false; var s = all[i], p; if (s.wide || s.free) { p = unspot((x - size.w / 2) / view.k + view.x, (y - size.h / 2) / view.k + view.y); return me.edit(key, { at: p }, more); } return me.edit(key, { off: [Math.round(x - ((s.x - view.x) * view.k + size.w / 2)), Math.round(y - ((s.y - view.y) * view.k + size.h / 2))] }, more); },
     /** a name of your own: { text, x, y (map units) or at, p, level, people, note, dot: true (stands beside that spot instead of on it), from (the zoom it starts at; left out: a little wider than now) }. From there on it always shows, and the other names make room */
-    add: function (a) { var b = Object.assign({}, a), n = S.added.length; if (!b.at) b.at = unspot(a.x, a.y); if (b.from === undefined && view) b.from = view.k * .7; if (b.from) b.from *= grain(b.at); delete b.x; delete b.y; if (b.key == null) { do b.key = 'own ' + ++n; while (byKey.has(b.key)); } change(Object.assign({}, S, { added: S.added.concat([b]) }), false, true); return b.key; },
+    add: function (a) { var b = Object.assign({}, a), n = S.added.length; if (!b.at) b.at = unspot(a.x, a.y); if (b.from === undefined && (view || HOST)) b.from = (HOST ? HOST.zoom() : view.k) * .7; if (b.from) b.from *= grain(b.at); delete b.x; delete b.y; if (b.key == null) { do b.key = 'own ' + ++n; while (byKey.has(b.key)); } change(Object.assign({}, S, { added: S.added.concat([b]) }), false, true); return b.key; },
     remove: function (key) { key = String(key); var l = S.added.filter(function (a) { return String(a.key) !== key; }); if (l.length === S.added.length) return me.edit(key, { show: 'never' }); var n = Object.assign({}, S, { added: l, names: Object.assign({}, S.names) }); delete n.names[key]; if (heldKey === key) { held = -1; heldKey = null; } change(n, false, true); return true; },
     /** the name at a spot of the screen, or null */
     hit: function (x, y, slack) { var g = names.hit(x, y, slack), s = g && all[g.id]; return s ? Object.assign(g, { key: keyOf(s), text: s.text }) : null; },
     /** a picked name always shows, until pick(null) */
     pick: function (key) { held = key == null ? -1 : index(key); heldKey = held < 0 ? null : String(key); names.look(worn); return held >= 0; },
     /** everything about one name: its place, what was set by hand, what it wears now, and where it is on the screen (box, or null) */
-    get: function (key) { var i = index(key); if (i < 0) return null; var l = core && core.live.get(i), s = all[i]; return { key: String(key), text: s.text, kind: kindOf(s), added: !!s.added, place: s, hand: hand(key), wears: Object.assign(usual(qs[i]), worn(eff[i])), from: R ? R.from[i] : undefined, box: l && l.want ? core.box(qs[i], l.m, l.side) : null }; },
+    get: function (key) { var i = index(key); if (i < 0) return null; var l = core && core.live.get(i), s = all[i]; return { key: String(key), text: s.text, kind: kindOf(s), added: !!s.added, place: s, hand: hand(key), wears: Object.assign(usual(qs[i], kindOf(s)), worn(eff[i])), from: R ? R.from[i] : undefined, box: l && l.want ? core.box(qs[i], l.m, l.side) : null }; },
     /** what all names, or one kind, wear now, before rules and changes to single names */
     wears: function (kind) { return Object.assign(usual(), base.style, kind && base.kinds[kind], S.style, kind && S.kinds[kind]); },
     /** the map place under a spot of the screen, [x, y] */
@@ -362,10 +368,10 @@ function steady(places, opt) {
     box: function (key) { var i = index(key), l = core && core.live.get(i); return l && l.want ? core.box(qs[i], l.m, l.side) : null; },
 /** places by their first letters, biggest first, then those with the letters inside. A state after the name ('Plymouth, MI') leaves only that state. Accents, hyphens and Saint or St. make no difference */
     find: function (text, most) {
-      var t = plainly(text).trim(), w, a, b; if (!t) return []; function look(t, st) { a = []; b = []; if (t) all.forEach(function (s, i) { if (st && !st(s)) return; var e = S.names[keyOf(s)], n = e && e.text ? plainly(e.text) : plain[i] || (plain[i] = plainly(s.text)), j = n.indexOf(t); if (j === 0) a.push([s, e, n === t ? 0 : 1]); else if (j > 0) b.push([s, e, 1]); }); return a.length + b.length; }
+      var t = plainly(text).trim(), w, a, b; if (!t) return []; function look(t, st) { a = []; b = []; if (t) all.forEach(function (s, i) { if (st && !st(s)) return; var e = S.names[keyOf(s)], was_ = plain[i] || (plain[i] = plainly(s.text)), n = e && e.text ? plainly(e.text) : was_, j = n.indexOf(t); if (j < 0 && n !== was_) j = (n = was_).indexOf(t); if (j === 0) a.push([s, e, n === t ? 0 : 1]); else if (j > 0) b.push([s, e, 1]); }); return a.length + b.length; }
       if (!states) { states = {}; all.forEach(function (s) { if (s.short) states[plainly(s.short)] = s.short; if (s.note) states[plainly(s.note)] = s.note; }); }
       w = t.split(' '); for (var n = 1, got = 0; !got && n < w.length && n < 4; n++) { var z = states[w.slice(-n).join(' ')]; if (z) { got = look(w.slice(0, -n).join(' '), function (s) { return s.short === z || s.note === z; }); if (!got && n === 1 && w[w.length - 1].length === 2 && look(t) === 0) return []; } }
-      if (!got && !look(t)) look(t.replace(/ city$/, '')); a.sort(function (p, q) { return p[2] - q[2]; }); return a.concat(b).slice(0, most || 20).map(function (a) { var s = a[0]; return { key: keyOf(s), text: a[1] && a[1].text || s.text, note: s.note, people: s.people, x: s.x, y: s.y, from: R ? R.from[s.i === undefined ? index(keyOf(s)) : s.i] : undefined }; });
+      if (!got && !look(t)) look(t.replace(/ city$/, '')); a.sort(function (p, q) { return p[2] - q[2]; }); return a.concat(b).slice(0, most || 20).map(function (a) { var s = a[0]; return { key: keyOf(s), text: a[1] && a[1].text || s.text, note: s.note, people: s.people, x: s.x, y: s.y, from: R && (done || !HOST) ? R.from[s.i === undefined ? index(keyOf(s)) : s.i] : undefined }; });
     },
     undo: function () { return step(past, next); }, redo: function () { return step(next, past); }, can: function () { return { undo: past.length > 0, redo: next.length > 0 }; },
     /** everything set by a person, as plain data for a file */
@@ -377,11 +383,74 @@ function steady(places, opt) {
       var added_ = (Array.isArray(c.added) ? c.added : []).map(function (a) { a = sane(o(a)); if (a.key == null || typeof a.text !== 'string' || !a.at) { bad++; return null; } return a; }).filter(Boolean);
       change({ style: sane(o(c.style)), kinds: kinds_, rules: rules_, names: names_, added: added_ }, false, true);
       /* only settings of the right sort are taken, so that one damaged spot cannot spoil the map */
-      function sane(x) { var n = {}; Object.keys(x).forEach(function (k) { var v = x[k], ok = /^(off|at)$/.test(k) ? Array.isArray(v) && v.length === 2 && v.every(function (u) { return typeof u === 'number' && isFinite(u); }) : /^(px|size|weight|spacing|edgeWidth|plateRound|secondSize|from|to|stay|p|r|small|large|people)$/.test(k) ? typeof v === 'number' && isFinite(v) && (k !== 'px' || v >= 4 && v <= 300) : /^(italic|caps|dot)$/.test(k) ? typeof v === 'boolean' : /^(shadow|plate)$/.test(k) ? typeof v === 'string' || v === false : /^(font|text|second|color|edge|secondColor|show|key|level|by|note)$/.test(k) ? typeof v === 'string' : false; if (ok) n[k] = v; else bad++; }); return n; }
-      return { ok: true, missing: Object.keys(S.names).filter(function (k) { return !byKey.has(k); }), dropped: bad }; },
+      function sane(x) { var n = {}; Object.keys(x).forEach(function (k) { var v = x[k], ok = /^(off|at|home)$/.test(k) ? Array.isArray(v) && v.length === 2 && v.every(function (u) { return typeof u === 'number' && isFinite(u); }) : /^(px|size|weight|spacing|edgeWidth|plateRound|secondSize|from|to|stay|p|r|small|large|people)$/.test(k) ? typeof v === 'number' && isFinite(v) && (k !== 'px' || v >= 4 && v <= 300) : /^(italic|caps|dot|kept)$/.test(k) ? typeof v === 'boolean' : /^(shadow|plate)$/.test(k) ? typeof v === 'string' || v === false : /^(font|text|second|color|edge|secondColor|show|key|level|by|note|is)$/.test(k) ? typeof v === 'string' : false; if (ok) n[k] = v; else bad++; }); return n; }
+      return { ok: true, missing: Object.keys(S.names).filter(function (k) { return !byKey.has(k) && !S.names[k].home; }), dropped: bad }; },
     /** the zooms worked out, to be kept in a file and given back as `ready` next time; null while they are still being worked out */
     ranges: function () { return R && done ? { key: signature(), from: R.from, side: R.side, lost: R.lost } : null; }, resting: function () { return done; }
   };
+  /* a map that writes its names itself (opt.host) asks here which names may show, on which side, and what each wears. host: { measure(text, second, looks, kind): { w, h, z } in px, usual(kind): the map's own look, place(key): { key, text, kind, x, y } or null for a name the map places by itself, values(kind, by): all numbers of a kind, or null, box(key), hit(x, y, slack), find(text, most) } */
+  if (HOST) {
+    core = { live: new Map(), dress: function (q) { return worn(q.of); }, measure: function (q) { var e = S.names[keyOf(q.of)], c = worn(q.of) || PLAIN; return HOST.measure(e && e.text || q.text, c.second || '', c, kindOf(q.of)); }, box: function () { return null; } }; names.look = function () {};
+    var own = function (i) { return qs[i].off ? 15 : eff[i].by ? 8 : !R || i >= R.side.length || !(R.from[i] < Infinity) || R.side[i] === 15 ? eff[i].wide || eff[i].free ? 8 : 0 : R.side[i]; };
+    /* other places: what is known about the ones that stay goes on until the new zooms are ready; a new one starts at its own `from` until then */
+    var renew = function (l, f) {
+      var old = R && new Map(), a = R, n, r; if (old) all.forEach(function (s, i) { if (i < a.from.length) old.set(keyOf(s), i); }); if (l) { places = l; qs = []; } said = null; byKey.clear(); sorted = null; all = []; layAll(); held = heldKey === null ? -1 : index(heldKey); stale(f || scale); if (!old || !R) return;
+      n = all.length; r = { from: new Float32Array(n), side: new Uint8Array(n), lost: 0, shelf: shelf(n) }; sort(); sorted.forEach(function (i, at) { var j = old.get(keyOf(all[i])); r.from[i] = j === undefined ? eff[i].from / scale : a.from[j]; r.side[i] = j === undefined ? sidesOf(eff[i])[0] : a.side[j]; r.shelf.put(i, r.from[i], at); }); r.part = a.part; R = r;
+    };
+    Object.assign(me, {
+      /** the names to write on a map at zoom k between two corners (map units), free of each other, most important first: [{ key, text, second, place (where it stands now: x, y), x, y (the middle of the name, px from there), w, h, look }]. Only names that a person set may lie on each other */
+      list: function (x0, y0, x1, y1, k) {
+        var firm = [], rest = [], out = [], grid = new Map(), X = 128, Y = 32, px = reach[0] / k, py = reach[1] / k; me.each(x0 - px, y0 - py, x1 + px, y1 + py, k, function (s, from, side, c) { if (from > k) return; var i = s.i, a = [s, side, c]; if (i === held || s.by || s.force || s.stay && k >= s.stay * .99 && (job || !done || s.bold)) firm.push(a); else rest.push(a); });
+        firm.concat(rest).forEach(function (a, n) {
+          var s = a[0], c = a[2], b = me.seat(s, a[1], c), x = s.x * k + b.x, y = s.y * k + b.y, l = x - b.w / 2, t = y - b.h / 2, r = l + b.w, d = t + b.h, u, v, q, j, g, u0 = Math.floor(l / X), u1 = Math.floor(r / X), v0 = Math.floor(t / Y), v1 = Math.floor(d / Y);
+          if (n >= firm.length) for (v = v0; v <= v1; v++) for (u = u0; u <= u1; u++) { q = grid.get(u + ' ' + v); if (q) for (j = 0; j < q.length; j++) { g = q[j]; if (l < g[2] && r > g[0] && t < g[3] && d > g[1]) return; } }
+          g = [l, t, r, d]; for (v = v0; v <= v1; v++) for (u = u0; u <= u1; u++) { q = grid.get(u + ' ' + v); if (q) q.push(g); else grid.set(u + ' ' + v, [g]); }
+          if (r > x0 * k && l < x1 * k && d > y0 * k && t < y1 * k) out.push({ key: keyOf(s), text: c.text || s.text, second: c.second || '', place: s, x: b.x, y: b.y, w: b.w, h: b.h, look: c });
+        }); return out;
+      },
+      /** works the zooms out, n comparisons at a time; true when all is done, null while it waits for the next change. still: the map rests, so new zooms may take over */
+      work: function (n, still) { if (!job && !done && R && pause-- > 0) return null; if (!job && !done) { if (ready && ready.key === signature()) { R = { from: ready.from, side: ready.side, lost: ready.lost || 0, shelf: shelf(all.length) }; if (!sorted) sort(); sorted.forEach(function (i, at) { R.shelf.put(i, R.from[i], at); }); done = true; scale = 1; return true; } if (!sorted) sort(); else begin(); } if (job && !done && job.step(n)) done = true; if (job && !done && R.part && job.at >= R.part) { R = job; scale = 1; } if (job && done && (R === job || still)) { R = job; scale = 1; job = null; return true; } return false; },
+      busy: function () { return !done || !!job; },
+      /** names that may show between two corners of the map at zoom k, most important first: f(place as it stands, zoom it starts at, side, what it wears) */
+      each: function (x0, y0, x1, y1, k, f) { var n, i, c, e, ks, easy, here, sent = null, z = !R || R === job ? 1 : scale;
+        if (held >= 0) { c = worn(eff[held]); if (c !== null && f(eff[held], 0, own(held), c) === false) return; }
+        /* while the zooms are still being worked out, what a person set shows all the same */
+        if (!R || !done || job) { ks = Object.keys(S.names); sent = new Set(); for (n = 0; n < ks.length; n++) { i = byKey.get(ks[n]); e = S.names[ks[n]]; if (i === undefined || i === held || k >= eff[i].to || e.show !== 'always' && !(eff[i].stay && eff[i].stay <= k)) continue; sent.add(i); c = worn(eff[i]); if (c !== null && f(eff[i], e.show === 'always' ? 0 : eff[i].stay, own(i), c) === false) return; } }
+        if (!R) return; easy = !ask && !base.style && !Object.keys(base.kinds).length && me.plain() ? {} : null; here = R.shelf.look(x0, y0, x1, y1, k / z); for (n = 0; n < here.length; n++) { i = here[n]; if (i >= all.length || i === held || k >= eff[i].to || sent && sent.has(i)) continue; c = easy || worn(eff[i]); if (c !== null && f(eff[i], R.from[i] * z, own(i), c) === false) return; }
+        for (i = R.from.length; i < all.length; i++) { e = eff[i]; if (i === held || sent && sent.has(i) || k < e.from || k >= e.to || e.x < x0 || e.x > x1 || e.y < y0 || e.y > y1) continue; c = worn(e); if (c !== null && f(e, e.from, own(i), c) === false) return; } },
+      /** what a name wears that the map places by itself: { key, level, name, people, value }. null: it stays out */
+      wearing: function (q) { return worn(q); },
+      /** names of the map's own that a person moved, or wants always shown: [key, settings] */
+      firm: function () { return Object.keys(S.names).filter(function (k) { var e = S.names[k]; return !byKey.has(k) && e.home && e.show !== 'never' && (e.at || e.show === 'always' || e.stay || k === heldKey); }).map(function (k) { return [k, S.names[k]]; }); },
+      /** the zoom a place's name starts at, or null when it stays out */
+      start: function (key) { var i = index(String(key)); if (i < 0 || worn(eff[i]) === null) return null; return !R || i >= R.from.length ? eff[i].from : R.from[i] * (R === job ? 1 : scale); },
+      /** what a place wears right now, null when it stays out */
+      coat: function (key) { var i = index(String(key)); return i < 0 ? null : worn(eff[i]); },
+      /** true when a place stands by hand, or always shows */
+      firmly: function (key) { var i = index(String(key)); return i >= 0 && (!!eff[i].by || !!eff[i].force || String(key) === heldKey); },
+      /** the key of a place by its words, nearest to a spot and within `far` of it, or null. For a layer that writes the same place itself */
+      near: function (text, x, y, far) { if (!said) { said = new Map(); all.forEach(function (s) { var l = said.get(s.text); if (l) l.push(s); else said.set(s.text, [s]); }); } var l = said.get(text), best = null, i, d; if (l) for (i = 0; i < l.length; i++) { d = Math.hypot(l[i].x - x, l[i].y - y); if (d < far) { far = d; best = l[i]; } } return best; },
+      /** where a place stands, with what a person moved */
+      where: function (key) { var i = index(String(key)); return i < 0 ? null : eff[i]; },
+      plain: function () { return !S.rules.length && !Object.keys(S.names).length && !Object.keys(S.style).length && !Object.keys(S.kinds).length && heldKey === null; },
+      held: function () { return heldKey; },
+      /** where a name that each() gave stands on `side`, wearing c: { x, y } its middle, in px from its place, and its room { w, h } */
+      seat: function (s, side, c) { c = c || PLAIN; var q = qs[s.i], m = HOST.measure(c.text || s.text, c.second || '', c, kindOf(s)), p = far(q, m) || CalmLabels.ranges.offs({ w: m.w + 4, r: q.r, z: m.z, off: q.off }, side === 15 && !q.off ? 0 : q.off ? 15 : side); return { x: p[0], y: p[1], w: m.w, h: m.h }; },
+      /** new places, or the same ones moved */
+      places: function (l) { renew(l); }, again: function (f) { renew(null, f); }
+    });
+    ['draw', 'shown', 'boxes', 'clear', 'tally'].forEach(function (k) { delete me[k]; });
+    var said = null, edit = me.edit, get = me.get, find = me.find, pick = me.pick;
+    me.edit = function (key, c, more) {
+      key = String(key); if (byKey.has(key)) return edit(key, c, more); var q = HOST.place(key), old = S.names[key]; if (!q && !old) return false; var n = Object.assign({}, S, { names: Object.assign({}, S.names) }), e = c && merge(old, c);
+      if (e && Object.keys(e).some(function (k) { return !/^(is|level|home|stay)$/.test(k); })) { if (q && !e.home) { e.is = q.text; e.level = q.kind; e.home = unspot(q.x, q.y); } if (geo(c) && (key === heldKey || HOST.box(key)) && !(e.stay < HOST.zoom() * .3)) e.stay = HOST.zoom() * .3; n.names[key] = e; } else delete n.names[key]; change(n, more, false); return true;
+    };
+    me.get = function (key) { key = String(key); var g = get(key), e = S.names[key], q; if (g) { g.box = HOST.box(key); return g; } q = HOST.place(key) || e && e.home && { text: e.is, kind: e.level, x: spot(e.home)[0], y: spot(e.home)[1] }; if (!q) return null; e = Object.assign({}, e); delete e.is; delete e.level; delete e.home; delete e.stay; return { key: key, text: q.text, kind: q.kind, added: false, place: q, hand: e, wears: Object.assign(usual(null, q.kind), worn({ key: key, level: q.kind, text: q.text, name: q.text, people: q.people, value: q.value })), box: HOST.box(key) }; };
+    me.wears = function (kind) { return Object.assign(usual(null, kind), base.style, kind && base.kinds[kind], S.style, kind && S.kinds[kind]); };
+    me.pick = function (key) { if (key == null || byKey.has(String(key))) { heldKey = null; var z = pick(key); tell(); return z; } held = -1; heldKey = String(key); tell(); return true; };
+    me.move = function (key, x, y, more) { var p = HOST.spot(x, y); return me.edit(key, { at: unspot(p[0], p[1]) }, more); };
+    me.place = HOST.spot; me.box = HOST.box; me.hit = HOST.hit; me.find = function (t, most) { var n = most || 20, q = String(t).trim().toLowerCase(), own = HOST.find(t, 4).map(function (o) { var e = S.names[o.key]; return e && e.text ? Object.assign({}, o, { text: e.text, was: o.text }) : o; }).concat(Object.keys(S.names).filter(function (k) { var e = S.names[k]; return q && !byKey.has(k) && e.home && e.text && e.text.toLowerCase().indexOf(q) === 0 && String(e.is).toLowerCase().indexOf(q) !== 0; }).map(function (k) { var e = S.names[k], p = spot(e.home); return { key: k, text: e.text, was: e.is, note: e.level, x: p[0], y: p[1] }; })), same = own.filter(function (o) { return String(o.text).toLowerCase() === q || String(o.was).toLowerCase() === q; }), rest = own.filter(function (o) { return same.indexOf(o) < 0; }).slice(0, Math.max(0, n - 1 - same.length)); return same.concat(find(t, n).slice(0, Math.max(1, n - own.length)), rest).slice(0, n); }; me.draw = null;
+  }
   layAll(); return me;
 }
 /** The zoom from which each name may show, and the side of its dot it stands on, worked out once: the most important name first, and every other from the zoom at which it clears all those before it.
@@ -391,13 +460,15 @@ function steady(places, opt) {
 CalmLabels.ranges = function (boxes, o) {
   var job = CalmLabels.ranges.job(boxes, o); job.step(Infinity); return job;
 };
+/* where the middle of a name stands, in px from its dot, on side s: 0 right, 1 left, 2 above, 3 below, 4 to 7 the corners, 8 on the spot, 9 and 10 a line lower or higher, 11 to 14 half over, 15 where a hand put it. b: { w (4 px of it is air), r of the dot, z (size of the letters), off } */
+CalmLabels.ranges.offs = function (b, s) { var r = b.r, w = b.w - 4, z = b.z; return s === 15 ? b.off : s > 10 ? [(s < 13 ? 1 : -1) * w * .25, (s & 1 ? -1 : 1) * (r + 3 + z * .55)] : s > 7 ? [0, s === 8 ? 0 : s === 9 ? z * 1.5 : -z * 1.5] : s > 3 ? [(s < 6 ? 1 : -1) * (r * .7 + 2 + w / 2), (s & 1 ? 1 : -1) * (r * .5 + z * .5)] : s < 2 ? [(s ? -1 : 1) * (r + 3 + w / 2), 0] : [0, (s === 2 ? -1 : 1) * (r + 3 + z * .55)]; };
 /* the same in small steps: step(n) makes about n comparisons and returns true when all is done. Counted, not timed, so that the same trip always looks the same */
 CalmLabels.ranges.job = function (boxes, o) {
   o = o || {}; var n = boxes.length, gap = o.gap == null ? 3 : o.gap, top = o.max || Infinity, from = new Float32Array(n).fill(Infinity), side = new Uint8Array(n), X = new Float64Array(n), Y = new Float64Array(n), W = new Float64Array(n), H = new Float64Array(n), at = 0, out = { from: from, side: side, lost: 0, at: 0, step: step };
   /* a name matters to another one only where it shows: one that starts at zoom f and reaches A px around its dot can be met within (A + the other's reach) / f of it. So every name is kept in a grid whose cells are about that big (names are flat, and so are the cells), one grid for each doubling, and a new name looks into a few cells of each grid */
   var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, i; for (i = 0; i < n; i++) { x0 = Math.min(x0, boxes[i].x); x1 = Math.max(x1, boxes[i].x); y0 = Math.min(y0, boxes[i].y); y1 = Math.max(y1, boxes[i].y); }
   var S = Math.max(1e-12, x1 - x0, y1 - y0) * 1.001, CAP = 110, FLAT = 4, ops = 0, grids = [], reach = new Float64Array(n), deep = new Float64Array(n), near = new Int32Array(256), upto = new Float64Array(256), m = 0;
-  function offs(b, s) { var r = b.r, w = b.w - 4, z = b.z; return s === 15 ? b.off : s > 10 ? [(s < 13 ? 1 : -1) * w * .25, (s & 1 ? -1 : 1) * (r + 3 + z * .55)] : s > 7 ? [0, s === 8 ? 0 : s === 9 ? z * 1.5 : -z * 1.5] : s > 3 ? [(s < 6 ? 1 : -1) * (r * .7 + 2 + w / 2), (s & 1 ? 1 : -1) * (r * .5 + z * .5)] : s < 2 ? [(s ? -1 : 1) * (r + 3 + w / 2), 0] : [0, (s === 2 ? -1 : 1) * (r + 3 + z * .55)]; }
+  var offs = CalmLabels.ranges.offs;
   /* the last zoom at which box a (offset p, q) still touches box j, or 0. They touch while |dx k + c| < w and |dy k + d| < h */
   function last(dx, c, w, dy, d, h) { var lo = 0, hi = Infinity, a, b, t; if (dx === 0) { if (c >= w || c <= -w) return 0; } else { a = (-w - c) / dx; b = (w - c) / dx; if (a > b) { t = a; a = b; b = t; } if (a > lo) lo = a; if (b < hi) hi = b; }
     if (dy === 0) { if (d >= h || d <= -h) return 0; } else { a = (-h - d) / dy; b = (h - d) / dy; if (a > b) { t = a; a = b; b = t; } if (a > lo) lo = a; if (b < hi) hi = b; } return lo < hi ? hi : 0; }

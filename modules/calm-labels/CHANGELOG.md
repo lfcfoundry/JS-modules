@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.6.0 · API 0 · 2027-01-02
+- New: a map that draws its own letters can use this module too. It asks which names may show, on which side and in what look; names, looks, rules and changes by hand all work the same. LFC-Gatlas is built this way.
+- New: on such a map, names it places by itself (states, counties) can be found, renamed, moved and restyled as well.
+- Better: a renamed place is found by its old name too.
+- Maps that let the module draw look exactly as before.
+
 ## 0.5.1 · API 0 · 2027-01-02
 - Fixed: a name you add stays on the map. Before, it could disappear as soon as you finished, when a bigger place was near.
 - New: the size of names can follow a number, such as people or income.

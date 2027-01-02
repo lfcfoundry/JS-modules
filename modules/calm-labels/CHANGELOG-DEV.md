@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.6.0 · API 0 · 2027-01-02
+
+### Quick
+New option `host` for `CalmLabels.map`: nothing is drawn; `list`, `work`, `busy`, `wearing`, `firm` and `places` answer the map's own drawing. Needed: `zoom` and `measure`; the rest is optional. Old calls run unchanged.
+
+### Details
+For an engine that settles overlaps itself, `each(x0, y0, x1, y1, k, f)` hands out every candidate with the zoom it starts at, its side and its look, and `seat(place, side, look)` gives its box; neighbors of names set by hand may touch there, `list` leaves those out. Also: `again(f)` (the letters changed, or the scale by f), `near(text, x, y, far)`, `start(key)`, `coat(key)`, `firmly(key)`, `where(key)`, `plain()`, `held()`. `CalmLabels.ranges.offs(box, side)` gives the middle of a name on a side. With `host`, `edit(key, { kept: true })` keeps a name from .3 of the zoom at hand on without changing it. Without `host`, `find` also finds a renamed place by its old name; nothing else differs.
+
+### Deep
+Taken from the LFC-Gatlas map, where it runs over 32,063 places. Against 0.5.1 without `host`: 1,400 pictures of a moving map with edits, rules, steps back and a reload, and twelve trips with random changes, all drawn the same. While zooms are worked out again after an edit, the old ones stay in use and `list` leaves out what would touch; names set by hand come first, so a change shows at once. A new list of places keeps the zooms of places that stay, by key. Repaired against map 2027.01.02.1350: with a name of one's own on the map, a new list of the same length lost the keys of all other places.
+
 ## 0.5.1 · API 0 · 2027-01-02
 
 ### Quick
