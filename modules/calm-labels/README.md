@@ -1,18 +1,18 @@
 # calm-labels
 
-**Version 0.4.0 · API 0**
+**Version 0.5.0 · API 0**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (36 checks in Node, 8 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
+**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5 (54 checks in Node, 11 in each browser); one Android phone ran the demo smoothly, by its owner's word; phone speed not measured
 
 ## What it is and how it works
 
-Writes names beside dots on a canvas and keeps them calm while a map or chart moves. One file, no dependencies.
+Writes names beside dots on a canvas and keeps them calm while a map or chart moves. Every name can be styled, and changed by hand. One file, no dependencies; a second file adds a ready-made editing panel.
 
-- While a map moves too fast to read, only the most important names come in; the rest wait until it slows down (`swift: false` turns this off).
-- It looks about 0.4 seconds ahead and picks names for where the dots will be. Two names are let in together only if they stay apart on the way there.
+- On a map, every name gets one zoom from which it may show, and one side of its dot. Both are worked out once, the most important name first, so that from there on no two names ever touch. A moving map then only compares one number for each name.
+- It looks ahead along the zoom: a name that would be gone again within a second is not written at all.
 - A name writes itself in letter by letter, from left to right. It stays on its dot and never changes size.
-- A showing name stays until something is about to reach it, and folds away just in time.
-- On a map, the 12 most important places in view get their room first. One of them that is in the way glides to a free side of its dot instead of leaving, and a new name never pushes out one that is showing.
+- The same view shows the same names, whichever way you got there. While the map rests, a name cut off by the edge of the screen may take a free side.
+- How names look, which ones show and every change made by hand is plain data: one small file that gives the same names in any map that uses this module.
 
 For a still picture or a movie whose names sit beside the map, `CalmLabels.place` finds each name a spot once, with a line to its dot. Lines keep off other names, other dots and each other, and a setting says what to do when there is no room. For a film whose camera flies or tilts, `CalmLabels.film` plans every name's way through the whole film ahead of time. `CalmLabels.along` writes names that bend along roads.
 
@@ -23,6 +23,7 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 **Where it helps**
 
 - Your own canvas map with hundreds or thousands of named places.
+- Maps whose names people want to restyle, reword or move themselves.
 - Networks and dot charts whose dots move.
 - Films of a map, also with a moving, tilted camera.
 - Highways, rail lines and trails that need their names along them.
@@ -31,8 +32,8 @@ Names on maps and charts usually pop in and out while you move, and that is the 
 
 ## Try it and test it
 
-**Try it:** `demo.html`, a map of the lower 48 states with 4,000 cities and towns to drag, zoom and travel. After a trip it says how smooth it was on your device.
-**Test it:** `node modules/calm-labels/test/run.js` (36 checks on the rules), and open `test/browser.html` in a browser (8 checks on what is really drawn).
+**Try it:** `demo.html`, a map of the lower 48 states with 4,000 cities and towns to drag, zoom and travel. After a trip it says how smooth it was on your device. **Edit names** opens the editing panel.
+**Test it:** `node modules/calm-labels/test/run.js` (54 checks on the rules), and open `test/browser.html` in a browser (11 checks on what is really drawn).
 
 ## Use
 
@@ -69,23 +70,63 @@ labels.draw(ctx, [{ id: 1, x: 120, y: 80, r: 4, p: 10, text: 'Oslo' }], { w: w, 
 
 Scale the canvas by `dpr` before you draw (`ctx.setTransform(dpr, 0, 0, dpr, 0, 0)`); all places and sizes are in page pixels.
 
-### Rules for names
+### How names look
 
-Give each name its own look, or leave it out. `look` is asked once for every name; an empty answer means "as usual", and `null` means "don't show".
+A look is a few plain settings. All are optional:
+
+| Setting | What it does |
+| --- | --- |
+| `font`, `px`, `weight`, `italic` | typeface (with a stand-in: `'Georgia, serif'`), size in pixels, 400 to 800, `true` |
+| `caps`, `spacing` | capitals, and extra pixels between letters |
+| `color`, `edge`, `edgeWidth` | the letters, their outline, and how wide it is (2; 0 for none) |
+| `shadow`, `plate`, `plateRound` | colors of a soft shadow and of a filled box behind the name, and how round its corners are |
+| `second`, `secondSize`, `secondColor` | a second line under the name, its size (.85 of the first) and color |
 
 ```js
-var labels = CalmLabels.map(places, { look: function (place) { return place.p < 100 ? null : place.level === 'state' ? { color: '#8b1e1e', caps: true } : {}; } });
-labels.look(newRule);   // change the rules later; names that stay keep their place
+labels.wear({ color: '#33261a', edge: '#f3e9d2', font: 'Georgia, serif' }, { state: { caps: true, spacing: 2 } });   // what your map's own look wants: for all names, and for one kind (the `level` of a place)
+labels.style({ px: 14 });                       // a person's wish for all names
+labels.style({ color: '#8b1e1e' }, 'state');    // for one kind
+labels.rules([{ for: 'city', when: 'people', op: 'under', value: '50k', show: '0' },     // rules; a lower one wins
+              { for: 'any', when: 'name', value: 'San', look: { italic: true } }]);
+labels.edit('city Denver', { text: 'Mile High City', second: '715,522 people', plate: '#fff' });   // one name, by its key
 ```
 
-The answer may hold `color`, `size` (1.3 is larger), `weight`, `italic` and `caps`. For rules a person sets in a form, `CalmLabels.rules` turns a plain list into that function. A later rule wins:
+They go on in this order, and the last one wins: the map's own look, all names, one kind, rules, one name. So a map can switch looks and a person's changes stay. `null` takes a setting off. A color a person picks that would not stand out from the map's own outline gets a light or dark outline that does. New sizes and words get their room worked out again in the background; until then names may be a little sparser, never on top of each other.
+
+A rule you would rather write as code goes in `look`: it is asked about every name, `{}` means "as usual" and `null` "don't show".
+
+### Changing names by hand
+
+Give each place a `key` that stays the same (without one, its text and place are used). `edit` takes any setting above and:
+
+| Setting | What it does |
+| --- | --- |
+| `text` | other words |
+| `show` | `'always'` (even where there is no room) or `'never'` |
+| `off` | `[x, y]` pixels from its dot; a thin line leads back to the dot |
+| `at` | another place on the map |
+| `from`, `to` | only between these zooms (pixels per map unit) |
+
+`labels.add({ text, x, y })` makes a name of your own and `remove(key)` takes one away. `undo()` and `redo()` go through every change. `save()` gives one small plain object to store, `load(data)` puts it back. Changes are kept by key, in map units and settings only, so the same file works in every map that has those keys. If two maps use different units, give `toPlace` and `toMap` (such as to and from longitude and latitude) in the options.
+
+The ready-made panel does all of this, by mouse or finger:
+
+```html
+<script src="calm-labels.js"></script><script src="calm-labels-editor.js"></script>
+```
 
 ```js
-labels.look(CalmLabels.rules([
-  { for: 'state', when: 'always', color: '#8b1e1e', caps: '1' },
-  { for: 'city', when: 'people', op: 'under', value: '50k', show: '0' }
-]));   // places carry level, people and value
+var editor = CalmLabelsEditor(mapElement, labels, { redraw: drawTheMap, panel: sideElement, kinds: [['city', 'City names'], ['state', 'State names']] });
+editor.open();   // a tap picks a name, a drag moves the picked one, everything else still moves the map
 ```
+
+### Zooms worked out ahead
+
+Working out the zooms of 4,000 names happens in small steps during the first pictures. `labels.resting()` says when it is done. To skip it, store `labels.ranges()` once and give it back as `CalmLabels.map(places, { ready: stored })`. It carries a mark of the places, looks and letter widths it was made for and is left aside when they differ, so this only helps when your page brings its own typeface. Another drawing program can use the numbers without this module: show name `i` when the zoom is at least `from[i]`, on side `side[i]`.
+
+The zooms hold for a map that is moved and zoomed. On a map that is turned or tilted, give the turned places to a new `CalmLabels.map` once it stands still, or use `film` for a flight.
+
+`CalmLabels.map(places, { ranges: false })` brings back the way of 0.4.0, which picks names anew while the map moves.
 
 ### Names of whole areas
 
@@ -150,6 +191,9 @@ A name stands at a fixed spot of its road and bends with it. Zooming in adds nam
 | `CalmLabels.map(places)` | Names for a map that pans and zooms. Each place: `text`, `x`, `y`, `p`, and if you like `r` (size of its dot, 2), `size` (of the letters, 12), `ink` (color of a part in brackets). |
 | `CalmLabels()` | Names for dots you place yourself each frame. |
 | `draw(ctx, view or items, o)` | Draws one frame. Returns true while a name is still changing or the map has just moved. |
+| `wear`, `style`, `rules`, `edit`, `move`, `add`, `remove` | How names look and every change by hand, as above. On a map only, like the next two rows. |
+| `undo`, `redo`, `can`, `save`, `load` | Steps back and forward, whether there are any, and the plain data of all changes. `load` leaves out damaged settings and gives `{ ok, missing, dropped }` or `{ ok: false, why }`. |
+| `hit(x, y)`, `pick(key)`, `get(key)`, `box(key)`, `find(text)`, `place(x, y)` | For an editor of your own: the name at a spot of the screen, a name that must show for now, all about a name, where it is, a search, and the map place under a spot. |
 | `look(fn)` | Sets the rule for how each name looks and whether it shows; `null` takes it off. |
 | `CalmLabels.rules(list)` | Turns a list of plain rules into that function. |
 | `clear()` | Takes every name away at once, and lets the clock start again from anywhere. |
@@ -176,7 +220,9 @@ The same trips over 8,000 US places on a map of 443 x 760 pixels, on a fixed clo
 
 So it is calmer, and it shows fewer names. MapLibre is a complete map engine, and this only writes names. Speed against MapLibre: not measured.
 
-**Work per picture on the first trip, on the real clock** (average; smaller is better): Firefox 158 2.6 ms, ungoogled Chromium 156 1.2 ms, WebKitGTK 2.54.5 1.4 ms. Frame rate, middle: 61, 60 and 59 FPS. In the slowest 5% of pictures WebKitGTK fell to 46 FPS.
+The comparison above was made with 0.4.0. Since 0.5.0 names are steadier still: in six kinds of trips over 4,000 US places (each to or at four cities), names that came and left within a second fell from 1,387 to 250 on a map of 1536 x 864 pixels and from 1,924 to 188 on one of 412 x 800, counted alike in Firefox 158 and ungoogled Chromium 156. With the map at rest it shows at least 95% as many names as 0.4.0, and on the large map usually more.
+
+**Work per picture**, longest of each trip, middle of four runs, 0.4.0 and 0.5.0 taking turns on 1536 x 864 (smaller is better): zooming two steps in and out, Firefox 158 3.8 to 3.1 ms, ungoogled Chromium 156 2.5 to 1.2 ms. From the whole country to one city and back, Firefox 158 3.4 to 5.2 ms, ungoogled Chromium 156 2.2 to 1.5 ms; here 0.5.0 draws twice as many names in the wide view. Working out the zooms of all 4,000 names takes about a third to half a second at the start, in small steps.
 
 **Names with lines** (`place`), checked by a separate counter on 18 made-up sets of names on a 960 x 720 picture: with 7, 15 or 25 names no line runs through a name and no lines cross, under all four settings. The same spots came out in Firefox 158, ungoogled Chromium 156 and WebKitGTK 2.54.5. Longest time for one picture in any of the three: 0.27 seconds, once per movie.
 
@@ -186,7 +232,7 @@ So it is calmer, and it shows fewer names. MapLibre is a complete map engine, an
 
 ## Prior art and credits
 
-- Names that never blink while a map zooms: Ken Been, Eli Daiches and Chee Yap, ["Dynamic Map Labeling"](https://doi.org/10.1109/TVCG.2006.136) (2006).
+- One range of zooms for each name, worked out ahead, so that names never blink: Ken Been, Eli Daiches and Chee Yap, ["Dynamic Map Labeling"](https://doi.org/10.1109/TVCG.2006.136) (2006). The sides, the look ahead and the room at the edge are ours.
 - Choosing names along a path that is known ahead: Andreas Gemsa, Benjamin Niedermann and Martin Noellenburg, ["Trajectory-Based Dynamic Map Labeling"](https://arxiv.org/abs/1309.3963) (2013).
 - Moves in stages: Jeffrey Heer and George Robertson, ["Animated Transitions in Statistical Data Graphics"](https://doi.org/10.1109/TVCG.2007.70539) (2007).
 - Names with lines: the way around a box and the small bridge over a line come from our own [Mind Mapper](https://github.com/lfcfoundry/mind-mapper), moving two clashing names together from our netflow-layers module.
@@ -195,7 +241,8 @@ So it is calmer, and it shows fewer names. MapLibre is a complete map engine, an
 
 ## Limits
 
-- It shows fewer names at once than MapLibre, mostly while the map moves fast.
+- It shows fewer names at once than MapLibre, mostly while the map moves fast. On a phone-sized map fewer names show during a zoom than in 0.4.0, because short visits are left out.
+- A name moved by hand keeps its place even on top of another name you moved there too.
 - One line per name; no right-to-left writing checked. Road names are written letter by letter, so scripts whose letters join, such as Arabic, are not for `along`.
 - `film` needs the whole camera way ahead of time; for a map a person moves, use `CalmLabels.map`.
 - Three or more dots crowded together can leave one without a name.
