@@ -227,7 +227,7 @@ Draw maps, flow charts and animated pictures from data.
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
 | [3d-land](modules/3d-land/README.md) | 0.2.0 | 45.0 | 16.1 | A flat map or picture shown as tilted 3D land, with mountains, shade and a moving camera. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/3d-land/demo.html) |
-| [calm-labels](modules/calm-labels/README.md) | 0.5.1 | 120.4 | 41.2 | Names on a map or chart that stay calm while everything moves, in any style, each one editable. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
+| [calm-labels](modules/calm-labels/README.md) | 0.6.0 | 133.6 | 45.0 | Names on a map or chart that stay calm while everything moves, in any style, each one editable. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 | 42.5 | 13.1 | Turns pictures into an MP4 or WebM video file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/clip-writer/demo.html) |
 | [crow-flies](modules/crow-flies/README.md) | 0.1.0 | 4.6 | 2.1 | How far apart two places are in a straight line, in miles or kilometers. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/crow-flies/demo.html) |
 | [draw-film](modules/draw-film/README.md) | 0.1.0 | 22.8 | 8.7 | Turns a page that can draw any second of a story into a finished video. A Node command line tool. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/draw-film/demo.html) |

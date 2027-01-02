@@ -14,7 +14,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 | [gpu-blur](modules/gpu-blur/README.md) | 1.5.1 · API 1 | [changelog](modules/gpu-blur/CHANGELOG.md) |
 | [fly-to-mini](modules/fly-to-mini/README.md) | 1.2.0 · API 1 | [changelog](modules/fly-to-mini/CHANGELOG.md) |
 | [sticker-text](modules/sticker-text/README.md) | 1.2.0 · API 1 | [changelog](modules/sticker-text/CHANGELOG.md) |
-| [calm-labels](modules/calm-labels/README.md) | 0.5.1 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
+| [calm-labels](modules/calm-labels/README.md) | 0.6.0 · API 0 | [changelog](modules/calm-labels/CHANGELOG.md) |
 | [story-glide](modules/story-glide/README.md) | 0.1.0 · API 0 | [changelog](modules/story-glide/CHANGELOG.md) |
 | [idle-core](modules/idle-core/README.md) | 1.3.0 · API 1 | [changelog](modules/idle-core/CHANGELOG.md) |
 | [frame-kit](modules/frame-kit/README.md) | 1.2.1 · API 1 | [changelog](modules/frame-kit/CHANGELOG.md) |
@@ -100,6 +100,7 @@ How to read a label: `1.2.3 · API 1`. The API number goes up only when someone 
 - 2027-01-02 · **lzma-pack** 2.0.6 · API 2: The 'Opening...' line now takes the page's normal background color, not its dark-mode color.
 - 2027-01-02 · **doc-open** 0.1.0 · API 0: New: gets the words and tables out of PDF, Word, PowerPoint, email, web pages and more.
 - 2027-01-02 · **crow-flies** 0.1.0 · API 0: New: the straight-line distance between two places, in miles, kilometers or meters.
+- 2027-01-02 · **calm-labels** 0.6.0 · API 0: New: a map that draws its own letters can use this module too. It asks which names may show, on which side and in what look; names, looks, rules and changes by hand all work the same. LFC-Gatlas is built this way. New: on such a map, names it places by itself (states, counties) can be found, renamed, moved and restyled as well. Better: a renamed place is found by its old name too. Maps that let the module draw look exactly as before.
 - 2027-01-02 · **calm-labels** 0.5.1 · API 0: Fixed: a name you add stays on the map. Before, it could disappear as soon as you finished, when a bigger place was near. New: the size of names can follow a number, such as people or income. Better: finding a place shows its state, takes "Plymouth, MI", forgives accents, hyphens and Saint or St., and goes close enough to see the name. Faster with many names: the demo now holds 31,017 places of the lower 48 states.
 - 2027-01-02 · **calm-labels** 0.5.0 · API 0: Better: on a map, far fewer names come and go while you zoom, and the same view always shows the same names. New: choose the typeface, size, weight, colors, outline, capitals, spacing, shadow, a filled box and a second line for all names, one kind, a rule or a single name. New: change any name by hand: its words, its look, its place, always or never shown. Add your own, step back and forward, save it all in a small file. The ready-made panel `calm-labels-editor.js` does it by mouse or finger.
 - 2027-01-02 · **3d-land** 0.2.0 · API 0: New: lift a country off the map, move it, color it and set it back down. New: light that lies on the land, so a front line glows in dark valleys too.
