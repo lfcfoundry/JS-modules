@@ -2,6 +2,12 @@
 
 What changed in each version, newest first, in plain words. The full details (numbers, test runs, browsers) are kept privately by the maintainers. The API number goes up only when someone using an older copy could be affected.
 
+## 0.5.1 · API 0 · 2027-01-02
+- Fixed: a name you add stays on the map. Before, it could disappear as soon as you finished, when a bigger place was near.
+- New: the size of names can follow a number, such as people or income.
+- Better: finding a place shows its state, takes "Plymouth, MI", forgives accents, hyphens and Saint or St., and goes close enough to see the name.
+- Faster with many names: the demo now holds 31,017 places of the lower 48 states.
+
 ## 0.5.0 · API 0 · 2027-01-02
 - Better: on a map, far fewer names come and go while you zoom, and the same view always shows the same names.
 - New: choose the typeface, size, weight, colors, outline, capitals, spacing, shadow, a filled box and a second line for all names, one kind, a rule or a single name.

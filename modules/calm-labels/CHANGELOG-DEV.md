@@ -2,6 +2,17 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 0.5.1 · API 0 · 2027-01-02
+
+### Quick
+Added names hold their room from `from` on (left out: .7 of the zoom at hand). New looks `by`, `small`, `large`. Place fields `note`, `short`, `values`. Editor options `measures` and `more`. Old calls run unchanged.
+
+### Details
+`find` gives `note` and `from` too. `from` of an added name is kept per shared unit, so a file works on a map with other units. `CalmLabels.ranges` gives the same zooms and sides as before, bit for bit, on 4,000 and 31,017 places, in a third and about a quarter of the steps.
+
+### Deep
+Ranges: names are kept in one flat grid per doubling of their start zoom, so a new name only meets those that can touch it; the one most in the way is asked first. `plan` asks a grid whose cells list names by start zoom instead of walking all names in every plan. Adding a name no longer builds all others again.
+
 ## 0.5.0 · API 0 · 2027-01-02
 
 ### Quick
