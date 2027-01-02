@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The new way, a small test</title>
+<style>html,body{margin:0;height:100%;background:#dfe8ec;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}</style><canvas id="c"></canvas><script src="zoom-race/new-way-2027.01.02.0113.js"></script>
+<script>
+(async () => { try {
+  const cv = document.querySelector('#c'), nw = window.nw = NewWay(cv), get = window.openPlace = async f => { const r = await fetch('zoom-race/' + f + '.bin'); if (!r.ok) throw Error('did not load: ' + f); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); };
+  nw.size(innerWidth, innerHeight, Math.min(3, devicePixelRatio || 1)); nw.open(await get('philadelphia')); while (nw.left) { nw.feed(4e6); await new Promise(r => setTimeout(r, 0)); }
+  addEventListener("resize", () => { nw.size(innerWidth, innerHeight, Math.min(3, devicePixelRatio || 1)); nw.draw(nw.home(), performance.now()); }); nw.draw(nw.home(), performance.now()); window.done = true; } catch (e) { window.err = e; console.error(e); } })();
+</script></html>
