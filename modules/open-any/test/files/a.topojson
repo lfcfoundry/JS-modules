@@ -1,0 +1,1 @@
+{"type":"Topology","transform":{"scale":[1,1],"translate":[-84,42]},"arcs":[[[0,0],[1,0],[0,1],[-1,-1]]],"objects":{"zone":{"type":"GeometryCollection","geometries":[{"type":"Polygon","arcs":[[0]],"id":"26161","properties":{"pop":5}}]}}}
