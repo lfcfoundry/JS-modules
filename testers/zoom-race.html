@@ -13,8 +13,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#f3f6f7;padding:10px;border-r
 </style>
 <div id="top"></div><div id="box"><div class="card" id="card"><h1>Zoom race</h1><p>The same zoom, drawn in different ways. It takes about 8 minutes and fills the screen.</p><p><b>Part 1, about 4 minutes:</b> zooms play one after another. Just leave the window alone. A nearly empty picture with one square is part of the test.</p><p><b>Part 2, about 3 minutes:</b> you see two zooms, then say which one looked better. There is no wrong answer, and "No difference" is fine.</p><p id="st">Getting the maps ready&hellip;</p><button id="go" disabled>Start</button></div></div>
 <script>
-const NUM = '2027.01.02.0016', AUTO = /[?&]auto/.test(location.search), $ = s => document.querySelector(s), wait = t => new Promise(r => setTimeout(r, t)), card = $('#card'), box = $('#box'), say = t => { $('#top').textContent = t; };
-const FILES = { today: 'zoom-race-today.html', repaired: 'zoom-race-repaired.html', fresh: 'zoom-race-new.html' }, NAMES = { square: 'A plain square', today: "Today's map", repaired: 'Repaired map', fresh: 'New way', twice: 'New way, twice the work' }, MI = 5000;
+const NUM = '2027.01.02.0113', AUTO = /[?&]auto/.test(location.search), $ = s => document.querySelector(s), wait = t => new Promise(r => setTimeout(r, t)), card = $('#card'), box = $('#box'), say = t => { $('#top').textContent = t; };
+const FILES = { today: 'zoom-race-today.html', repaired: 'zoom-race-repaired.html', fresh: 'zoom-race-new-2027.01.02.0113.html' }, NAMES = { square: 'A plain square', today: "Today's map", repaired: 'Repaired map', fresh: 'New way', twice: 'New way, twice the work' }, MI = 5000;
 const E = []; addEventListener('error', e => E.push(e.message)); addEventListener('unhandledrejection', e => E.push(String(e.reason && e.reason.message || e.reason)));
 const PLACES = { phl: [-75.16, 39.95], chi: [-87.7, 41.88] }; let HOME = null, LAST = null, KMU = 0; const AT = {};
 // one path for everybody: out, in, out, over the city. u goes from 0 to 1
