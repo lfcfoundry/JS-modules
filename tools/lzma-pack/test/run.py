@@ -151,6 +151,7 @@ def t_detect():
     assert d("<style>body{background:#fff}</style><style>body{background:#111}</style>") == "#111"
     assert d("<p>no colors here</p><script>document.body{x}</script>") is None
     assert d("<style>.panel{background:#f00}</style>") is None
+    assert d("<style>body{background:#fff}@media(prefers-color-scheme:dark){body{color:#eee;background:#0b1522}a{color:#48f}}</style>") == "#fff"
 
 
 check("background color is found from body rules, variables, inline styles and theme-color", t_detect)

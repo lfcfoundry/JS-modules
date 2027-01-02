@@ -2,6 +2,14 @@
 
 What changed in each version, newest first, for developers, in three depths: Quick (what changed and whether old code breaks), Details (API, numbers with the browser named, how to upgrade) and Deep (design reasons, tests, what was tried). Users read CHANGELOG.md. The API number goes up only when someone using an older copy could be affected.
 
+## 2.0.6 · API 2 · 2027-01-02
+
+### Quick
+The 'Opening...' line now takes the page's normal background color: colors inside @media and @supports blocks are no longer read.
+
+### Deep
+The 'Opening...' line now takes the page's normal background color: colors inside @media and @supports blocks are no longer read. Found by the ppmd-pack browser check after the shared look gave the example page a dark-mode rule. lzma-pack and ppmd-pack Python tests passed.
+
 ## 2.0.5 · API 2 · 2026-12-24
 
 ### Quick

@@ -827,6 +827,20 @@
       "dependencies": "none",
       "formats": "browser global, CommonJS (module.exports)",
       "category": "visualization"
+    },
+    {
+      "id": "crow-flies",
+      "version": "0.1.0",
+      "api": 0,
+      "global": "CrowFlies",
+      "summary": "Straight-line distance between two places, measured over the Earth's true shape, in miles, kilometers or meters. One file, no dependencies.",
+      "short": "How far apart two places are in a straight line, in miles or kilometers.",
+      "file": "modules/crow-flies/crow-flies.js",
+      "readme": "modules/crow-flies/README.md",
+      "demo": "modules/crow-flies/demo.html",
+      "dependencies": "none",
+      "formats": "browser global, CommonJS (module.exports)",
+      "category": "visualization"
     }
   ],
   "tools": [
@@ -847,7 +861,7 @@
     },
     {
       "id": "lzma-pack",
-      "version": "2.0.5",
+      "version": "2.0.6",
       "api": 2,
       "summary": "Packs one HTML file into a smaller self-unpacking file with LZMA and a hash check (Python 3 standard library).",
       "short": "Packs one HTML file into a smaller self-unpacking file with LZMA (Python 3).",
@@ -860,7 +874,7 @@
     },
     {
       "id": "ppmd-pack",
-      "version": "2.0.4",
+      "version": "2.0.5",
       "api": 2,
       "summary": "Packs one HTML file into a self-unpacking file with PPMd, the 7-Zip text compressor (PPMd by Dmitry Shkarin; public-domain code by Igor Pavlov, 7-Zip). Pure Python; pays off above about 60 KB of compressed data.",
       "short": "Packs one HTML file into a self-unpacking file with PPMd (pure Python).",

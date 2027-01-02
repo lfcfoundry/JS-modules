@@ -1,8 +1,8 @@
 # lzma-pack
 
-**Version 2.0.5 · API 2**
+**Version 2.0.6 · API 2**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
+**Tested in:** not recorded.
 
 Part of [JS-modules](../../README.md) · MIT License · Copyright (c) 2026 LFC Foundry
 

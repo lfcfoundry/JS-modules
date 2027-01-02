@@ -58,6 +58,17 @@ def _color_in(value, text):
     return m.group(0) if m else None
 
 
+def _always(html):
+    """The page without its @media and @supports blocks: a color that applies only sometimes (a dark-mode rule) is not the page's own background."""
+    out, i = [], 0
+    for m in re.finditer(r"@(?:media|supports)\b[^{}<]*\{", html, re.I):
+        if m.start() < i: continue
+        out.append(html[i:m.start()]); i, depth = m.end(), 1
+        while i < len(html) and depth:
+            depth += {"{": 1, "}": -1}.get(html[i], 0); i += 1
+    return "".join(out) + html[i:]
+
+
 def detect_bg(html):
     """The page's own background color, read from its text: an inline body style, then the last html/body/:root rule that sets one,
     then a theme-color meta tag. Returns a CSS color string, or None. A guess for the 'Opening...' wrapper only; --bg overrides it."""
@@ -66,7 +77,7 @@ def detect_bg(html):
         for b in reversed(BG_RE.findall(m.group(1))):
             c = _color_in(b, html)
             if c: return c
-    for rule in reversed(RULE_RE.findall(html)):
+    for rule in reversed(RULE_RE.findall(_always(html))):
         for b in reversed(BG_RE.findall(rule)):
             c = _color_in(b, html)
             if c: return c

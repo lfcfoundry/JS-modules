@@ -66,7 +66,7 @@ MIT License. Copyright (c) 2026 LFC Foundry. Use, change and sell anything built
 
 Every piece in one place, by name. The tables below give the version, the sizes (readable and gzipped) and what each piece does.
 
-**Modules & Tools (72)**
+**Modules & Tools (73)**
 
 - Device and browser adaptation: [core-plan](modules/core-plan/README.md), [env-probes](modules/env-probes/README.md), [field-report](modules/field-report/README.md), [frame-kit](modules/frame-kit/README.md), [fx-governor](modules/fx-governor/README.md), [image-decode](modules/image-decode/README.md), [slow-note](modules/slow-note/README.md)
 - Saving and data safety: [save-kit](modules/save-kit/README.md), [tab-guard](modules/tab-guard/README.md)
@@ -77,7 +77,7 @@ Every piece in one place, by name. The tables below give the version, the sizes 
 - Games - Testing: [canvas-probe](tools/canvas-probe/README.md), [firefox-stand-in](tools/firefox-stand-in/README.md), [fuzz-kit](tools/fuzz-kit/README.md), [speed-guard](tools/speed-guard/README.md), [speed-lab](tools/speed-lab/README.md), [steady-race](tools/steady-race/README.md), [storage-probe](tools/storage-probe/README.md), [test-isolation](tools/test-isolation/README.md), [test-runner](tools/test-runner/README.md), [webkit-driver](tools/webkit-driver/README.md)
 - App - Efficiency: [elias-fano](modules/elias-fano/README.md), [guess-gate](modules/guess-gate/README.md), [io-bench](modules/io-bench/README.md), [json-open](modules/json-open/README.md), [lfc-pack](modules/lfc-pack/README.md), [lfc-regex](modules/lfc-regex/README.md), [lfc-similar](modules/lfc-similar/README.md), [lfcp-readers](modules/lfcp-readers/README.md), [lz4-kit](modules/lz4-kit/README.md), [memory-compression](modules/memory-compression/README.md), [parquet-open](modules/parquet-open/README.md), [single-file-tools](tools/single-file-tools/README.md), [sqlite-open](modules/sqlite-open/README.md), [table-compare](modules/table-compare/README.md), [text-columns](modules/text-columns/README.md), [zstd-kit](modules/zstd-kit/README.md)
 - Graphs and simulation: [graph-walk](modules/graph-walk/README.md), [walker-sim](modules/walker-sim/README.md)
-- Visualization: [3d-land](modules/3d-land/README.md), [calm-labels](modules/calm-labels/README.md), [clip-writer](modules/clip-writer/README.md), [draw-film](modules/draw-film/README.md), [gif-writer](modules/gif-writer/README.md), [moving-borders](modules/moving-borders/README.md), [narrative-camera](modules/narrative-camera/README.md), [narrative-marks](modules/narrative-marks/README.md), [netflow-chord](modules/netflow-chord/README.md), [netflow-circular](modules/netflow-circular/README.md), [netflow-engine](modules/netflow-engine/README.md), [netflow-hierarchy](modules/netflow-hierarchy/README.md), [netflow-layers](modules/netflow-layers/README.md), [netflow-plot](modules/netflow-plot/README.md), [netflow-sankey](modules/netflow-sankey/README.md), [netflow-scene](modules/netflow-scene/README.md), [story-glide](modules/story-glide/README.md)
+- Visualization: [3d-land](modules/3d-land/README.md), [calm-labels](modules/calm-labels/README.md), [clip-writer](modules/clip-writer/README.md), [crow-flies](modules/crow-flies/README.md), [draw-film](modules/draw-film/README.md), [gif-writer](modules/gif-writer/README.md), [moving-borders](modules/moving-borders/README.md), [narrative-camera](modules/narrative-camera/README.md), [narrative-marks](modules/narrative-marks/README.md), [netflow-chord](modules/netflow-chord/README.md), [netflow-circular](modules/netflow-circular/README.md), [netflow-engine](modules/netflow-engine/README.md), [netflow-hierarchy](modules/netflow-hierarchy/README.md), [netflow-layers](modules/netflow-layers/README.md), [netflow-plot](modules/netflow-plot/README.md), [netflow-sankey](modules/netflow-sankey/README.md), [netflow-scene](modules/netflow-scene/README.md), [story-glide](modules/story-glide/README.md)
 - Size and packaging: [lzma-decode](modules/lzma-decode/README.md), [lzma-pack](tools/lzma-pack/README.md), [pcodec-js](modules/pcodec-js/README.md), [ppmd-decode](modules/ppmd-decode/README.md), [ppmd-pack](tools/ppmd-pack/README.md), [zip-open](modules/zip-open/README.md)
 
 **Story editor packages (10)**
@@ -103,7 +103,7 @@ Grouped by what a piece does. The live page, with demos and a quick finder, is *
 **How to read the tables.** *Version* is the label of the newest release; its first number is the API number, so the same first number means a drop-in copy. *Size* is the file as it sits in the repository (readable, with comments); *Gzipped* is that file compressed. A piece marked *(tool)* is for building and testing: it is not shipped inside a game or story. Story Editor packages are measured on their built `global` file. Every table has the same columns. Minified sizes and lean builds are in each piece's own README. Written by `python3 tools/versions/versions.py sizes`.
 Every piece has a size.
 
-### Modules & Tools (72)
+### Modules & Tools (73)
 
 #### Device and browser adaptation
 
@@ -226,6 +226,7 @@ Draw maps, flow charts and animated pictures from data.
 | [3d-land](modules/3d-land/README.md) | 0.2.0 | 45.0 | 16.1 | A flat map or picture shown as tilted 3D land, with mountains, shade and a moving camera. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/3d-land/demo.html) |
 | [calm-labels](modules/calm-labels/README.md) | 0.5.1 | 120.4 | 41.2 | Names on a map or chart that stay calm while everything moves, in any style, each one editable. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/calm-labels/demo.html) |
 | [clip-writer](modules/clip-writer/README.md) | 1.5.1 | 42.5 | 13.1 | Turns pictures into an MP4 or WebM video file. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/clip-writer/demo.html) |
+| [crow-flies](modules/crow-flies/README.md) | 0.1.0 | 4.6 | 2.1 | How far apart two places are in a straight line, in miles or kilometers. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/crow-flies/demo.html) |
 | [draw-film](modules/draw-film/README.md) | 0.1.0 | 22.8 | 8.7 | Turns a page that can draw any second of a story into a finished video. A Node command line tool. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/draw-film/demo.html) |
 | [gif-writer](modules/gif-writer/README.md) | 1.7.3 | 52.4 | 20.3 | Writes animated GIFs from canvas frames with one shared palette. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/gif-writer/demo.html) |
 | [moving-borders](modules/moving-borders/README.md) | 0.2.0 | 37.7 | 13.8 | Land changing hands as a front that moves over the map. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/moving-borders/demo.html) |
@@ -248,10 +249,10 @@ Open zip and Excel files safely, and pack a finished page into a smaller file th
 | Name | Version | Size (KB) | Gzipped (KB) | What it does | Demo |
 |---|---|---:|---:|---|---|
 | [lzma-decode](modules/lzma-decode/README.md) | 1.7.2 | 37.0 | 16.1 | LZMA decoder: WebAssembly first, small readable JavaScript fallback; tested against Python's lzma. | [Demo](https://lfcfoundry.github.io/JS-modules/tools/lzma-pack/example/packed-base64.html) |
-| [lzma-pack](tools/lzma-pack/README.md) *(tool)* | 2.0.5 | 32.1 | 12.0 | Packs one HTML file into a smaller self-unpacking file with LZMA (Python 3). | — |
+| [lzma-pack](tools/lzma-pack/README.md) *(tool)* | 2.0.6 | 32.6 | 12.2 | Packs one HTML file into a smaller self-unpacking file with LZMA (Python 3). | — |
 | [pcodec-js](modules/pcodec-js/README.md) | 1.7.1 | 106.3 | 60.7 | Pcodec number compression for web pages: unpack, and optionally pack, big lists of numbers. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/pcodec-js/demo.html) |
 | [ppmd-decode](modules/ppmd-decode/README.md) | 1.7.1 | 54.8 | 20.1 | A PPMd (7-Zip PPMd7) decoder: WebAssembly first, JavaScript fallback; smaller than LZMA. | [Demo](https://lfcfoundry.github.io/JS-modules/tools/ppmd-pack/example/packed-base64.html) |
-| [ppmd-pack](tools/ppmd-pack/README.md) *(tool)* | 2.0.4 | 48.5 | 14.9 | Packs one HTML file into a self-unpacking file with PPMd (pure Python). | — |
+| [ppmd-pack](tools/ppmd-pack/README.md) *(tool)* | 2.0.5 | 48.5 | 14.9 | Packs one HTML file into a self-unpacking file with PPMd (pure Python). | — |
 | [zip-open](modules/zip-open/README.md) | 1.25.5 | 266.2 | 90.4 | Opens .zip and .xlsx files safely, with limits counted on what really unpacks. | [Demo](https://lfcfoundry.github.io/JS-modules/modules/zip-open/demo.html) |
 
 ### Story editor packages (10)

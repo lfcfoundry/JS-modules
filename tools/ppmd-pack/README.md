@@ -1,8 +1,8 @@
 # ppmd-pack
 
-**Version 2.0.4 · API 2**
+**Version 2.0.5 · API 2**
 
-**Tested in:** Firefox 158, ungoogled Chromium 156, WebKitGTK 2.54.5
+**Tested in:** not recorded.
 
 ## What it is and how it works
 
